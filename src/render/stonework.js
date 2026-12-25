@@ -1,6 +1,7 @@
 // What the landmarks are made of, and the yard where their parts are gathered until the whole city is put together. Masonry, slate and
 // concrete come from the same painted cloths as those of the houses, and so do the windows with rooms behind them.
 import * as THREE from 'three';
+import { Glow } from './buildings.js';
 import { NOISE, U } from './materials.js';
 import { CLOTH, SPANS } from './fabrics.js';
 import { Iron, Solid, Walls, skin } from './mason.js';
@@ -14,24 +15,24 @@ const K = { ...CLOTH, ...OWN };
 export const coat = (color, rust = 0.2, rough = 0.5, glow = 0) => skin(color, K.COAT, rough, rust, glow);
 export const cloth = (color, name, rough = 0.85, metal = 0, glow = 0) => skin(color, K[name], rough, metal, glow);
 
-const VERTEX = `attribute vec4 tint, skin; varying vec3 vW; varying vec2 vRun, vLamp; varying vec4 vTint; flat varying vec4 vSkin; varying float vLevel; uniform vec4 uLampBox;
+const VERTEX = `attribute vec4 tint, skin; varying vec3 vW; varying vec2 vRun; varying vec4 vTint; flat varying vec4 vSkin; varying vec3 vFace;
   vec3 linear(vec3 c) { return c * (c * (c * .305306011 + .682171111) + .012522878); }`;
 const PLACE = `mat4 whole = modelMatrix;
   #ifdef USE_INSTANCING
     whole = whole * instanceMatrix;
   #endif
-  vW = (whole * vec4(position, 1.)).xyz; vec3 out_ = normalize(mat3(whole) * normal); vRun = uv; vTint = vec4(linear(tint.rgb), tint.a); vSkin = skin; vLevel = out_.y;`;
+  vW = (whole * vec4(position, 1.)).xyz; vec3 out_ = normalize(mat3(whole) * normal); vRun = uv; vTint = vec4(linear(tint.rgb), tint.a); vSkin = skin; vFace = out_;`;
 const HEAD = `uniform mat4 modelMatrix; uniform highp sampler2DArray uCloth; uniform sampler2D uPrint, uMural; uniform float uNight, uWet, uTime;
-  varying vec3 vW; varying vec2 vRun; varying vec4 vTint; flat varying vec4 vSkin; varying float vLevel; ${NOISE} ${SPANS}
+  varying vec3 vW; varying vec2 vRun; varying vec4 vTint; flat varying vec4 vSkin; varying vec3 vFace; ${NOISE} ${SPANS}
   float gRough = .9, gMetal = 0., gShade = 1., gWash = 0., gPane = 0.; vec3 gN = vec3(0., 0., 1.), gGlow = vec3(0.); vec2 gX, gY;
   // How much of a pixel w wide lies nearer than r to a line at distance d.
   float line(float d, float r, float w) { return clamp((r - d) / max(w, 1e-5) + .5, 0., 1.); }`;
 const LOOK = `
   int code = int(vSkin.x + .5), k = code & 31; float own = vSkin.y / 255., extra = vSkin.z / 255., light = vSkin.w < 127.5 ? vSkin.w / 32. : (vSkin.w - 128.) / 32. * uNight; gWash = float(code >> 5) / 7.;
-  gX = dFdx(vRun); gY = dFdy(vRun); vec2 px = abs(gX) + abs(gY); bool flat_ = k >= ${K.STENCIL} && k <= ${K.MURAL}, steel = k >= ${K.COAT} && k <= ${K.STENCIL} || k == ${K.FLUTED}; vec3 here = vW - modelMatrix[3].xyz; vec2 rain = abs(vLevel) > .7 ? here.xz : vec2(here.x * .8 + here.z * .6, here.y), at = flat_ ? rain : vRun;
+  gX = dFdx(vRun); gY = dFdy(vRun); vec2 px = abs(gX) + abs(gY); bool flat_ = k >= ${K.STENCIL} && k <= ${K.MURAL}, steel = k >= ${K.COAT} && k <= ${K.STENCIL} || k == ${K.FLUTED}; vec3 here = vW - modelMatrix[3].xyz; vec2 rain = abs(vFace.x) > abs(vFace.z) + .001 ? here.zx : here.xz; if (abs(vFace.y) < .7) rain = vec2(rain.x * .8, here.y); vec2 at = flat_ ? rain : vRun;
   int layer = k < 18 ? (k == ${K.PAINTED} ? ${K.OLD} : k == ${K.STRIPES} ? ${K.PLAIN} : k) : k == ${K.CANVAS} ? ${K.FELT} : ${K.PLASTER};
   vec4 t = texture(uCloth, vec3(at / SPAN[layer], float(layer))), W = texture(uCloth, vec3((flat_ || steel ? rain : at) / SPAN[${K.WEATHER}] + vSkin.y * .031, ${K.WEATHER}.)); vec3 c = vTint.rgb;/*paint*/ float v = t.r - .5; gN = vec3((t.gb * 255. - 128.) / 127., 1.); gRough = own; gMetal = k < 18 ? extra : 0.; gGlow = vec3(0.);
-  float level = smoothstep(.86, 1., vLevel), steep = 1. - smoothstep(.55, .9, abs(vLevel)), wet = uWet * mix(mix(.35, 1., W.b), 1., level), foot = exp(-max(vW.y - .1, 0.) * 1.3), glaze = 0.;
+  float level = smoothstep(.86, 1., vFace.y), steep = 1. - smoothstep(.55, .9, abs(vFace.y)), wet = uWet * mix(mix(.35, 1., W.b), 1., level), foot = exp(-max(vW.y - .1, 0.) * 1.3), glaze = 0.;
   if (k < 18) {
     bool masonry = k == ${K.OLD} || k == ${K.BRICK} || k == ${K.STONE} || k == ${K.CONCRETE};
     if (k == ${K.PAINTED}) c = c * (1. + v * .5) * (1. - t.a * .2);
@@ -88,12 +89,14 @@ const NIGHT = `if (gWash > 0.) { vec3 from = normalize(nonPerturbedNormal * .62 
 
 // The materials take the cloths, the lamp map and the walls themselves from the houses that stand in the same scene.
 function finishes(root, print, mural) {
-  const found = (test) => root.children.find((o) => o.isMesh && o.material.isMeshStandardMaterial && test(o.geometry.attributes)); const walls = found((a) => a.cell); const probe = { uniforms: {}, vertexShader: '', fragmentShader: '' }; walls.material.onBeforeCompile(probe); const { uCloth, uLamps, uLampBox } = probe.uniforms;
-  const uniforms = { uCloth, uLamps, uLampBox, uPrint: { value: print }, uMural: { value: mural }, uNight: U.night, uWet: U.wet, uTime: U.time };
+  const found = (test) => root.children.find((o) => o.isMesh && o.material.isMeshStandardMaterial && test(o.geometry.attributes)); const walls = found((a) => a.cell);
+  const probe = { uniforms: {}, vertexShader: '', fragmentShader: '' }; walls.material.onBeforeCompile(probe); const { uCloth } = probe.uniforms;
+  const uniforms = { uCloth, uPrint: { value: print }, uMural: { value: mural }, uNight: U.night, uWet: U.wet, uTime: U.time };
   const make = (o = {}, more = {}) => {
     const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 1, ...o });
     m.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, uniforms, more.uniforms); s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${VERTEX}\n${more.vertexHead ?? ''}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${PLACE}\n${more.vertex ?? ''}`);
+      Object.assign(s.uniforms, uniforms, more.uniforms);
+      s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${VERTEX}\n${more.vertexHead ?? ''}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${PLACE}\n${more.vertex ?? ''}`);
       s.fragmentShader = s.fragmentShader.replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>\n${HEAD}\n${more.head ?? ''}`).replace('#include <color_fragment>', `${LOOK.replace('/*paint*/', more.paint ?? '')}\n${more.look ?? ''}`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gRough;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = gMetal;').replace('#include <normal_fragment_maps>', RELIEF).replace('#include <emissivemap_fragment>', NIGHT)
         .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor = mix(material.specularColor, vec3(.09), gPane); material.specularColorBlended = mix(material.specularColorBlended, vec3(.09), gPane);')
@@ -103,7 +106,7 @@ function finishes(root, print, mural) {
     m.customProgramCacheKey = () => `landmark ${more.key ?? ''}`; return m;
   };
   return {
-    make, uniforms, wall: walls.material, depth: root.children.find((o) => o.geometry === walls.geometry && o !== walls)?.material, iron: found((a) => a.run)?.material, part: found((a) => a.tint && !a.run && !a.uv)?.material, develop: walls.onBeforeRender, solid: make(),
+    make, uniforms, wall: walls.material, depth: root.children.find((o) => o.geometry === walls.geometry && o !== walls)?.material, iron: found((a) => a.run)?.material, glow: root.children.find((o) => o.material?.isShaderMaterial && o.geometry.attributes.run)?.material, part: found((a) => a.tint && !a.run && !a.uv)?.material, develop: walls.onBeforeRender, solid: make(),
     // Floors and rails lie on paving that is itself pulled forward a little.
     floor: make({ depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -6 }),
     sheet: make({ side: THREE.DoubleSide }),
@@ -133,12 +136,16 @@ function lampPoints(list) {
       c = tone.rgb * on * exp(-d * .0016); p.xyz *= 1. - min(.5, .45 / d); gl_Position = projectionMatrix * p; float s = size * uHigh * projectionMatrix[1][1] * .5 / d; c *= min(1., s / 3.); gl_PointSize = on < .004 ? 0. : clamp(s, 3., 90.); }`,
     fragmentShader: 'varying vec3 c; void main() { float r = length(gl_PointCoord - .5) * 2., a = max(0., 1. - r); gl_FragColor = vec4(c * (a * a * .3 + smoothstep(.3, .1, r)), 1.); }',
   });
-  const o = new THREE.Points(g, m); o.layers.set(1); o.frustumCulled = false; const v = new THREE.Vector2(); o.onBeforeRender = (r) => { const t = r.getRenderTarget(); m.uniforms.uHigh.value = t ? t.height : r.getDrawingBufferSize(v).y; }; return o;
+  const o = new THREE.Points(g, m); o.layers.set(1); o.frustumCulled = false; const v = new THREE.Vector2();
+  o.onBeforeRender = (r) => { const t = r.getRenderTarget(); m.uniforms.uHigh.value = t ? t.height : r.getDrawingBufferSize(v).y; }; return o;
 }
 
 // A sheet on which signs, dials and lettering are drawn one beside the other.
 export class Prints {
-  constructor(w = 2048, h = 4096) { this.canvas = document.createElement('canvas'); this.canvas.width = w; this.canvas.height = h; this.pen = this.canvas.getContext('2d'); this.pen.fillStyle = '#000'; this.pen.fillRect(0, 0, w, h); this.free = [{ x: 0, y: 0, w, h }]; this.done = new Map(); }
+  constructor(w = 2048, h = 4096) {
+    this.canvas = document.createElement('canvas'); this.canvas.width = w; this.canvas.height = h; this.pen = this.canvas.getContext('2d'); this.pen.fillStyle = '#000'; this.pen.fillRect(0, 0, w, h);
+    this.free = [{ x: 0, y: 0, w, h }]; this.done = new Map();
+  }
   // A picture w by h pixels, drawn once: gives its corners on the sheet, anticlockwise from bottom left.
   cell(key, w, h, draw) {
     let c = this.done.get(key); if (c) return c; const { free, pen } = this; const { width: W, height: H } = this.canvas; const spare = (r) => (r.w < w || r.h < h ? Infinity : Math.min(r.w - w, r.h - h));
@@ -150,7 +157,13 @@ export class Prints {
   }
   // Lettering: white on black for a stencil, or in the given colours.
   text(words, { w = 512, h = 96, ink = '#fff', paper = '#000', font = '700 {h}px "Bahnschrift", "DIN Condensed", "Arial Narrow", Arial, sans-serif', size = 0.78, extra = null, pad = 0.06 } = {}) {
-    return this.cell(`${words}|${ink}|${paper}|${w}|${h}|${font}`, w, h, (p) => { p.fillStyle = paper; p.fillRect(0, 0, w, h); extra?.(p, w, h); p.fillStyle = ink; p.textAlign = 'center'; p.textBaseline = 'middle'; const lines = words.split('\n'); const q = h / lines.length; p.font = font.replace('{h}', Math.round(q * size)); lines.forEach((l, i) => { p.save(); p.translate(w / 2, q * (i + 0.54)); const m = p.measureText(l).width; const room = w * (1 - pad * 2); if (m > room) p.scale(room / m, 1); p.fillText(l, 0, 0); p.restore(); }); });
+    return this.cell(`${words}|${ink}|${paper}|${w}|${h}|${font}`, w, h, (p) => {
+      p.fillStyle = paper; p.fillRect(0, 0, w, h); extra?.(p, w, h); p.fillStyle = ink; p.textAlign = 'center'; p.textBaseline = 'middle'; const lines = words.split('\n'); const q = h / lines.length;
+      p.font = font.replace('{h}', Math.round(q * size));
+      lines.forEach((l, i) => {
+        p.save(); p.translate(w / 2, q * (i + 0.54)); const m = p.measureText(l).width; const room = w * (1 - pad * 2); if (m > room) p.scale(room / m, 1); p.fillText(l, 0, 0); p.restore();
+      });
+    });
   }
   texture() { const t = new THREE.CanvasTexture(this.canvas); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; }
 }
@@ -160,24 +173,37 @@ export class Yard {
   constructor() { this.piles = new Map(); this.fronts = new Map(); this.lamps = []; this.last = []; this.prints = new Prints(); this.mural = null; }
   // A pile for parts around x, z. near: drawn only from within that many metres (and then not in the mirror of the street); far: only from farther away.
   pile(x, z, { near = 0, far = 0, cell = near ? 60 : 400, kind = 'solid', shadow = !near, mirror = !near, key = '' } = {}) {
-    const id = [Math.floor(x / cell), Math.floor(z / cell), near, far, kind, shadow, mirror, cell, key].join(); let p = this.piles.get(id); if (!p) this.piles.set(id, p = { heap: new Heap(), near, far, kind, shadow, mirror }); return new Craft(p.heap);
+    const id = [Math.floor(x / cell), Math.floor(z / cell), near, far, kind, shadow, mirror, cell, key].join(); let p = this.piles.get(id);
+    if (!p) this.piles.set(id, p = { heap: new Heap(), near, far, kind, shadow, mirror }); return new Craft(p.heap);
   }
   // Walls with windows and rooms, drawn like those of the houses.
-  front(x, z) { const id = `${Math.floor(x / 400)},${Math.floor(z / 400)}`; let c = this.fronts.get(id); if (!c) this.fronts.set(id, c = { walls: new Walls(), big: new Solid(), small: new Solid(), iron: new Iron(), paint: new Iron(), glow: { pool() {}, halo() {}, spot() {}, box() {} } }); return c; }
+  front(x, z) {
+    const id = `${Math.floor(x / 400)},${Math.floor(z / 400)}`; let c = this.fronts.get(id);
+    if (!c) this.fronts.set(id, c = { walls: new Walls(), big: new Solid(), small: new Solid(), iron: new Iron(), paint: new Iron(), glow: new Glow() }); return c;
+  }
   lamp(at, size = 1, color = 0xffc98a, kind = 0, power = 1.4) { this.lamps.push({ at, size, color, kind, power }); }
   // The light of a spot at the foot of a wall: a fan h high that is laid over whatever is there. x, y, z: its foot, just in front of the wall, which faces yaw.
-  beam(x, y, z, yaw, w, h, strength = 1, color = 0xffb878) { const f = this.pile(x, z, { near: 260, cell: 400, kind: 'light', key: 'light' }).at(x, y, z, yaw); const s = skin(color, 0, 0, 0, strength * 2); f.flat([[-w / 2, 0, 0], [w / 2, 0, 0], [w / 2, h, 0], [-w / 2, h, 0]], s, 1, [[-1, 0], [1, 0], [1, 1], [-1, 1]]); }
+  beam(x, y, z, yaw, w, h, strength = 1, color = 0xffb878) {
+    const f = this.pile(x, z, { near: 260, cell: 400, kind: 'light', key: 'light' }).at(x, y, z, yaw); const s = skin(color, 0, 0, 0, strength * 2);
+    f.flat([[-w / 2, 0, 0], [w / 2, 0, 0], [w / 2, h, 0], [-w / 2, h, 0]], s, 1, [[-1, 0], [1, 0], [1, 1], [-1, 1]]);
+  }
   // Light that falls on the ground from high above, in an oval of w by d metres.
-  pool(x, z, w, d, strength = 4, color = 0xffd9a8) { this.pile(x, z, { near: 420, cell: 400, kind: 'pool' }).at(x, 0.15, z).flat([[-w / 2, 0, d / 2], [w / 2, 0, d / 2], [w / 2, 0, -d / 2], [-w / 2, 0, -d / 2]], skin(color, 0, 0, 0, strength / 4), 1, [[-1, -1], [1, -1], [1, 1], [-1, 1]]); }
+  pool(x, z, w, d, strength = 4, color = 0xffd9a8) {
+    this.pile(x, z, { near: 420, cell: 400, kind: 'pool' }).at(x, 0.15, z).flat([[-w / 2, 0, d / 2], [w / 2, 0, d / 2], [w / 2, 0, -d / 2], [-w / 2, 0, -d / 2]], skin(color, 0, 0, 0, strength / 4), 1, [[-1, -1], [1, -1], [1, 1], [-1, 1]]);
+  }
   // For what is more than a pile of triangles: called with the materials when everything else is there.
   then(f) { this.last.push(f); }
   // Puts everything in the scene, or in a part of it that moves; f: the materials of a yard that was built before.
   build(root, f = finishes(root, this.prints.texture(), this.mural ?? new THREE.Texture()), into = root) {
-    const out = []; const add = (o, near, far, shadow, mirror) => { if (near) o.userData.near = near; if (far) o.userData.far = far; if (!mirror) o.layers.set(1); o.castShadow = shadow; o.receiveShadow = true; o.onBeforeRender = f.develop; out.push(o); return o; };
+    const out = [];
+    const add = (o, near, far, shadow, mirror) => {
+      if (near) o.userData.near = near; if (far) o.userData.far = far; if (!mirror) o.layers.set(1); o.castShadow = shadow; o.receiveShadow = true; o.onBeforeRender = f.develop; out.push(o); return o;
+    };
     for (const p of this.piles.values()) if (p.heap.n) add(new THREE.Mesh(p.heap.geometry(), f[p.kind]), p.near, p.far, p.shadow && !/glass|light|pool|floor/.test(p.kind), p.mirror && !/glass|floor/.test(p.kind)).renderOrder = p.kind === 'floor' ? 2 : 0;
     for (const c of this.fronts.values()) {
       if (c.walls.n) { const o = add(c.walls.mesh(f.wall), 0, 0, true, true); const d = add(new THREE.Mesh(o.geometry, f.depth), 0, 0, false, false); d.renderOrder = -1; }
-      if (c.big.n) add(c.big.mesh(f.part), 0, 0, true, true); if (c.small.n) add(c.small.mesh(f.part), 120, 0, false, false); if (c.iron.n) add(c.iron.mesh(f.iron), 200, 0, false, false); if (c.paint.n) add(c.paint.mesh(f.iron), 450, 0, false, true);
+      if (c.big.n) add(c.big.mesh(f.part), 0, 0, true, true); if (c.small.n) add(c.small.mesh(f.part), 120, 0, false, false); if (c.iron.n) add(c.iron.mesh(f.iron), 200, 0, false, false);
+      if (c.paint.n) add(c.paint.mesh(f.iron), 450, 0, false, true); if (c.glow.n) add(c.glow.mesh(f.glow), 140, 0, false, false);
     }
     if (this.lamps.length) out.push(lampPoints(this.lamps)); for (const g of this.last) { const o = g(f); if (o) out.push(...[o].flat()); }
     into.add(...out); return f;

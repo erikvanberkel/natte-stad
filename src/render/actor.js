@@ -21,7 +21,7 @@ export class Actor {
     this.want = new Float64Array(SIZE); this.from = new Float64Array(SIZE); this.now = new Float64Array(SIZE); this.q = new Float64Array(BONES * 4); this.p = new Float64Array(BONES * 3); for (let i = 0; i < BONES; i++) this.q[i * 4 + 3] = 1;
     this.root = { x: 0, y: 0, z: 0, q: new Float64Array([0, 0, 0, 1]), s: scale }; this.shaft = [0, 1, 0]; this.up = [0, 1, 0]; this.rest = null; this.prop = new Float64Array([0, 0, 0, 1]);
     this.skirt = skirt ? new Skirt() : null; this.braid = null; this.key = null; this.mix = 1; this.fade = 0.25; this.since = 0;
-    this.cycle = style.seed; this.speed = 0; this.ahead = 0; this.turn = 0; this.aside = 0; this.squash = 0; this.fall = 0; this.stroke = 0; this.heading = 0; this.fallBack = true; this.last = -9; this.glance = 0; this.eyes = 0;
+    this.cycle = style.seed; this.speed = 0; this.ahead = 0; this.turn = 0; this.aside = 0; this.squash = 0; this.fall = 0; this.stroke = 0; this.heading = 0; this.fallBack = true; this.last = -9; this.glance = 0; this.eyes = 0; this.seat = 0;
   }
   jump(p) { this.x = p.x; this.y = this.ground = p.y; this.z = p.z; this.vx = this.vz = this.vy = 0; this.yaw = p.yaw; this.phase = p.phase; this.speed = p.gait ?? 0; this.ahead = this.turn = 0; this.mix = 1; this.key = null; this.skirt?.reset(); this.braid?.reset(); }
   // c: { time, umbrella, item, talk, vehicle, frame, glance }, glance being how far to the left something is that catches the eye.
@@ -39,8 +39,8 @@ export class Actor {
     this.glance += ((c.glance ?? 0) - this.glance) * (1 - Math.exp(-5 * dt)); if (kind === 'foot') { t[NW] += this.glance * 0.7; this.eyes = clamp((c.glance ?? 0) - this.glance * 0.7, -0.6, 0.6) * 1.3; } else this.eyes = 0;
     this.mix = Math.min(1, this.mix + dt / this.fade); const m = this.mix; const w = m * m * (3 - 2 * m); const o = this.now; for (let i = 0; i < SIZE; i++) o[i] = this.from[i] + (t[i] - this.from[i]) * w;
     solve(o, this.q, this.p); this.place(p, c, dt); this.squash *= Math.exp(-7 * dt);
-    this.hold(c, w); const seat = kind === 'drive' ? 1 : kind === 'ride' ? 0.55 : 0;
-    if (this.skirt) { if (kind !== 'drive') this.skirt.update(this.q, this.p, dt, kind === 'down' ? 0 : lx, kind === 'down' ? 0 : lz, ax, az, kind === 'ride' ? 0 : this.vy, c.time, kind === 'swim' ? 0.4 : 1); if (seat) this.skirt.sit(this.q, this.p, seat); }
+    this.hold(c, w); const seat = kind === 'drive' ? 1 : kind === 'ride' ? 0.55 : kind === 'down' && this.fallBack ? 1 - smooth(0.45, 0.95, up) : 0; this.seat = v ? seat : this.seat + (seat - this.seat) * (1 - Math.exp(-9 * dt)); // how far a coat lies round the thighs instead of hanging
+    if (this.skirt) { if (kind !== 'drive') this.skirt.update(this.q, this.p, dt, kind === 'down' ? 0 : lx, kind === 'down' ? 0 : lz, ax, az, kind === 'ride' ? 0 : this.vy, c.time, kind === 'swim' ? 0.4 : 1); if (this.seat > 0.01) this.skirt.sit(this.q, this.p, this.seat); }
     this.braid?.update(this.q, this.p, dt, this.root); joints(this.q, this.p);
   }
   // Feet go round at the pace of the ground: a cycle is two steps, and its length follows from the speed.

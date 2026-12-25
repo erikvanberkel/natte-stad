@@ -6,43 +6,98 @@ import { skin } from './mason.js';
 import { makeRng } from '../core/util.js';
 
 const { PI, cos, sin, hypot, sqrt, round } = Math; const E = 10; const MID = 13; const LOW = MID - (E * sqrt(3)) / 2; const DECK = 4.15;
-const CONCRETE = cloth(0x9a968c, 'CONCRETE', 0.85); const ZINC = cloth(0x5f676b, 'ZINC', 0.5, 0.3); const TRIM = coat(0x3a4044, 0, 0.4); const WOOD = cloth(0xa97b4c, 'WOOD', 0.65); const BOARDS = cloth(0x86705a, 'BOARDS', 0.8); const STEEL = cloth(0x8f979a, 'PLAIN', 0.4, 0.7); const LAMP = skin(0xffd9a0, CLOTH.PLAIN, 0.5, 0, -2.4); const RAIL = skin(0x8f979a, CLOTH.PLAIN, 0.35, 0.7);
+const CONCRETE = cloth(0x9a968c, 'CONCRETE', 0.85); const ZINC = cloth(0x5f676b, 'ZINC', 0.5, 0.3); const TRIM = coat(0x3a4044, 0, 0.4); const WOOD = cloth(0xa97b4c, 'WOOD', 0.65);
+const BOARDS = cloth(0x86705a, 'BOARDS', 0.8); const STEEL = cloth(0x8f979a, 'PLAIN', 0.4, 0.7); const LAMP = skin(0xffd9a0, CLOTH.PLAIN, 0.5, 0, -2.4);
+const RAIL = skin(0x8f979a, CLOTH.PLAIN, 0.35, 0.7);
 const EYES = { 1: [[0, 0]], 2: [[-1, -1], [1, 1]], 3: [[-1, -1], [0, 0], [1, 1]], 4: [[-1, -1], [1, -1], [-1, 1], [1, 1]], 5: [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]], 6: [[-1, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [1, 1]] };
 
 // The outline of a window in a wall at z = 0: its glass lies back, a steel frame stands out a little. Lit in the evening, or not.
-function pane(f, fine, P, rng, d = 0.24) { f.plate(P, -d, -d, skin(rng.pick([0xffd59a, 0xffc27a, 0xffe6c0, 0xd8e6ff]), OWN.PANE, 0.06, 1, rng.chance(0.62) ? -rng.range(0.45, 0.95) : -0.06), { sides: false }); f.strip(grown(P, 0.04), 0.1, -d, 0.05, TRIM, { closed: true }); }
+function pane(f, fine, P, rng, d = 0.24) {
+  f.plate(P, -d, -d, skin(rng.pick([0xffd59a, 0xffc27a, 0xffe6c0, 0xd8e6ff]), OWN.PANE, 0.06, 1, rng.chance(0.62) ? -rng.range(0.45, 0.95) : -0.06), { sides: false });
+  f.strip(grown(P, 0.04), 0.1, -d, 0.05, TRIM, { closed: true });
+}
 
 export function die(yard, l) {
-  const rng = makeRng(round(l.x * 31 + l.z * 17) >>> 0); const at = { cell: 46, key: 'die' }; const big = yard.pile(l.x, l.z, at); const fine = yard.pile(l.x, l.z, { near: 150, cell: 46, key: 'die' }); const base = big.at(l.x, 0, l.z, l.yaw); const small = fine.at(l.x, 0, l.z, l.yaw); const c = yard.front(l.x, l.z);
+  const rng = makeRng(round(l.x * 31 + l.z * 17) >>> 0); const at = { cell: 46, key: 'die' }; const big = yard.pile(l.x, l.z, at);
+  const fine = yard.pile(l.x, l.z, { near: 150, cell: 46, key: 'die' }); const base = big.at(l.x, 0, l.z, l.yaw); const small = fine.at(l.x, 0, l.z, l.yaw); const c = yard.front(l.x, l.z);
   const skinOf = cloth(l.color === 0xe8e2d0 ? 0xc9c4b4 : l.color === 0xd9553b ? 0xb2422e : l.color === 0xf2b632 ? 0xd9981f : 0xdcb63a, 'PLAIN', 0.42); const PANEL = { ...skinOf, cloth: OWN.PANEL };
-  const e = [0, 1, 2].map((k) => { const a = (k * 2 * PI) / 3; return [sqrt(2 / 3) * sin(a), 1 / sqrt(3), sqrt(2 / 3) * cos(a)]; }); const neg = (v) => v.map((q) => -q); const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const e = [0, 1, 2].map((k) => { const a = (k * 2 * PI) / 3; return [sqrt(2 / 3) * sin(a), 1 / sqrt(3), sqrt(2 / 3) * cos(a)]; }); const neg = (v) => v.map((q) => -q);
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
   // Lower faces hang over the street: panels, the eyes four to six, triangular windows in the corners. Upper ones are zinc, with one to three.
   for (let k = 0; k < 3; k++) {
     for (const top of [false, true]) {
-      const [a, b] = [e[(k + 1) % 3], e[k]].map((v) => (top ? neg(v) : v)); const [X, Y] = top ? [b, a] : [a, b]; const n = cross(X, Y); const o = [0, MID + (top ? 1 : -1) * ((E * sqrt(3)) / 2), 0]; const f = base.frame(o, X, Y, n); const g = small.frame(o, X, Y, n);
-      const tri = (x, y, sx, sy, q) => [[x, y], [x + sx * q, y], [x, y + sy * q]].sort((p, r) => Math.atan2(p[1] - y - sy * q * 0.3, p[0] - x - sx * q * 0.3) - Math.atan2(r[1] - y - sy * q * 0.3, r[0] - x - sx * q * 0.3)); const holes = top ? [tri(0.35, 0.35, 1, 1, 3), tri(E - 0.6, 0.6, -1, 1, 2.2), tri(0.6, E - 0.6, 1, -1, 2.2)] : [tri(E - 0.55, 0.55, -1, 1, 2.9), tri(0.55, E - 0.55, 1, -1, 2.9), tri(E - 0.55, E - 0.55, -1, -1, 2.5)];
-      for (const [x, y] of EYES[top ? k + 1 : 6 - k]) holes.push(circle((top ? 5.6 : 5.2) + x * 1.75, (top ? 5.6 : 5.2) + y * 1.75, 0.58, 14)); f.plate([[0, 0], [E, 0], [E, E], [0, E]], 0, 0, top ? ZINC : PANEL, { holes: holes.map((h) => grown(h, 0.05)), sides: false }); for (const h of holes) pane(f, g, h, rng);
-      if (!top) for (const s of [0, 1]) { const w = 0.62; const P = s ? [[0.02, 0.02], [w, w], [w, E], [0.02, E]] : [[0.02, 0.02], [E, 0.02], [E, w], [w, w]]; f.plate(P, 0.05, 0.06, WOOD, { sides: false, shade: 0.9 }); f.strip(s ? [[w, w], [w, E]] : [[w, w], [E, w]], 0.05, 0, 0.09, TRIM); }
+      const [a, b] = [e[(k + 1) % 3], e[k]].map((v) => (top ? neg(v) : v)); const [X, Y] = top ? [b, a] : [a, b]; const n = cross(X, Y); const o = [0, MID + (top ? 1 : -1) * ((E * sqrt(3)) / 2), 0];
+      const f = base.frame(o, X, Y, n); const g = small.frame(o, X, Y, n);
+      const tri = (x, y, sx, sy, q) => [[x, y], [x + sx * q, y], [x, y + sy * q]].sort((p, r) => Math.atan2(p[1] - y - sy * q * 0.3, p[0] - x - sx * q * 0.3) - Math.atan2(r[1] - y - sy * q * 0.3, r[0] - x - sx * q * 0.3));
+      const holes = top ? [tri(0.35, 0.35, 1, 1, 3), tri(E - 0.6, 0.6, -1, 1, 2.2), tri(0.6, E - 0.6, 1, -1, 2.2)] : [tri(E - 0.55, 0.55, -1, 1, 2.9), tri(0.55, E - 0.55, 1, -1, 2.9), tri(E - 0.55, E - 0.55, -1, -1, 2.5)];
+      for (const [x, y] of EYES[top ? k + 1 : 6 - k]) holes.push(circle((top ? 5.6 : 5.2) + x * 1.75, (top ? 5.6 : 5.2) + y * 1.75, 0.58, 14));
+      f.plate([[0, 0], [E, 0], [E, E], [0, E]], 0, 0, top ? ZINC : PANEL, { holes: holes.map((h) => grown(h, 0.05)), sides: false }); for (const h of holes) pane(f, g, h, rng);
+      if (!top) for (const s of [0, 1]) {
+        const w = 0.62; const P = s ? [[0.02, 0.02], [w, w], [w, E], [0.02, E]] : [[0.02, 0.02], [E, 0.02], [E, w], [w, w]]; f.plate(P, 0.05, 0.06, WOOD, { sides: false, shade: 0.9 });
+        f.strip(s ? [[w, w], [w, E]] : [[w, w], [E, w]], 0.05, 0, 0.09, TRIM);
+      }
     }
     // Strips over the edges: three from the top corner, six round the middle.
-    const P = (i, j, q) => [0, 1, 2].map((v) => (v === 1 ? LOW : 0) + E * (e[k][v] * i + e[(k + 1) % 3][v] * j + e[(k + 2) % 3][v] * q)); base.beam(P(1, 1, 1), P(0, 1, 1), 0.26, 0.26, TRIM, { cap: false }); base.beam(P(1, 0, 0), P(1, 1, 0), 0.3, 0.3, TRIM); base.beam(P(1, 1, 0), P(0, 1, 0), 0.3, 0.3, TRIM); base.beam(P(0.16, 0, 0), P(1, 0, 0), 0.2, 0.2, TRIM, { cap: false });
+    const P = (i, j, q) => [0, 1, 2].map((v) => (v === 1 ? LOW : 0) + E * (e[k][v] * i + e[(k + 1) % 3][v] * j + e[(k + 2) % 3][v] * q));
+    base.beam(P(1, 1, 1), P(0, 1, 1), 0.26, 0.26, TRIM, { cap: false }); base.beam(P(1, 0, 0), P(1, 1, 0), 0.3, 0.3, TRIM); base.beam(P(1, 1, 0), P(0, 1, 0), 0.3, 0.3, TRIM);
+    base.beam(P(0.16, 0, 0), P(1, 0, 0), 0.2, 0.2, TRIM, { cap: false });
   }
   small.at(0, MID + (E * sqrt(3)) / 2 - 0.05, 0).lathe([[0.16, 0], [0.12, 0.25], [0.025, 0.3], [0.02, 1.5]], 6, STEEL);
   // The stalk, six-sided, with a front door, slits that light the stairs, and boarding up to where the cube begins.
-  const R = 1.86; base.lathe([[R, 0], [R, 6.2]], 6, CONCRETE, { flat: true, shade: [0.75, 1] }); base.lathe([[R + 0.03, 0], [R + 0.03, 0.35]], 6, cloth(0x5f5d57, 'CONCRETE'), { flat: true }); base.lathe([[R - 0.1, 5.2], [R + 0.42, 6.35]], 6, WOOD, { flat: true, shade: [0.6, 0.8] });
-  for (let i = 0; i < 6; i++) { const s = small.at(0, 0, 0, ((i + 0.5) * PI) / 3).at(0, 0, R * cos(PI / 6) + 0.005); if (i === 0) { const col = rng.pick([0x2f5a4a, 0x7a2e24, 0x27304a, 0xc78a22]); s.box(-0.56, 0.1, -0.02, 0.56, 2.42, 0.06, TRIM, 'z'); s.box(-0.47, 0.13, 0.06, 0.47, 2.3, 0.09, coat(col, 0, 0.4), 'z'); s.flat([[-0.2, 1.3, 0.095], [0.2, 1.3, 0.095], [0.2, 2, 0.095], [-0.2, 2, 0.095]], skin(0xffd59a, OWN.PANE, 0.08, 0, -0.8)); s.box(0.34, 1, 0.09, 0.38, 1.2, 0.15, STEEL, 'z'); s.box(-0.7, 2.55, 0, 0.7, 2.62, 0.55, STEEL, 'z'); s.box(-0.1, 2.48, 0.2, 0.1, 2.55, 0.4, LAMP, 'Y'); const no = yard.prints.text(String(2 + ((round(l.x) * 7 + round(l.z)) & 63)), { w: 64, h: 64, paper: '#1c2f4c', ink: '#fff' }); s.flat([[0.66, 1.65, 0.01], [0.9, 1.65, 0.01], [0.9, 1.89, 0.01], [0.66, 1.89, 0.01]], skin(0xffffff, OWN.PRINT, 0.3, 0, -0.3), 1, no); const p = s.world(0, 2.4, 0.4); yard.lamp(p, 0.7, 0xffcf8a, 0, 0.9); } else for (const y of i % 2 ? [1.2, 3.1] : [2.2]) { s.box(-0.16, y, -0.02, 0.16, y + 1.1, 0.04, TRIM, 'z'); s.flat([[-0.1, y + 0.06, 0.045], [0.1, y + 0.06, 0.045], [0.1, y + 1.04, 0.045], [-0.1, y + 1.04, 0.045]], skin(0xffd59a, OWN.PANE, 0.08, 0, -0.9)); } }
+  const R = 1.86; base.lathe([[R, 0], [R, 6.2]], 6, CONCRETE, { flat: true, shade: [0.75, 1] }); base.lathe([[R + 0.03, 0], [R + 0.03, 0.35]], 6, cloth(0x5f5d57, 'CONCRETE'), { flat: true });
+  base.lathe([[R - 0.1, 5.2], [R + 0.42, 6.35]], 6, WOOD, { flat: true, shade: [0.6, 0.8] });
+  for (let i = 0; i < 6; i++) {
+    const s = small.at(0, 0, 0, ((i + 0.5) * PI) / 3).at(0, 0, R * cos(PI / 6) + 0.005);
+    if (i === 0) {
+      const col = rng.pick([0x2f5a4a, 0x7a2e24, 0x27304a, 0xc78a22]); s.box(-0.56, 0.1, -0.02, 0.56, 2.42, 0.06, TRIM, 'z'); s.box(-0.47, 0.13, 0.06, 0.47, 2.3, 0.09, coat(col, 0, 0.4), 'z');
+      s.flat([[-0.2, 1.3, 0.095], [0.2, 1.3, 0.095], [0.2, 2, 0.095], [-0.2, 2, 0.095]], skin(0xffd59a, OWN.PANE, 0.08, 0, -0.8)); s.box(0.34, 1, 0.09, 0.38, 1.2, 0.15, STEEL, 'z');
+      s.box(-0.7, 2.55, 0, 0.7, 2.62, 0.55, STEEL, 'z'); s.box(-0.1, 2.48, 0.2, 0.1, 2.55, 0.4, LAMP, 'Y');
+      const no = yard.prints.text(String(2 + ((round(l.x) * 7 + round(l.z)) & 63)), { w: 64, h: 64, paper: '#1c2f4c', ink: '#fff' });
+      s.flat([[0.66, 1.65, 0.01], [0.9, 1.65, 0.01], [0.9, 1.89, 0.01], [0.66, 1.89, 0.01]], skin(0xffffff, OWN.PRINT, 0.3, 0, -0.3), 1, no); const p = s.world(0, 2.4, 0.4);
+      yard.lamp(p, 0.7, 0xffcf8a, 0, 0.9);
+    } else for (const y of i % 2 ? [1.2, 3.1] : [2.2]) {
+      s.box(-0.16, y, -0.02, 0.16, y + 1.1, 0.04, TRIM, 'z');
+      s.flat([[-0.1, y + 0.06, 0.045], [0.1, y + 0.06, 0.045], [0.1, y + 1.04, 0.045], [-0.1, y + 1.04, 0.045]], skin(0xffd59a, OWN.PANE, 0.08, 0, -0.9));
+    }
+  }
   // A landing round the stalk, and bridges to the neighbours that are already there.
-  const land = 3.25; const plan = Array.from({ length: 6 }, (_, i) => [sin((i * PI) / 3) * land, cos((i * PI) / 3) * land]); base.lid(plan, DECK, BOARDS); base.walls(plan, DECK - 0.26, DECK, CONCRETE); base.flat([...plan].reverse().map(([x, z]) => [x, DECK - 0.26, z]), CONCRETE, 0.6); for (let i = 0; i < 6; i++) { const [x, z] = plan[i]; small.beam([x * 0.55, DECK - 0.9, z * 0.55], [x * 0.94, DECK - 0.28, z * 0.94], 0.14, 0.2, CONCRETE); }
-  const all = (yard.dice ??= []); const gaps = []; for (const o of all) { const d = hypot(o.x - l.x, o.z - l.z); if (d > 18) continue; const dir = Math.atan2(o.x - l.x, o.z - l.z); const row = Math.abs(sin(dir - 1.93)) < 0.2; if (!row && (round(l.x + o.x) % 3)) continue; bridge(yard, l, o, dir, d, c, big, fine); gaps.push([l, dir], [o, dir + PI]); } all.push({ ...l, gaps: [] }); for (const [o, a] of gaps) (o === l ? all[all.length - 1] : o).gaps.push(a);
+  const land = 3.25; const plan = Array.from({ length: 6 }, (_, i) => [sin((i * PI) / 3) * land, cos((i * PI) / 3) * land]); base.lid(plan, DECK, BOARDS);
+  base.walls(plan, DECK - 0.26, DECK, CONCRETE); base.flat([...plan].reverse().map(([x, z]) => [x, DECK - 0.26, z]), CONCRETE, 0.6);
+  for (let i = 0; i < 6; i++) { const [x, z] = plan[i]; small.beam([x * 0.55, DECK - 0.9, z * 0.55], [x * 0.94, DECK - 0.28, z * 0.94], 0.14, 0.2, CONCRETE); }
+  const all = (yard.dice ??= []); const gaps = [];
+  for (const o of all) {
+    const d = hypot(o.x - l.x, o.z - l.z); if (d > 18) continue; const dir = Math.atan2(o.x - l.x, o.z - l.z); const row = Math.abs(sin(dir - 1.93)) < 0.2;
+    if (!row && (round(l.x + o.x) % 3)) continue; bridge(yard, l, o, dir, d, c, big, fine); gaps.push([l, dir], [o, dir + PI]);
+  }
+  all.push({ ...l, gaps: [] }); for (const [o, a] of gaps) (o === l ? all[all.length - 1] : o).gaps.push(a);
 }
 
 const WIDE = 1.5; const REACH = 3.25 * cos(PI / 6);
 function bridge(yard, a, b, dir, d, c, big, fine) {
-  const f = big.at(a.x, 0, a.z, dir); const g = fine.at(a.x, 0, a.z, dir); const z0 = REACH - 0.25; const z1 = d - REACH + 0.25; f.box(-WIDE / 2, DECK - 0.05, z0, WIDE / 2, DECK + 0.012, z1, BOARDS, 'zZ'); for (const s of [-1, 1]) { g.girder([s * (WIDE / 2 - 0.08), DECK - 0.21, z0], [s * (WIDE / 2 - 0.08), DECK - 0.21, z1], 0.16, 0.34, 0.03, coat(0x4a5256, 0.25)); const P = f.world(s * (WIDE / 2 - 0.03), DECK, z0 + 0.4); const Q = f.world(s * (WIDE / 2 - 0.03), DECK, z1 - 0.4); c.iron.sheet(...P, ...Q, 1.05, RAIL, 0); g.beam([s * (WIDE / 2 - 0.03), DECK + 1.06, z0 + 0.3], [s * (WIDE / 2 - 0.03), DECK + 1.06, z1 - 0.3], 0.07, 0.035, STEEL); for (let z = z0 + 0.4; z < z1; z += 2.1) g.beam([s * (WIDE / 2 - 0.03), DECK - 0.1, z], [s * (WIDE / 2 - 0.03), DECK + 1.05, z], 0.05, 0.05, STEEL); }
-  for (let i = 1; i < 6; i++) { const z = mix(z0, z1, i / 6); g.beam([-WIDE / 2, DECK - 0.2, z], [WIDE / 2, DECK - 0.2, z], 0.1, 0.14, coat(0x4a5256, 0.25)); } for (const k of [0.3, 0.7]) { const z = mix(z0, z1, k); g.block(0, DECK - 0.16, z, 0.2, 0.06, 0.8, LAMP, ''); yard.lamp(f.world(0, DECK - 0.2, z), 0.9, 0xffcf8a, 0, 0.7); }
+  const f = big.at(a.x, 0, a.z, dir); const g = fine.at(a.x, 0, a.z, dir); const z0 = REACH - 0.25; const z1 = d - REACH + 0.25;
+  f.box(-WIDE / 2, DECK - 0.05, z0, WIDE / 2, DECK + 0.012, z1, BOARDS, 'zZ');
+  for (const s of [-1, 1]) {
+    g.girder([s * (WIDE / 2 - 0.08), DECK - 0.21, z0], [s * (WIDE / 2 - 0.08), DECK - 0.21, z1], 0.16, 0.34, 0.03, coat(0x4a5256, 0.25)); const P = f.world(s * (WIDE / 2 - 0.03), DECK, z0 + 0.4);
+    const Q = f.world(s * (WIDE / 2 - 0.03), DECK, z1 - 0.4); c.iron.sheet(...P, ...Q, 1.05, RAIL, 0);
+    g.beam([s * (WIDE / 2 - 0.03), DECK + 1.06, z0 + 0.3], [s * (WIDE / 2 - 0.03), DECK + 1.06, z1 - 0.3], 0.07, 0.035, STEEL);
+    for (let z = z0 + 0.4; z < z1; z += 2.1) g.beam([s * (WIDE / 2 - 0.03), DECK - 0.1, z], [s * (WIDE / 2 - 0.03), DECK + 1.05, z], 0.05, 0.05, STEEL);
+  }
+  for (let i = 1; i < 6; i++) { const z = mix(z0, z1, i / 6); g.beam([-WIDE / 2, DECK - 0.2, z], [WIDE / 2, DECK - 0.2, z], 0.1, 0.14, coat(0x4a5256, 0.25)); }
+  for (const k of [0.3, 0.7]) { const z = mix(z0, z1, k); g.block(0, DECK - 0.16, z, 0.2, 0.06, 0.8, LAMP, ''); yard.lamp(f.world(0, DECK - 0.2, z), 0.9, 0xffcf8a, 0, 0.7); }
 }
 
 // Railings round the landings, open where a bridge arrives; called when all the dice are there.
 export function landings(yard) {
-  for (const l of yard.dice ?? []) { const c = yard.front(l.x, l.z); for (let i = 0; i < 6; i++) { const P = [0, 1].map((k) => { const a = l.yaw + ((i + k) * PI) / 3; return [l.x + sin(a) * 3.2, l.z + cos(a) * 3.2]; }); let from = 0; const L = hypot(P[1][0] - P[0][0], P[1][1] - P[0][1]); const cuts = l.gaps.map((a) => { const [dx, dz] = [sin(a), cos(a)]; const [ux, uz] = [(P[1][0] - P[0][0]) / L, (P[1][1] - P[0][1]) / L]; const den = dx * uz - dz * ux; if (Math.abs(den) < 1e-6) return null; const [px, pz] = [P[0][0] - l.x, P[0][1] - l.z]; const t = (px * uz - pz * ux) / den; const s = (px * dz - pz * dx) / den; return t > 0 && s > -0.9 && s < L + 0.9 ? s : null; }).filter((s) => s !== null).sort((a, b) => a - b); const rail = (a, b) => { if (b - a < 0.15) return; const at = (t) => [mix(P[0][0], P[1][0], t / L), DECK, mix(P[0][1], P[1][1], t / L)]; c.iron.sheet(...at(a), ...at(b), 1.05, RAIL, 0); }; for (const s of cuts) { rail(from, Math.min(L, s - 0.85)); from = Math.max(from, s + 0.85); } rail(from, L); } }
+  for (const l of yard.dice ?? []) {
+    const c = yard.front(l.x, l.z);
+    for (let i = 0; i < 6; i++) {
+      const P = [0, 1].map((k) => { const a = l.yaw + ((i + k) * PI) / 3; return [l.x + sin(a) * 3.2, l.z + cos(a) * 3.2]; }); let from = 0; const L = hypot(P[1][0] - P[0][0], P[1][1] - P[0][1]);
+      const cuts = l.gaps.map((a) => {
+        const [dx, dz] = [sin(a), cos(a)]; const [ux, uz] = [(P[1][0] - P[0][0]) / L, (P[1][1] - P[0][1]) / L]; const den = dx * uz - dz * ux; if (Math.abs(den) < 1e-6) return null;
+        const [px, pz] = [P[0][0] - l.x, P[0][1] - l.z]; const t = (px * uz - pz * ux) / den; const s = (px * dz - pz * dx) / den; return t > 0 && s > -0.9 && s < L + 0.9 ? s : null;
+      }).filter((s) => s !== null).sort((a, b) => a - b);
+      const rail = (a, b) => { if (b - a < 0.15) return; const at = (t) => [mix(P[0][0], P[1][0], t / L), DECK, mix(P[0][1], P[1][1], t / L)]; c.iron.sheet(...at(a), ...at(b), 1.05, RAIL, 0); };
+      for (const s of cuts) { rail(from, Math.min(L, s - 0.85)); from = Math.max(from, s + 0.85); } rail(from, L);
+    }
+  }
 }

@@ -18,7 +18,7 @@ const PARTS = {
     lines: [line([4.8, 4], W - 0.05, 0.2, 0.03, 2.7), line([4.92, 4], W - 0.015, 0.32, 0.04, 2.7), line([5, 4], W, 0.95, 0.1, 2.6), line([4.99, 4], W, 1.06, 0.03, 2.6), line([4.97, 4], W - 0.002, 1.12, 0.02, 2.6), line([4.95, 3.9], W - 0.004, 1.15, 0.01, 2.6), line([4.32, 3.5], W - 0.05, 2.6, 0.06, 2.7), line([3.8, 3.2], W - 0.22, 2.98, 0.2, 2.8), line([3, 2.6], 0, 3.12, 0, 3)],
     parts: {
       posts: [0.7, 2.96], blind: true, bposts: [], win: { side: [6.1, 7.8, 9, 9], screen: [6.1, 7.86, 0.02] },
-      panes: [window(3.62, 3.35), ...door(2.5), window(1.72, 0.06), window(-0.06, -1.72), ...door(-2.5), window(-3.28, -4.72)], frames: [[[[0.92, 1.13], [2.93, 1.13], [2.93, 2.6], [0.92, 2.6]], 0.06], [pane(3.18, 1.82, 0.38, 2.6), 0.04], [pane(-1.82, -3.18, 0.38, 2.6), 0.04]], seals: [SEAL],
+      panes: [window(3.62, 3.35), ...door(2.5), window(1.72, 0.06), window(-0.06, -1.72), ...door(-2.5), window(-3.28, -4.72)], frames: [[[[0.92, 1.13], [2.93, 1.13], [2.93, 2.6], [0.92, 2.6]], 0.06], [pane(3.18, 1.82, 0.38, 2.6), 0.04], [pane(-1.82, -3.18, 0.38, 2.6), 0.04]], seals: [SEAL], cab: 3.3,
       bands: [[[[0.4, 0.1], [4, 0.1], [4, 0.98], [0.4, 0.98]], 0.02, TEAL], [[[0.98, 2.7], [4, 2.7], [4, 2.79], [0.98, 2.79]], 0.02, 0xf2b632], [[[-1, 0.1], [0.9, 0.1], [0.9, 0.97], [0.6, 1.07], [-1, 1.07]], 0.02, TEAL]], bogie: [-1.45, 1.45, 0.56],
       face: { lamp: [[[0.4, 0.66], [0.66, 0.68], [0.72, 0.82], [0.44, 0.79]], 0.04], tail: [[[0.42, 0.52], [0.66, 0.54], [0.67, 0.61], [0.43, 0.59]], 0.02], skirt: [[[-1, 0.1], [0.9, 0.1], [0.9, 0.3], [-1, 0.3]], 0.03] }, doors: [], bumper: [[[-1, 0], [0.86, 0], [0.86, 0.44], [-1, 0.44]]],
     },
@@ -36,7 +36,7 @@ const PARTS = {
 const ROOM = { kind: K.NIGHT, paint: 0.3 }; // the light of the lamps inside, which nothing else gives
 const IN = { ...ROOM, color: 0xb9b6ab, rough: 0.8, ao: 0.6 }; const FLOOR = { ...ROOM, color: 0x3c4144, rough: 0.9, ao: 0.5 }; const SEAT = { ...ROOM, color: 0x1c5a5a, rough: 0.9, ao: 0.6 }; const CAB = { color: 0x26282a, rough: 0.8, ao: 0.5 }; const POLE = { ...ROOM, color: 0xe8b21c, rough: 0.35, ao: 0.8 }; const LIGHT = { color: 0xfff2dc, rough: 0.5, kind: K.NIGHT }; const DARK = { color: 0x101113, rough: 0.9, ao: 0.4 }; const ROOF = { color: 0x8a8f92, rough: 0.6, metal: 0.3 };
 
-for (const k in PARTS) PARTS[k] = { w: W * 2, l: 10, h: 3.2, zF: 4, zR: -4, arches: [], deck: 4, fine: [0.002, 0.005, 0.02, 0.06], bow: [0, 0, 0], glass: [0.05, 0, 0], g: [[0, 0.5, 1, 1.5, 2, 2.5, 3], [0, 0.5, 1, 1.5, 2, 2.5, 3]], pane: { color: 0x0e1517, rough: 0.03, ao: 0.3 }, lining: { ...IN, color: (p) => (k === 'end' && p[2] > 3.08 ? 0x101112 : IN.color) }, ...PARTS[k] }; // the driver sits in the dark
+for (const k in PARTS) PARTS[k] = { w: W * 2, l: 10, h: 3.2, zF: 4, zR: -4, arches: [], deck: 4, fine: [0.002, 0.005, 0.02, 0.06], bow: [0, 0, 0], glass: [0.05, 0, 0], g: [[0, 0.5, 1, 1.5, 2, 2.5, 3], [0, 0.5, 1, 1.5, 2, 2.5, 3]], pane: { color: 0x0e1517, rough: 0.03, ao: 0.3 }, lining: IN, ...PARTS[k] };
 
 export function tram(part, lod) {
   const t = PARTS[part]; const out = { solid: new Skin(), glass: new Skin() }; const { solid } = out; const s = body(out, t, lod); const end = part === 'end'; const near = !lod; const box = (x, y, z, w, h, d, o, r = 0.01) => solid.box(x, y, z, w, h, d, r, o); const across = (z, f, y0, y1, o) => solid.sheet((a, y) => [f * a * inside(y), y, z], [-1, 1], [y0, 1.1, 2.5, y1], o); const pair = (fn) => { const a = solid.size; const b = solid.i.length; fn(); solid.mirror(a, b); };

@@ -130,7 +130,7 @@ export function peopleMaterial(rows, { cloth, stuff, size, fine = false, faces =
         vec3 T = qx * sx.x + qy * sy.x, B = qx * sx.y + qy * sy.y; T *= inversesqrt(max(dot(T, T), 1e-20)); B *= inversesqrt(max(dot(B, B), 1e-20));
         gStrand = normalize(B - normal * .12); if (gLayer != ${FACE} && gLayer != ${SKIN}) normal = normalize(T * gN.x + B * gN.y + normal * gN.z);
         else { float h = gN.x; vec3 g = (qx * dFdx(h) + qy * dFdy(h)) / max(dot(px, qx), 1e-12); normal = normalize(normal - clamp(g, -.6, .6) * smoothstep(.25, .6, dot(normal, normalize(vViewPosition)))); }`)
-      .replace('#include <emissivemap_fragment>', `totalEmissiveRadiance += gGlow * vPaint2 * (.05 + .5 * uNight) * (.35 + .65 * pow(clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 2.));`)
+      .replace('#include <emissivemap_fragment>', `totalEmissiveRadiance += gGlow * vPaint2 * (.04 + .3 * uNight) * (.35 + .65 * pow(clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 2.));`)
       .replace('#include <clearcoat_normal_fragment_maps>', fine ? 'clearcoatNormal = normalize(mix(nonPerturbedNormal, normal, .75) + T * gDrop.x + B * gDrop.y);' : '')
       // What skin and hair do with every light, on top of what all materials do.
       .replace('#include <lights_physical_pars_fragment>', /* glsl */`#include <lights_physical_pars_fragment>

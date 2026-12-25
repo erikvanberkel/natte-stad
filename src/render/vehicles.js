@@ -11,7 +11,7 @@ export { heliMesh } from './heli.js';
 
 const M = new THREE.Matrix4(); const Q = new THREE.Quaternion(); const E = new THREE.Euler(0, 0, 0, 'YXZ'); const P = new THREE.Vector3(); const ONE = new THREE.Vector3(1, 1, 1); const C = new THREE.Color(); const SLIM = slimMaterial(); const VIEW = new THREE.Frustum(); const BALL = new THREE.Sphere();
 const TYPES = { hatch: car, sedan: car, estate: car, suv: car, sport: car, taxi: car, limo: car, wacht: car, van: car, wachtbus: car, truck, spuit: truck, fiets: bike, bakfiets: bike };
-const LIMITS = [120, 50, 18]; // metres from which on a simpler model will do
+const LIMITS = [110, 45, 15]; // metres from which on a simpler model will do
 const SHADE = 110; // and how far away a vehicle out of sight can still throw a shadow into view
 // What the shaders know of a vehicle: name, how many numbers, and where they start (see paint.js).
 const STATE = [['instanceMatrix', 16, 0], ['iPaint', 4, 16], ['iLamp', 4, 20], ['iMove', 4, 24], ['iMore', 4, 28], ['iSize', 3, 32]]; const WIDE = 35;

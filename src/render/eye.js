@@ -21,10 +21,18 @@ const PICTURE = `{
 export function brein(yard, l) {
   const y = l.y - 8;
   for (const s of [-1, 1]) {
-    const f = yard.pile(X, Z, { cell: 400, key: 'eye' }).at(X, y, Z + s * 11.2, s > 0 ? 0 : PI); const edge = Array.from({ length: 25 }, (_, i) => mix(-W, W, i / 24)); const ring = [...edge.map((x) => [x, -lidAt(x), 0]), ...edge.slice(1, -1).reverse().map((x) => [x, lidAt(x), 0])];
+    const f = yard.pile(X, Z, { cell: 400, key: 'eye' }).at(X, y, Z + s * 11.2, s > 0 ? 0 : PI); const edge = Array.from({ length: 25 }, (_, i) => mix(-W, W, i / 24));
+    const ring = [...edge.map((x) => [x, -lidAt(x), 0]), ...edge.slice(1, -1).reverse().map((x) => [x, lidAt(x), 0])];
     f.tube(ring, 0.17, DARK, 8, true); f.plate(ring.map((p) => [p[0], p[1]]), -0.22, -0.12, DARK, { back: true, front: false, soft: true });
-    for (const x of [-5.6, -3.4, -1.1, 1.1, 3.4, 5.6]) for (const k of [-1, 1]) { const h = lidAt(x) - 0.1; f.pipe([x, k * h, -0.1], [x, k * h, -1.25], 0.07, STEEL, 6); f.pipe([x, k * h, -0.1], [x, k * h - k * 1.05, -1.25], 0.045, STEEL, 5); }
-    f.box(-4.2, -H - 0.62, -1.2, 4.2, -H - 0.55, 0.1, STEEL, ''); f.railing([[-4.2, -H - 0.55, 0.05], [4.2, -H - 0.55, 0.05]], 1.05, DARK, { every: 1.4 }); for (const x of [-4, 0, 4]) f.beam([x, -H - 0.6, 0], [x, -H - 1.5, -1.2], 0.08, 0.1, DARK);
+    for (const x of [-5.6, -3.4, -1.1, 1.1, 3.4, 5.6]) for (const k of [-1, 1]) {
+      const h = lidAt(x) - 0.1; f.pipe([x, k * h, -0.1], [x, k * h, -1.25], 0.07, STEEL, 6); f.pipe([x, k * h, -0.1], [x, k * h - k * 1.05, -1.25], 0.045, STEEL, 5);
+    }
+    f.box(-4.2, -H - 0.62, -1.2, 4.2, -H - 0.55, 0.1, STEEL, ''); f.railing([[-4.2, -H - 0.55, 0.05], [4.2, -H - 0.55, 0.05]], 1.05, DARK, { every: 1.4 });
+    for (const x of [-4, 0, 4]) f.beam([x, -H - 0.6, 0], [x, -H - 1.5, -1.2], 0.08, 0.1, DARK);
   }
-  yard.then((f) => { const screen = f.make({}, { key: 'eye', vertexHead: GAZE.head, vertex: GAZE.body, head: GAZE.head, look: PICTURE }); const edge = Array.from({ length: 33 }, (_, i) => mix(-W, W, i / 32)); const g = new Craft(); g.plate([...edge.map((x) => [x, -lidAt(x)]), ...edge.slice(1, -1).reverse().map((x) => [x, lidAt(x)])], 0, 0, DARK, { sides: false }); const shape = g.heap.geometry(); return [-1, 1].map((s) => { const o = new THREE.Mesh(shape, screen); o.position.set(X, y, Z + s * 11.2); o.rotation.y = s > 0 ? 0 : PI; o.onBeforeRender = f.develop; return o; }); });
+  yard.then((f) => {
+    const screen = f.make({}, { key: 'eye', vertexHead: GAZE.head, vertex: GAZE.body, head: GAZE.head, look: PICTURE }); const edge = Array.from({ length: 33 }, (_, i) => mix(-W, W, i / 32));
+    const g = new Craft(); g.plate([...edge.map((x) => [x, -lidAt(x)]), ...edge.slice(1, -1).reverse().map((x) => [x, lidAt(x)])], 0, 0, DARK, { sides: false }); const shape = g.heap.geometry();
+    return [-1, 1].map((s) => { const o = new THREE.Mesh(shape, screen); o.position.set(X, y, Z + s * 11.2); o.rotation.y = s > 0 ? 0 : PI; o.onBeforeRender = f.develop; return o; });
+  });
 }

@@ -31,7 +31,7 @@ function tidy(b) {
 }
 
 // The light of a lantern on the wall behind it.
-class Glow extends Iron {
+export class Glow extends Iron {
   // r: how far it reaches to all sides, but not past the end of the wall; up: how much of that above the middle; out: distance from the wall.
   halo(f, u, v, r, color, out = 0.15, up = 1) {
     this.room(4, 6); const c = wood(color); const a0 = Math.max(-1, -u / r); const a1 = Math.min(1, (f.len - u) / r);

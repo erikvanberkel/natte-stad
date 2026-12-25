@@ -47,6 +47,7 @@ export const LANDMARK = {
 };
 // The ship comes last: it lies in a group of its own, which the view lets ride on the water.
 export function buildShip(solid, root) {
-  const y = open(); yard = null; landings(y); const afloat = new Yard(); afloat.prints = y.prints; const { cargo, ends } = ship(afloat); moorings(y, ends); y.then((f) => y.stacks.meshes(f, y.prints)); afloat.then((f) => cargo.meshes(f, y.prints));
+  const y = open(); yard = null; landings(y); const afloat = new Yard(); afloat.prints = y.prints; const { cargo, ends } = ship(afloat); moorings(y, ends); y.then((f) => y.stacks.meshes(f, y.prints));
+  afloat.then((f) => cargo.meshes(f, y.prints));
   const group = new THREE.Group(); afloat.build(root, y.build(root), group); root.add(group); return group;
 }

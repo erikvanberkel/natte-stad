@@ -190,9 +190,10 @@ export class Patch {
   band(f, w, near) { const a = this.cut((p, u, v) => f(p, u, v) - w, near); const b = this.cut((p, u, v) => -f(p, u, v) - w, near); return this.mark((t) => (t[3] & a && t[3] & b ? -1 : 1)); }
   // A shut line: cut here too, and every point remembers how far away the nearest one is. Lines that meet go on different channels.
   line(f, channel = 0, near = ALL) { this.cut(f, near); this.lines[channel].push([f, near]); }
-  normal(i) {
-    if (this.N[i]) return this.N[i]; const [u0, u1, v0, v1] = this.lim; const e = 0.005; const u = this.U[i]; const v = this.V[i]; const at = this.at; const a = Math.max(u0, u - e); const b = Math.min(u1, u + e);
-    let n = cross(sub(at(b, v), at(a, v)), sub(at(u, Math.min(v1, v + e)), at(u, Math.max(v0, v - e)))); if (Math.hypot(...n) < 3e-7) n = cross(sub(at(b, v - 0.05), at(a, v - 0.05)), sub(at(u, v), at(u, v - 0.05))); if (Math.abs(this.P[i][0]) < 1e-5) n[0] = 0; return this.N[i] = unit(n); // no crease where the two halves meet
+  // hold: glass has no part in the bends along its edges, so it takes its direction from between these two lines.
+  normal(i, hold) {
+    if (this.N[i] && !hold) return this.N[i]; const [u0, u1, v0, v1] = this.lim; const e = 0.005; const u = this.U[i]; const v = hold ? Math.min(hold[1], Math.max(hold[0], this.V[i])) : this.V[i]; const at = this.at; const a = Math.max(u0, u - e); const b = Math.min(u1, u + e);
+    let n = cross(sub(at(b, v), at(a, v)), sub(at(u, Math.min(v1, v + e)), at(u, Math.max(v0, v - e)))); if (Math.hypot(...n) < 3e-7) n = cross(sub(at(b, v - 0.05), at(a, v - 0.05)), sub(at(u, v), at(u, v - 0.05))); if (Math.abs(this.P[i][0]) < 1e-5) n[0] = 0; n = unit(n); return hold ? n : this.N[i] = n; // no crease where the two halves meet
   }
   // Turns edges between alike pieces round where that gets rid of slivers and folds.
   tidy() {
@@ -209,10 +210,10 @@ export class Patch {
   // The triangles whose bits pass. Call it only when all cuts are made.
   pieces(pass) { if (!this.by) { this.by = new Map(); for (const t of this.T) { const l = this.by.get(t[3]); if (l) l.push(t); else this.by.set(t[3], [t]); } } return [...this.by].filter(([m]) => pass(m)).flatMap(([, l]) => l); }
   // Adds the pieces whose bits pass, and the same mirrored unless single. move shifts a point (it also gets the normal), flip turns the surface inside out, above: only what lies above this line.
-  emit(skin, pass, o, { move, flip = false, single = false, above = -1 } = {}) {
+  emit(skin, pass, o, { move, flip = false, single = false, above = -1, hold } = {}) {
     const from = skin.size; const start = skin.i.length; const k = new Int32Array(this.P.length).fill(-1); const f = flip ? -1 : 1;
     const far = (l, i) => { let m = 9; const u = this.U[i]; const v = this.V[i]; for (const [g, [u0, u1, v0, v1]] of l) if (u > u0 && u < u1 && v > v0 && v < v1) m = Math.min(m, Math.abs(g(this.P[i], u, v))); return m; };
-    const get = (i) => { if (k[i] < 0) { const n = this.normal(i); const p = move ? move(this.P[i], n) : this.P[i]; k[i] = skin.vert(p, flip ? [-n[0], -n[1], -n[2]] : n, o, o.paint ? far(this.lines[0], i) : 9, o.paint ? far(this.lines[1], i) : 9); } return k[i]; };
+    const get = (i) => { if (k[i] < 0) { const n = this.normal(i, hold); const p = move ? move(this.P[i], n) : this.P[i]; k[i] = skin.vert(p, flip ? [-n[0], -n[1], -n[2]] : n, o, o.paint ? far(this.lines[0], i) : 9, o.paint ? far(this.lines[1], i) : 9); } return k[i]; };
     const { V } = this; for (const t of this.pieces(pass)) { if (V[t[0]] < above || V[t[1]] < above || V[t[2]] < above) continue; if (flip) skin.tri(get(t[0]), get(t[2]), get(t[1])); else skin.tri(get(t[0]), get(t[1]), get(t[2])); }
     if (!single) skin.mirror(from, start);
   }

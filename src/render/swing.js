@@ -9,17 +9,20 @@ const DIR = Array.from({ length: PANELS }, (_, k) => { const a = (k / PANELS) * 
 // How far each strip leans out when nothing happens.
 const FLARE = DIR.map(([x, z], k) => { const s = (SKIRT + k) * 3; const h = (HEM + k) * 3; return [atan2((REST[h] - REST[s]) * x + (REST[h + 2] - REST[s + 2]) * z, UP), atan2(0.05 * x * x + 0.028 * z * z, LOW)]; });
 const LEG = [[0.55, 0.085], [1, 0.072], [1.35, 0.062]]; // places down the leg, 1 is the knee, and how thick it is there
-const legs = new Float64Array(LEG.length * 2 * 3);
+const legs = new Float64Array(LEG.length * 2 * 3); const bent = [0, 0];
 
 export class Skirt {
   constructor() { this.a = Float64Array.from({ length: PANELS * 2 }, (_, i) => FLARE[i >> 1][i & 1]); this.v = new Float64Array(PANELS * 2); this.free = new Float64Array(PANELS * 2); }
   reset() { for (let i = 0; i < PANELS * 2; i++) { this.a[i] = FLARE[i >> 1][i & 1]; this.v[i] = 0; } }
   // On a seat the cloth lies round the thighs, over and under them. how: how much of that, on top of how it hangs.
+  // Pulled over a bent hip it lies closer to the leg, and what one sits on stays behind.
   sit(q, p, how = 1) {
+    const h = HIPS * 4; turned(W, q, h, 0, 1, 0); const hx = W[0]; const hy = W[1]; const hz = W[2]; for (let l = 0; l < 2; l++) { turned(V, q, (THIGH + l * LEGS) * 4, 0, 1, 0); bent[l] = clamp(1 - V[0] * hx - V[1] * hy - V[2] * hz, 0, 1); }
     for (let k = 0; k < PANELS; k++) {
-      const left = clamp(0.5 + DIR[k][0] * 0.8, 0, 1); middle(Q, 8, q, (THIGH + LEGS) * 4, q, THIGH * 4, left);
+      const left = clamp(0.5 + DIR[k][0] * 0.8, 0, 1); const b0 = bent[0] * left + bent[1] * (1 - left); const along = 1 - 0.45 * b0 * max(0, -DIR[k][1]); middle(Q, 8, q, (THIGH + LEGS) * 4, q, THIGH * 4, left); middle(Q, 8, q, h, Q, 8, along);
       for (let b = SKIRT + k; b <= HEM + k; b += HEM - SKIRT) {
-        const i = b * 3; W[0] = W[1] = W[2] = 0; for (let l = 0; l < 2; l++) { const t = THIGH + l * LEGS; const o = t * 3; const share = l ? 1 - left : left; turned(V, q, t * 4, REST[i] - REST[o], REST[i + 1] - REST[o + 1], REST[i + 2] - REST[o + 2]); for (let j = 0; j < 3; j++) W[j] += (p[o + j] + V[j]) * share; }
+        const i = b * 3; turned(W, q, h, REST[i] - REST[0], REST[i + 1] - REST[1], REST[i + 2] - REST[2]); for (let j = 0; j < 3; j++) W[j] = (p[j] + W[j]) * (1 - along);
+        for (let l = 0; l < 2; l++) { const t = THIGH + l * LEGS; const o = t * 3; const share = (l ? 1 - left : left) * along; turned(V, q, t * 4, (REST[i] - REST[o]) * (1 - 0.2 * b0), REST[i + 1] - REST[o + 1], (REST[i + 2] - REST[o + 2]) * (1 - 0.45 * b0)); for (let j = 0; j < 3; j++) W[j] += (p[o + j] + V[j]) * share; }
         for (let j = 0; j < 3; j++) p[i + j] += (W[j] - p[i + j]) * how; middle(q, b * 4, q, b * 4, Q, 8, how);
       }
     }

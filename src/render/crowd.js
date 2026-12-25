@@ -34,7 +34,7 @@ export function paint(data, row, slot, hex) { C.setHex(hex); const o = row * WID
 export class Crowd {
   // rows: where everybody's numbers go; rows from `first` on are free.
   constructor(scene, q, rows, shade, first, room) {
-    this.rows = rows; this.shade = shade; this.levels = LEVELS.map((m) => m * q.detail); this.cam = null; this.free = []; for (let i = rows.data.length / WIDTH / 4 - 1; i >= first; i--) this.free.push(i); this.bodies = new Map(); this.frame = 0;
+    this.rows = rows; this.shade = shade; this.levels = LEVELS.map((m) => m * Math.sqrt(q.detail)); this.cam = null; this.free = []; for (let i = rows.data.length / WIDTH / 4 - 1; i >= first; i--) this.free.push(i); this.bodies = new Map(); this.frame = 0;
     const { sheets, faces } = wardrobe(L); const map = new THREE.DataTexture(faces.data, faces.n, faces.rows, THREE.RGBAFormat, THREE.FloatType); map.needsUpdate = true;
     const material = peopleMaterial(rows, { cloth: reliefTexture(crowdMaps()), stuff: STUFF, size: STUFF.map(() => [1, 1]), faces: { map, from: faces.from, n: faces.n }, glow: [L.vest] });
     const geo = sheets.build([...LEVELS.flatMap((_, level) => KITS.map((parts) => ({ level, parts }))), { level: LEVELS.length, parts: FAR }]);
