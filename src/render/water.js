@@ -51,7 +51,7 @@ const HEAD = /* glsl */`
       return hit;
     }
   #endif
-  vec2 gSlope; float gWide, gWeed, gFar;
+  vec2 gSlope; float gWide, gWeed, gFar, gFine;
   // Rings where drops fall.
   vec2 rings(vec2 p) {
     vec2 sum = vec2(0.);
@@ -72,6 +72,7 @@ const LOOK = /* glsl */`
   vec2 s1 = texture2D(uWaves, P / 31. + uTime * vec2(.010, .004)).xy, s2 = texture2D(uWaves, mat2(.8, .6, -.6, .8) * P / 9.7 - uTime * vec2(.017, -.011)).xy, s3 = texture2D(uWaves, mat2(.3, -.95, .95, .3) * P / 3.1 + uTime * vec2(.031, .022)).xy;
   gSlope = s1 * mix(.012, .13, rough) + s2 * mix(.045, .1, rough) + s3 * mix(.05, .07, rough) * (.6 + .8 * vnoise(P * .07 + uTime * .05));
   if (uRain > .02 && gFar < 60.) gSlope += rings(P) * uRain * .16 / (1. + gFar * .06);
+  vec2 ax = dFdx(gSlope), ay = dFdy(gSlope); gFine = min(dot(ax, ax) + dot(ay, ay), .1); // waves too small for a pixel do not sparkle: they widen the shine and smear what is mirrored
   vec3 body = mix(vec3(.036, .046, .026), vec3(.022, .036, .038), rough); gWeed = 0.;
   #ifndef RIVER
     // Duckweed and fallen leaves gather along the banks of still water.
@@ -100,7 +101,7 @@ export function waterMaterial(wave, map, kind, pond, city) {
       .replace('#include <common>', `#include <common>${HEAD}`)
       .replace('#include <color_fragment>', LOOK)
       // Far away the waves are too small to see and only make the shine wider.
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(mix(.07, .3, smoothstep(10., 260., gFar)), .85, gWeed);')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(mix(.07, .3, smoothstep(10., 260., gFar)), .85, gWeed); roughnessFactor = pow(pow(roughnessFactor, 4.) + min(.32 * gFine, .18), .25);')
       .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(-gSlope.x * (1. - gWeed), 1., -gSlope.y * (1. - gWeed), 0.)).xyz);')
       .replace('#include <aomap_fragment>', 'if (uMirrorOn > .5) reflectedLight.indirectSpecular = vec3(0.);')
       .replace('#include <opaque_fragment>', `
@@ -113,8 +114,8 @@ export function waterMaterial(wave, map, kind, pond, city) {
           #endif
           // The light on something upright, going by the light on the water. d: the way it faces.
           #define UPRIGHT(d) ((reflectedLight.directDiffuse * clamp(dot(d, uSunAt.xz) / max(uSunAt.y, .1), .3, 2.) + reflectedLight.indirectDiffuse * .6) / max(diffuseColor.rgb, vec3(.01)))
-          vec4 seen = uMM * vec4(vW + r * run, 1.); vec2 at = seen.xy / seen.w; float smear = .003 + .012 * smoothstep(20., 300., gFar); vec3 sky = vec3(0.);
-          float grain = fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(.06711, .00584)))); for (int k = 0; k < 4; k++) sky += min(texture2D(uMirror, at + vec2(0., (float(k) - 2. + grain) * smear)).rgb, vec3(4.)); sky *= .25;
+          vec4 seen = uMM * vec4(vW + r * run, 1.); vec2 at = seen.xy / seen.w; float smear = .003 + .012 * smoothstep(20., 300., gFar) + min(.4 * sqrt(gFine) * run / (gFar + run), .03); vec3 sky = vec3(0.);
+          float blur = log2(max(smear * float(textureSize(uMirror, 0).y), 1.)); for (int k = 0; k < 5; k++) sky += min(textureLod(uMirror, at + vec2(0., (float(k) - 2.) * smear), blur).rgb, vec3(4.)); sky *= .2;
           vec2 rim = abs(at - .5); sky = mix(sky, radiance, smoothstep(.4, .5, max(rim.x, rim.y))); // what the mirror does not show is mostly sky
           #ifndef POND
             if (gWide < 16.) {

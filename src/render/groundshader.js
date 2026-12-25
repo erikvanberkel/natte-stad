@@ -165,8 +165,8 @@ export function groundMaterial({ map = null, city = null, pave, over = false }) 
           vec3 V = normalize(vViewPosition); float ndv = clamp(dot(normalize(vNormal), V), 0., 1.), fres = .035 + .965 * pow(1. - ndv, 5.), d = 1. - gPud;
           vec2 uvm = vMir.xy / vMir.w, wob = gTilt * .035 + gRip * .012 + (st2.zw - .5) * .012 * d; float sm = mix(.004, .05, d); vec3 r = vec3(0.);
           // Rough wet paving smears lights downwards, puddles stay sharp.
-          for (int q = 0; q < 6; q++) { float o = (float(q) - 2.5) / 2.5; r += min(texture2D(uMirror, uvm + wob + vec2((h12(P * 23. + float(q)) - .5) * sm * .12, o * sm)).rgb, vec3(1.6)); }
-          outgoingLight = mix(outgoingLight, r / 6. * mix(1., gShade, .5), clamp(mix(fres * .72 + .035, fres * 1.1 + .13, gPud), 0., .9) * gSoak);
+          float blur = log2(max(.25 * sm * float(textureSize(uMirror, 0).y), 1.)); for (int q = -4; q < 5; q++) r += min(textureLod(uMirror, uvm + wob + vec2(0., float(q) * .25 * sm), blur).rgb, vec3(1.6));
+          outgoingLight = mix(outgoingLight, r / 9. * mix(1., gShade, .5), clamp(mix(fres * .72 + .035, fres * 1.1 + .13, gPud), 0., .9) * gSoak);
         }
         #include <opaque_fragment>`);
   };

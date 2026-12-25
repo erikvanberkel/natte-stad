@@ -91,7 +91,7 @@ export class View {
     this.heli = heliMesh(this.solid); this.heli.visible = false; s.add(this.heli);
     this.cable = craneRig(); s.add(this.cable.g);
 
-    if (this.q.mirror) { this.mirror = new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType, generateMipmaps: false }); U.mirror.value = this.mirror.texture; }
+    if (this.q.mirror) { this.mirror = new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }); U.mirror.value = this.mirror.texture; }
     U.mirrorOn.value = this.q.mirror ? 1 : 0;
 
     this.yaw = Math.PI * 0.75; this.pitch = 0.16; this.idle = 9; this.dist = 5; this.shake = 0; this.fov = 62; this.t = 0; this.mode = 'title'; this.chase = new Chase();
