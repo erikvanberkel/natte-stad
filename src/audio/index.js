@@ -23,7 +23,7 @@ const CROWD = { siren: 1.1 }; // how loud several of a kind get together, compar
 const DESK = {
   rain: 0.25, roof: 0.29, canopy: 0.41, city: 0.2, quay: 0.25, wind: 0.5, // the weather and the town
   own: 0.95, spray: 0.44, road: 0.41, skid: 0.59, dirt: 0.49, scrape: 0.6, gears: 0.66, ticks: 0.38, winch: 0.6, // your own vehicle, and your own crane
-  engine: 1.15, tyres: 0.94, siren: 0.56, horn: 0.8, tram: 0.75, heli: 0.8, jet: 0.75, fire: 0.77, line: 0.85, call: 0.62, // everybody else
+  engine: 1.15, tyres: 0.94, siren: 0.56, horn: 0.8, tram: 0.75, heli: 0.8, jet: 0.75, fire: 0.77, line: 1, call: 0.62, // everybody else
   step: 0.62, grass: 0.62, gravel: 0.62, deck: 0.62, ui: 1.2, coin: 0.77, collect: 0.65, clear: 0.76, heat: 0.79, win: 0.79, lose: 0.79, start: 0.53, wiper: 0.78, door: 0.9, // one at a time; 1 if not here
   hit: 1.3, dent: 1.3, kerb: 1.2, crash: 1.55, boom: 2.4, rocket: 1.3, splash: 0.9, bell: 0.79, gull: 3, ship: 0.8,
 };
@@ -218,7 +218,8 @@ export class Audio {
     const lean = game.cutscene ? 1 : 0.25; ear.x = p.x + (cam.x - p.x) * lean; ear.z = p.z + (cam.z - p.z) * lean; ear.y = p.y + 1.6; ear.yaw = view.facing ?? view.yaw; const src = v ?? p; ear.vx = game.cutscene ? 0 : src.vx; ear.vz = game.cutscene ? 0 : src.vz;
     if (this.every('place', 0.25, 0.3)) { this.around = enclosure(game.city, ear.x, ear.z); this.water = waterside(game.city, ear.x, ear.z); }
     const line = playing ? game.story?.line ?? null : this.line; if (line !== this.line) this.read(line); this.talking(playing);
-    knobs.world.to(playing ? (line ? 0.75 : 1) : 0, 0.05); knobs.talk.to(playing ? 1 : 0, 0.03); knobs.air.to(playing ? 1 : 0.7, 0.2); knobs.pane.to(car && playing ? SHUT : OPEN, 0.09); knobs.send.to(0.04 + this.around * 0.3, 0.3);
+    // While somebody has something to say, the rest of the city keeps it down.
+    const loud = playing ? (line ? 0.5 : 1) : 0; knobs.world.to(loud, loud && knobs.world.v ? 0.2 : 0.05); knobs.talk.to(playing ? 1 : 0, 0.03); knobs.air.to(playing && !line ? 1 : 0.7, 0.2); knobs.pane.to(car && playing ? SHUT : OPEN, 0.09); knobs.send.to(0.04 + this.around * 0.3, 0.3);
 
     this.weather(game, p, car, rain, playing);
     if (playing) { this.driving(game, v, car, rain); this.crane(game.crane, p.state === 'crane'); this.others(game, p, v, rain); this.walking(game, p); }
@@ -226,7 +227,7 @@ export class Audio {
     // The radio plays in cars, the title screen gets the slow station, and trouble brings its own band.
     const title = view.mode === 'title'; const station = title ? 0 : this.station; const { level, seen, unseen } = game.heat;
     const tune = (title || car) && STATIONS[station].bpm ? station : playing && level > 0 && !p.out ? { level, seen: seen || unseen < 1.5 } : null;
-    this.radio.update(tune, this.vol.music * (line ? 0.4 : 1) * (title ? 1.4 : playing ? 1 : 0.35));
+    this.radio.update(tune, this.vol.music * (line ? 0.24 : 1) * (title ? 1.4 : playing ? 1 : 0.35));
   }
   weather(game, p, car, rain, playing) {
     const open = p.brolly && !car && playing; const day = smooth(5, 8, game.clock) * (1 - smooth(20, 23.5, game.clock));
