@@ -29,8 +29,8 @@ const fx = {
 function boot() {
   game = new Game({ fx, save: store.get('nattestad.save', null) });
   game.story.intro = false;
-  while (audio.prepare(50) && !audio.ready('rain')); // the slow ones, while the loading screen is up
   view = new View($('view'), game, opts.quality); ui = new UI(game); input = new Input($('view'), opts);
+  while (audio.prepare(50) && !audio.ready('rain')); // the slow ones, while the loading screen is up and the graphics card is busy
   $('bContinue').hidden = !store.get('nattestad.save', null); if (!$('bContinue').hidden) $('bNew').textContent = 'New game';
   addEventListener('resize', () => view.resize()); ui.section('title'); $('load').classList.add('gone'); requestAnimationFrame(frame);
   if (query.has('debug')) window.NS = { game, view, ui, input, audio, opts, act, get state() { return state; } };

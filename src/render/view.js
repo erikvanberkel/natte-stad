@@ -78,8 +78,10 @@ export class View {
     this.yaw = Math.PI * 0.75; this.pitch = 0.16; this.idle = 9; this.dist = 5; this.shake = 0; this.fov = 62; this.t = 0; this.mode = 'title'; this.chase = new Chase();
     this.pos = new THREE.Vector3(); this.look = new THREE.Vector3(); this.rainNow = 0.1; this.hurt = 0;
     if (this.q.bloom) this.post = new Post(r, this.q.samples);
-    this.resize();
+    this.resize(); this.prepare();
   }
+  // Hands every shader over at once. The driver translates them side by side; otherwise each has to wait until something shows that needs it.
+  prepare() { this.update(0, {}); this.r.setRenderTarget(this.post?.scene ?? null); this.r.compile(this.scene, this.cam); this.r.setRenderTarget(null); }
   makeCrane() {
     const m = new THREE.MeshStandardMaterial({ color: 0x24292c, roughness: 0.5 }); const y = new THREE.MeshStandardMaterial({ color: 0xf2b632, roughness: 0.5 });
     const g = new THREE.Group(); const trolley = new THREE.Mesh(new THREE.BoxGeometry(5, 0.8, 3), y); const spreader = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.3, 1.8), y);
