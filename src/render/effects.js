@@ -1,7 +1,7 @@
 // Rain, particles, light glows, skid marks, markers and the odd firework.
 import * as THREE from 'three';
 import { U } from './materials.js';
-import { radialTexture } from './citymesh.js';
+import { radialTexture } from './textures.js';
 import { CURB, WATER_Y } from '../world/layout.js';
 
 export class Rain {
