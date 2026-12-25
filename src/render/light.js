@@ -141,7 +141,7 @@ const OPEN = () => pass(/* glsl */`
   }`, {});
 
 // ---- maps worked out here ----
-const CLOSED = new Set(['oud', 'centrum', 'kop', 'zuid', 'gracht']); // kinds of block with courtyards that no street lamp reaches
+const CLOSED = new Set(['oud', 'zuid', 'gracht']); // kinds of block with courtyards that no street lamp reaches
 // The four nearest lamps of every spot, by number, counted from one.
 function lampMap(city, heads) {
   const { front, plot, W, H } = city; const { w, h, x0, z0 } = city.kerb; const near = new Float32Array(w * h * 4); const far = new Float32Array(w * h * 4).fill(REACH);

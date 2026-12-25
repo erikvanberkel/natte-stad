@@ -1,5 +1,6 @@
 // The river, the canals and the pond. Canals lie nearly still, the river is choppier the farther you get from the quay.
 import * as THREE from 'three';
+import { hullOf } from './boats.js';
 import { NOISE, U } from './materials.js';
 import { paint, painter } from './painter.js';
 import { CURB, WATER_Y, WORLD } from '../world/surface.js';
@@ -8,7 +9,11 @@ const TOP = (CURB - WATER_Y).toFixed(2); // from the water to the top of the qua
 
 // What lies or stands in the river, as boxes: the middle, the way it lies, half its length and width, the height of its top and of the edge between
 // the colours of its foot and its side, and how round its ends are (1.45: not at all). The street mirror shows nothing below the street, so the water paints that part of them itself.
-const houseboats = (city) => city.landmarks.filter((l) => l.kind === 'houseboat').map((l) => ({ x: l.x, z: l.z, yaw: l.yaw, long: 9.9, wide: 2.6, top: 3.7, edge: 1.1, round: 1.18, foot: 0x17191b, side: l.color }));
+const PIER = { yaw: 0, foot: 0x3c4234, side: 0x9a978c, edge: 0.5, round: 1.2 };
+const hulls = (city) => [
+  ...city.landmarks.filter((l) => l.kind === 'houseboat').map(hullOf), { x: -365, z: 50, yaw: 0, long: 49, wide: 8.9, top: 22, edge: 1, round: 1.2, foot: 0x7c2a22, side: 0x1c3148 }, // the ship
+  { ...PIER, x: 40, z: -38, long: 19, wide: 3.2, top: 2.35 }, { ...PIER, x: -430, z: -77, long: 15, wide: 2.7, top: 1.2 }, { ...PIER, x: -430, z: 55, long: 15, wide: 2.7, top: 1.2 }, // under the bridges
+];
 
 // Slopes of small waves in all sorts of sizes, mostly running with the wind. Repeats without a seam. Returns the function that paints them.
 export function waves(renderer, size = 512) {
@@ -84,7 +89,7 @@ const LOOK = /* glsl */`
 export function waterMaterial(wave, map, kind, pond, city) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.1, metalness: 0 }); const own = { uWaves: { value: wave }, uField: { value: map.field }, uMapAt: { value: new THREE.Vector4(WORLD.minX, WORLD.minZ, map.w, map.h) } };
   if (kind === 'RIVER') {
-    const all = houseboats(city); m.defines.HULLS = all.length; const c = new THREE.Color();
+    const all = hulls(city); m.defines.HULLS = all.length; const c = new THREE.Color();
     Object.assign(own, { uHullAt: { value: all.map((o) => new THREE.Vector4(o.x, o.z, Math.cos(o.yaw), Math.sin(o.yaw))) }, uHull: { value: all.map((o) => new THREE.Vector4(o.long, o.wide, o.top, o.edge)) }, uFoot: { value: all.map((o) => { c.set(o.foot); return new THREE.Vector4(c.r, c.g, c.b, o.round); }) }, uSide: { value: all.map((o) => new THREE.Color(o.side)) } });
   }
   m.defines = { ...m.defines, [kind]: '' }; if (pond) own.uPond = { value: new THREE.Vector4(pond.x, pond.z, pond.rx, pond.rz) };

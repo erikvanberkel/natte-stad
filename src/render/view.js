@@ -10,6 +10,7 @@ import { paving } from './paving.js';
 import { waves } from './water.js';
 import { VehicleView, heliMesh } from './vehicles.js';
 import { PeopleView } from './people.js';
+import { craneRig } from './landmarks.js';
 import { PropsView } from './props.js';
 import { surroundings } from './surroundings.js';
 import { Rain, Particles, Lights, Skids } from './effects.js';
@@ -78,7 +79,7 @@ export class View {
     const sun = this.sun = new THREE.DirectionalLight(0xffffff, 2); sun.castShadow = true; sun.shadow.mapSize.set(this.q.shadow, this.q.shadow);
     Object.assign(sun.shadow.camera, { left: -NEAR / 2, right: NEAR / 2, top: NEAR / 2, bottom: -NEAR / 2, near: 10, far: 420 }); sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.05; s.add(sun, sun.target);
     this.head = new THREE.SpotLight(0xfff0d0, 0, 55, 0.62, 0.7, 1.3); s.add(this.head, this.head.target);
-    this.solid = solidMaterial(); this.props = new PropsView(s, game.city, this.solid); this.town = new TownLight(game.city, r, this.q, this.props.lamps);
+    this.solid = solidMaterial(); this.props = new PropsView(s, game.city, this.solid, this.q); this.town = new TownLight(game.city, r, this.q, this.props.lamps);
     this.rainNow = 0.1; this.daylight(0); this.hand(s);
 
     this.city = yield* buildCityMeshes(game.city, this.solid, this.q, this.art, (o) => this.hand(o));
@@ -87,7 +88,7 @@ export class View {
     yield [0.82, 'Opening the sluices'];
     this.rain = new Rain(s, this.q.rain, game.city); this.particles = new Particles(s); this.lights = new Lights(s, game.city, this.town.shine); this.skids = new Skids(s); this.markers = new Markers(s, game.city, this.town.shine);
     this.heli = heliMesh(this.solid); this.heli.visible = false; s.add(this.heli);
-    this.cable = this.makeCrane();
+    this.cable = craneRig(); s.add(this.cable.g);
 
     if (this.q.mirror) { this.mirror = new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType, generateMipmaps: false }); U.mirror.value = this.mirror.texture; }
     U.mirrorOn.value = this.q.mirror ? 1 : 0;
@@ -100,12 +101,6 @@ export class View {
   // Hands over the shaders of o. The driver translates them side by side while we go on building; without this each has to wait until something
   // shows that needs it.
   hand(o) { this.r.setRenderTarget(this.post.scene); this.r.compile(o, this.cam, this.scene); this.r.setRenderTarget(null); }
-  makeCrane() {
-    const m = new THREE.MeshStandardMaterial({ color: 0x24292c, roughness: 0.5 }); const y = new THREE.MeshStandardMaterial({ color: 0xf2b632, roughness: 0.5 });
-    const g = new THREE.Group(); const trolley = new THREE.Mesh(new THREE.BoxGeometry(5, 0.8, 3), y); const spreader = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.3, 1.8), y);
-    const ropes = [0, 1, 2, 3].map(() => new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1, 5), m)); g.add(trolley, spreader, ...ropes); for (const o of g.children) o.castShadow = true; this.scene.add(g);
-    return { g, trolley, spreader, ropes };
-  }
   resize() {
     const w = window.innerWidth; const h = window.innerHeight;
     this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix();
@@ -226,7 +221,7 @@ export class View {
     this.emit(dt); this.particles.update(dt, this.pxH); this.markers.update(g, T, c.position, this.night); this.lights.update(g, this.props, this.night, c.position, T, dt, this.pxH, this.particles.flashes); this.skids.update(g); this.rain.update(c, dt, this.rainNow, this.pxH);
     const v = p.vehicle; this.head.intensity = v?.alive ? (v.spec.bike ? 25 : 130) * Math.max(0, this.night - 0.15) : 0; if (v) { this.head.position.set(v.x + v.sin * v.spec.l * 0.4, v.y + 0.9, v.z + v.cos * v.spec.l * 0.4); this.head.target.position.set(v.x + v.sin * 20, v.y - 0.3, v.z + v.cos * 20); }
     const h = g.police.heli; this.heli.visible = !!h; if (h) { this.heli.position.set(h.x, h.y, h.z); this.heli.rotation.set(0.12, h.yaw, 0, 'YXZ'); this.heli.userData.rotor.rotation.y = T * 34; }
-    const k = this.cable; const cr = g.crane; const L = 30.4 - cr.hook; k.trolley.position.set(cr.x, 30.6, cr.z); k.spreader.position.set(cr.x + cr.sx, cr.hook + 0.15, cr.z + cr.sz); k.ropes.forEach((r, i) => { const ox = i % 2 ? 1 : -1; const oz = i < 2 ? 0.7 : -0.7; r.position.set(cr.x + ox + cr.sx / 2, cr.hook + L / 2 + 0.2, cr.z + oz + cr.sz / 2); r.scale.y = L; r.rotation.set(-Math.atan2(cr.sz, L), 0, Math.atan2(cr.sx, L)); });
+    this.cable.update(g.crane, p.state === 'crane' ? this.cam.position : null);
     this.city.ship.position.y = WATER_Y + Math.sin(T * 0.5) * 0.12;
     this.hurt = Math.max(0, this.hurt - dt * 1.4);
     const { glow, lift, hurt, grey } = this.post.set; lift.value = lerp(0.84, 1, smooth(0, 0.7, this.night)); hurt.value = this.hurt; grey.value = damp(grey.value, p.out ? 0.85 : 0, 3, dt); glow.value = 0.1 + this.night * 0.12;
