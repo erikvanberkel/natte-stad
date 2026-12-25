@@ -108,11 +108,12 @@ const COLOR = /* glsl */`
   #endif
   if (painted) { float worn = smoothstep(.62, .3, st2.w + (a.gap - .15) * .6); a.color = mix(vec3(.1), a.color, .55 + .45 * worn); }
   // Leaves: a few in every handbreadth, wherever trees drop them. Some have lobes, like those of a plane tree, others end in a point.
+  #ifndef OVER
   if (leaves > .02) {
     float fade = smoothstep(.09, .03, px); a.color = mix(a.color, vec3(.24, .12, .03), leaves * .1 * (1. - fade));
     if (fade > 0.) for (int q = 0; q < 2; q++) {
-      float big = q == 0 ? 4.1 : 5.7; vec2 g = P * big + float(q) * 31.7, i = floor(g), u = fract(g) - .5; if (h12(i) > leaves * .62) continue;
-      float r = h12(i + 41.), r2 = h12(i + 83.), an = r * 6.283, d, rib; vec2 Y = vec2(sin(an), cos(an)), X = vec2(Y.y, -Y.x); u -= (vec2(r2, h12(i + 17.)) - .5) * .28; if (dot(u, u) > .17) continue;
+      float big = q == 0 ? 4.1 : 5.7; vec2 g = P * big + float(q) * 31.7, i = floor(g), u = fract(g) - .5; if (h12(i) > .62 * textureLod(uAround, ((i + .5 - float(q) * 31.7) / big - uMapAt.xy + .5) / uMapAt.zw, 0.).g) continue;
+      float r = h12(i + 41.), r2 = h12(i + 83.), an = r * 6.283, d, rib; vec2 Y = vec2(sin(an), cos(an)), X = vec2(Y.y, -Y.x); u -= (vec2(r2, h12(i + 17.)) - .5) * .13; if (dot(u, u) > .19) continue;
       vec2 v = vec2(dot(u, X), dot(u, Y));
       if (r2 > .45) { v.y += .06; float k = abs(atan(v.x, v.y)), lobe = abs(fract(k / .98 + .5) - .5) * 2.; d = length(v) - mix(.33, .19, pow(lobe, .75)) * mix(1., .5, k / 3.1416) - .011 * sin(k * 23.); rib = lobe * .49 * length(v); }
       else { float t = clamp((v.y + .3) / .62, 0., 1.); d = abs(v.x) - .16 * pow(sin(3.1416 * pow(t, .72)), .9) - .006 * sin(v.y * 95.); rib = min(abs(v.x), abs(fract((v.y - abs(v.x) * .9) * 11.) - .5) / 11. + .006); }
@@ -122,6 +123,7 @@ const COLOR = /* glsl */`
       a.color = mix(a.color, leaf, c); a.tilt = mix(a.tilt, X * sign(v.x) * .24 + u * .8, c); a.rough = mix(a.rough, .62, c); a.soak = mix(a.soak, .3, c); a.gap *= 1. - c;
     }
   }
+  #endif
   // Water stands in the gutter, in the tracks and wherever the ground has sunk a little.
   float sunk = st.y * .5 + st2.x * .5; gSoak = a.soak * uWet; gPud = dry ? 0. : smoothstep(.6, .7, sunk + low * .13 + tracks * .03) * smoothstep(.3, .75, a.soak) * uWet; gPud = max(gPud, dry ? 0. : a.gap * gSoak * .5 * smoothstep(.5, .7, sunk));
   a.color *= mix(1., .56, gSoak * .85) * mix(1., .8, gPud); gRough = mix(a.rough, mix(.4 + .2 * (a.rough - .8), .05, gPud), gSoak); gMetal = a.metal; gTilt = a.tilt * (1. - gPud);
