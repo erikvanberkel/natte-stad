@@ -1,11 +1,9 @@
 // Camera, daylight, the wet-street mirror and post-processing.
 import * as THREE from 'three';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { U, solidMaterial, skyMaterial } from './materials.js';
+import { TownLight } from './light.js';
+import { U, solidMaterial } from './materials.js';
+import { Post } from './post.js';
+import { AIR, cloudTexture, skyMaterial } from './sky.js';
 import { buildCityMeshes } from './citymesh.js';
 import { VehicleView, heliMesh } from './vehicles.js';
 import { PeopleView } from './people.js';
@@ -17,24 +15,28 @@ import { clamp, damp, dampAngle, lerp, smooth, wrapAngle } from '../core/util.js
 import { S, WATER_Y } from '../world/layout.js';
 import { Chase, fovFor } from './chase.js';
 
-// hour, sky top, horizon, sun colour, sun power, sky light, ground light, ambient power, night, glow, haze
+// A dry day. hour, sky top, horizon, sun colour, sun power, sky light, ground light, ambient power, night, glow round the sun, clouds in the sun, clouds in the shade
+const NIGHT = [0x08111f, 0x2b3444, 0xa8c2e6, 0.6, 0x5577a0, 0x34302f, 1.5, 1, 0x000000, 0x3a4658, 0x1b222e];
 const DAY = [
-  [0, 0x0a1826, 0x24323f, 0x9fc0e0, 0.6, 0x5a7ea2, 0x3a3634, 1.75, 1, 0x000000, 0x172634],
-  [5.4, 0x0d1d2e, 0x2a3a48, 0x9fc0e0, 0.6, 0x5a7ea2, 0x3a3634, 1.75, 1, 0x000000, 0x1b2b3a],
-  [7, 0x35506a, 0xb98f80, 0xffbc94, 1.2, 0x8099b4, 0x4a4542, 1.35, 0.55, 0x8a4a28, 0x70808e],
-  [9, 0x5f7a8e, 0xb0bec4, 0xfff0dc, 2.2, 0xb4c6d2, 0x6a6660, 1.5, 0.02, 0x3a2c1c, 0x9babb3],
-  [13, 0x64839a, 0xbdc9cc, 0xfff6e8, 2.7, 0xc0d0da, 0x706c64, 1.6, 0, 0x302818, 0xa6b5bb],
-  [15.8, 0x55728a, 0xbcb3a4, 0xffe2ba, 2.4, 0xa8bacb, 0x665e54, 1.5, 0.08, 0x5a3c22, 0x94a2aa],
-  [17.4, 0x2b455e, 0xb98474, 0xffae78, 1.45, 0x7793b2, 0x464244, 1.4, 0.55, 0x9a4a26, 0x5a6d80],
-  [18.6, 0x14283c, 0x5c5866, 0xb898a8, 0.8, 0x5c7ea6, 0x3b3735, 1.6, 0.93, 0x3a1c18, 0x2b3c4e],
-  [20, 0x0a1826, 0x24323f, 0x9fc0e0, 0.6, 0x5a7ea2, 0x3a3634, 1.75, 1, 0x000000, 0x172634],
-  [24, 0x0a1826, 0x24323f, 0x9fc0e0, 0.6, 0x5a7ea2, 0x3a3634, 1.75, 1, 0x000000, 0x172634],
+  [0, ...NIGHT],
+  [5.6, ...NIGHT],
+  [6.6, 0x24406a, 0xa07f86, 0xffa678, 1.2, 0x6f8db4, 0x46403f, 0.9, 0.6, 0x8a3c1c, 0xd08a78, 0x3c4460],
+  [7.6, 0x3a679a, 0xd9b296, 0xffbf90, 3.1, 0x8eabc8, 0x5c544c, 0.6, 0.12, 0x9a5226, 0xffcfae, 0x6b7690],
+  [10, 0x2f68a6, 0xc4d5de, 0xffecd2, 5.2, 0xa9c4da, 0x716a60, 0.42, 0, 0x4a3c28, 0xfff6ea, 0x8896a6],
+  [13, 0x2963a4, 0xc6d7e0, 0xfff4e4, 5.7, 0xaec8dc, 0x767066, 0.4, 0, 0x33302a, 0xffffff, 0x8d9caa],
+  [15.6, 0x2f629c, 0xd2cec2, 0xffdfb2, 5.1, 0xa2bcd4, 0x70675a, 0.42, 0.02, 0x6a4c2c, 0xfff0d6, 0x828d9c],
+  [17, 0x2a5080, 0xdeb491, 0xffb878, 3.6, 0x89a4c4, 0x5c5048, 0.62, 0.28, 0xa8602c, 0xffcb9e, 0x646b82],
+  [17.7, 0x1c3862, 0xcb8763, 0xff8e50, 2.3, 0x6d8ab2, 0x463e40, 0.85, 0.6, 0xb84c1e, 0xf29468, 0x474664],
+  [18.6, 0x10203e, 0x6a5260, 0xc08c90, 0.5, 0x5876a2, 0x353138, 1.1, 0.95, 0x5a2618, 0x84586a, 0x2a2e46],
+  [19.6, ...NIGHT],
+  [24, ...NIGHT],
 ];
-// detail: how far away small things stay visible, and how fine models are
+const NEAR = 116; // metres around you with exact shadows; beyond that light.js knows where the town casts its own
+// detail: how far away small things stay visible, and how fine models are. lamps: how many light one spot.
 export const QUALITY = {
-  high: { ratio: 1.5, samples: 4, shadow: 2048, mirror: 0.5, bloom: true, rain: 5200, lamps: 3, detail: 1 },
-  medium: { ratio: 1, samples: 4, shadow: 1536, mirror: 0.36, bloom: true, rain: 3200, lamps: 2, detail: 0.6 },
-  low: { ratio: 0.8, samples: 0, shadow: 1024, mirror: 0, bloom: false, rain: 1600, lamps: 0, detail: 0.3 },
+  high: { ratio: 1.5, samples: 4, shadow: 2048, mirror: 0.5, bloom: true, rain: 5200, lamps: 4, detail: 1 },
+  medium: { ratio: 1, samples: 4, shadow: 1536, mirror: 0.36, bloom: true, rain: 3200, lamps: 3, detail: 0.6 },
+  low: { ratio: 0.8, samples: 0, shadow: 1024, mirror: 0, bloom: false, rain: 1600, lamps: 2, detail: 0.3 },
 };
 
 export class View {
@@ -47,24 +49,25 @@ export class View {
     r.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.q.ratio));
     r.info.autoReset = false;
     const s = this.scene = new THREE.Scene();
-    s.fog = new THREE.FogExp2(0x8899a0, 0.0042);
+    s.fog = new THREE.Fog(0x000000); // light.js puts its own haze in the place of this one
     this.cam = new THREE.PerspectiveCamera(62, 1, 0.12, 2200); this.cam.layers.enable(1);
     this.mirrorCam = new THREE.PerspectiveCamera(); this.mirrorCam.layers.set(0);
 
     this.solid = solidMaterial();
     this.city = buildCityMeshes(game.city, this.solid, this.q, r);
     s.add(this.city.root);
-    this.sky = new THREE.Mesh(new THREE.SphereGeometry(1500, 32, 20), skyMaterial()); this.sky.frustumCulled = false; this.sky.renderOrder = -10; s.add(this.sky);
+    // Drawn after everything solid, so that only what shows of it costs anything.
+    AIR.uClouds.value = cloudTexture(r); this.sky = new THREE.Mesh(new THREE.SphereGeometry(1500, 32, 20), skyMaterial()); this.sky.frustumCulled = false; this.sky.renderOrder = 9; s.add(this.sky);
     this.envScene = new THREE.Scene(); this.envSky = new THREE.Mesh(new THREE.SphereGeometry(50, 24, 16), this.sky.material); this.around = surroundings(); this.envScene.add(this.envSky, this.around);
-    this.pmrem = new THREE.PMREMGenerator(r); this.envAt = -9;
+    this.pmrem = new THREE.PMREMGenerator(r); this.envAt = -9; this.envFoul = 0; s.environmentIntensity = 0.62;
 
     this.hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 1); s.add(this.hemi);
     const sun = this.sun = new THREE.DirectionalLight(0xffffff, 2); sun.castShadow = true; sun.shadow.mapSize.set(this.q.shadow, this.q.shadow);
-    Object.assign(sun.shadow.camera, { left: -75, right: 75, top: 75, bottom: -75, near: 10, far: 420 }); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.06; s.add(sun, sun.target);
-    this.lampLights = Array.from({ length: this.q.lamps }, () => { const l = new THREE.PointLight(0xffb060, 0, 20, 1.6); s.add(l); return l; });
+    Object.assign(sun.shadow.camera, { left: -NEAR / 2, right: NEAR / 2, top: NEAR / 2, bottom: -NEAR / 2, near: 10, far: 420 }); sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.05; s.add(sun, sun.target);
     this.head = new THREE.SpotLight(0xfff0d0, 0, 55, 0.62, 0.7, 1.3); s.add(this.head, this.head.target);
 
     this.vehicles = new VehicleView(s, this.solid, this.q); this.people = new PeopleView(s, this.q); this.props = new PropsView(s, game.city, this.solid);
+    this.town = new TownLight(game.city, r, this.q, this.props.lamps);
     this.rain = new Rain(s, this.q.rain); this.particles = new Particles(s); this.lights = new Lights(s, game.city); this.skids = new Skids(s); this.markers = new Markers(s, game.city);
     this.heli = heliMesh(this.solid); this.heli.visible = false; s.add(this.heli);
     this.cable = this.makeCrane();
@@ -74,28 +77,8 @@ export class View {
 
     this.yaw = Math.PI * 0.75; this.pitch = 0.16; this.idle = 9; this.dist = 5; this.shake = 0; this.fov = 62; this.t = 0; this.mode = 'title'; this.chase = new Chase();
     this.pos = new THREE.Vector3(); this.look = new THREE.Vector3(); this.rainNow = 0.8; this.hurt = 0;
-    this.compose();
+    if (this.q.bloom) this.post = new Post(r, this.q.samples);
     this.resize();
-  }
-  compose() {
-    if (!this.q.bloom) return;
-    const t = new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType, samples: this.q.samples });
-    const c = this.composer = new EffectComposer(this.r, t);
-    c.addPass(new RenderPass(this.scene, this.cam));
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.42, 0.7, 1.0); c.addPass(this.bloom);
-    c.addPass(new OutputPass());
-    this.grade = new ShaderPass({
-      uniforms: { tDiffuse: { value: null }, time: U.time, hurt: { value: 0 }, grey: { value: 0 } },
-      vertexShader: 'varying vec2 u; void main(){ u = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-      fragmentShader: `varying vec2 u; uniform sampler2D tDiffuse; uniform float time, hurt, grey;
-        float h(vec2 p){ return fract(sin(dot(p, vec2(12.9, 78.2))) * 43758.5); }
-        void main(){ vec2 q = u - .5; vec3 c = texture2D(tDiffuse, u).rgb; float l = dot(c, vec3(.3, .59, .11));
-          c = mix(vec3(l), c, 1.1); c = mix(c, c * vec3(.93, 1.0, 1.06), smoothstep(.5, .0, l) * .7); c = mix(c, c * vec3(1.05, 1.0, .94), smoothstep(.4, .9, l));
-          c *= 1. - dot(q, q) * .62; c += (h(u * 900. + fract(time)) - .5) * .022;
-          c = mix(c, vec3(.55, .08, .05), hurt * smoothstep(.18, .75, length(q)) * .7); c = mix(c, vec3(l) * vec3(.8, .92, 1.), grey);
-          gl_FragColor = vec4(c, 1.); }`,
-    });
-    c.addPass(this.grade);
   }
   makeCrane() {
     const m = new THREE.MeshStandardMaterial({ color: 0x24292c, roughness: 0.5 }); const y = new THREE.MeshStandardMaterial({ color: 0xf2b632, roughness: 0.5 });
@@ -106,7 +89,7 @@ export class View {
   resize() {
     const w = window.innerWidth; const h = window.innerHeight;
     this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix();
-    const p = this.r.getPixelRatio(); this.composer?.setPixelRatio(p); this.composer?.setSize(w, h);
+    const p = this.r.getPixelRatio(); this.post?.size(Math.floor(w * p), Math.floor(h * p));
     this.mirror?.setSize(Math.max(2, Math.floor(w * p * this.q.mirror)), Math.max(2, Math.floor(h * p * this.q.mirror)));
     this.pxH = h * p;
   }
@@ -116,22 +99,23 @@ export class View {
     this.yaw = wrapAngle(this.yaw - dx); this.pitch = clamp(this.pitch + dy, -0.75, 1.2); this.idle = 0;
   }
   daylight(dt) {
-    const h = this.game.clock; let i = 0; while (i < DAY.length - 2 && DAY[i + 1][0] < h) i++;
+    this.t0 = (this.t0 ?? 0) + dt; const h = this.game.clock; let i = 0; while (i < DAY.length - 2 && DAY[i + 1][0] < h) i++;
     const a = DAY[i]; const b = DAY[i + 1]; const t = clamp((h - a[0]) / (b[0] - a[0]), 0, 1);
-    const c = (k, out) => out.setHex(a[k]).lerp(this._c.setHex(b[k]), t); this._c ??= new THREE.Color();
-    const n = (k) => lerp(a[k], b[k], t); const u = this.sky.material.uniforms;
+    const c = (k, out) => out.setHex(a[k]).lerp(this._c.setHex(b[k]), t); this._c ??= new THREE.Color(); const n = (k) => lerp(a[k], b[k], t);
     // Showers come and go; the ground stays wet for a while after. `weather` fixes both, for pictures.
-    const w = Math.sin(this.game.time * 0.021 + 1.1) * 0.5 + Math.sin(this.game.time * 0.0073) * 0.5; const want = smooth(-0.65, 0.35, w); const fixed = this.weather;
+    const w = Math.sin(this.game.time * 0.021 + 1.1) * 0.5 + Math.sin(this.game.time * 0.0073) * 0.5; const want = smooth(-0.35, 0.6, w); const fixed = this.weather;
     this.rainNow = fixed ? fixed.rain : damp(this.rainNow, want, 0.2, dt); U.rain.value = this.rainNow; U.wet.value = fixed ? fixed.wet : damp(U.wet.value, 0.55 + 0.45 * smooth(0.05, 0.5, this.rainNow), 0.05, dt);
-    c(1, u.top.value); c(2, u.horizon.value); c(9, u.glow.value); u.cover.value = 0.62 + this.rainNow * 0.3;
-    const night = U.night.value = n(8); this.night = night;
-    c(3, this.sun.color); this.sun.intensity = n(4) * (1 - this.rainNow * 0.35); c(5, this.hemi.color); c(6, this.hemi.groundColor); this.hemi.intensity = n(7);
-    c(10, this.scene.fog.color); this.scene.fog.density = 0.0022 + this.rainNow * 0.0016 + night * 0.0006;
-    const d = clamp((h - 6) / 12, 0.03, 0.97) * Math.PI; const k = smooth(0.6, 0.95, night);
-    const dir = this.dir ??= new THREE.Vector3(); dir.set(lerp(Math.cos(d), -0.45, k), lerp(Math.sin(d) * 0.8 + 0.16, 0.8, k), lerp(0.55, 0.42, k)).normalize();
-    u.sun.value.set(Math.cos(d), Math.sin(d) * 0.55 + 0.03, 0.5).normalize();
-    if (Math.abs(h - this.envAt) > 0.3) { this.envAt = h; const old = this.env; this.env = this.pmrem.fromScene(this.envScene, 0.02); this.scene.environment = this.env.texture; old?.dispose(); }
-    this.scene.environmentIntensity = 0.75;
+    const night = U.night.value = n(8); this.night = night; const foul = smooth(0.05, 0.7, this.rainNow);
+    // Rain clouds take the colour out of the light and most of its direction.
+    const dull = (k, u, by, dim) => { const o = c(k, u); const l = (o.r * 0.25 + o.g * 0.6 + o.b * 0.15) * dim; o.lerp(this._c.setRGB(l * 0.92, l, l * 1.09), foul * by); };
+    dull(1, AIR.uTop.value, 0.9, 1.15); dull(2, AIR.uHorizon.value, 0.72, 0.8); dull(9, AIR.uGlow.value, 0.85, 0.2); dull(10, AIR.uLit.value, 0.9, 0.55); dull(11, AIR.uBase.value, 0.7, 0.72);
+    AIR.uCover.value = 0.42 + foul * 0.58; AIR.uThick.value.set(0.00055 + foul * 0.0013 + night * 0.0002, 90); AIR.uDrift.value.set(this.t0 * 0.0034, this.t0 * 0.0013, this.t0 * 0.0052, this.t0 * 0.0009);
+    // The sun goes down, and a moment later the moon takes over.
+    const e = ((h - 6) / 12) * Math.PI; const high = Math.sin(e) * 0.8 + 0.02; const moon = smooth(0.82, 0.97, night); c(3, this.sun.color); this.sun.intensity = n(4) * (1 - foul * 0.8) * Math.max(moon, smooth(-0.02, 0.1, high)); c(5, this.hemi.color); c(6, this.hemi.groundColor); this.hemi.intensity = n(7) * (1 + foul * 0.35);
+    const dir = this.dir ??= new THREE.Vector3(); if (moon > 0) dir.set(-0.45, 0.8, 0.42).normalize(); else dir.set(Math.cos(e), Math.max(high, 0.02) + 0.09, 0.55).normalize();
+    if (night > 0.97) AIR.uSunAt.value.copy(dir); else AIR.uSunAt.value.set(Math.cos(e), high, 0.55).normalize();
+    if (Math.abs(h - this.envAt) + Math.abs(foul - this.envFoul) > 0.3) { this.envAt = h; this.envFoul = foul; const old = this.env; this.env = this.pmrem.fromScene(this.envScene, 0.02); this.scene.environment = this.env.texture; old?.dispose(); }
+    this.town.update(dt, dir, smooth(0.2, 0.6, night), 0.62 * (1 - foul) * (1 - night));
   }
   follow(dt, inp) {
     const g = this.game; const p = g.player; const v = p.vehicle; const cam = this.cam; this.idle += dt; this.t += dt;
@@ -214,20 +198,18 @@ export class View {
     this.daylight(dt); this.follow(dt, inp);
     const c = this.cam; const p = g.player; const f = this.mode === 'title' ? { x: 40, y: 0, z: -40 } : g.cutscene ? { x: g.cutscene.tx, z: g.cutscene.tz } : p;
     // Shadow box follows, snapped to whole texels so edges do not crawl.
-    const texel = 150 / this.q.shadow; const sx = Math.round((f.x + (this.mode === 'title' ? 0 : Math.sin(this.yaw) * 28)) / texel) * texel; const sz = Math.round((f.z + (this.mode === 'title' ? 0 : Math.cos(this.yaw) * 28)) / texel) * texel;
+    const texel = NEAR / this.q.shadow; const sx = Math.round((f.x + (this.mode === 'title' ? 0 : Math.sin(this.yaw) * 26)) / texel) * texel; const sz = Math.round((f.z + (this.mode === 'title' ? 0 : Math.cos(this.yaw) * 26)) / texel) * texel;
     this.sun.target.position.set(sx, 0, sz); this.sun.position.set(sx + this.dir.x * 200, this.dir.y * 200, sz + this.dir.z * 200); this.sky.position.copy(c.position);
     this.vehicles.update(g, dt, T, c.position); this.people.update(g, T, this.rainNow > 0.2 ? this.rainNow : 0, c.position, this.vehicles);
     for (const m of this.city.near) { const { ball, near = Infinity, far = -Infinity } = m.userData; const d = (Math.hypot(ball.center.x - c.position.x, ball.center.z - c.position.z) - ball.radius) / this.q.detail; m.visible = d < near && d >= far; }
     this.props.update(g, dt, g.fx);
     this.emit(dt); this.particles.update(dt, this.pxH); this.lights.update(g, this.props, this.night, c.position, T, this.pxH); this.skids.update(g); this.markers.update(g, T); this.rain.update(c.position, this.rainNow);
-    // Real lights are few: the nearest street lamps and your own headlights.
-    if (this.lampLights.length) { const q = this.props.lamps.filter((l) => !l.hit && Math.abs(l.x - f.x) < 34 && Math.abs(l.z - f.z) < 34).sort((a, b) => Math.hypot(a.x - f.x, a.z - f.z) - Math.hypot(b.x - f.x, b.z - f.z)); this.lampLights.forEach((l, i) => { const o = q[i]; l.intensity = o ? 46 * Math.max(0, this.night - 0.2) : 0; if (o) l.position.set(o.x + Math.sin(o.yaw) * 1.7, o.y + 6.4, o.z + Math.cos(o.yaw) * 1.7); }); }
     const v = p.vehicle; this.head.intensity = v?.alive ? (v.spec.bike ? 25 : 130) * Math.max(0, this.night - 0.15) : 0; if (v) { this.head.position.set(v.x + v.sin * v.spec.l * 0.4, v.y + 0.9, v.z + v.cos * v.spec.l * 0.4); this.head.target.position.set(v.x + v.sin * 20, v.y - 0.3, v.z + v.cos * 20); }
     const h = g.police.heli; this.heli.visible = !!h; if (h) { this.heli.position.set(h.x, h.y, h.z); this.heli.rotation.set(0.12, h.yaw, 0, 'YXZ'); this.heli.userData.rotor.rotation.y = T * 34; }
     const k = this.cable; const cr = g.crane; const L = 30.4 - cr.hook; k.trolley.position.set(cr.x, 30.6, cr.z); k.spreader.position.set(cr.x + cr.sx, cr.hook + 0.15, cr.z + cr.sz); k.ropes.forEach((r, i) => { const ox = i % 2 ? 1 : -1; const oz = i < 2 ? 0.7 : -0.7; r.position.set(cr.x + ox + cr.sx / 2, cr.hook + L / 2 + 0.2, cr.z + oz + cr.sz / 2); r.scale.y = L; r.rotation.set(-Math.atan2(cr.sz, L), 0, Math.atan2(cr.sx, L)); });
     this.city.ship.position.y = WATER_Y + Math.sin(T * 0.5) * 0.12;
     this.hurt = Math.max(0, this.hurt - dt * 1.4);
-    if (this.grade) { this.grade.uniforms.hurt.value = this.hurt; this.grade.uniforms.grey.value = damp(this.grade.uniforms.grey.value, p.out ? 0.85 : 0, 3, dt); this.bloom.strength = 0.3 + this.night * 0.3; }
+    if (this.post) { const { glow, hurt, grey } = this.post.set; hurt.value = this.hurt; grey.value = damp(grey.value, p.out ? 0.85 : 0, 3, dt); glow.value = 0.1 + this.night * 0.12; }
   }
   reflect() {
     const c = this.cam; const m = this.mirrorCam; const y = 0.06; const d = c.getWorldDirection(this._d ??= new THREE.Vector3());
@@ -236,5 +218,5 @@ export class View {
     U.mirrorMatrix.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(m.projectionMatrix).multiply(m.matrixWorldInverse);
     const r = this.r; const au = r.shadowMap.autoUpdate; r.shadowMap.autoUpdate = false; U.mirrorOn.value = 0; r.setRenderTarget(this.mirror); r.clear(); r.render(this.scene, m); r.setRenderTarget(null); U.mirrorOn.value = 1; r.shadowMap.autoUpdate = au;
   }
-  render() { this.r.info.reset(); if (this.mirror && this.cam.position.y > -1) this.reflect(); if (this.composer) this.composer.render(); else this.r.render(this.scene, this.cam); }
+  render() { this.r.info.reset(); if (this.mirror && this.cam.position.y > -1) this.reflect(); if (this.post) this.post.render(this.scene, this.cam); else this.r.render(this.scene, this.cam); }
 }

@@ -1,6 +1,7 @@
 // Rain, particles, light glows, skid marks, markers and the odd firework.
 import * as THREE from 'three';
 import { U } from './materials.js';
+import { lampHead } from './props.js';
 import { radialTexture } from './textures.js';
 import { CURB, WATER_Y } from '../world/layout.js';
 
@@ -75,27 +76,22 @@ export class Particles {
 export class Lights {
   constructor(scene, city) {
     this.tex = radialTexture([[0, 'rgba(255,255,255,1)'], [0.18, 'rgba(255,255,255,.42)'], [0.5, 'rgba(255,255,255,.1)'], [1, 'rgba(255,255,255,0)']]);
-    const pool = new THREE.MeshBasicMaterial({ map: radialTexture([[0, 'rgba(255,255,255,.95)'], [0.45, 'rgba(255,255,255,.4)'], [1, 'rgba(255,255,255,0)']]), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, fog: true });
-    const flat = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
-    this.street = new THREE.InstancedMesh(flat, pool, city.lamps.length); this.street.layers.set(1); this.street.frustumCulled = false;
-    const o = new THREE.Object3D();
-    city.lamps.forEach((l, i) => { o.position.set(l.x + Math.sin(l.yaw) * 1.7, l.fixed ? l.y + 0.06 : 0.14, l.z + Math.cos(l.yaw) * 1.7); o.scale.set(17, 1, 17); o.updateMatrix(); this.street.setMatrixAt(i, o.matrix); });
-    scene.add(this.street); this.pool = pool;
-    this.beams = new THREE.InstancedMesh(flat, pool.clone(), 140); this.beams.layers.set(1); this.beams.frustumCulled = false; this.beams.count = 0; this.beams.setColorAt(0, new THREE.Color(1, 1, 1)); scene.add(this.beams);
+    const pool = new THREE.MeshBasicMaterial({ map: radialTexture([[0, 'rgba(255,255,255,.95)'], [0.45, 'rgba(255,255,255,.4)'], [1, 'rgba(255,255,255,0)']]), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+    const flat = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2); const o = new THREE.Object3D();
+    this.beams = new THREE.InstancedMesh(flat, pool, 140); this.beams.layers.set(1); this.beams.frustumCulled = false; this.beams.count = 0; this.beams.setColorAt(0, new THREE.Color(1, 1, 1)); scene.add(this.beams);
     this.max = 1500; this.gp = new Float32Array(this.max * 3); this.gc = new Float32Array(this.max * 3); this.gs = new Float32Array(this.max);
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(this.gp, 3)); g.setAttribute('col', new THREE.BufferAttribute(this.gc, 3)); g.setAttribute('size', new THREE.BufferAttribute(this.gs, 1));
     this.gm = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { map: { value: this.tex }, h: { value: 900 }, fog: { value: 0.004 } },
       vertexShader: 'attribute vec3 col; attribute float size; varying vec3 c; uniform float h, fog; void main(){ vec4 v = modelViewMatrix * vec4(position, 1.); float d = -v.z; c = col * exp(-d * fog); gl_Position = projectionMatrix * v; gl_PointSize = clamp(size * h / d, 1.5, 300.); }',
       fragmentShader: 'uniform sampler2D map; varying vec3 c; void main(){ gl_FragColor = vec4(c * texture2D(map, gl_PointCoord).a, 1.); }' });
     this.glow = new THREE.Points(g, this.gm); this.glow.frustumCulled = false; scene.add(this.glow);
-    this.lamps = city.lamps; this.o = o; this.city = city;
+    this.o = o; this.city = city;
   }
   add(x, y, z, r, g, b, s) { const i = this.n; if (i >= this.max) return; this.gp[i * 3] = x; this.gp[i * 3 + 1] = y; this.gp[i * 3 + 2] = z; this.gc[i * 3] = r; this.gc[i * 3 + 1] = g; this.gc[i * 3 + 2] = b; this.gs[i] = s; this.n++; }
   update(game, props, night, cam, time, height) {
     this.n = 0; const on = Math.max(0, night - 0.15) / 0.85;
     this.gm.uniforms.h.value = height;
-    this.pool.color.setRGB(0.6 * on, 0.33 * on, 0.14 * on);
-    if (on > 0.01) props.lamps.forEach((l) => { if (l.hit) return; const d = Math.abs(l.x - cam.x) + Math.abs(l.z - cam.z); if (d < 420) this.add(l.x + Math.sin(l.yaw) * 1.7, l.y + 6.7, l.z + Math.cos(l.yaw) * 1.7, 1.5 * on, 0.8 * on, 0.36 * on, 2.6); });
+    if (on > 0.01) props.lamps.forEach((l) => { if (l.hit) return; const d = Math.abs(l.x - cam.x) + Math.abs(l.z - cam.z); if (d < 420) { const { x, y, z, color = [1, 0.55, 0.25] } = lampHead(l); this.add(x, y, z, 5 * on * color[0], 5 * on * color[1], 5 * on * color[2], 0.9); } });
     // Traffic lights, on their posts beside each arriving lane.
     this.city.signals.forEach((l, i) => {
       if (Math.abs(l.x - cam.x) > 170 || Math.abs(l.z - cam.z) > 170 || props.signals[i].hit) return; const c = this.city.light(l.n, l.e, game.time);

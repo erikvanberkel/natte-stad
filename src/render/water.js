@@ -1,0 +1,95 @@
+// The river, the canals and the pond. Canals lie nearly still, the river is choppier the farther you get from the quay.
+import * as THREE from 'three';
+import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+import { NOISE, U } from './materials.js';
+import { CURB, WATER_Y, WORLD } from '../world/surface.js';
+
+const TOP = (CURB - WATER_Y).toFixed(2); // from the water to the top of the quay
+
+// Slopes of small waves in all sorts of sizes, mostly running with the wind. Repeats without a seam.
+function waves(renderer, size = 512) {
+  const m = new THREE.ShaderMaterial({
+    depthTest: false, depthWrite: false, toneMapped: false, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
+    fragmentShader: /* glsl */`
+      precision highp float; varying vec2 vUv; float h(float n) { return fract(sin(n * 91.7 + 3.1) * 43758.547); }
+      void main() {
+        vec2 s = vec2(0.); float high = 0.;
+        for (int i = 0; i < 72; i++) { float n = float(i), k = 3. * pow(22., h(n)), a = .5 + (h(n + .3) + h(n + .7) - 1.) * 2.; vec2 d = floor(vec2(cos(a), sin(a)) * k + .5); if (dot(d, d) < 1.) d.x = 3.; float l = length(d), p = 6.2831853 * (dot(d, vUv) + h(n + .5)), c = cos(p); s += d / l * c * (c > 0. ? 1.25 : .8) * pow(l, -.18); high += sin(p) / l; }
+        gl_FragColor = vec4(s * .17, high, 1.);
+      }`,
+  });
+  const t = new THREE.WebGLRenderTarget(size, size, { type: THREE.HalfFloatType, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, generateMipmaps: true, depthBuffer: false, anisotropy: 4 });
+  const quad = new FullScreenQuad(m); const was = renderer.getRenderTarget(); renderer.setRenderTarget(t); quad.render(renderer); renderer.setRenderTarget(was); quad.dispose(); m.dispose(); return t.texture;
+}
+
+const HEAD = /* glsl */`
+  varying vec3 vW; uniform float uTime, uRain, uMirrorOn; uniform sampler2D uMirror, uWaves, uField; uniform mat4 uMM; uniform vec4 uMapAt; ${NOISE}
+  #ifdef POND
+    uniform vec4 uPond;
+  #endif
+  vec2 gSlope; float gWide, gWeed, gFar;
+  // Rings where drops fall.
+  vec2 rings(vec2 p) {
+    vec2 sum = vec2(0.);
+    for (int k = 0; k < 2; k++) { vec2 q = p * (1.5 + float(k) * .8) + float(k) * 17., i = floor(q), f = fract(q) - .5; float r = h12(i), t = fract(uTime * (1. + r * .6) + r * 9.); vec2 d = f - (vec2(h12(i + 3.1), h12(i + 7.7)) - .5) * .5; float l = length(d); sum += d / max(l, .01) * sin((l - t * .42) * 48.) * smoothstep(.07, 0., abs(l - t * .42)) * (1. - t); }
+    return sum;
+  }
+  float depthAt(vec2 p) { return texture2D(uField, (p - uMapAt.xy + .5) / uMapAt.zw).w; }`;
+const LOOK = /* glsl */`
+  vec2 P = vW.xz; gFar = length(vViewPosition); float rough = 0.; // 0: still, 1: the middle of the river
+  #ifdef POND
+    vec2 fromMid = (P - uPond.xy) / uPond.zw; gWide = (1. - length(fromMid)) * min(uPond.z, uPond.w) + (vnoise(P * .45) - .62) * 2.6 + (vnoise(P * 2.3) - .5) * .5; if (gWide < 0.) discard;
+  #else
+    gWide = max(depthAt(P), 0.);
+  #endif
+  #ifdef RIVER
+    rough = .4 + .6 * smoothstep(0., 26., gWide);
+  #endif
+  vec2 s1 = texture2D(uWaves, P / 31. + uTime * vec2(.010, .004)).xy, s2 = texture2D(uWaves, mat2(.8, .6, -.6, .8) * P / 9.7 - uTime * vec2(.017, -.011)).xy, s3 = texture2D(uWaves, mat2(.3, -.95, .95, .3) * P / 3.1 + uTime * vec2(.031, .022)).xy;
+  gSlope = s1 * mix(.012, .13, rough) + s2 * mix(.045, .1, rough) + s3 * mix(.05, .07, rough) * (.6 + .8 * vnoise(P * .07 + uTime * .05));
+  if (uRain > .02 && gFar < 60.) gSlope += rings(P) * uRain * .16 / (1. + gFar * .06);
+  vec3 body = mix(vec3(.036, .046, .026), vec3(.022, .036, .038), rough); gWeed = 0.;
+  #ifndef RIVER
+    // Duckweed and fallen leaves gather along the banks of still water.
+    float where = vnoise(P * .16 + 7.) * .6 + vnoise(P * .9) * .28 + vnoise(P * 4.) * .12 + .34 * smoothstep(2.6, 0., gWide);
+    gWeed = smoothstep(.79, .84, where) * mix(1., .55 + .45 * step(.34, vnoise(P * 26.)), smoothstep(30., 8., gFar)); body = mix(body, vec3(.10, .17, .025) * (.75 + .5 * vnoise(P * 13.)), gWeed);
+    vec2 q = P * 3.3 + vec2(sin(uTime * .1), cos(uTime * .13)) * .3, i = floor(q), u = fract(q) - .5; float r = h12(i);
+    if (r < .3 * smoothstep(2.2, .1, gWide) && gFar < 40.) { float a = r * 60., cs = cos(a), sn = sin(a); u += (vec2(h12(i + 5.), h12(i + 9.)) - .5) * .5; u = vec2(u.x * cs + u.y * sn, u.y * cs - u.x * sn); float leaf = smoothstep(.6, .5, length(u * vec2(3., 5.)) + abs(u.x) * .6); body = mix(body, mix(vec3(.3, .13, .02), vec3(.4, .27, .05), h12(i + 3.)), leaf); gWeed = max(gWeed, leaf); }
+  #endif
+  #ifdef POND
+    body = mix(vec3(.075, .058, .036), body, smoothstep(.0, .9, gWide)); gWeed = max(gWeed, smoothstep(.45, .1, gWide)); // a muddy shore
+  #endif
+  diffuseColor.rgb = body;`;
+
+// kind: RIVER, CANAL or POND, the last with its landmark.
+export function waterMaterial(renderer, map, kind, pond) {
+  const m = new THREE.MeshStandardMaterial({ roughness: 0.1, metalness: 0 }); const own = { uWaves: { value: waterMaterial.waves ??= waves(renderer) }, uField: { value: map.field }, uMapAt: { value: new THREE.Vector4(WORLD.minX, WORLD.minZ, map.w, map.h) } };
+  m.defines = { ...m.defines, [kind]: '' }; if (pond) own.uPond = { value: new THREE.Vector4(pond.x, pond.z, pond.rx, pond.rz) };
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, { uTime: U.time, uRain: U.rain, uMirror: U.mirror, uMM: U.mirrorMatrix, uMirrorOn: U.mirrorOn }, own);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = (modelMatrix * vec4(position, 1.)).xyz;');
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', `#include <common>${HEAD}`)
+      .replace('#include <color_fragment>', LOOK)
+      // Far away the waves are too small to see and only make the shine wider.
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(mix(.07, .3, smoothstep(10., 260., gFar)), .85, gWeed);')
+      .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(-gSlope.x * (1. - gWeed), 1., -gSlope.y * (1. - gWeed), 0.)).xyz);')
+      .replace('#include <aomap_fragment>', 'if (uMirrorOn > .5) reflectedLight.indirectSpecular = vec3(0.);')
+      .replace('#include <opaque_fragment>', `
+        if (uMirrorOn > .5) {
+          // Follow the reflected ray: it ends on the wall of the quay, or on whatever the street mirror saw above it.
+          vec3 to = (vW - cameraPosition) / gFar, n = normalize(vec3(-gSlope.x, 1., -gSlope.y)), r = reflect(to, n); r.y = max(r.y, .008);
+          vec4 seen = uMM * vec4(vW + r * max(clamp(gWide * 2. + 14., 14., 80.), min((${TOP} + 1.5) / r.y, 600.)), 1.); vec2 at = seen.xy / seen.w; float smear = .003 + .012 * smoothstep(20., 300., gFar); vec3 sky = vec3(0.);
+          for (int k = 0; k < 4; k++) sky += min(texture2D(uMirror, at + vec2(0., (float(k) - 1.5) * smear)).rgb, vec3(4.)); sky *= .25;
+          #ifndef POND
+            if (gWide < 16.) {
+              vec2 in_ = vec2(depthAt(P + vec2(1.5, 0.)), depthAt(P + vec2(0., 1.5))) - depthAt(P); float bank = -dot(r.xz, in_) / max(length(in_), 1e-4);
+              if (bank > .01) { float top = gWide / bank * r.y; vec3 wall = mix(vec3(.045, .055, .03), vec3(.17, .1, .075) * (.8 + .4 * vnoise(vec2(dot(P, vec2(in_.y, -in_.x)) * 3., top * 9.))), smoothstep(.1, .9, top)) * (reflectedLight.directDiffuse + reflectedLight.indirectDiffuse) / max(diffuseColor.rgb, vec3(.01)); sky = mix(wall, sky, smoothstep(${TOP} - .12, ${TOP} + .06, top)); }
+            }
+          #endif
+          float face = max(dot(-to, n), .06); outgoingLight = mix(outgoingLight, sky, (.045 + .955 * pow(1. - face, 4.2)) * (1. - gWeed));
+        }
+        #include <opaque_fragment>`);
+  };
+  return m;
+}

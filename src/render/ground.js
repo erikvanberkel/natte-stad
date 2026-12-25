@@ -77,7 +77,7 @@ export function buildGround(city, pave) {
   for (const b of city.bridges) bridgeDeck(up, b);
   dyke(up, city);
   patches(on, city, map); marks(on, city);
-  const solid = up.mesh(body); const flat = on.mesh(thin); flat.renderOrder = 1; root.add(solid, flat); return root;
+  const solid = up.mesh(body); const flat = on.mesh(thin); flat.renderOrder = 1; root.add(solid, flat); root.userData.map = map; return root;
 }
 
 // The road over a bridge, kerb to kerb, with a footway on either side.

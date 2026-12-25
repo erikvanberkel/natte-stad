@@ -1,7 +1,7 @@
 // Turns the layout data into meshes.
 import * as THREE from 'three';
 import { Chunks } from './geo.js';
-import { waterMaterial } from './materials.js';
+import { waterMaterial } from './water.js';
 import { buildingMeshes } from './buildings.js';
 import { buildGround, quays } from './ground.js';
 import { LANDMARK, buildShip, container, fence, ramp, turbines } from './landmarks.js';
@@ -19,7 +19,7 @@ export function buildCityMeshes(city, solid, q, renderer) {
   const rng = makeRng(77);
   const ch = new Chunks();
 
-  root.add(buildGround(city, paving(renderer, q.detail > 0.8 ? 1024 : 512)));
+  const ground = buildGround(city, paving(renderer, q.detail > 0.8 ? 1024 : 512)); root.add(ground);
   root.add(...buildingMeshes(city, solid, q), ...treeMeshes(city, solid, q));
   for (const c of city.containers) container(ch.at(c.x, c.z), c);
   for (const f of city.fences) fence(ch.at((f.x0 + f.x1) / 2, (f.z0 + f.z1) / 2), f);
@@ -35,13 +35,12 @@ export function buildCityMeshes(city, solid, q, renderer) {
 
   // One sheet for the river and one for the canals, drawn after the ground so that only what shows is worked out.
   const flat = (x0, z0, x1, z1) => new THREE.PlaneGeometry(x1 - x0, z1 - z0).rotateX(-Math.PI / 2).translate((x0 + x1) / 2, 0, (z0 + z1) / 2);
-  const water = new THREE.Mesh(flat(-1600, -140, 1600, 140), waterMaterial()); const canals = new THREE.Mesh(flat(...reach(city)), water.material);
+  const water = new THREE.Mesh(flat(-1600, -140, 1600, 140), waterMaterial(renderer, ground.userData.map, 'RIVER')); const canals = new THREE.Mesh(flat(...reach(city)), waterMaterial(renderer, ground.userData.map, 'CANAL'));
   for (const w of [water, canals]) { w.position.y = WATER_Y; w.layers.set(1); w.renderOrder = 2; root.add(w); }
   const ponds = city.landmarks.filter((l) => l.kind === 'pond');
   for (const p of ponds) {
-    const m = new THREE.Mesh(new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2), water.material);
-    m.scale.set(p.rx, 1, p.rz); m.position.set(p.x, CURB + 0.03, p.z); m.layers.set(1);
-    root.add(m);
+    // The shore is worked out in the shader, somewhere inside this disc.
+    const m = new THREE.Mesh(new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2), waterMaterial(renderer, ground.userData.map, 'POND', p)); m.scale.set(p.rx, 1, p.rz); m.position.set(p.x, CURB + 0.03, p.z); m.layers.set(1); root.add(m);
   }
   root.add(signs(city));
   const ship = buildShip(solid, root, rng);

@@ -1,0 +1,41 @@
+// From what the camera saw to what the screen shows: light that spills around bright things, then exposure and colour, all in one go.
+import * as THREE from 'three';
+import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+import { U } from './materials.js';
+
+const LEVELS = 6; const half = { type: THREE.HalfFloatType };
+const pass = (fragmentShader, uniforms, extra) => new THREE.ShaderMaterial({ vertexShader: 'varying vec2 u; void main(){ u = uv; gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: `varying vec2 u; ${fragmentShader}`, uniforms, depthTest: false, depthWrite: false, ...extra });
+
+export class Post {
+  constructor(renderer, samples) {
+    this.r = renderer; this.quad = new FullScreenQuad(); this.scene = new THREE.WebGLRenderTarget(8, 8, { ...half, samples });
+    this.glow = Array.from({ length: LEVELS }, () => new THREE.WebGLRenderTarget(8, 8, { ...half, depthBuffer: false })); // each half the size of the one before
+    const from = () => ({ map: { value: null }, px: { value: new THREE.Vector2() } });
+    // A quarter of the size, and only what is brighter than white. A single very bright pixel counts for less, or it would flicker.
+    this.bright = pass(`uniform sampler2D map; uniform vec2 px;
+      vec4 f(vec2 d) { vec3 c = min(texture2D(map, u + d * px).rgb, vec3(30.)); float l = max(c.r, max(c.g, c.b)), s = clamp(l - .6, 0., .8); s = max(s * s / 1.6, l - 1.); return vec4(c * s / max(l, 1e-3), 1.) / (1. + s); }
+      void main() { vec4 s = f(vec2(-1.)) + f(vec2(1., -1.)) + f(vec2(-1., 1.)) + f(vec2(1.)); gl_FragColor = vec4(s.rgb / s.a, 1.); }`, from());
+    this.down = pass(`uniform sampler2D map; uniform vec2 px; vec3 f(float x, float y) { return texture2D(map, u + vec2(x, y) * px).rgb; }
+      void main() { vec3 near = f(-1., -1.) + f(1., -1.) + f(-1., 1.) + f(1., 1.), mid = f(-2., 0.) + f(2., 0.) + f(0., -2.) + f(0., 2.), far = f(-2., -2.) + f(2., -2.) + f(-2., 2.) + f(2., 2.);
+        gl_FragColor = vec4(near * .125 + f(0., 0.) * .125 + mid * .0625 + far * .03125, 1.); }`, from());
+    this.up = pass(`uniform sampler2D map; uniform vec2 px; vec3 f(float x, float y) { return texture2D(map, u + vec2(x, y) * px).rgb; }
+      void main() { gl_FragColor = vec4((f(0., 0.) * 4. + (f(-1., 0.) + f(1., 0.) + f(0., -1.) + f(0., 1.)) * 2. + f(-1., -1.) + f(1., -1.) + f(-1., 1.) + f(1., 1.)) / 16. * .85, 1.); }`, from(), { blending: THREE.AdditiveBlending, transparent: true });
+    // hurt: red at the edges. grey: how far you are gone.
+    this.last = pass(`uniform sampler2D map, spill; uniform vec2 px; uniform float time, glow, hurt, grey; float h(vec2 p) { return fract(sin(dot(p, vec2(12.9, 78.2))) * 43758.5); }
+      void main() {
+        vec3 c = (texture2D(spill, u + px * vec2(.5, .5)).rgb + texture2D(spill, u + px * vec2(-.5, .5)).rgb + texture2D(spill, u + px * vec2(.5, -.5)).rgb + texture2D(spill, u - px * .5).rgb) * .25; gl_FragColor = vec4(texture2D(map, u).rgb + c * glow, 1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+        c = gl_FragColor.rgb; float l = dot(c, vec3(.3, .59, .11)); vec2 q = u - .5; c = mix(vec3(l), c, 1.16); c = mix(c, c * c * (3. - 2. * c), .3); c = mix(c, c * vec3(.94, 1., 1.06), smoothstep(.5, 0., l) * .7); c = mix(c, c * vec3(1.04, 1., .95), smoothstep(.4, .9, l));
+        c *= 1. - dot(q, q) * dot(q, q) * 1.1; c += (h(u * 900. + fract(time)) - .5) * .02; c = mix(c, vec3(.55, .08, .05), hurt * smoothstep(.18, .75, length(q)) * .7); c = mix(c, vec3(l) * vec3(.8, .92, 1.), grey); gl_FragColor = vec4(c, 1.);
+      }`, { map: { value: this.scene.texture }, spill: { value: this.glow[0].texture }, px: { value: new THREE.Vector2() }, time: U.time, glow: { value: 0.1 }, hurt: { value: 0 }, grey: { value: 0 } });
+    this.set = Object.fromEntries(['glow', 'hurt', 'grey'].map((k) => [k, this.last.uniforms[k]]));
+  }
+  size(w, h) { this.scene.setSize(w, h); this.glow.forEach((t, i) => t.setSize(Math.max(1, Math.round(w / (4 << i))), Math.max(1, Math.round(h / (4 << i))))); }
+  draw(m, from, to) { if (from) { m.uniforms.map.value = from.texture; m.uniforms.px.value.set(1 / from.width, 1 / from.height); } this.quad.material = m; this.r.setRenderTarget(to); this.quad.render(this.r); }
+  render(scene, camera) {
+    const { r, glow } = this; r.setRenderTarget(this.scene); r.render(scene, camera); const auto = r.autoClear; r.autoClear = false;
+    this.draw(this.bright, this.scene, glow[0]); for (let i = 1; i < LEVELS; i++) this.draw(this.down, glow[i - 1], glow[i]); for (let i = LEVELS - 1; i > 0; i--) this.draw(this.up, glow[i], glow[i - 1]);
+    this.last.uniforms.px.value.set(1 / glow[0].width, 1 / glow[0].height); this.draw(this.last, null, null); r.autoClear = auto;
+  }
+}

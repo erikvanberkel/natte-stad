@@ -45,7 +45,9 @@ function make(seed) {
 
   // ---- water: the river and the canals ----
   const north = heightAt(BANKS.north); const south = heightAt(BANKS.south); const wet = new Grid(WORLD); const land = new Grid(WORLD);
-  const canal = new Uint8Array(W * H); for (const b of city.blocks) if (b.kind === 'gracht') site.cells(b.outline, (k) => { canal[k] = 1; });
+  const canal = new Uint8Array(W * H);
+  // A canal with its quays, right up to the street.
+  for (const b of city.blocks) if (b.kind === 'gracht') site.cells(b.outline, (k) => { for (let j = -7; j <= 7; j++) canal.fill(1, k + j * W - 7, k + j * W + 8); });
   for (let i = 0; i <= W; i++) {
     const x = WORLD.minX + i; const a = north(x); const b = south(x);
     for (let j = 0; j <= H; j++) { const z = WORLD.minZ + j; const k = j * wet.w + i; const c = Math.min(j, H - 1) * W + Math.min(i, W - 1); wet.v[k] = canal[c] ? kerb.v[k] - CANAL : clamp(Math.min(z - a, b - z), -34, 34); land.v[k] = Math.max(a - z, z - b); }

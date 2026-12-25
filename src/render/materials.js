@@ -9,7 +9,6 @@ export const U = {
   mirror: { value: null },
   mirrorMatrix: { value: new THREE.Matrix4() },
   mirrorOn: { value: 1 },
-  sky: { value: new THREE.Color() },
 };
 
 export const NOISE = /* glsl */`
@@ -67,57 +66,4 @@ export function solidMaterial() {
         totalEmissiveRadiance += vColor.rgb * (gl >= 0. ? gl : -gl * uNight);`);
   };
   return m;
-}
-
-export function waterMaterial() {
-  const m = new THREE.MeshStandardMaterial({ color: 0x12262b, roughness: 0.16, metalness: 0 });
-  m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { uTime: U.time, uRain: U.rain, uMirror: U.mirror, uMM: U.mirrorMatrix, uMirrorOn: U.mirrorOn });
-    s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vW; varying vec4 vMir; uniform mat4 uMM;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = (modelMatrix * vec4(position, 1.)).xyz; vMir = uMM * vec4(vW.x, 0., vW.z, 1.);');
-    s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vW; varying vec4 vMir; uniform float uTime, uRain, uMirrorOn; uniform sampler2D uMirror;${NOISE}
-        float wave(vec2 p){ return vnoise(p * .22 + vec2(uTime * .35, uTime * .1)) * 1.5 + vnoise(p * .7 - vec2(uTime * .5, -uTime * .3)) * .6 + vnoise(p * 2.3 + uTime * .9) * .22; }
-        vec2 gW;`)
-      .replace('#include <normal_fragment_maps>', `
-        vec2 P = vW.xz; float e = .35; float w0 = wave(P);
-        gW = vec2(w0 - wave(P + vec2(e, 0.)), w0 - wave(P + vec2(0., e))) / e;
-        gW *= 1. / (1. + length(vViewPosition) * .012);
-        normal = normalize(normal + (viewMatrix * vec4(gW.x * .32, 0., gW.y * .32, 0.)).xyz);`)
-      .replace('#include <opaque_fragment>', `
-        if (uMirrorOn > .5) {
-          float ndv = clamp(dot(normal, normalize(vViewPosition)), 0., 1.);
-          float fres = .03 + .97 * pow(1. - ndv, 5.);
-          vec2 uvm = vMir.xy / vMir.w;
-          vec3 r = vec3(0.);
-          for (int k = 0; k < 5; k++) r += min(texture2D(uMirror, uvm + gW * vec2(.03, .05) + vec2(0., (float(k) - 2.) * .012)).rgb, vec3(1.8));
-          outgoingLight = mix(outgoingLight, r / 5., clamp(fres * .95 + .1, 0., .88));
-        }
-        #include <opaque_fragment>`);
-  };
-  return m;
-}
-
-export function skyMaterial() {
-  return new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthWrite: false, fog: false,
-    uniforms: { top: { value: new THREE.Color() }, horizon: { value: new THREE.Color() }, glow: { value: new THREE.Color() }, sun: { value: new THREE.Vector3(0, 0.2, 1) }, uTime: U.time, cover: { value: 0.8 } },
-    vertexShader: 'varying vec3 d; void main(){ d = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-    fragmentShader: `varying vec3 d; uniform vec3 top, horizon, glow, sun; uniform float uTime, cover; ${NOISE}
-      float fbm(vec2 p){ return vnoise(p) * .5 + vnoise(p * 2.1 + 3.) * .27 + vnoise(p * 4.3 + 7.) * .15 + vnoise(p * 9. + 1.) * .08; }
-      void main(){
-        vec3 n = normalize(d); float h = max(n.y, 0.);
-        vec3 c = mix(horizon, top, pow(h, .55));
-        float s = max(dot(n, normalize(sun)), 0.);
-        c += glow * (pow(s, 5.) * .55 + pow(s, 60.) * .9) * (1. - h * .7);
-        vec2 p = n.xz / (n.y + .16) * 1.5 + uTime * .006;
-        float cl = smoothstep(1. - cover, 1.15 - cover * .4, fbm(p) + .22);
-        float under = fbm(p * 1.9 + 4.);
-        vec3 cc = mix(horizon * .82, top * .7 + horizon * .25, under) + glow * .22 * under * (1. - h);
-        c = mix(c, cc, cl * smoothstep(0., .14, n.y) * .85);
-        gl_FragColor = vec4(c, 1.);
-        #include <colorspace_fragment>
-      }`,
-  });
 }
