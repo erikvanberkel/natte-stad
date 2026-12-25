@@ -48,6 +48,11 @@ function umbrella() {
   return { cloth, frame: merged([...ribs, [round(0.0065, 0.0065, 0.78, 0, 0.42, 0, 8), 0xb9bec2], [round(0.001, 0.006, 0.05, 0, 0.83, 0, 8), 0xb9bec2], [round(0.014, 0.014, 0.06, 0, 0.43, 0, 10), 0x1c2023], [rod(grip, (t) => 0.014 * (t > 0.97 ? 0.5 : 1), 26, 8), 0x6b3f22]]) };
 }
 
+// The dark under it, seen from above: below the cloth, and where its rim and its handle rest.
+const under = () => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, vertexShader: 'varying vec2 vAt; void main() { vAt = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: /* glsl */`
+  varying vec2 vAt; float spot(vec2 c, vec2 r, float dark) { return 1. - dark * smoothstep(1., 0., length((vAt - c) / r)); }
+  void main() { gl_FragColor = vec4(.004, .006, .01, 1. - spot(vec2(.46, 0.), vec2(.66, .78), .62) * spot(vec2(.76, 0.), vec2(.16, .3), .6) * spot(vec2(-.06, 0.), vec2(.1, .07), .7)); }` });
+
 // Nine metres of municipal attention: foot, cabinet, pole with climbing pegs and a collar of cameras. The eye on top is a thing of its own.
 function sensorMast() {
   const zinc = 0x8d979c; const dark = 0x23292d; const parts = [[box(1, 0.3, 1, 0, 0.15, 0), 0x9a978f], [box(0.86, 0.1, 0.86, 0, 0.35, 0), 0x8c8981], [round(0.26, 0.26, 0.05, 0, 0.425, 0), zinc], [round(0.095, 0.16, 8.2, 0, 4.5, 0, 20), zinc], [round(0.13, 0.15, 0.08, 0, 3.1, 0, 20), 0x6d777c], [round(0.115, 0.13, 0.08, 0, 6.1, 0, 20), 0x6d777c]];
@@ -96,11 +101,11 @@ export class Markers {
   constructor(scene, city, shine) {
     this.scene = scene; this.shine = shine; this.pool = []; this.masts = []; this.cash = []; this.notes = null;
     this.geo = { hook: craneHook(), arrow: chevron(), disc: new THREE.CircleGeometry(1, 48).rotateX(-Math.PI / 2), wall: new THREE.CylinderGeometry(1, 1, 1, 48, 1, true).translate(0, 0.5, 0) };
-    const { cloth, frame } = umbrella(); const steel = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.35 });
+    const { cloth, frame } = umbrella(); const dark = new THREE.PlaneGeometry(2.4, 2.4).rotateX(-Math.PI / 2); const shade = under(); const steel = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.35 });
     this.umbrellas = city.umbrellas.map((u) => {
       const color = [0xd8432a, 0x1f9fc0, 0xe0a21c, 0xd05c8c][u.id % 4]; const tilt = new THREE.Group(); const g = new THREE.Group(); const skin = new THREE.Mesh(cloth, new THREE.MeshStandardMaterial({ color, vertexColors: true, side: THREE.DoubleSide, roughness: 0.5, emissive: color, emissiveIntensity: 0.12 })); tilt.add(skin, new THREE.Mesh(frame, steel)); g.add(tilt); g.visible = false;
-      // It lies as an open umbrella comes to rest: on two ribs and its handle.
-      tilt.rotation.z = -0.9; tilt.position.y = 0.21; for (const m of tilt.children) { m.castShadow = true; m.receiveShadow = true; } g.position.set(u.x, city.footHeight(u.x, u.z), u.z); g.scale.setScalar(1.25); scene.add(g); return { g, tilt, tint: new THREE.Color(color) };
+      // It lies as an open umbrella comes to rest, on its rim and its handle, and the wind rocks it on its rim.
+      for (const m of tilt.children) { m.castShadow = true; m.receiveShadow = true; } const patch = new THREE.Mesh(dark, shade); patch.position.y = 0.008; patch.layers.set(1); g.add(patch); g.position.set(u.x, city.footHeight(u.x, u.z), u.z); g.scale.setScalar(1.25); scene.add(g); return { g, tilt, tint: new THREE.Color(color) };
     });
   }
   get(k) {
@@ -123,7 +128,7 @@ export class Markers {
     }
     game.city.umbrellas.forEach((u, i) => {
       const { g, tilt, tint } = this.umbrellas[i]; g.visible = !game.found.has(u.id) && Math.hypot(u.x - cam.x, u.z - cam.z) < 170; if (!g.visible) return;
-      const gust = sin(time * 0.9 + i) * sin(time * 2.3 + i * 2); g.rotation.y = i * 2.4 + 0.25 * sin(time * 0.6 + i); tilt.rotation.x = 0.1 * gust; tilt.rotation.z = -0.9 + 0.05 * gust; this.shine.add(POOL, u.x, u.z, 0, 1, 4, 0, g.position.y, tint.r * 0.8, tint.g * 0.8, tint.b * 0.8);
+      const gust = sin(time * 0.9 + i) * sin(time * 2.3 + i * 2); g.rotation.y = i * 2.4 + 0.25 * sin(time * 0.6 + i); tilt.rotation.x = 0.1 * gust; const lift = Math.abs(gust); tilt.rotation.z = -0.925 - 0.05 * lift; tilt.position.y = 0.166 + 0.036 * lift; this.shine.add(POOL, u.x, u.z, 0, 1, 4, 0, g.position.y, tint.r * 0.8, tint.g * 0.8, tint.b * 0.8);
     });
     // Sensor masts. The eye follows Sjaan for as long as it can.
     while (this.masts.length < game.targets.length) {
