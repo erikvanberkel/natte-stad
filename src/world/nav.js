@@ -2,7 +2,7 @@
 import { Path, contours, curve, even } from './fields.js';
 import { JUNCTIONS, KINDS, STREETS } from './plan.js';
 import { inside, toSegment } from './shape.js';
-import { S, WORLD } from './surface.js';
+import { S } from './surface.js';
 import { clamp, dist } from '../core/util.js';
 
 // Streets as { name, kind, half, walk, lane, bike, path, closed }, crossings { id, x, z, legs } and the pieces of street between them { a, b, path }.
@@ -58,7 +58,7 @@ export function footpaths(kerb, net) {
 export function navigation(city, net) {
   const { nodes, edges, end, facing } = net;
   city.other = (e, n) => (e.a === n ? e.b : e.a);
-  // The lane along a street when leaving `from`, `off` metres right of the middle: points, their speed limit for a car, and the direction at either end.
+  // The lane along a street when leaving `from`, `off` metres right of the middle: points, their length together, the direction at either end and the crossing it leads to.
   city.lane = (e, from, off) => {
     const back = e.a !== from; const key = `${back ? 'b' : 'a'}${off}`; if (e.lanes[key]) return e.lanes[key];
     const s0 = e.cut[back ? 1 : 0]; const s1 = e.len - e.cut[back ? 0 : 1]; const n = Math.max(2, Math.ceil((s1 - s0) / 5)); const pts = []; let len = 0; let d0; let d1;
@@ -147,4 +147,3 @@ export function navigation(city, net) {
     return [...out, ...roadRoute(from.x, from.z, to.x, to.z), ...into.slice(1)];
   };
 }
-export { WORLD };

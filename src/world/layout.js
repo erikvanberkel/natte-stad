@@ -115,8 +115,8 @@ function outskirts(c, around) {
   for (const q of c.row({ front }, { width: [6.4, 8.6], depth: 9.5, low: 8, back: 3.6, gap: [[2, 5], 5], corner: false, room: (p, max) => (lived(p) ? c.room(p, max) : 0) })) {
     if (q.walls[3] !== 'party') base = rng.chance(0.2) ? rng.pick(PALE) : rng.pick(BRICK); c.building(q.poly, rng.pick([5.8, 6.2, 9]), { walls: q.walls, front: q.front, style: 'house', roof: rng.chance(0.75) ? 'gable' : 'hip', color: base });
   }
-  // The dyke keeps the same distance from the last street all round and follows the river out of sight.
-  const rim = new Grid(WORLD); for (let k = 0; k < rim.v.length; k++) rim.v[k] = Math.min(c.f.front.v[k], c.f.land.v[k]);
+  // The dyke keeps the same distance from the last street all round, less where the world ends sooner, and follows the river out of sight.
+  const rim = new Grid(WORLD); for (let k = 0; k < rim.v.length; k++) rim.v[k] = Math.max(Math.min(c.f.front.v[k], c.f.land.v[k]), RIM + 4 + Math.abs(WORLD.minZ + Math.floor(k / rim.w)) - WORLD.maxZ);
   city.rim = contours(rim, RIM).filter((l) => !l.closed).map((l) => simple(l.pts, 0.5));
   for (const l of city.rim) for (let i = 0; i < l.length - 1; i++) { const [a, b] = [l[i], l[i + 1]]; c.box((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 1.6, dist(...a, ...b) + 1.4, 40, { kind: 'edge', yaw: Math.atan2(b[0] - a[0], b[1] - a[1]) }); }
   for (const s of [-1, 1]) c.box(s * 494, 0, 2, H, 40, { kind: 'edge' });

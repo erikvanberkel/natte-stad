@@ -40,7 +40,7 @@ const LAMPS = /* glsl */`
         int k = int(near[q] + .5); if (k == 0) break; vec4 head = texelFetch(uTownLamps, ivec2(k - 1, 0), 0), tint = texelFetch(uTownLamps, ivec2(k - 1, 1), 0);
         vec3 to = head.xyz - tAt; float d2 = dot(to, to), fade = max(1. - d2 / ${(REACH * REACH).toFixed(1)}, 0.); to /= sqrt(d2);
         directLight.direction = (viewMatrix * vec4(to, 0.)).xyz; directLight.visible = true;
-        directLight.color = tint.rgb * (uTownLit * head.w * fade * fade * mix(tint.w, 1., smoothstep(.05, .45, to.y)) / (d2 + 1.5));
+        directLight.color = tint.rgb * (uTownLit * head.w * fade * fade * mix(tint.w, 1., smoothstep(.05, .45, to.y)) / (d2 + 12.)); // the lantern spreads it, so what stands close by does not burn out
         RE_Direct(directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
       }
     }
@@ -89,7 +89,7 @@ export class TownLight {
     this.first = pass('uniform sampler2D uS; uniform vec3 uStep; void main(){ gl_FragColor = vec4(texture2D(uS, vUv + uStep.xy).g - uStep.z, 0., 0., 1.); }', { uS: { value: this.heights.texture }, uStep: { value: new THREE.Vector3() } });
     this.last = pass('uniform sampler2D uS, uWas; uniform float uAt; void main(){ vec2 w = texture2D(uWas, vUv).rg; gl_FragColor = vec4(mix(w.x, w.y, uAt), texture2D(uS, vUv).r, 0., 1.); }', { uS: { value: null }, uWas: { value: null }, uAt: { value: 1 } });
     // Street lamps: place and power, then colour and how much light goes sideways.
-    this.data = new Float32Array(posts.length * 8); posts.forEach((l, i) => { const h = lampHead(l); this.data.set([h.x, h.y, h.z, 380 * (h.power ?? 1)], i * 4); this.data.set([...(h.color ?? [1, 0.64, 0.33]), h.spill ?? 0.22], (posts.length + i) * 4); });
+    this.data = new Float32Array(posts.length * 8); posts.forEach((l, i) => { const h = lampHead(l); this.data.set([h.x, h.y, h.z, 460 * (h.power ?? 1)], i * 4); this.data.set([...(h.color ?? [1, 0.64, 0.33]), h.spill ?? 0.22], (posts.length + i) * 4); });
     const t = TOWN.uTownLamps.value = new THREE.DataTexture(this.data, posts.length, 2, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; TOWN.uTownLampMap.value = lampMap(city, posts.map((l) => lampHead(l)));
   }
   draw(to, m, uniforms) {
