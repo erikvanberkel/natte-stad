@@ -54,7 +54,7 @@ function launcher(t, a, p, c) {
 // Small habits keep a crowd from marching in step: hands in pockets, a telephone, folded arms.
 function habit(t, a, k) {
   const h = a.style.habit; const still = 1 - k; if (a.speed > 2.2) return; const calm = 1 - smooth(1.6, 2.2, a.speed);
-  if (h === 1 || h === 2) for (let i = 0; i < 2; i++) { if (h === 2 && i) continue; const m = i ? -1 : 1; hand(t, i, calm, 0.2 + m * t[HX] * 0.6, 0.955 + t[HY], 0.105 + t[HZ], [-0.55, -0.78, 0.3], [0.2, 0.2, 0.95], 0.2, 0.1, [1, -0.25, -0.75]); }
+  if (h === 1 || h === 2) for (let i = 0; i < 2; i++) { if (h === 2 && i) continue; const m = i ? -1 : 1; hand(t, i, calm, 0.148 * a.build + m * t[HX] * 0.8, 0.985 + t[HY], 0.064 * a.build + t[HZ], [-0.3, -0.87, -0.4], [0.45, -0.05, 0.9], 0.75, 0.4, [1, -0.25, -0.75]); } // wrists at the pockets, hands inside the coat
   else if (h === 3) { hand(t, RIGHT, calm, 0.1, 1.16 + t[HY] * 0.6, 0.25, [-0.5, 0.62, 0.6], [0.8, 0.44, 0.33], 0.62, 0.75, LOW); t[NP] = lerp(t[NP], 0.42, calm); t[NW] = lerp(t[NW], -0.12, calm); a.shaft[0] = 0.15; a.shaft[1] = 0.8; a.shaft[2] = 0.6; } else if (h === 4 && still > 0) {
     hand(t, LEFT, still, -0.1, 1.16 + t[HY], 0.17, [-0.93, 0.18, -0.1], [0.2, 1, 0.1], 0.35, 0.1, [0.9, -0.9, 0.35]); hand(t, RIGHT, still, -0.09, 1.21 + t[HY], 0.195, [-0.95, 0.05, -0.12], [0, 1, 0.15], 0.4, 0.1, [0.9, -0.9, 0.35]);
   } else if (h === 5 && still > 0) { // one hand folded over the other, low in front

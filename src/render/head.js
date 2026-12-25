@@ -106,46 +106,52 @@ const HAIRLINE = curve([[0, 44], [28, 46], [50, 38], [66, 22], [76, 0], [82, -4]
 const FRINGE = curve([[0, 25], [30, 25], [52, 16], [66, 4], [76, -6], [82, -8], [88, 12], [97, 27], [106, 24], [116, -8], [130, -30], [150, -40], [180, -44]]);
 export const HAIR_CAP = { crop: 1, swept: 2, combed: 3, parted: 4, curls: 5, ring: 6, fringe: 7 }; export const HAIR_TAIL = { bob: 1, long: 2, pony: 3, bun: 4 };
 export function hairStyles(s, skin, cap, tail) {
-  const CROWN = way(180, 72); const strand = (u, v, k = 1) => (noise(u * 44, v * 3, 44) * 0.6 + noise(u * 19, v * 2 + 7, 19)) * k;
+  const CROWN = way(180, 72); const strand = (u, v) => noise(u * 44, v * 3, 44) * 0.6 + noise(u * 19, v * 2 + 7, 19);
+  // Curls: round tufts with creases between them. How high a point lies on the tuft that it belongs to, 1 on top and 0 at the edge.
+  const tuft = (x, y, z) => { let near = 9; const i = Math.floor(x); const j = Math.floor(y); const k = Math.floor(z); for (let n = 0; n < 27; n++) { const a = i + (n % 3) - 1; const b = j + (Math.floor(n / 3) % 3) - 1; const c = k + Math.floor(n / 9) - 1; const h = Math.imul(Math.imul(a, 73856093) ^ Math.imul(b, 19349663) ^ Math.imul(c, 83492791), 2654435761) >>> 0; near = Math.min(near, (a + 0.15 + 0.7 * ((h & 1023) / 1023) - x) ** 2 + (b + 0.15 + 0.7 * (((h >> 10) & 1023) / 1023) - y) ** 2 + (c + 0.15 + 0.7 * ((h >>> 22) / 1023) - z) ** 2); } return Math.max(0, 1 - near); };
   // Hair falls straight on over the ears; only its last stretch follows the edge round them. The edge itself goes into the skin, deep enough for every face.
   const grown = (option, line, thick, { curl = 0, nu = 48, nv = 20 } = {}) => s.add(nu, nv, (u, v, o) => {
-    const deg = u * 360; const q = aside(deg); const d = slide(CROWN, way(deg, line(q, 1) - 34 * bump((q - 98) / 12) * smooth(1, 0.55, v)), v); const edge = smooth(1, 0.84, v); const n = curl ? Math.abs(noise(u * 26 + 3 * noise(v * 9, u * 8, 8), v * 9, 26)) * 1.4 + 0.6 * noise(u * 52, v * 19, 52) : strand(u, v);
-    put(o, d, skin(...d) + thick(d, v, q) * (0.12 + 0.88 * edge) + (curl || 0.0016) * n * edge - 0.01 * smooth(0.95, 1, v)); o.u = u * 1.7; o.v = (1 - v) * (curl ? 22 : 1); o.ao = clamp(0.84 + 0.16 * n, 0.5, 1) * (0.72 + 0.28 * edge);
+    const deg = u * 360; const q = aside(deg); const d = slide(CROWN, way(deg, line(q, 1) - 34 * bump((q - 98) / 12) * smooth(1, 0.55, v)), v); const edge = smooth(1, curl ? 0.72 : 0.84, v); const r = skin(...d) + thick(d, v, q) * (0.12 + 0.88 * edge); const n = curl ? tuft(...d.map((c) => (c * r) / 0.019)) * 2 - 1 : strand(u, v);
+    put(o, d, r + (curl || 0.0016) * n * edge - 0.01 * smooth(0.95, 1, v)); o.u = u * 1.7; o.v = (1 - v) * (curl ? 9 : 1); o.ao = clamp(0.84 + (curl ? 0.3 : 0.16) * n, 0.35, 1) * (0.72 + 0.28 * edge);
   }, stuckToHead, { ...cap, option }, { flip: true });
   grown(HAIR_CAP.crop, HAIRLINE, (d, v, q) => 0.005 + 0.006 * smooth(0.25, 0.8, d[1]) + 0.003 * bump(q / 40) * smooth(0.5, 0.8, v));
   // Longer on top and combed to one side.
   grown(HAIR_CAP.swept, HAIRLINE, (d, v, q) => 0.0055 + 0.016 * smooth(0.35, 0.8, d[1]) * (1 - 0.75 * bump((d[0] - 0.36) / 0.09) * smooth(-0.5, 0.1, d[2])) + 0.011 * bump(q / 42) * smooth(0.45, 0.85, v) * (1 - 0.3 * d[0]));
-  grown(HAIR_CAP.curls, HAIRLINE, (d) => 0.016 + 0.013 * smooth(-0.2, 0.7, d[1]), { curl: 0.0075, nu: 56, nv: 28 });
+  grown(HAIR_CAP.curls, HAIRLINE, (d) => 0.016 + 0.013 * smooth(-0.2, 0.7, d[1]), { curl: 0.0045, nu: 96, nv: 48 });
   grown(HAIR_CAP.fringe, FRINGE, (d, v) => 0.012 + 0.005 * smooth(0.3, 0.9, d[1]) + 0.002 * v);
   combedHair(s, skin, { ...cap, option: HAIR_CAP.combed }, { thick: 0.008, sunk: 0.01, nu: 48, nv: 24, steps: [1, 2, 4] });
   // Only a ring left, from ear to ear round the back.
   const upper = curve([[62, 12], [78, 38], [120, 47], [180, 38]]);
   s.add(40, 10, (u, v, o) => { const deg = 64 + 232 * u; const q = aside(deg); const lo = HAIRLINE(q, 1) - 14 * bump((q - 97) / 9); const d = way(deg, upper(q, 1) + (lo - upper(q, 1)) * v); const edge = smooth(0, 0.25, v) * smooth(1, 0.82, v) * smooth(0, 0.06, Math.min(u, 1 - u)); put(o, d, skin(...d) + 0.0075 * edge + 0.0015 * strand(u, v) * edge - 0.009 * (1 - edge)); o.u = u * 1.2; o.v = Math.min(v, 1 - v, u * 2.5, (1 - u) * 2.5); o.ao = 0.7 + 0.3 * edge; }, stuckToHead, { ...cap, option: HAIR_CAP.ring }, { closed: false, flip: true, steps: [1, 2, 2] });
-  // Parted in the middle and falling over the ears.
+  // Parted in the middle and falling over the ears. What hangs down further is a sheet of its own: it comes out from under the edge of this one, or from under a hat, and carries on the same strands.
+  const puff = (turn) => 0.0145 + 0.009 * bump((aside(turn) - 92) / 26); const side = (u) => smooth(0, 0.09, u); const LAST = -10;
   s.add(28, 20, (u, v, o) => {
-    const turn = 60 + 120 * u; const d = slide(way(0, 45 + 100 * u), way(turn, -10), v); const side = smooth(0, 0.09, u); const n = strand(u, v * 0.5);
-    put(o, d, skin(...d) + (0.004 + 0.0105 * smooth(0, 0.3, v) + 0.009 * v * bump((turn - 92) / 26)) * side + 0.0018 * n * side - 0.001 * (1 - side)); o.u = u * 0.8; o.v = 1 + v * 0.8; o.ao = clamp(0.82 + 0.18 * n, 0.5, 1) * (0.62 + 0.38 * smooth(0, 0.18, v));
+    const turn = 60 + 120 * u; const d = slide(way(0, 45 + 100 * u), way(turn, LAST), v); const n = strand(u, v * 0.5);
+    put(o, d, skin(...d) + (0.004 + 0.0105 * smooth(0, 0.3, v) + 0.009 * v * bump((turn - 92) / 26) - 0.002 * smooth(0.85, 1, v)) * side(u) + 0.0018 * n * side(u) - 0.001 * (1 - side(u))); o.u = u * 0.8; o.v = 1 + v * 0.8; o.ao = clamp(0.82 + 0.18 * n, 0.5, 1) * (0.62 + 0.38 * smooth(0, 0.18, v));
   }, stuckToHead, { ...cap, option: HAIR_CAP.parted }, { closed: false, mirror: true, flip: true });
-
-  // What hangs down starts under the cap of hair, or under a hat.
-  const round = (turn) => { const d = way(turn, -10); return skin(...d) + 0.0135 + 0.009 * bump((aside(turn) - 92) / 26); };
+  // Fills in o.y, o.u, o.v and o.ao; hands back the turn, how far from the middle line it lies there, and how far down it is, from 0 at that edge to 1.
+  const TOP = 0.22; const hung = (u, v, o, length, inside) => {
+    const f = 1 - Math.abs(u * 2 - 1); const turn = 60 + 240 * u; const q = Math.min(1, v / TOP); const w = Math.max(0, (v - TOP) / (1 - TOP)); const e = 25 + (LAST - 25) * q; const n = strand(f, 0.5 + w * 0.6);
+    const t = skin(...way(turn, e)) + (puff(turn) - 0.0022 * smooth(-9, 3, e) - 0.007 * smooth(0, 25, e)) * side(f) + (inside ? -0.011 * side(f) : 0.0018 * n * side(f)) - 0.001 * (1 - side(f));
+    o.y = EYES[1] + MID[1] + Math.sin(e * DEG) * t - w * length(turn); o.u = f * 0.8; o.v = 1.8 + w * length(turn) * 6; o.ao = inside ? 0.34 : clamp(0.82 + 0.18 * n, 0.5, 1); return [turn, Math.cos(e * DEG) * t, w];
+  };
   const bob = (inside) => (u, v, o) => {
-    const deg = 58 + 244 * u; const q = aside(deg); const r = round(deg) * (1 + 0.05 * Math.sin(v * 2.6) - 0.13 * v ** 3) - inside * 0.011 - 0.014 * (1 - smooth(0, 0.05, Math.min(u, 1 - u))) + 0.0022 * strand(u, v * 0.4) * (1 - inside);
-    o.x = Math.sin(deg * DEG) * r; o.z = EYES[2] + MID[2] + Math.cos(deg * DEG) * r; o.y = EYES[1] + 0.006 - v * (0.112 + 0.02 * smooth(110, 60, q)) + inside * 0.004; o.u = u * 1.5; o.v = 1 + v * 0.6; o.ao = inside ? 0.34 : 0.82 + 0.18 * strand(u, v * 0.4);
+    const [turn, r0, w] = hung(u, v, o, (deg) => 0.092 + 0.02 * smooth(110, 60, aside(deg)), inside); const r = r0 * (1 + 0.05 * Math.sin(w * 2.6) - 0.13 * w ** 3) + inside * 0.011 * smooth(0.85, 1, w);
+    o.x = Math.sin(turn * DEG) * r; o.z = EYES[2] + MID[2] + Math.cos(turn * DEG) * r;
   };
   const falls = (w, x, y, z) => onHead(w, x, Math.max(y, 1.575), z);
-  s.add(48, 12, bob(0), falls, { ...tail, option: HAIR_TAIL.bob }, { closed: false, flip: true }); s.add(24, 4, bob(1), falls, { ...tail, option: HAIR_TAIL.bob }, { closed: false, steps: [1, 2, 0] });
-  // Long: behind the shoulders and down the back.
-  const fall = curve([[1.646, 0, 0, 62], [1.6, 0.089, 0.108, 66], [1.54, 0.09, 0.104, 78], [1.48, 0.107, 0.125, 92], [1.41, 0.126, 0.158, 101], [1.3, 0.118, 0.172, 108]]);
+  s.add(48, 18, bob(0), falls, { ...tail, option: HAIR_TAIL.bob }, { closed: false, flip: true, steps: [1, 2, 4], rough: 3 }); s.add(24, 6, bob(1), falls, { ...tail, option: HAIR_TAIL.bob }, { closed: false, steps: [1, 2, 0] });
+  // Long: behind the shoulders and down the back. Per height the radii and where its front edge has gone.
+  const fall = curve([[1.61, 0.094, 0.1, 60], [1.54, 0.096, 0.104, 78], [1.48, 0.106, 0.122, 92], [1.41, 0.124, 0.156, 101], [1.3, 0.118, 0.172, 108]]);
   const long = (inside) => (u, v, o) => {
-    const y = 1.646 - v * (inside ? 0.16 : 0.346); const from = fall(y, 3); const deg = from + (360 - 2 * from) * u; const a = deg * DEG; const k = smooth(1.6, 1.646, y); const r = round(deg); const edge = 1 - smooth(0, 0.05, Math.min(u, 1 - u));
-    const n = strand(u, v * 0.7); const g = (1 - inside) * 0.0028 * n - inside * 0.012 - edge * 0.012 - 0.012 * smooth(0.93, 1, v); o.x = Math.sin(a) * ((fall(y, 1) + g) * (1 - k) + (r + g) * k); o.z = -0.012 + Math.cos(a) * ((fall(y, 2) + g) * (1 - k) + (r + g) * k); o.y = y + 0.02 * Math.cos(a) * smooth(0.6, 1, v) * (1 - inside); o.u = u * 1.4; o.v = 1 + v * 1.6; o.ao = inside ? 0.34 : 0.82 + 0.18 * n;
+    const [turn, r, w] = hung(u, v, o, () => (inside ? 0.16 : 0.31), inside); const y = o.y; const from = fall(y, 3); const a = lerp(turn, from + (360 - 2 * from) * u, Math.min(1, w * 6)) * DEG; const k = smooth(1.55, 1.605, y); const g = (1 - inside) * 0.0028 * strand(1 - Math.abs(u * 2 - 1), 0.5 + w) - inside * 0.011 - 0.012 * smooth(0.93, 1, w);
+    o.x = Math.sin(a) * lerp(fall(y, 1) + g, r, k); o.z = lerp(-0.012, EYES[2] + MID[2], k) + Math.cos(a) * lerp(fall(y, 2) + g, r, k); o.y += 0.02 * Math.cos(a) * smooth(0.6, 1, w) * (1 - inside);
   };
   const down = (w, x, y) => { const k = smooth(1.42, 1.5, y); const h = smooth(1.5, 1.58, y); return w.clear().add(HEAD, h).add(NECK, k * (1 - h)).add(CHEST, 1 - k); };
-  s.add(48, 24, long(0), down, { ...tail, option: HAIR_TAIL.long }, { closed: false, flip: true }); s.add(24, 6, long(1), down, { ...tail, option: HAIR_TAIL.long }, { closed: false, steps: [1, 2, 0] });
+  s.add(48, 28, long(0), down, { ...tail, option: HAIR_TAIL.long }, { closed: false, flip: true }); s.add(24, 10, long(1), down, { ...tail, option: HAIR_TAIL.long }, { closed: false, steps: [1, 2, 0] });
   const pony = curve([[0, 0.038, -0.085, 0.014], [0.08, 0.044, -0.112, 0.013], [0.22, 0.036, -0.142, 0.022], [0.45, -0.025, -0.158, 0.026], [0.75, -0.105, -0.152, 0.021], [1, -0.17, -0.143, 0.002]]);
   tube(s, 12, 20, (v) => [0, EYES[1] + pony(v, 1), EYES[2] + pony(v, 2)], (v, a) => pony(v, 3) * (1 + 0.12 * Math.sin(a * 5 + v * 4) + 0.06 * Math.sin(a * 9 + 2)), (w, x, y) => { const k = smooth(1.62, 1.48, y); return w.clear().add(HEAD, 1 - k * 0.6).add(NECK, k * 0.6); }, { ...tail, option: HAIR_TAIL.pony }, { steps: [1, 2, 4], dress: (u, v, o) => { o.u = u * 0.6; o.v = 1 + v * 1.6; o.ao = 0.75 + 0.25 * Math.sin(u * TAU * 5 + v * 4); } });
-  s.add(24, 14, (u, v, o) => { const a = u * TAU; const e = (0.5 - v) * Math.PI; const n = Math.sin(a * 3 + v * 7) * 0.0022 + noise(u * 22, v * 5, 22) * 0.0022; const r = 0.034 + n; o.x = Math.sin(a) * Math.cos(e) * r * 1.08; o.z = EYES[2] - 0.112 - Math.sin(e) * r * 0.86; o.y = EYES[1] + 0.05 + Math.cos(a) * Math.cos(e) * r; o.u = u * 0.5; o.v = 1 + v * 1.2 + u * 0.8; o.ao = 0.8 + 60 * n; }, stuckToHead, { ...tail, option: HAIR_TAIL.bun }, { steps: [1, 2, 2] });
+  s.add(24, 14, (u, v, o) => { const a = u * TAU; const e = (0.5 - v) * Math.PI; const n = Math.sin(a * 3 + v * 7) * 0.0022 + noise(u * 22, v * 5, 22) * 0.0022; const r = 0.034 + n; o.x = Math.sin(a) * Math.cos(e) * r * 1.08; o.z = EYES[2] - 0.112 - Math.sin(e) * r * 0.86; o.y = EYES[1] + 0.05 + Math.cos(a) * Math.cos(e) * r; o.u = u * 0.5; o.v = 1 + v * 1.2 + u * 0.8; o.ao = 0.8 + 60 * n; }, stuckToHead, { ...tail, option: HAIR_TAIL.bun }, { flip: true, steps: [1, 2, 2] });
 }
 
 // Hair as seen from far away: a cap, and something that hangs down behind.

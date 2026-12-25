@@ -3,6 +3,8 @@
 import * as THREE from 'three';
 import { BONES } from './bones.js';
 import { NOISE, U } from './materials.js';
+import { HAIR_TAIL } from './head.js';
+import { G, HAT } from './wardrobe.js';
 
 // ---- the row of one person ----
 export const WIDTH = 208; const TEXEL = 4;
@@ -28,6 +30,10 @@ const MORPH = (f) => (f ? /* glsl */`
   int face = gl_VertexID - ${f.from}; if (face >= 0 && face < ${f.n}) { vec4 shape = look(${SHAPE}); for (int k = 0; k < 4; k++) if (shape[k] != 0.) { spot += shape[k] * texelFetch(uFaces, ivec2(face, k * 2), 0).xyz; turn += shape[k] * texelFetch(uFaces, ivec2(face, k * 2 + 1), 0).xyz; } }` : '');
 // A hood that is up presses the hair flat, except along its edge above the forehead.
 const PRESS = `if (int(aTag.z + .5) == ${HAIR}) spot = mix(spot, vec3(0., 1.6, -.02), .1 * look(${STATE}).y * smoothstep(1.6, 1.68, spot.y) * smoothstep(.04, .22, aUv.y));`;
+// A hat goes over hair that hangs down: it comes out from under the rim, a pony tail at the nape. Ears lie flat under such hair.
+const TUCK = /* glsl */`
+  if (part == 0 && aTag.z == ${SKIN}. && position.y > 1.55) { if (abs(look(${PICK + (G.tail >> 2)})[${G.tail & 3}] - 1.5) < .6) spot = mix(spot, vec3(0., 1.62, -.02), .2); }
+  else if (part == ${G.tail} && look(${PICK + (G.hat >> 2)})[${G.hat & 3}] > ${HAT.hoodDown}.5) { if (choice == ${HAIR_TAIL.pony}.) spot.y -= .105 * smoothstep(1.47, 1.66, spot.y); spot = mix(spot, vec3(0., 1.6, -.02), .08 * smoothstep(1.575, 1.612, spot.y)); }`;
 // Optional parts that this person does not wear shrink to nothing.
 const POSE = /* glsl */`
   vec3 spot = position, turn = normal;
@@ -44,7 +50,7 @@ const CLOTH = /* glsl */`
       int k = i & 1, s0 = i >> 1; vec4 a = look(${JOINTS} + k + (s0 == 1 ? 3 : 0)), b = look(${JOINTS} + k + 1 + (s0 == 1 ? 3 : 0)); if (s0 == 2) { a = mix(a, look(${JOINTS} + 3 + k), .5); b = mix(b, look(${JOINTS} + 4 + k), .5); }
       vec3 u = b.xyz - a.xyz, w = a.xyz - o; float uu = dot(u, u), un = dot(u, n), wn = dot(w, n), wu = dot(w, u);
       float s = clamp((un * wn - wu) / max(uu - un * un, 1e-5), 0., 1.); float t = wn + s * un; float r = mix(a.w, b.w, s) + thick, d = length(w + u * s - n * t); // d: how far the leg lies beside the way out
-      float near = 1. - smoothstep(r * .55, r * 2.1, d); if (near > 0.) far = max(far, near * (t + sqrt(max(r * r - d * d, 0.))));
+      float near = 1. - smoothstep(r * .9, r * 2.4, d); if (near > 0.) far = max(far, near * (t + sqrt(max(r * r - d * d, 0.))));
     }
     return clamp(far, 0., .32);
   }`;
@@ -64,7 +70,7 @@ export function peopleMaterial(rows, { cloth, stuff, size, fine = false, faces =
     Object.assign(s.uniforms, { uPeople: { value: rows.map }, uCloth: { value: cloth }, uStuff: { value: stuff.map((q) => new THREE.Vector4(...q)) }, uSize: { value: size.map((q) => new THREE.Vector2(...q)) }, uFaces: { value: faces?.map }, uTime: U.time, uWet: U.wet, uRain: U.rain, uNight: U.night });
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>${VERTEX_HEAD}${faces ? 'uniform highp sampler2D uFaces;' : ''}${CLOTH}`)
-      .replace('#include <beginnormal_vertex>', `${POSE}${MORPH(faces)}${fine ? PRESS : ''}
+      .replace('#include <beginnormal_vertex>', `${POSE}${MORPH(faces)}${fine ? PRESS : TUCK}
         ${PLACE} vec3 objectNormal = normalize(vec3(dot(cross(m1.xyz, m2.xyz), turn), dot(cross(m2.xyz, m0.xyz), turn), dot(cross(m0.xyz, m1.xyz), turn)));
         float loose = worn && aTag.y > 63.5 ? smoothstep(1.04, .94, position.y) * look(${STATE}).w : 0.;
         if (loose > 0.) {
@@ -74,9 +80,9 @@ export function peopleMaterial(rows, { cloth, stuff, size, fine = false, faces =
         }
         int slot = ${PAINT} + (int(aTag.y + .5) & 63); vPaint = look(slot).rgb; vPaint2 = look(slot + 1).rgb; int layer = int(aTag.z + .5); vKind = vec2(layer > 63 ? look(${WEAR})[layer - 64] : aTag.z, aRow); vCloth = aUv; vSpot = vec4(position, aTag.w / 255.);`)
       .replace('#include <begin_vertex>', '')
-      // Under a hanging arm, trunk and sleeve lie in each other at a slant, and the line between them would fray. The trunk goes first there.
+      // Under a hanging arm, trunk and sleeve lie in each other at a slant, and the line between them would fray: the trunk goes first there. So does a coat before the legs in it.
       .replace('#include <project_vertex>', `#include <project_vertex>
-        float pit = ${fine ? `layer == ${FIRST}` : 'part == 1'} ? smoothstep(-.1, -.03, (abs(position.x) - .15) * .965 + (position.y - 1.452) * .261) * smoothstep(1.16, 1.24, position.y) * smoothstep(1.41, 1.36, position.y) : 0.;
+        float pit = ${fine ? `layer == ${FIRST}` : `part == ${G.top}`} ? smoothstep(-.1, -.03, (abs(position.x) - .15) * .965 + (position.y - 1.452) * .261) * smoothstep(1.16, 1.24, position.y) * smoothstep(1.41, 1.36, position.y) : 0.; pit = max(pit, loose);
         if (pit > 0.) { float z = mvPosition.z + .02 * pit; gl_Position.z = (projectionMatrix[2][2] * z + projectionMatrix[3][2]) / -z * gl_Position.w; }`)
       // Look up shadows a step towards the sun: houses and trees shade people, their own sleeves do not.
       .replace('#include <shadowmap_vertex>', `#include <shadowmap_vertex>
@@ -139,11 +145,18 @@ export function peopleMaterial(rows, { cloth, stuff, size, fine = false, faces =
       .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
         ${fine ? 'material.clearcoat = gGloss * mix(.55, 1., uWet); material.clearcoatRoughness = mix(.34, .17, uWet); material.clearcoatF90 = .4;' : ''}`)
       .replace('#include <aomap_fragment>', /* glsl */`
+        // Light from shop windows and headlamps comes from where the map of it is brightest: that gives a body a bright and a dark side. Right in front of a window there is less of it than on the ground, or a yellow coat burns out.
+        if (uTownLit > .01) {
+          vec2 k = .7 * uTown.zw; vec3 w = texture2D(uTownShops, tUv - vec2(k.x, 0.)).rgb, e = texture2D(uTownShops, tUv + vec2(k.x, 0.)).rgb, a = texture2D(uTownShops, tUv - vec2(0., k.y)).rgb, s = texture2D(uTownShops, tUv + vec2(0., k.y)).rgb;
+          vec2 slope = vec2(dot(e - w, vec3(1.)), dot(s - a, vec3(1.))) / (dot(w + e + a + s, vec3(.5)) + 1e-4); float far = length(slope), one = min(1., far * 1.6); vec3 from = vec3(slope.x, 0., slope.y) / (far + 1e-4), all = uTownLit * RECIPROCAL_PI * shineAt(texture2D(uTownShops, tUv + tN.xz * .9 * uTown.zw), tAt.y), out0 = normalize(tAt - cameraPosition);
+          vec3 less = all / (1. + .6 * max(all.r, max(all.g, all.b))); reflectedLight.indirectDiffuse += diffuseColor.rgb * (less * (1. + one * (1.15 * smoothstep(-.4, 1., dot(tN, from)) - .75)) - all);
+          reflectedLight.directSpecular += less * one * smoothstep(.5, .97, dot(reflect(out0, tN), from)) * ${fine ? 'max(gGloss, 1. - gRough)' : '(1. - gRough)'} * (.05 + .5 * pow(1. - clamp(-dot(out0, tN), 0., 1.), 4.));
+        }
         float rim = pow(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 3.);
         vec3 deep = mix(vec3(gAo), max(vec3(gAo), ((gAo * (2.04 * paint - .332) + (.642 - 4.795 * paint)) * gAo + 2.755 * paint + .69) * gAo), gSkin ? .3 : .7); // light that comes back out of a fold carries the colour of the cloth
         reflectedLight.indirectDiffuse *= deep * (1. + stuff.y * rim * 1.6); reflectedLight.indirectSpecular *= gAo * gAo * (1. - .7 * rim); reflectedLight.directDiffuse *= mix(1., gAo, .6); reflectedLight.directSpecular *= gAo;
         ${fine ? 'clearcoatSpecularIndirect *= gAo * gAo * (1. - .7 * rim); clearcoatSpecularDirect *= gAo;' : ''}
-        reflectedLight.indirectDiffuse += uNight * vec3(.034, .027, .019) * diffuseColor.rgb * gAo; // what a lit town throws back into the dark
+        reflectedLight.indirectDiffuse += uNight * vec3(.05, .04, .029) * diffuseColor.rgb * gAo; // what a lit town throws back into the dark
         if (gSkin) reflectedLight.indirectDiffuse *= mix(vec3(1.13, .98, .88), vec3(1.2, .95, .84), 1. - gAo);
         else if (gLayer == ${HAIR}) { float s = dot(gStrand, normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz + normalize(vViewPosition))); reflectedLight.indirectSpecular += pow(max(0., 1. - s * s), 48.) * gAo * irradiance * (diffuseColor.rgb * .26 + .005); }`)
       // Right under a lamp or in front of a shop a yellow coat would burn out: the brightest light is held back.

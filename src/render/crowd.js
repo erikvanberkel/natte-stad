@@ -1,5 +1,5 @@
 // Everybody but Sjaan: passers-by, officers, guards, drivers and the characters of the story, as instances of one wardrobe.
-// Close by and half-way, a person is drawn in kits, so that clothes nobody wears cost nothing; far away, in mirrors and in shadows it is one simple figure.
+// Up to half-way, a person is drawn in kits, so that clothes nobody wears cost nothing; far away, in mirrors and in shadows it is one simple figure.
 import * as THREE from 'three';
 import { Actor } from './actor.js';
 import { BONES } from './bones.js';
@@ -11,11 +11,11 @@ import { reliefTexture } from './relief.js';
 import { depthMaterial, FACE, FIRST, HAIR, METAL, peopleMaterial, PLAIN, ROW, SKIN, WIDTH } from './skin.js';
 import { BAG, G, HAT, LEGWEAR, NECK, SHOES, TOP, wardrobe } from './wardrobe.js';
 
-const NEAR = 7.5; const HALFWAY = 24; const SHADED = 35; const MIRRORED = 55; // metres: how far the finest and the middle figure go, the dark round somebody's feet, and shadows and reflections
+const LEVELS = [5.5, 12, 30]; const SHADED = 35; const MIRRORED = 55; // metres: how far each finer figure goes, the dark round somebody's feet, and shadows and reflections
 // Cloth: roughness, fuzz at the edges, how water changes it, and its map.
 const CLOTH = {
   jacket: [0.72, 0.3, 0.6, 'jacket'], parka: [0.72, 0.25, 0.55, 'parka'], raincoat: [0.38, 0, -0.8, 'parka'], coat: [0.95, 1, 0.5, 'coat'], hoodie: [0.92, 0.7, 0.75, 'hoodie'], suit: [0.8, 0.4, 0.5, 'suit'], puffer: [0.44, 0.1, -0.5, 'puffer'], uniform: [0.66, 0.2, 0.4, 'uniform'],
-  sleeve: [0.72, 0.3, 0.6, 'sleeve'], rubberSleeve: [0.4, 0.05, -0.8, 'sleeve'], woolSleeve: [0.94, 0.85, 0.6, 'sleeve'], denim: [0.88, 0.3, 0.7, 'denim'], trousers: [0.82, 0.4, 0.6, 'trousers'], knit: [0.96, 1, 0.5, 'knit'], pack: [0.66, 0.15, 0.3, 'pack'], vest: [0.55, 0.1, -0.3, 'vest'],
+  sleeve: [0.72, 0.3, 0.6, 'sleeve'], rubberSleeve: [0.4, 0.05, -0.8, 'sleeve'], woolSleeve: [0.94, 0.85, 0.6, 'sleeve'], denim: [0.88, 0.3, 0.7, 'denim'], trousers: [0.82, 0.4, 0.6, 'trousers'], knit: [0.96, 1, 0.5, 'knit'], pack: [0.66, 0.15, 0.3, 'pack'], tote: [0.86, 0.4, 0.5, 'tote'], vest: [0.55, 0.1, -0.3, 'vest'],
   rubber: [0.4, 0.05, -0.8], wool: [0.94, 0.85, 0.6], leather: [0.42, 0.05, -0.4], nylon: [0.4, 0.1, -0.2], wood: [0.45, 0, 0], shell: [0.24, 0, -0.2], skirt: [0.86, 0.5, 0.6],
 };
 const L = { plain: PLAIN, skin: SKIN, face: FACE, hair: HAIR, metal: METAL }; Object.keys(CLOTH).forEach((k, i) => { L[k] = FIRST + i; });
@@ -34,10 +34,10 @@ export function paint(data, row, slot, hex) { C.setHex(hex); const o = row * WID
 export class Crowd {
   // rows: where everybody's numbers go; rows from `first` on are free.
   constructor(scene, q, rows, shade, first, room) {
-    this.rows = rows; this.shade = shade; this.near = NEAR * q.detail; this.halfway = HALFWAY * q.detail; this.cam = null; this.free = []; for (let i = rows.data.length / WIDTH / 4 - 1; i >= first; i--) this.free.push(i); this.bodies = new Map(); this.frame = 0;
+    this.rows = rows; this.shade = shade; this.levels = LEVELS.map((m) => m * q.detail); this.cam = null; this.free = []; for (let i = rows.data.length / WIDTH / 4 - 1; i >= first; i--) this.free.push(i); this.bodies = new Map(); this.frame = 0;
     const { sheets, faces } = wardrobe(L); const map = new THREE.DataTexture(faces.data, faces.n, faces.rows, THREE.RGBAFormat, THREE.FloatType); map.needsUpdate = true;
     const material = peopleMaterial(rows, { cloth: reliefTexture(crowdMaps()), stuff: STUFF, size: STUFF.map(() => [1, 1]), faces: { map, from: faces.from, n: faces.n }, glow: [L.vest] });
-    const geo = sheets.build([...KITS.map((parts) => ({ level: 0, parts })), ...KITS.map((parts) => ({ level: 1, parts })), { level: 2, parts: FAR }]);
+    const geo = sheets.build([...LEVELS.flatMap((_, level) => KITS.map((parts) => ({ level, parts }))), { level: LEVELS.length, parts: FAR }]);
     this.lists = geo.map((g) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(room), 1); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aRow', a); const m = new THREE.Mesh(g, material); m.frustumCulled = false; m.matrixAutoUpdate = false; m.receiveShadow = true; m.layers.set(1); scene.add(m); return { g, a, n: 0, changed: false }; });
     // The simple figures: only the far ones for the camera, everybody in mirrors and in shadows.
     this.far = this.lists[this.lists.length - 1]; const g = this.far.g; const mesh = scene.children[scene.children.length - 1]; mesh.layers.set(0); mesh.castShadow = true; mesh.customDepthMaterial = depthMaterial(rows); this.some = 0; mesh.onBeforeRender = (r, s, cam) => { const main = cam.layers.isEnabled(1); if (main) this.cam = cam; g.instanceCount = main ? this.some : this.far.n; }; mesh.onBeforeShadow = () => { g.instanceCount = this.far.n; };
@@ -47,7 +47,7 @@ export class Crowd {
     let b = this.bodies.get(who); if (b && b.look !== look) { this.drop(who, b); b = null; }
     if (!b) {
       const row = this.free.pop(); if (row === undefined) return null; const o = dress(look, role, name, L); const d = this.rows.data; const at = row * WIDTH * 4; o.paint.forEach((hex, slot) => paint(d, row, slot, hex)); d.set(o.wear, at + ROW.wear); d.set(o.face, at + ROW.shape);
-      b = { row, look, o, actor: new Actor(o.style, { build: o.build, skirt: o.cloth }), seen: 0, level: 0, x: 0, y: 0, z: 0, pace: 0.21 + o.style.seed * 0.12 }; this.bodies.set(who, b);
+      b = { row, look, o, actor: new Actor(o.style, { build: o.build, skirt: o.cloth }), seen: 0, posed: false, x: 0, y: 0, z: 0, pace: 0.21 + o.style.seed * 0.12 }; this.bodies.set(who, b);
     }
     b.seen = this.frame; return b;
   }
@@ -65,14 +65,14 @@ export class Crowd {
   add(l, row) { if (l.a.array[l.n] !== row) { l.a.array[l.n] = row; l.changed = true; } l.n++; }
   // p: a person, or what stands in for one behind a wheel. c: see Actor.update, with `held`, the number of what is in the hand.
   show(who, p, role, name, far, c) {
-    const b = this.body(who, p.look, role, name); if (!b) return null; const inView = this.seen(p.x, p.y + 1, p.z, 1.6); const close = far < MIRRORED && (inView || this.seen(p.x, p.y + 1, p.z, 5)); if (!inView && !close) return b; const d = this.rows.data; const at = b.row * WIDTH * 4; const o = b.o; const level = far < this.near ? 0 : far < this.halfway ? 1 : 2;
+    const b = this.body(who, p.look, role, name); if (!b) return null; const inView = this.seen(p.x, p.y + 1, p.z, 1.6); const close = far < MIRRORED && (inView || this.seen(p.x, p.y + 1, p.z, 5)); if (!inView && !close) return b; const d = this.rows.data; const at = b.row * WIDTH * 4; const o = b.o; let level = 0; while (level < LEVELS.length && far > this.levels[level]) level++; const simple = level === LEVELS.length;
     // Somebody far away moves along every frame, but only takes a new pose every second or third.
-    const rest = c.vehicle || level < 2 ? 1 : far < this.halfway * 1.8 ? 2 : 3; const x = p.x; const y = p.y; const z = p.z;
-    if (rest === 1 || !b.level || (this.frame + b.row) % rest === 0) { b.actor.update(p, c); b.actor.write(d, b.row); } else { const dx = x - b.x; const dy = y - b.y; const dz = z - b.z; for (let i = at; i < at + BONES * 12; i += 12) { d[i + 3] += dx; d[i + 7] += dy; d[i + 11] += dz; } for (let i = at + ROW.joints; i < at + ROW.joints + 24; i += 4) { d[i] += dx; d[i + 1] += dy; d[i + 2] += dz; } }
-    b.x = x; b.y = y; b.z = z; b.level = level || 1; const inside = c.vehicle && !c.vehicle.spec.bike; const up = headwear(o, p.look, c.rain > 0.15 && !c.umbrella && !inside); o.pick[G.held] = c.umbrella ? OPEN : c.held || (o.phone && b.actor.kind === 'foot' && b.actor.speed < 2.2 && !c.talk && !p.act ? PHONE : 0); d.set(o.pick, at + ROW.pick); if (inside) d[at + ROW.pick + G.bag] = 0;
+    const rest = c.vehicle || !simple ? 1 : far < this.levels[level - 1] * 1.5 ? 2 : 3; const x = p.x; const y = p.y; const z = p.z;
+    if (rest === 1 || !b.posed || (this.frame + b.row) % rest === 0) { b.actor.update(p, c); b.actor.write(d, b.row); } else { const dx = x - b.x; const dy = y - b.y; const dz = z - b.z; for (let i = at; i < at + BONES * 12; i += 12) { d[i + 3] += dx; d[i + 7] += dy; d[i + 11] += dz; } for (let i = at + ROW.joints; i < at + ROW.joints + 24; i += 4) { d[i] += dx; d[i + 1] += dy; d[i + 2] += dz; } }
+    b.x = x; b.y = y; b.z = z; b.posed = true; const inside = c.vehicle && !c.vehicle.spec.bike; const up = headwear(o, p.look, c.rain > 0.15 && !c.umbrella && !inside); o.pick[G.held] = c.umbrella ? OPEN : c.held || (o.phone && b.actor.kind === 'foot' && b.actor.speed < 2.2 && !c.talk && !p.act ? PHONE : 0); d.set(o.pick, at + ROW.pick); if (inside) d[at + ROW.pick + G.bag] = 0;
     const s = at + ROW.state; for (let i = 0; i < 19; i++) d[s + i] = o.state[i]; d[s + 19] = b.actor.ground; if (inView && far < SHADED && !c.vehicle && !p.swim) this.shade.add(b.row); const blink = (c.time * b.pace + o.style.seed * 7) % 1; d[s] = inside || c.umbrella ? 0 : 1; d[s + 1] = up ? 1 : 0; d[s + 3] = b.actor.kind === 'drive' ? 0 : 1; // cloth gives way to the knees, but in a car it is wrapped round them
     d[s + 2] = p.down > 1.2 ? 1 : Math.max(0, 1 - Math.abs(blink * 34 - 1)); d[s + 4] = b.actor.eyes; d[s + 6] = c.talk ? Math.max(0, 0.45 + 0.4 * Math.sin(c.time * 13) + 0.25 * Math.sin(c.time * 23.7)) : p.act > 0 || p.airborne ? 0.7 : 0;
-    if (inView && level < 2) for (let k = 0; k < KITS.length; k++) if (wears(KITS[k], o.pick)) this.add(this.lists[k + level * KITS.length], b.row); if (inView && level === 2) this.add(this.far, b.row); else if (close) this.back.push(b.row); return b;
+    if (inView && !simple) for (let k = 0; k < KITS.length; k++) if (wears(KITS[k], o.pick)) this.add(this.lists[k + level * KITS.length], b.row); if (inView && simple) this.add(this.far, b.row); else if (close) this.back.push(b.row); return b;
   }
   end() {
     this.some = this.far.n; for (const row of this.back) this.add(this.far, row); for (const [who, b] of this.bodies) if (b.seen !== this.frame) this.drop(who, b);

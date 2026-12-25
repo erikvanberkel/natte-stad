@@ -82,16 +82,16 @@ export function hoodPoint(u, v, o, { inside = 0, tip = 0, seat } = {}) {
 }
 // Hanging down the back: a roll round the collar that droops into a pouch. In front it lies on the coat and thins out towards the throat.
 const roll = curve([[0, 0.098, 1.478, 0.02], [0.12, 0.1, 1.484, -0.01], [0.25, 0.106, 1.5, 0], [0.36, 0.116, 1.514, 0.018], [0.44, 0.126, 1.52, 0.022], [0.52, 0.138, 1.508, 0.012], [0.66, 0.15, 1.462, -0.045], [0.8, 0.147, 1.425, -0.11], [0.86, 0.14, 1.414, -0.13]]);
-// coat: how far a point lies outside of coat and sleeves; seat(x, z): how high they lie there.
-export function foldedHood(u, v, o, coat, seat) {
+// coat: how far a point lies outside of coat and sleeves; seat(x, z): how high they lie there; dip: how deep the braid lies in it.
+export function foldedHood(u, v, o, coat, seat, dip = 0.034) {
   const deg = 26 + 308 * u; const a = deg * DEG; const b = smooth(55, 165, 180 - Math.abs(180 - deg)); const thin = smooth(0, 0.22, Math.min(u, 1 - u)); const w = Math.min(v, 0.86); const t = (w / 0.86) * Math.PI; const back = bump(turnTo(a, Math.PI) / 0.55);
   const out = smooth(0.45, 0.6, w) * thin; const along = w + 0.03 * Math.sin(a * 2 + 0.7); const under = Math.max(0, (v - 0.86) / 0.14);
   let r = lerp(0.099 + (0.004 + 0.022 * thin) * (1 - Math.cos(t)), roll(w, 1) + 0.034 * smooth(0.2, 0.75, w) - 0.07 * under, b);
   r += out * (0.007 * bump((along - 0.62) / 0.05) - 0.005 * bump((along - 0.7) / 0.04) + 0.007 * bump((along - 0.79) / 0.05) + 0.004 * Math.sin(a * 5 + w * 7) * b);
   o.x = Math.sin(a) * r * (1 - 0.14 * smooth(0, 0.6, b) * smooth(0.4, 0.75, w)); // narrow enough to stay off the sleeves
   o.z = lerp(-0.014, -0.028, b) + Math.cos(a) * r;
-  // The pouch hangs to a blunt point in the middle of the back; the braid lies in a dip.
-  o.y = lerp(seat(o.x, o.z) - 0.012 - 0.014 * smooth(0.1, 0, w) + (0.016 + 0.046 * thin) * Math.sin(t) ** 0.8, roll(w, 2) + roll(w, 3) - 0.05 * smooth(0.5, 0.9, w) * back - 0.012 * Math.sin(under * Math.PI), b) + 0.005 * Math.sin(a * 3 + 1) * smooth(0.2, 0.4, w) * thin - 0.034 * bump(turnTo(a, Math.PI) / 0.24) * smooth(0.15, 0.34, w) * smooth(0.68, 0.5, w);
+  // The pouch hangs to a blunt point in the middle of the back.
+  o.y = lerp(seat(o.x, o.z) - 0.012 - 0.014 * smooth(0.1, 0, w) + (0.016 + 0.046 * thin) * Math.sin(t) ** 0.8, roll(w, 2) + roll(w, 3) - 0.05 * smooth(0.5, 0.9, w) * back - 0.012 * Math.sin(under * Math.PI), b) + 0.005 * Math.sin(a * 3 + 1) * smooth(0.2, 0.4, w) * thin - dip * bump(turnTo(a, Math.PI) / 0.24) * smooth(0.15, 0.34, w) * smooth(0.68, 0.5, w);
   // What touches the coat lies on it and moves along with it, and its edge goes straight into it.
   const far = w > 0.4 ? coat(o.x, o.y, o.z) : 1; o.own = smooth(0.06, 0.015, far); const lift = -0.012 + 0.018 * thin - 0.03 * under; if (far < lift || (under && far < 0.03)) lay(coat, o, lift, 2);
   o.ao = v < 0.3 ? 0.25 + v * 1.6 : v > 0.85 ? 0.75 : 1; o.u = 0.5 + u * 0.5; o.v = 0.3 + v * 0.6;

@@ -5,7 +5,7 @@ import { smooth } from './bones.js';
 export const NECKLINE = 1.27; export const SPLIT = 0.24; // the shoulders take the first quarter of a map
 export const LOW = { jacket: 0.87, parka: 0.68, coat: 0.5, hoodie: 0.89, suit: 0.8, puffer: 0.88, uniform: 0.87, vest: 0.93 }; // height of each hem
 export const QUILT = 0.074; const CUFF = 0.589; const WAY = 0.96; const N = 512; const ROUND = 1.14; const { abs, max, min, sin, cos } = Math;
-export const MAPS = ['jacket', 'parka', 'coat', 'hoodie', 'suit', 'puffer', 'uniform', 'sleeve', 'denim', 'trousers', 'knit', 'pack', 'vest'];
+export const MAPS = ['jacket', 'parka', 'coat', 'hoodie', 'suit', 'puffer', 'uniform', 'sleeve', 'denim', 'trousers', 'knit', 'pack', 'vest', 'tote'];
 
 export function crowdMaps() {
   const made = {}; const X = (deg) => (deg / 360) * ROUND;
@@ -65,6 +65,8 @@ export function crowdMaps() {
   }
   { const r = new Relief(N); r.part(0, 1, 0.3, 0.3).all((x, y) => { const a = (x / 0.3) * 6.2832 * 26; return 2.6 * abs(sin(a / 2)) ** 0.7 + 0.8 * sin(y * 1100 + abs(sin(a / 2)) * 3.4); }); made.knit = r; }
   { const r = new Relief(N); const p = r.part(0, 1, 0.8, 0.46); p.crumple(1.6, 0.1, 0.1, 31); const c = 0.4; p.flap(c - 0.115, 0.2, c + 0.115, 0.42, { r: 0.03, lift: 4, sewn: 0.007 }).line([[c - 0.1, 0.235], [c + 0.1, 0.235]], 0.012, (d) => -2.4 * Math.exp(-((d / 0.004) ** 2)) + 1.2 * Math.exp(-(((d - 0.007) / 0.003) ** 2))).line([[c - 0.17, 0.2], [c - 0.14, 0.06], [c, 0.03], [c + 0.14, 0.06], [c + 0.17, 0.2]], 0.014, (d) => -2.6 * Math.exp(-((d / 0.004) ** 2)) + 1.4 * Math.exp(-(((d - 0.008) / 0.003) ** 2))).flap(c - 0.035, 0.12, c + 0.035, 0.165, { r: 0.006, lift: 1.6, ink: 255 }).each(c - 0.12, 0.33, c + 0.12, 0.342, (x, y, k) => { r.ink[k] = 255; }); made.pack = r; }
+  { const r = new Relief(N); const p = r.part(0, 1, 0.86, 0.36); p.crumple(1.8, 0.09, 0.12, 41).creases(16, 0, 0.05, 0.86, 0.33, { turn: 1.4, play: 0.7, long: [0.06, 0.16], wide: [0.006, 0.011], high: [1, 2.4], seed: 43 }).line([[0, 0.034], [0.86, 0.034]], 0.01, (d) => -1.6 * Math.exp(-((d / 0.003) ** 2))).stitches([[0, 0.028], [0.86, 0.028]], 1).seam([[0.215, 0.03], [0.215, 0.36]]).seam([[0.645, 0.03], [0.645, 0.36]]).seam([[0, 0.31], [0.86, 0.31]]);
+    p.text('HOLLANDS', 0, 0.135, 0.044).text('WEER', 0, 0.19, 0.06).each(-0.1, 0.228, 0.1, 0.234, (x, y, k) => { r.ink[k] = 255; }); made.tote = r; }
   trunk('vest', (p, Y, S, end) => {
     folds(p, Y, LOW.vest, 0.8, 19); p.seam([[0, 0], [0, end]], { deep: 2.4, rows: [0.012] }); const band = (x0, y0, x1, y1) => p.each(x0, y0, x1, y1, (x, y, k) => { p.map.ink[k] = 255; return 0.7; });
     band(0, Y(1.115), ROUND, Y(1.06)); band(0, Y(1.005), ROUND, Y(0.95)); for (const d of [32, 328, 130, 230]) band(X(d) - 0.026, 0, X(d) + 0.026, Y(1.115)); p.text('STADS', X(180), Y(1.246), 0.045).text('WACHT', X(180), Y(1.186), 0.045).stitches([[0, end - 0.012], [ROUND, end - 0.012]], 1);

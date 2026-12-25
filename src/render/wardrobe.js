@@ -20,7 +20,7 @@ export const S = { skin: 0, hair: 1, top: 2, trim: 3, legs: 4, fade: 5, sole: 6,
 const CLOTH = { top: 64, sleeves: 65, legs: 66, plain: 67 };
 // Every head is a mix of these: a man's, an old one, a round one and one with a nose.
 const FACES = [{ man: 1, jaw: 1.06, brow: 1.4, nose: 1.1, chin: 1.15 }, { old: 1, cheeks: 1.08, lips: 0.82, nose: 1.08, full: 0.5 }, { full: 2.4, jaw: 1.14, cheeks: 0.9, neck: 1.07, wide: 1.03, chin: 0.92 }, { nose: 1.32, hook: 1, chin: 1.18, cheeks: 1.12, jaw: 0.96 }];
-const SLEEVE_END = 0.545; const CAP = 0.044; const DEG = Math.PI / 180; const { sin, cos, max, min, abs } = Math; const hollow = (h) => 1 - 0.45 * smooth(-0.001, -0.013, h);
+const SLEEVE_END = 0.545; const CAP = 0.044; const DEG = Math.PI / 180; const { sin, cos, max, min, abs, sqrt } = Math; const hollow = (h) => 1 - 0.45 * smooth(-0.001, -0.013, h);
 const at = (rows) => { const c = curve(rows); return (s) => c(s, 1); };
 
 const ARMHOLE = { normal: [0.052, 1.452, 0.05, 0.16, 1.398, 0.052], thick: [0.055, 1.455, 0.058, 0.165, 1.4, 0.062] };
@@ -49,7 +49,7 @@ export function wardrobe(L) {
     s.add(56, 44, (u, v, o) => {
       const q = min(1, v * 1.05); trunkPoint(p, u, q, o, fold, { low, split: SPLIT, sewn: SEWN }); o.ao *= armpit(p.arm(o.x, o.y, o.z), o.y) * (0.7 + 0.3 * smooth(0.02, 0.12, v)) * hollow(o.fold); o.v = q;
       if (v * 1.05 > 1) { o.x *= 0.86; o.z = (o.z + 0.02) * 0.86 - 0.02; o.y += 0.012; o.ao = 0.22; } // the hem turns in: nobody looks up into it
-    }, upper(c.long), { group: G.top, option: TOP[name], slot: S.top, layer: CLOTH.top, over: true }, { flip: true, steps: [1, 2, 0] });
+    }, upper(c.long), { group: G.top, option: TOP[name], slot: S.top, layer: CLOTH.top, over: true }, { flip: true, steps: [1, 2, 0], hem: 2 });
   }
   vested(s, L, cutOut('jacket'), hang('jacket'), upper(false), SEWN);
   // ---- sleeves ----
@@ -59,7 +59,7 @@ export function wardrobe(L) {
     s.add(20, N, (u, v, o) => {
       const j = Math.round(v * N); const q = sleevePoint(p, u, min(j, N - 2), N - 2, o, fold, SLEEVE_END, 0.004); o.u = u * 0.5 + (option - 1) * 0.5; o.v = (q + CAP) / (SLEEVE_END + CAP); o.ao *= armpit(p.trunk(o.x, o.y, o.z), o.y) * hollow(o.fold * 1.2);
       if (j > N - 2) { const k = 0.75; o.ao = 0.2; o.x = wrist[0] + (o.x - wrist[0]) * k; o.y = wrist[1] + (o.y - wrist[1]) * k; o.z = wrist[2] + (o.z - wrist[2]) * k; }
-    }, weighSleeve, { group: G.sleeves, option, slot: S.sleeve, layer: CLOTH.sleeves }, { mirror: true, flip: true, steps: [1, 2, 0] });
+    }, weighSleeve, { group: G.sleeves, option, slot: S.sleeve, layer: CLOTH.sleeves }, { mirror: true, flip: true, steps: [1, 2, 0], hem: 2 });
   }
   // ---- legs ----
   const knee = (a, y) => 0.0045 * noise((a / TAU) * 6, y * 13, 6) * smooth(0.95, 0.75, y) + 0.005 * (bump((y - 0.5 - 0.02 * sin(a)) / 0.02) + bump((y - 0.45 + 0.015 * sin(a + 1)) / 0.018) - 0.5) * smooth(0.62, 0.55, y) * smooth(0.38, 0.44, y) + 0.006 * smooth(0.2, 0.1, y) * (bump((y - 0.13 - 0.01 * sin(a * 2)) / 0.013) + bump((y - 0.085 + 0.012 * sin(a)) / 0.012) - 0.4);
@@ -80,14 +80,14 @@ export function wardrobe(L) {
   ear(s, { ...part, layer: L.skin }, { nu: 16, nv: 10, steps: [1, 2, 0] }); hairStyles(s, skin, { group: G.hair, option: 0, slot: S.hair, layer: L.hair }, { group: G.tail, option: 0, slot: S.hair, layer: L.hair }); glasses(s, skin, { group: G.eyes, option: 1, slot: S.dark, layer: L.shell });
   // The neck of a jumper or a shirt, which an open coat shows.
   s.add(24, 8, (u, v, o) => {
-    const a = u * TAU; const inside = v < 0.2; const band = smooth(0.55, 0.2, v); const r = inside ? 0.058 + 0.04 * v : 0.0665 + 0.004 * bump((v - 0.38) / 0.16) + 0.03 * smooth(0.5, 1, v); o.x = sin(a) * r * 1.04; o.z = -0.024 + cos(a) * r; o.y = 1.476 + 0.024 * band - (inside ? 0.004 : 0) - 0.05 * smooth(0.5, 1, v) - 0.016 * cos(a) * (0.6 + v); o.ao = (inside ? 0.5 : 0.95) - 0.35 * smooth(0.6, 1, v); o.u = u * 2; o.v = v * 0.3;
+    const a = u * TAU; const inside = v < 0.2; const band = smooth(0.55, 0.2, v); const r = inside ? 0.058 + 0.04 * v : 0.0665 + 0.004 * bump((v - 0.38) / 0.16) + 0.03 * smooth(0.5, 1, v) * (0.55 + 0.45 * cos(a)); o.x = sin(a) * r * 1.04; o.z = -0.024 + cos(a) * r; o.y = 1.476 + 0.024 * band - (inside ? 0.004 : 0) - 0.05 * smooth(0.5, 1, v) - 0.016 * cos(a) * (0.6 + v); o.ao = (inside ? 0.5 : 0.95) - 0.35 * smooth(0.6, 1, v); o.u = u * 2; o.v = v * 0.3;
   }, (w, x, y, z) => weighTrunk(w, x, y, z, false), { group: G.neck, option: 9, slot: S.inner, layer: L.knit }, { flip: true, steps: [1, 2, 0] });
   const hat = { group: G.hat, slot: S.hat, layer: L.plain }; beanie(s, skin, { ...hat, option: HAT.beanie, layer: L.knit }); cap(s, skin, { ...hat, option: HAT.cap }, { group: G.badge, option: 1, slot: S.silver, layer: L.metal, band: S.band }); helmet(s, skin, { ...hat, option: HAT.helmet, layer: L.shell }, { ...hat, option: HAT.helmet, slot: S.dark, layer: L.shell }, { ...hat, option: HAT.helmet, slot: S.silver, layer: L.shell });
   const hood = { group: G.hat, slot: S.top, layer: CLOTH.plain }; const jacket = cutOut('jacket'); const seat = heightOf(jacket.trunk); const rests = heightOf(jacket.both);
   s.add(64, 48, (u, v, o) => { const w = (v * 48 - 4) / 44; hoodPoint(u, abs(w) * (w < 0 ? 0.4 : 1), o, { inside: w < 0 ? 0.012 * min(1, -w * 22) : 0, seat }); o.u = 0.02 + u * 0.46; o.v = 0.04 + 0.34 * abs(w); o.ao = (0.62 + 0.38 * smooth(1.45, 1.56, o.y)) * (w < 0 ? 0.45 : 1); }, onHead, { ...hood, option: HAT.hoodUp, layer: CLOTH.sleeves }, { closed: false, flip: true, steps: [2, 4, 0] });
   // The dark inside of a hood that is up.
   s.add(32, 8, (u, v, o) => { hoodPoint(u, 0.03 + v * 0.5, o, { inside: 0.012 }); o.ao = 0.4 - 0.3 * v; }, onHead, { ...hood, option: HAT.hoodUp }, { closed: false, steps: [1, 2, 0] });
-  s.add(64, 32, (u, v, o) => foldedHood(u, v, o, jacket.both, rests), onCoat, { ...hood, option: HAT.hoodDown }, { closed: false, flip: true, steps: [2, 4, 0] });
+  s.add(64, 32, (u, v, o) => foldedHood(u, v, o, jacket.both, rests, 0.004), onCoat, { ...hood, option: HAT.hoodDown }, { closed: false, flip: true, steps: [2, 4, 0] });
   gear(s, L, G); simple(s, L, base, skin, cutOut, hang, upper);
   return { sheets: s, faces: { from, ...morphs(FACES, grid) } };
 }
@@ -109,9 +109,9 @@ function vested(s, L, p, fold, weigh, sewn) {
     const edge = s0 !== s1 && j === j0 + 1; const hole = j > 14 && j < 22 && !open; const over = !edge && (j < j1 ? s0 : s1) === S.vest || hole; o.slot = edge || over ? S.vest : S.top; if (hole) o.slot = S.top;
     trunkAt(p, a, max(0, h), NECKLINE + min(0, h) * RISE, o, (t, y, q) => fold(t, y, q) + (over ? THICK : 0), sewn); const [layer, low] = cloth[o.slot]; o.layer = layer; o.u = a / TAU; o.v = h > 0 ? SPLIT * (1 - h / 1.27) : SPLIT + ((-h * RISE) / (NECKLINE - low)) * (1 - SPLIT); o.ao *= edge ? 0.45 : hollow(o.fold - (over ? THICK : 0)) * (0.7 + 0.3 * smooth(0, 6, j));
     if (j === 46) { o.x *= 0.86; o.z = (o.z - mid) * 0.86 + mid; o.y += 0.012; o.ao = 0.22; }
-  }, weigh, { group: G.top, option: TOP.vested, slot: S.top, layer: CLOTH.top, over: true }, { flip: true, steps: [1, 2, 0] });
+  }, weigh, { group: G.top, option: TOP.vested, slot: S.top, layer: CLOTH.top, over: true }, { flip: true, steps: [1, 2, 0], rough: 2 });
   // The words on the back stand on a panel of their own. It takes them from the map of the vest that it lies on.
-  s.add(16, 8, (u, v, o) => { const a = Math.PI + (u - 0.5) * 1.26; const y = 1.2735 - 0.133 * v; const edge = min(u, 1 - u, v, 1 - v) < 1e-6; trunkAt(p, a, 0, y, o, (t, q, k) => fold(t, q, k) + THICK + (edge ? 0.0035 : 0.006), sewn); o.u = a / TAU; o.v = SPLIT + ((NECKLINE - y) / (NECKLINE - LOW.vest)) * (1 - SPLIT); o.ao *= edge ? 0.7 : hollow(o.fold - THICK); }, weigh, { group: G.top, option: TOP.vested, slot: S.bag, layer: L.vest, over: true }, { closed: false, flip: true, steps: [1, 2, 0] });
+  s.add(16, 8, (u, v, o) => { const a = Math.PI + (u - 0.5) * 1.26; const y = 1.2735 - 0.133 * v; const edge = min(u, 1 - u, v, 1 - v) < 1e-6; trunkAt(p, a, 0, y, o, (t, q, k) => fold(t, q, k) + THICK + (edge ? 0.0035 : 0.006), sewn); o.u = a / TAU; o.v = SPLIT + ((NECKLINE - y) / (NECKLINE - LOW.vest)) * (1 - SPLIT); o.ao *= edge ? 0.7 : hollow(o.fold - THICK); }, weigh, { group: G.top, option: TOP.vested, slot: S.bag, layer: L.vest, over: true }, { closed: false, flip: true, steps: [1, 2, 0], rough: 2 });
 }
 
 // ---- shoes ----
@@ -131,7 +131,7 @@ function neck(s, L, jacket, suit) {
   const onNeck = (w, x, y, z) => onHead(w, x * 0.8, y, z); const mid = jacket.middle; const ground = heightOf(jacket.trunk);
   // A stand-up collar, open at the throat.
   s.add(32, 8, (u, v, o) => {
-    const a = (13 + 334 * u) * DEG; const c = cos(a); const n = sin(a); const inside = v > 0.6; const h = inside ? 1 - (v - 0.6) / 0.4 : v / 0.6; const end = smooth(0, 0.08, min(u, 1 - u)); const wide = 0.093 - 0.004 * c; const r = wide - 0.009 * sin(h * 1.7) + 0.002 * sin(a * 5 + 1) * h + 0.004 * (1 - end) * h - (inside ? 0.0065 : 0);
+    const a = (13 + 334 * u) * DEG; const c = cos(a); const n = sin(a); const inside = v > 0.6; const h = inside ? 1 - (v - 0.6) / 0.4 : v / 0.6; const end = smooth(0, 0.08, min(u, 1 - u)); const wide = 0.093 - 0.004 * c; const r = wide - 0.009 * sin(h * 1.7) + 0.002 * sin(a * 5 + 1) * h + 0.004 * (1 - end) * h - (inside ? 0.0065 * smooth(0, 0.04, min(u, 1 - u)) : 0);
     const low = ground(n * wide, mid + c * wide) - 0.007; const top = 1.507 - 0.03 * c; o.x = n * r; o.z = mid + c * r; o.y = low + (top - low) * h * (0.62 + 0.38 * end); o.ao = inside ? 0.3 + 0.4 * h : 0.55 + 0.45 * h; o.v = 0.05;
   }, onNeck, { group: G.neck, option: NECK.collar, slot: S.top, layer: CLOTH.plain }, { closed: false, steps: [1, 2, 0] });
   // A scarf: a thick loop, with one end down the front.
@@ -156,13 +156,13 @@ function lapels(s, p, tag, { low, wide, open }) {
     const x0 = d > 0 ? 0.005 + open * (1 - d) ** 0.85 : n * r; const z0 = mid + c * r; o.x = x0; o.z = d > 0 ? mid + reach(p.trunk, x0, y, mid, 0, 0, 1, 0.3) : z0; o.y = d > 0 ? y : ground(x0, z0);
     const k = [0, 0.03, 0.2, 0.4, 0.6, 0.8, 1, 1][Math.round(u * 8) - 1] ?? -0.12; const w = width(v, 1) * k; let ex = n * (1 - way) + 0.96 * way; let ey = -0.35 * (1 - way) + 0.24 * way; const ez = c * (1 - way) - 0.12 * way; const l = Math.hypot(ex, ey, ez); ex /= l; ey /= l; o.x += ex * w; o.y += ey * w; o.z += (ez / l) * w;
     const stand = 0.011 * (1 - smooth(0.25, 0.5, v)); const i = Math.round(u * 8); lay(p.trunk, o, i === 0 ? -0.008 : i === 8 ? 0.002 : (i < 3 ? 0.012 : 0.0085) + stand * (1 - k) ** 1.5); o.x *= q; o.ao = i === 0 ? 0.35 : i === 8 ? 0.6 : 1; o.v = 0.02; o.u = u * 0.2;
-  }, (w, x, y, z) => weighTrunk(w, x, y, z, false), tag, { closed: false, flip: q < 0, steps: [1, 2, 0] });
+  }, (w, x, y, z) => weighTrunk(w, x, y, z, false), tag, { closed: false, flip: q > 0, steps: [1, 2, 0] });
 }
 
 // ---- bags ----
 function bags(s, L) {
   const pack = { group: G.bag, option: BAG.pack, slot: S.bag, layer: L.pack }; const box = (r) => (a) => 1 / (abs(cos(a)) ** r + abs(sin(a)) ** r) ** (1 / r); const square = box(4);
-  s.add(32, 24, (u, v, o) => { const a = u * TAU; const q = v * 2 - 1; const end = (1 - abs(q) ** 6) ** (1 / 3); const y = 1.2 + q * 0.215; const d = 0.075 + 0.025 * smooth(0.5, -0.7, q); o.x = sin(a) * square(a) * 0.142 * end; o.z = -0.215 - 0.5 * (0.02 * (1 - q)) - cos(a + Math.PI) * square(a) * d * end * -1; o.y = y; o.z = min(-0.135, o.z); o.ao = 0.75 + 0.25 * smooth(-0.14, -0.2, o.z); o.u = u; o.v = 1 - v; }, weighOne(CHEST), pack, { steps: [1, 2, 4] });
+  s.add(32, 24, (u, v, o) => { const a = u * TAU; const q = v * 2 - 1; const end = (1 - abs(q) ** 6) ** (1 / 3); const y = 1.2 + q * 0.215; const d = 0.075 + 0.025 * smooth(0.5, -0.7, q); o.x = sin(a) * square(a) * 0.142 * end; o.z = -0.215 - 0.5 * (0.02 * (1 - q)) - cos(a + Math.PI) * square(a) * d * end * -1; o.y = y; o.z = min(-0.135, o.z); o.ao = 0.75 + 0.25 * smooth(-0.14, -0.2, o.z); o.u = u; o.v = 1 - v; }, weighOne(CHEST), pack, { flip: true, steps: [1, 2, 4] });
   // Straps lie on the coat: from the pack over the shoulder, down the chest and back under the arm.
   const coat = pattern({ rows: CUTS.parka.rows, shoulder: ARMHOLE.normal, sleeve: SLEEVES.normal }); const mid = coat.middle; const on = (x, y, z, dx, dy, dz) => { const t = reach(coat.trunk, x, y, z, dx, dy, dz, 0.4); return [x + dx * t, y + dy * t, z + dz * t]; };
   const strap = curve([on(0.085, 1.36, mid, 0, 0, -1), on(0.088, 1.43, mid, 0, 0, -1), on(0.092, 1.3, mid, 0, 1, 0), on(0.098, 1.44, mid, 0, 0, 1), on(0.112, 1.34, mid, 0, 0, 1), on(0.126, 1.24, mid, 0, 0, 1), on(0, 1.15, mid, 0.8, 0, 0.6), on(0, 1.09, mid, 1, 0, -0.05), on(0, 1.06, mid, 0.72, 0, -0.69), on(0.09, 1.04, mid, 0, 0, -1)].map((q, i) => [i / 9, ...q]));
@@ -170,10 +170,17 @@ function bags(s, L) {
     const top = u <= 0.5; const wide = (top ? u * 2 : 2 - u * 2) - 0.5; const at = (t) => [strap(t, 1), strap(t, 2), strap(t, 3)]; const p = at(v); const a = at(max(0, v - 0.01)); const b = at(min(1, v + 0.01)); const t = b.map((k, i) => k - a[i]); const out = [p[0] * 0.6, v > 0.1 && v < 0.35 ? 0.12 : 0, p[2] - mid];
     const w = [out[1] * t[2] - out[2] * t[1], out[2] * t[0] - out[0] * t[2], out[0] * t[1] - out[1] * t[0]]; const l = Math.hypot(...w) || 1; const half = 0.038 - 0.016 * smooth(0.5, 0.62, v); o.x = p[0] + (w[0] / l) * wide * half; o.y = p[1] + (w[1] / l) * wide * half; o.z = p[2] + (w[2] / l) * wide * half; lay(coat.trunk, o, top ? 0.011 : 0.001, 3); o.x *= q; o.ao = top ? 1 : 0.4;
   }, (w, x, y, z) => weighTrunk(w, x, y, z, false), { ...pack, slot: S.dark, layer: L.plain }, { steps: [1, 2, 0], flip: q > 0 });
-  // A big shopping bag on the shoulder.
-  const tote = { group: G.bag, option: BAG.tote, slot: S.bag, layer: L.plain };
-  s.add(24, 16, (u, v, o) => { const a = u * TAU; const q = v * 2 - 1; const end = (1 - abs(q) ** 8) ** (1 / 4); o.z = -0.02 + sin(a) * square(a) * (0.165 + 0.012 * q) * end; o.x = 0.265 + cos(a) * square(a) * 0.036 * end * (1.25 - 0.5 * v) + 0.008 * sin(a * 3 + v * 5); o.y = 0.86 + q * 0.17; o.ao = 0.7 + 0.3 * smooth(0.22, 0.27, o.x); }, (w, x, y, z) => weighTrunk(w, 0, 1.0, 0, false), tote, { steps: [1, 2, 4] });
-  for (const z0 of [0.07, -0.11]) { const line = curve([[0, 0.262, 1.02, z0], [0.35, 0.222, 1.3, z0 * 0.7], [0.5, 0.128, 1.475, -0.02], [0.65, 0.2, 1.3, z0 * 0.7 - 0.01], [1, 0.25, 1.02, z0]]); tube(s, 6, 20, (v) => [line(v, 1), line(v, 2), line(v, 3)], () => 0.006, (w, x, y, z) => weighTrunk(w, min(x, 0.13), y, z, false), { ...tote, slot: S.dark }, { steps: [1, 2, 0] }); }
+  // A big canvas bag on the shoulder: thick at the bottom, pressed flat at the top, where it opens. Its handles run up the cloth, in front of the arm and behind it, and over the shoulder.
+  const tote = { group: G.bag, option: BAG.tote, slot: S.bag, layer: L.tote }; const X = 0.262;
+  s.add(32, 24, (u, v, o) => {
+    const a = -u * TAU; const y = min(1, v / 0.92); const end = v < 0.1 ? sqrt(1 - (1 - v / 0.1) ** 2) : 1; const into = max(0, (v - 0.92) / 0.08); const n = (0.005 * noise(u * 9, v * 2.4 + 3, 9) + 0.004 * noise(u * 21, v * 3, 21)) * smooth(0, 0.3, v);
+    const z = sin(a) * square(a) * (0.93 + 0.07 * end); o.z = -0.02 + z * (0.15 + 0.03 * y); o.x = X + cos(a) * square(a) * ((0.05 - 0.036 * smooth(0.25, 1, y)) * end - 0.006 * into) + n + 0.012 * sin(y * 3) * (1 - z * z); o.y = 0.69 + 0.34 * y - 0.05 * into - 0.018 * y * (1 - z * z) + 0.02 * (1 - end);
+    o.ao = into ? 0.25 : 0.72 + 0.28 * smooth(0.22, 0.27, o.x); o.u = u; o.v = 1 - y;
+  }, (w) => weighTrunk(w, 0, 1.0, 0, false), tote, { steps: [1, 2, 4] });
+  const over = heightOf(coat.trunk); for (const q of [1, -1]) {
+    const top = 0.122 + q * 0.008; const line = curve([[X + q * 0.018, 0.9, 0.06], [X + q * 0.015, 1.02, 0.062], [0.222 + q * 0.008, 1.2, 0.075], [top + 0.012, 1.38, on(top, 1.38, mid, 0, 0, 1)[2] + 0.004], [top, over(top, mid) + 0.004, mid], [top + 0.012, 1.38, on(top, 1.38, mid, 0, 0, -1)[2] - 0.004], [0.222 + q * 0.008, 1.2, -0.11], [X + q * 0.015, 1.02, -0.102], [X + q * 0.018, 0.9, -0.1]].map((p, i) => [i / 8, ...p]));
+    tube(s, 6, 32, (v) => [line(v, 1), line(v, 2), line(v, 3)], () => 0.0062, (w, x, y, z) => weighTrunk(w, min(x, 0.13), y, z, false), { ...tote, slot: S.dark, layer: L.plain }, { steps: [1, 2, 0] });
+  }
 }
 
 // ---- far away, in mirrors and in shadows: a few plain shapes, each standing for several kinds ----

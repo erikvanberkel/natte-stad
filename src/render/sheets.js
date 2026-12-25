@@ -46,13 +46,14 @@ function whole(share) {
 // ---- grids ----
 const w = new Weights(); const out = { x: 0, y: 0, z: 0, u: 0, v: 0, ao: 1, slot: 0, layer: 0, fold: 0, own: 1 };
 export class Sheets {
-  constructor() { this.pos = []; this.nor = []; this.uv = []; this.bone = []; this.share = []; this.tag = []; this.index = [new Map(), new Map(), new Map()]; } // index: per level of detail, the triangles of each part
+  constructor() { this.pos = []; this.nor = []; this.uv = []; this.bone = []; this.share = []; this.tag = []; this.index = [0, 1, 2, 3].map(() => new Map()); } // index: per level of detail, the triangles of each part
   get count() { return this.pos.length / 3; }
   // nu, nv: cells round and along. at(u, v, o): the point, with o.x, o.y, o.z, o.u, o.v and o.ao to fill in, o.slot and o.layer to change, and o.own to hand on to weigh().
   // tag: { group, option, slot, layer, over }, which optional part this is, its colour and its cloth, and whether it lies over the legs.
-  // steps: for each level of detail how many lines to skip, 0 leaves the sheet out. mirror: also the other way round, for the right-hand side.
+  // steps: how many lines to skip close by, a little further on and in the simplest figure; 0 leaves the sheet out. rough: the same for the level before that last one, which does without the last `hem` lines.
+  // mirror: also the other way round, for the right-hand side.
   // uneven: its lines lie at very different distances from each other; the slope then follows the nearest ones.
-  add(nu, nv, at, weigh, tag, { closed = true, steps = [1, 2, 4], mirror = false, flip = false, uneven = false } = {}) {
+  add(nu, nv, at, weigh, tag, { closed = true, steps = [1, 2, 4], rough = steps[1] * 2, hem = 0, mirror = false, flip = false, uneven = false } = {}) {
     const row = nu + 1; const n = row * (nv + 1); const P = new Float32Array(n * 3); const N = new Float32Array(n * 3); const T = new Float32Array(n * 6);
     for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
       const k = j * row + i; out.u = i / nu; out.v = j / nv; out.ao = out.own = 1; out.slot = tag.slot; out.layer = tag.layer;
@@ -85,10 +86,11 @@ export class Sheets {
         this.tag.push(tag.group * 16 + tag.option, T[k * 6 + 3] + (tag.over ? 64 : 0), T[k * 6 + 5], Math.round(255 * Math.max(0, Math.min(1, T[k * 6 + 2]))));
       }
       const turn = (s < 0) !== flip;
-      steps.forEach((step, level) => {
+      [steps[0], steps[1], rough, steps[2]].forEach((step, level) => {
         if (!step) return; const part = tag.group * 16 + tag.option; if (!this.index[level].has(part)) this.index[level].set(part, []); const L = this.index[level].get(part);
-        for (let j = 0; j < nv; j += step) for (let i = 0; i < nu; i += step) {
-          const a = base + j * row + i; const b = base + j * row + Math.min(nu, i + step); const e = base + Math.min(nv, j + step) * row; const c = e + i; const f = e + Math.min(nu, i + step);
+        const end = level === 2 ? nv - hem : nv;
+        for (let j = 0; j < end; j += step) for (let i = 0; i < nu; i += step) {
+          const a = base + j * row + i; const b = base + j * row + Math.min(nu, i + step); const e = base + Math.min(end, j + step) * row; const c = e + i; const f = e + Math.min(nu, i + step);
           if (turn) L.push(a, c, b, b, c, f); else L.push(a, b, c, b, f, c);
         }
       });

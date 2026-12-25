@@ -108,7 +108,7 @@ export function shoePoint(f, u, v, o, { top, tip = 0.13, bend = [0.1, 0.034], r 
 export function solePoint(f, u, v, o, { high = 0.03, rim = 0.003, level = 0.03 }) {
   const out = (x, y, z) => f(x, level, z) - rim; const mid = 0.03; const c = Math.cos(u * TAU); const way = Math.sign(c) || 1; const m = Math.sign(Math.sin(u * TAU)) || 1;
   const z = mid + way * reach(out, 0, level, mid, 0, 0, way, 0.2) * (1 - (1 - Math.abs(c)) ** 1.5); const edge = m * reach(out, 0, level, z, m, 0, 0, 0.1);
-  const [grow, y] = v < 0.2 ? [v / 0.2, 0] : v < 0.4 ? [0.985, 0.002] : v < 0.7 ? [1, high * 0.5] : v < 0.9 ? [1, high] : [0.92, high + 0.002];
+  const [grow, y] = v < 0.2 ? [v / 0.2, 0] : v < 0.4 ? [0.985, 0.002] : v < 0.7 ? [1, high * 0.5] : v < 0.9 ? [1, high] : [0.6, high + 0.002]; // it closes under the shoe
   // The heel is a block of its own: under the arch the sole lies higher, and at the toe it bends up.
   const arch = v < 0.3 ? 0.007 * smooth(-0.03, -0.015, z) * smooth(0.07, 0.03, z) : 0;
   o.x = edge * grow; o.z = mid + (z - mid) * grow; o.y = Math.max(y + arch, Math.min(high, Math.max(0, z - 0.14) * 0.2));

@@ -27,7 +27,7 @@ export class PeopleView {
   sjaan(scene) {
     const L = { plain: PLAIN, coat: FIRST, sleeve: FIRST + 1, hair: HAIR, boots: RUBBER, trousers: FIRST + 2, nylon: FIRST + 3, wood: FIRST + 4, metal: METAL, shell: FIRST + 5 }; const part = (slot, layer) => ({ group: 0, option: 0, slot, layer });
     const s = new Sheets(); raincoat(s, L, G); const f = headField({ man: 0.2, old: 0.8, wide: 1.03, jaw: 1.05, nose: 1.12, cheeks: 1.1, full: 0.6 }); head(s, f, part(0, FACE)); ear(s, part(0, SKIN)); combedHair(s, skull(f), part(1, HAIR), { thick: 0.008, full: 0.012 }); hands(s, part(0, SKIN), { fine: 2 }); gear(s, L, G);
-    const geo = s.build([{ level: 0 }, { level: 2 }]); const cloth = reliefTexture(coatMaps());
+    const geo = s.build([{ level: 0 }, { level: 3 }]); const cloth = reliefTexture(coatMaps());
     const stuff = [[0.78, 0.25, 0.6, -1], [0.5, 0, 0, -1], [0.5, 0, 0, -1], [0.45, 0.3, 0.5, -1], [0.42, 0, 0, -1], [0.3, 0, 0, -1], [0.5, 0.05, 0, 0], [0.5, 0.05, 0, 1], [0.86, 0.5, 0.7, -1], [0.4, 0.1, 0.1, -1], [0.45, 0, 0.1, -1], [0.45, 0, 0, -1]];
     const size = stuff.map(() => [1, 1]); size[RUBBER] = [0.35, 0.6]; size[FIRST] = [1.3, 1.06]; size[FIRST + 1] = [0.84, 0.594];
     const material = peopleMaterial(this.rows, { cloth, stuff, size, fine: true, glow: [FIRST, FIRST + 1] }); for (const g of geo) g.setAttribute('aRow', new THREE.InstancedBufferAttribute(new Float32Array([0]), 1));
