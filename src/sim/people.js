@@ -1,0 +1,309 @@
+// Everyone on foot: passers-by, officers, guards. Knocked-out people get up again.
+import { circleVs } from './collide.js';
+import { clamp, damp, dampAngle, dist, wrapAngle } from '../core/util.js';
+import { WATER_Y, S } from '../world/layout.js';
+
+const COATS = [0x2f3b46, 0x6b2f33, 0x39543f, 0xb08a3c, 0x7c8388, 0x22262a, 0xa85a3a, 0x3c5f80, 0x59406b, 0xd8d2c4, 0x1f5a56];
+const PANTS = [0x22282e, 0x2f3f55, 0x4a4238, 0x1b1d20, 0x585d60];
+const SKIN = [0xf0c8a4, 0xd9a47a, 0xb67c50, 0x8a5a38, 0x5f3d28, 0xf5d8bd];
+const HAIR = [0x2a1d14, 0x6b4a2a, 0xc49a52, 0x14100e, 0x8c8c8c, 0xa5512a, 0xe2d6bd];
+const BROLLY = [0xc8372d, 0x1f6f8b, 0xf2b632, 0x22282e, 0x3f7d4e, 0xe07aa0, 0xeae6da, 0x5a3f7a];
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+
+export const LINES = {
+  bump: ['Oi. Pavement is shared.', 'Do I look like a door?', 'Sorry. No, wait. You are sorry.', 'Personal space. Two metres. Tradition.', 'Lovely. Wet AND shoved.'],
+  hit: ['I have a dentist for this!', 'My sandwich!', 'That is going in the neighbourhood app!', 'I only came out for milk!', 'Unbelievable. Truly average violence.'],
+  flee: ['Not in this weather!', 'I am going home!', 'Somebody call somebody!', 'I knew I should have stayed in Gouda!', 'Run! But carefully, it is slippery!'],
+  jack: ['That is a lease!', 'My child seat is in there!', 'The clutch sticks, just so you know!', 'Take it. The MOT is due.', 'Not again!'],
+  bike: ['Hey! That one was already stolen!', 'My bike! Well. A bike.', 'It has no brakes! Enjoy!'],
+  idle: ['Nice weather for ducks.', 'It is not rain, it is atmosphere.', 'Just act normal.', 'Eight euros for a coffee.', 'The tram is late. Again.', 'You call this summer?', 'Dry spell at four, they said.', 'They are building another tower.'],
+  officer: ['Come along, please!', 'Stop! In a calm manner!', 'That is a fine. That is also a fine!', 'I have a form for this!', 'Halt! I am wearing the wrong shoes!'],
+  guard: ['Restricted area!', 'You got a visitor badge?', 'Kees said no humans!'],
+};
+
+let nextId = 1;
+export class Person {
+  constructor(x, z, role = 'ped') {
+    this.id = nextId++;
+    this.role = role;
+    this.x = x; this.z = z; this.y = 0;
+    this.vx = 0; this.vz = 0; this.vy = 0;
+    this.yaw = Math.random() * 6.28;
+    this.r = 0.32;
+    this.hp = role === 'ped' ? 45 : 70;
+    this.maxHp = this.hp;
+    this.state = 'walk';
+    this.pose = 'walk';
+    this.phase = Math.random() * 6;
+    this.gait = 0;
+    this.down = 0;
+    this.act = 0; this.actKind = null;
+    this.pace = 1.15 + Math.random() * 0.6;
+    this.look = role === 'officer'
+      ? { coat: 0x1c3b52, pants: 0x16222c, skin: pick(SKIN), hair: pick(HAIR), hat: 'cap', hatColor: 0x1c3b52, vest: 0xd7e94a }
+      : role === 'guard'
+        ? { coat: 0x23292e, pants: 0x23292e, skin: pick(SKIN), hair: pick(HAIR), hat: 'helmet', hatColor: 0x3ce0ff }
+        : { coat: pick(COATS), pants: pick(PANTS), skin: pick(SKIN), hair: pick(HAIR), hat: Math.random() < 0.25 ? 'beanie' : null, hatColor: pick(COATS), brolly: Math.random() < 0.55 ? pick(BROLLY) : null, scale: 0.92 + Math.random() * 0.16 };
+    this.sayCool = 0;
+    this.stuck = 0;
+  }
+  get up() { return this.down <= 0; }
+}
+
+const near = [];
+// Shared walking physics. (mx, mz) is the wanted velocity.
+export function movePerson(p, mx, mz, dt, game, accel = 12) {
+  const { city, world } = game;
+  if (p.down > 0) {
+    p.vx = damp(p.vx, 0, p.airborne ? 0.2 : 4, dt);
+    p.vz = damp(p.vz, 0, p.airborne ? 0.2 : 4, dt);
+  } else {
+    p.vx = damp(p.vx, mx, accel, dt);
+    p.vz = damp(p.vz, mz, accel, dt);
+  }
+  p.x += p.vx * dt;
+  p.z += p.vz * dt;
+  world.query(p.x, p.z, 1.2, near);
+  let bumped = false;
+  for (const c of near) {
+    if (p.y > c.top - 0.2 || (c.kind === 'rail' && p.y < -0.5)) continue;
+    const h = circleVs(p.x, p.z, p.r, c);
+    if (!h) continue;
+    p.x += h.nx * h.depth; p.z += h.nz * h.depth;
+    const vn = p.vx * h.nx + p.vz * h.nz;
+    if (vn < 0) { p.vx -= vn * h.nx; p.vz -= vn * h.nz; }
+    bumped = true;
+  }
+  const speed = Math.hypot(p.vx, p.vz);
+  p.gait = speed;
+  p.phase += speed * dt * (speed > 3 ? 1.9 : 2.5);
+
+  const wet = city.isWater(p.x, p.z) || (city.surface(p.x, p.z) === S.BRIDGE && p.y < -0.5);
+  if (wet && p.y < 0.6) {
+    if (!p.swim && p.y < WATER_Y + 0.4) { p.swim = true; p.down = 0; game.fx.burst('splash', p.x, WATER_Y, p.z, 1); game.fx.sound('splash', p.x, p.z); }
+    p.vy = p.swim ? 0 : p.vy - 18 * dt;
+    p.y = p.swim ? damp(p.y, WATER_Y - 1.05, 6, dt) : p.y + p.vy * dt;
+    p.airborne = !p.swim;
+    return bumped;
+  }
+  if (p.swim) {
+    // Reached a quay: haul out.
+    p.swim = false; p.y = 0; p.vy = 0; p.climbed = 0.5;
+  }
+  const g = city.footHeight(p.x, p.z);
+  p.vy -= 20 * dt;
+  p.y += p.vy * dt;
+  if (p.y <= g) { p.y = p.y < g - 0.3 ? g : damp(p.y, g, 25, dt); p.vy = 0; p.airborne = false; } else if (p.y - g < 0.35 && p.vy <= 0) { p.y = damp(p.y, g, 18, dt); p.airborne = false; p.vy = 0; } else p.airborne = true;
+  return bumped;
+}
+
+export function knock(p, vx, vz, up, secs, game) {
+  if (p.immune > 0) return;
+  p.vx = vx; p.vz = vz; p.vy = up; p.y += 0.1;
+  p.airborne = true;
+  p.down = Math.max(p.down, secs);
+  p.fallYaw = Math.atan2(vx, vz);
+  p.spin = (Math.random() - 0.5) * 8;
+  p.state = 'down';
+  game.fx.sound('thud', p.x, p.z);
+}
+
+export function say(p, kind, game, chance = 1) {
+  if (p.sayCool > 0 || Math.random() > chance) return;
+  p.sayCool = 5 + Math.random() * 5;
+  game.fx.say(p, pick(LINES[kind]));
+}
+
+export function updatePed(p, dt, game) {
+  p.sayCool -= dt;
+  p.act = Math.max(0, p.act - dt);
+  if (p.down > 0) {
+    movePerson(p, 0, 0, dt, game);
+    if (!p.airborne) p.down -= dt;
+    if (p.down <= 0) { p.hp = p.maxHp; p.state = p.role === 'ped' ? 'flee' : 'walk'; p.fear = 6; p.threat = { x: game.player.x, z: game.player.z }; if (p.role === 'ped') say(p, 'hit', game, 0.7); }
+    return;
+  }
+  if (p.swim) {
+    // Swim for the nearest bank.
+    const s = p.z > 0 ? 1 : -1;
+    movePerson(p, 0, s * 1.8, dt, game, 4);
+    p.yaw = s > 0 ? 0 : Math.PI;
+    return;
+  }
+  let mx = 0;
+  let mz = 0;
+  if (p.state === 'flee') {
+    p.fear -= dt;
+    const a = Math.atan2(p.x - p.threat.x, p.z - p.threat.z) + (p.veer ?? 0);
+    mx = Math.sin(a) * 5.2; mz = Math.cos(a) * 5.2;
+    if (p.fear <= 0) { p.state = 'walk'; p.goal = null; }
+  } else if (p.state === 'idle') {
+    p.idle -= dt;
+    if (p.idle <= 0) p.state = 'walk';
+  } else {
+    if (!p.goal) pickGoal(p, game);
+    const g = p.goal;
+    const dx = g.x - p.x;
+    const dz = g.z - p.z;
+    const d = Math.hypot(dx, dz);
+    if (d < 0.7) { nextGoal(p, game); } else if (p.waiting) {
+      const n = p.waiting.node;
+      if (game.city.light(n, p.waiting.axis, game.time) === 'r' || (p.waited += dt) > 12) p.waiting = null;
+    } else { mx = (dx / d) * p.pace; mz = (dz / d) * p.pace; }
+  }
+  // Step round each other.
+  for (const o of game.peds) {
+    if (o === p || Math.abs(o.x - p.x) > 1 || Math.abs(o.z - p.z) > 1) continue;
+    const d = dist(p.x, p.z, o.x, o.z);
+    if (d < 0.8 && d > 0.01) { mx += ((p.x - o.x) / d) * 0.8; mz += ((p.z - o.z) / d) * 0.8; }
+  }
+  // Jump clear of an oncoming car.
+  for (const v of game.vehicles) {
+    if (v.speed < 7 || Math.abs(v.x - p.x) > 16 || Math.abs(v.z - p.z) > 16) continue;
+    const rx = p.x - v.x;
+    const rz = p.z - v.z;
+    const ahead = (rx * v.vx + rz * v.vz) / v.speed;
+    const side = (rx * v.vz - rz * v.vx) / v.speed;
+    if (ahead > 0 && ahead < v.speed * 0.75 && Math.abs(side) < v.hx + 0.9) {
+      const s = side > 0 ? 1 : -1;
+      if (Math.random() < 0.5) { mx = (v.vz / v.speed) * s * 6; mz = (-v.vx / v.speed) * s * 6; }
+      say(p, 'flee', game, 0.05);
+    }
+  }
+  const hit = movePerson(p, mx, mz, dt, game);
+  if (p.gait > 0.2) p.yaw = dampAngle(p.yaw, Math.atan2(p.vx, p.vz), 9, dt);
+  if (hit && p.gait < 0.4 && (mx || mz)) { p.stuck += dt; if (p.stuck > 1.2) { p.stuck = 0; p.goal = null; p.veer = (Math.random() - 0.5) * 2.5; } } else p.stuck = 0;
+}
+
+export function scare(p, x, z, secs, game) {
+  if (p.role !== 'ped' || p.down > 0) return;
+  if (p.state !== 'flee') say(p, 'flee', game, 0.25);
+  p.state = 'flee'; p.fear = secs; p.threat = { x, z }; p.veer = (Math.random() - 0.5) * 0.9;
+}
+
+// ---- pavement circuits ----
+export function buildRings(city) {
+  const I = 2.6;
+  const corners = [];
+  city.rings = city.blocks.map((b, bi) => [[b.x0 + I, b.z0 + I], [b.x1 - I, b.z0 + I], [b.x1 - I, b.z1 - I], [b.x0 + I, b.z1 - I]].map(([x, z], k) => {
+    const c = { x, z, block: bi, k, cross: [] };
+    corners.push(c);
+    return c;
+  }));
+  for (const a of corners) for (const b of corners) {
+    if (a.block === b.block) continue;
+    const dx = Math.abs(a.x - b.x);
+    const dz = Math.abs(a.z - b.z);
+    if ((dx < 0.5 && dz < 26) || (dz < 0.5 && dx < 26)) a.cross.push({ to: b, axis: dx < 0.5 ? 'x' : 'z', node: city.nearestNode((a.x + b.x) / 2, (a.z + b.z) / 2) });
+  }
+}
+function pickGoal(p, game) {
+  let best = null;
+  let bd = Infinity;
+  for (const ring of game.city.rings) for (let k = 0; k < 4; k++) {
+    const a = ring[k];
+    const b = ring[(k + 1) % 4];
+    const L = dist(a.x, a.z, b.x, b.z);
+    const t = clamp(((p.x - a.x) * (b.x - a.x) + (p.z - a.z) * (b.z - a.z)) / (L * L), 0, 1);
+    const d = dist(p.x, p.z, a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t);
+    if (d < bd) { bd = d; best = { ring, k, x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t }; }
+  }
+  p.spin2 = Math.random() < 0.5 ? 1 : -1;
+  p.ring = best.ring;
+  p.corner = p.spin2 > 0 ? best.k : (best.k + 1) % 4;
+  p.goal = bd > 1.2 ? { x: best.x, z: best.z } : jitter(p.ring[(p.corner = (p.corner + p.spin2 + 4) % 4)]);
+}
+const jitter = (c) => ({ x: c.x + (Math.random() - 0.5) * 1.6, z: c.z + (Math.random() - 0.5) * 1.6 });
+function nextGoal(p, game) {
+  const here = p.ring[p.corner];
+  if (dist(here.x, here.z, p.x, p.z) < 3 && here.cross.length && Math.random() < 0.4) {
+    const c = here.cross[Math.floor(Math.random() * here.cross.length)];
+    p.waiting = { node: c.node, axis: c.axis }; p.waited = 0;
+    p.ring = game.city.rings[c.to.block]; p.corner = c.to.k;
+    p.goal = jitter(c.to);
+    return;
+  }
+  p.corner = (p.corner + p.spin2 + 4) % 4;
+  p.goal = jitter(p.ring[p.corner]);
+  if (Math.random() < 0.12) { p.state = 'idle'; p.idle = 3 + Math.random() * 6; say(p, 'idle', game, 0.6); }
+}
+
+export function populatePeds(game, want) {
+  const p = game.player;
+  for (const o of game.peds) if (!o.keep && dist(o.x, o.z, p.x, p.z) > 125) o.gone = true;
+  const n = game.peds.reduce((s, o) => s + (o.role === 'ped' ? 1 : 0), 0);
+  if (n >= want) return;
+  const close = game.city.rings.filter((r) => p.x > r[0].x - 95 && p.x < r[2].x + 95 && p.z > r[0].z - 95 && p.z < r[2].z + 95);
+  if (!close.length) return;
+  for (let t = 0; t < 8; t++) {
+    const ring = close[Math.floor(Math.random() * close.length)];
+    const k = Math.floor(Math.random() * 4);
+    const a = ring[k];
+    const b = ring[(k + 1) % 4];
+    const u = Math.random();
+    const x = a.x + (b.x - a.x) * u;
+    const z = a.z + (b.z - a.z) * u;
+    const d = dist(x, z, p.x, p.z);
+    if (d > 110 || !(game.warm ? d > 8 : game.population.hidden(x, z, 38))) continue;
+    if (game.city.surface(x, z) !== S.WALK) continue;
+    const q = new Person(x, z);
+    q.y = 0.12;
+    game.peds.push(q);
+    return;
+  }
+}
+
+// ---- officers and guards ----
+export function updateHunter(p, dt, game) {
+  p.sayCool -= dt;
+  p.act = Math.max(0, p.act - dt);
+  p.cool = Math.max(0, (p.cool ?? 0) - dt);
+  if (p.down > 0 || p.swim) { updatePed(p, dt, game); return; }
+  const t = game.player;
+  const guard = p.role === 'guard';
+  const d = dist(p.x, p.z, t.x, t.z);
+  const hostile = t.free && (guard ? p.alert > 0 : game.heat.level > 0);
+  if (guard) {
+    if (t.free && d < (t.brolly ? 7 : 15) && game.city.lineOfSight(p.x, p.z, t.x, t.z) && game.guardsActive) { if (!(p.alert > 0)) say(p, 'guard', game); p.alert = 9; }
+    p.alert = Math.max(0, (p.alert ?? 0) - dt);
+  }
+  let gx = p.post?.x ?? p.x;
+  let gz = p.post?.z ?? p.z;
+  let speed = 1.6;
+  if (hostile) {
+    const see = guard || game.heat.unseen < 1.5;
+    gx = see ? t.x : game.heat.last.x; gz = see ? t.z : game.heat.last.z;
+    speed = guard ? 5.4 : 5.9;
+    say(p, guard ? 'guard' : 'officer', game, 0.004);
+    if (t.vehicle && t.vehicle.speed > 6 && p.car?.alive && dist(p.x, p.z, p.car.x, p.car.z) < 25) { gx = p.car.x; gz = p.car.z; if (dist(p.x, p.z, gx, gz) < 3.4) { p.gone = true; p.car.crew = (p.car.crew ?? 0) + 1; p.car.driver ??= game.makeDriver(p.car); return; } }
+    const reach = t.vehicle ? t.vehicle.hx + 1.5 : 1.25;
+    if (d < reach + 0.4) {
+      speed = d < reach * 0.8 ? 0 : speed;
+      if (guard || (game.heat.level >= 3 && !t.vehicle)) {
+        if (p.cool <= 0 && !t.vehicle) { p.cool = 1.1; p.act = 0.35; p.actKind = 'punch'; t.hurt(guard ? 12 : 9, game, (t.x - p.x) / d, (t.z - p.z) / d); }
+      }
+      if (!guard && (!t.vehicle || t.vehicle.speed < 2.5)) t.held = Math.max(t.held, 0.2);
+    } else if (!guard && game.heat.level >= 3 && d < 24 && d > 3 && p.cool <= 0 && game.city.lineOfSight(p.x, p.z, t.x, t.z)) {
+      p.cool = 1.3 + Math.random(); p.act = 0.3; p.actKind = 'shoot';
+      game.shootPellet(p, t);
+    }
+  } else if (p.car && !guard) {
+    // Shift over: back to the car, or off home.
+    gx = p.car.x; gz = p.car.z;
+    if (dist(p.x, p.z, gx, gz) < 3.4) { p.gone = true; p.car.crew = (p.car.crew ?? 0) + 1; p.car.driver ??= game.makeDriver(p.car); return; }
+  }
+  const dx = gx - p.x;
+  const dz = gz - p.z;
+  const l = Math.hypot(dx, dz);
+  let mx = 0;
+  let mz = 0;
+  if (l > 0.6 && speed) {
+    const a = Math.atan2(dx, dz) + (p.sidestep > 0 ? p.sideDir * 1.35 : 0);
+    mx = Math.sin(a) * speed; mz = Math.cos(a) * speed;
+  }
+  p.sidestep = Math.max(0, (p.sidestep ?? 0) - dt);
+  const hit = movePerson(p, mx, mz, dt, game);
+  if (hit && p.gait < speed * 0.4 && l > 1.5) { p.sidestep = 0.9; p.sideDir = Math.random() < 0.5 ? 1 : -1; }
+  if (p.gait > 0.3) p.yaw = dampAngle(p.yaw, Math.atan2(p.vx, p.vz), 12, dt);
+  else if (hostile) p.yaw += wrapAngle(Math.atan2(t.x - p.x, t.z - p.z) - p.yaw) * Math.min(1, 10 * dt);
+}

@@ -1,0 +1,117 @@
+// A bot that plays the story well enough to prove every chapter can be finished.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Game, POI, CRANE } from '../src/sim/game.js';
+import { CHAPTERS } from '../src/sim/missions.js';
+import { dist, wrapAngle, clamp } from '../src/core/util.js';
+
+const DT = 1 / 60;
+const idle = () => ({ mx: 0, my: 0, yaw: 0 });
+
+// ---- a bot that plays the story ----
+function bot(g) {
+  let route = null, k = 0, timer = 0, back = 0, stuck = 0;
+  return (inp) => {
+    const p = g.player;
+    if (g.cutscene) { inp.skip = true; return; }
+    if (!p.free) return;
+    const foe = g.markers.find((m) => m.kind === 'foe');
+    const goal = g.waypoint ?? g.markers[0];
+    if (!goal) { return; }
+    const v = p.vehicle;
+    const d = dist(p.x, p.z, goal.x, goal.z);
+    if (g.targets.length && foe && d < 22) {
+      if (v) { if (v.speed < 3) inp.enter = true; else inp.my = -1; return; }
+      const a = Math.atan2(goal.x - p.x, goal.z - p.z); const h = 5 - 1.45;
+      inp.yaw = a; const l = Math.hypot(d, h); inp.aim = true;
+      inp.aimDir = { x: Math.sin(a) * d / l, y: h / l, z: Math.cos(a) * d / l };
+      if (g.has(3)) p.item = 3; else p.item = 2;
+      if (p.act <= 0) inp.attack = true;
+      return;
+    }
+    if (!v) {
+      const car = g.nearestVehicle();
+      const want = g.markers.find((m) => m.kind === 'car');
+      if (d > 40 || want) {
+        if (car && !car.locked && (!want || dist(car.x, car.z, want.x, want.z) < 1)) { inp.enter = !p.entering; return; }
+        const c = want ?? g.vehicles.filter((q) => q.alive && !q.locked && !q.held && q.speed < 1).sort((a, b) => dist(a.x, a.z, p.x, p.z) - dist(b.x, b.z, p.x, p.z))[0];
+        if (c) { timer -= DT;
+          if (timer <= 0 || !route) { timer = 2; route = g.city.routePoints(p.x, p.z, c.x, c.z); k = 0; }
+          while (k < route.length - 1 && dist(p.x, p.z, route[k].x, route[k].z) < 5) k++;
+          const q = dist(c.x, c.z, p.x, p.z) < 16 && g.city.lineOfSight(p.x, p.z, c.x, c.z) ? c : route[k];
+          inp.yaw = Math.atan2(q.x - p.x, q.z - p.z) + (stuck > 1 ? 1.2 : 0); inp.my = 1; inp.run = true; stuck = p.gait < 0.5 ? stuck + DT : Math.max(0, stuck - DT * 0.5); }
+        return;
+      }
+      timer -= DT;
+      if (timer <= 0 || !route) { timer = 2; route = g.city.routePoints(p.x, p.z, goal.x, goal.z); k = 0; }
+      while (k < route.length - 1 && dist(p.x, p.z, route[k].x, route[k].z) < 5) k++;
+      const q = d < 9 ? goal : route[k];
+      inp.yaw = Math.atan2(q.x - p.x, q.z - p.z) + (stuck > 1 ? 1.2 : 0); inp.my = 1; inp.run = d > 3;
+      stuck = p.gait < 0.5 ? stuck + DT : Math.max(0, stuck - DT * 0.5);
+      if (d < 1.7) inp.use = true;
+      return;
+    }
+    if (g.objective?.startsWith('Get out')) { if (v.speed < 2) inp.enter = true; else inp.my = v.vf > 0 ? -1 : 1; return; }
+    timer -= DT;
+    if (timer <= 0 || !route) { timer = 1.5; route = g.city.routePoints(v.x, v.z, goal.x, goal.z); k = 0; }
+    while (k < route.length - 1 && dist(v.x, v.z, route[k].x, route[k].z) < 11 + v.speed * 0.2) k++;
+    let w = d < 28 && (g.city.lineOfSight(v.x, v.z, goal.x, goal.z)) && route.length - k < 3 ? goal : route[k];
+    if (w !== goal && k < route.length - 2) {
+      const a = Math.atan2(w.x - v.x, w.z - v.z);
+      const off = Math.abs(Math.cos(a)) > 0.7 ? g.city.keepRight(v.x) : 2.1;
+      w = { x: w.x - Math.cos(a) * off, z: w.z + Math.sin(a) * off };
+    }
+    const err = wrapAngle(Math.atan2(w.x - v.x, w.z - v.z) - v.yaw);
+    inp.mx = clamp(-err * 2, -1, 1);
+    const nx = route[k + 1];
+    const wd = dist(v.x, v.z, w.x, w.z);
+    let want = w === goal ? Math.max(3, d * 0.8) : nx ? Math.min(20, 8 + wd * 0.4) : 18;
+    if (foe && !g.targets.length) want = 40;
+    if (Math.abs(err) > 0.7) want = Math.min(want, 6);
+    inp.my = v.vf < want ? 0.8 : v.vf > want + 2 ? -0.7 : 0;
+    if (v.speed < 0.7) stuck += DT; else stuck = 0;
+    if (stuck > 2) { back = 1.3; stuck = 0; }
+    if (back > 0) { back -= DT; inp.my = -1; inp.mx = -inp.mx; }
+  };
+}
+
+function craneBot(g, inp) {
+  const c = g.crane, l = c.load ?? g.vehicles.find((v) => v.type === 'limo');
+  const tx = c.load ? CRANE.x : l.x, tz = c.load ? 45 : l.z;
+  const hx = c.x + c.sx, hz = c.z + c.sz;
+  inp.mx = clamp((tx - hx) * 0.35 - c.vx * 0.7, -0.5, 0.5);
+  inp.my = clamp(-(tz - hz) * 0.35 + c.vz * 0.7, -0.5, 0.5);
+  const near = dist(tx, tz, hx, hz) < 1.4;
+  if (!c.load) { if (near) inp.run = true; if (g.prompt?.key === 'E') inp.use = true; } else { if (c.hook < 10 && !near) inp.hand = true; if (dist(tx, tz, hx, hz) < 6) inp.use = true; }
+}
+
+export function playChapter(i) {
+  const ch = CHAPTERS[i];
+  test(`chapter ${i + 1}, "${ch.title}", can be finished`, () => {
+    let result = null;
+    let why = '';
+    for (let attempt = 0; attempt < 5 && result !== 'done'; attempt++) {
+      result = null;
+      const fx = new Proxy({}, { get: (_, k) => (k === 'done' ? () => { result = 'done'; } : k === 'failed' ? (r) => { result = 'failed'; why = r; } : () => {}) });
+      const g = new Game({ fx, save: i ? { chapter: i, money: 0, ammo: { knaller: 0, pijl: 0 }, found: [], clock: 18 } : null });
+      if (i) g.teleport(POI[ch.at].x + 1, POI[ch.at].z);
+      const play = bot(g);
+      // The bot drives like a tourist, so an arrest must not hide a broken script.
+      g.player.hurt = () => {};
+      g.arrested = () => { g.player.arrest = 0; g.heat.clear(); };
+      let t = 0;
+      let mark = { x: 0, z: 0, t: 0 };
+      for (; t < 600 && !result; t += DT) {
+        const inp = idle();
+        if (g.player.state === 'crane' && !g.cutscene) craneBot(g, inp); else play(inp);
+        if (g.heat.level > 0 && t % 45 < DT) g.heat.clear();
+        g.step(DT, inp);
+        // Give up early when going nowhere, instead of idling to the time limit.
+        if (dist(g.player.x, g.player.z, mark.x, mark.z) > 6 || g.cutscene) mark = { x: g.player.x, z: g.player.z, t };
+        else if (t - mark.t > 50) { result = 'stuck'; why = 'no progress'; }
+      }
+      console.log(`  ${ch.title}, try ${attempt + 1}: ${result ?? 'timeout'} after ${t.toFixed(0)} s ${result === 'done' ? '' : `${why} | ${g.objective} | at ${g.player.x.toFixed(0)},${g.player.z.toFixed(0)}`}`);
+    }
+    assert.equal(result, 'done');
+  });
+}

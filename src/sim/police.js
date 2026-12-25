@@ -1,0 +1,234 @@
+// Heat (how badly the Stadswacht wants you) and the units that respond to it.
+import { Person } from './people.js';
+import { LaneDriver, colorFor } from './traffic.js';
+import { clamp, damp, dist, wrapAngle } from '../core/util.js';
+import { S, WATER_Y } from '../world/layout.js';
+
+export class Heat {
+  constructor() { this.points = 0; this.unseen = 0; this.last = { x: 0, z: 0 }; this.seen = false; this.peak = 0; this.lock = 0; }
+  get level() { return Math.min(5, Math.ceil(this.points)); }
+  get need() { return 8 + this.level * 5; }
+  crime(amount, x, z, game, force = false) {
+    if (game.peace) return;
+    if (!force) {
+      // Nobody saw it, nothing happened.
+      const seen = game.peds.some((p) => p.down <= 0 && dist(p.x, p.z, x, z) < (p.role === 'officer' ? 70 : 38)) || game.vehicles.some((v) => v.driver && v !== game.player.vehicle && dist(v.x, v.z, x, z) < 45);
+      if (!seen) return;
+    }
+    const before = this.level;
+    const cap = amount >= 1 ? 5 : this.points < 1 ? 1 : 4.4;
+    this.points = clamp(Math.max(this.points + amount * (this.points > 2 ? 0.55 : 1), this.points < 0.01 && amount > 0.3 ? 0.6 : 0), 0, Math.max(cap, this.points));
+    this.unseen = Math.min(this.unseen, 1);
+    this.last = { x, z };
+    if (this.level > before) game.fx.sound('heat');
+  }
+  set(level, game) { this.points = level; this.unseen = 0; this.last = { x: game.player.x, z: game.player.z }; }
+  clear() { this.points = 0; this.unseen = 0; }
+  update(dt, game) {
+    if (this.points <= 0) { this.seen = false; return; }
+    if (this.points < 0.5) { this.points = Math.max(0, this.points - dt * 0.03); }
+    const p = game.player;
+    const bike = p.vehicle?.spec.bike;
+    // Cyclists and people under umbrellas are practically invisible in this town.
+    const range = p.vehicle ? (bike ? 24 : 75) : p.brolly ? 17 : 48;
+    this.seen = false;
+    const look = (x, z, r) => { if (!this.seen && dist(x, z, p.x, p.z) < r && game.city.lineOfSight(x, z, p.x, p.z)) this.seen = true; };
+    for (const v of game.vehicles) if (v.spec.police && v.alive && v.driver) look(v.x, v.z, range);
+    for (const o of game.peds) if (o.role === 'officer' && o.down <= 0) look(o.x, o.z, range);
+    const h = game.police.heli;
+    if (h && h.time > 0 && dist(h.x, h.z, p.x, p.z) < (p.brolly || bike ? 12 : 45) && p.y > -0.5) this.seen = true;
+    if (this.seen) { this.unseen = 0; this.last = { x: p.x, z: p.z }; } else if (!this.lock) {
+      this.unseen += dt * (bike ? 2.4 : 1) * (p.brolly ? 1.6 : 1);
+      if (this.unseen > this.need) { this.clear(); game.fx.toast('Lost them. Just another wet face in the crowd.'); game.fx.sound('clear'); }
+    }
+  }
+}
+
+export class PoliceDriver {
+  constructor(v) { this.v = v; this.route = null; this.timer = 0; this.stuck = 0; this.back = 0; this.jitter = Math.random() * 6; }
+  update(dt, game) {
+    const v = this.v;
+    const p = game.player;
+    const { city, heat } = game;
+    v.siren = true;
+    const t = p.vehicle ?? p;
+    const d = dist(v.x, v.z, t.x, t.z);
+    const known = heat.unseen < 1.5;
+    let gx = known ? t.x + t.vx * clamp(d / 30, 0, 1.1) : heat.last.x;
+    let gz = known ? t.z + t.vz * clamp(d / 30, 0, 1.1) : heat.last.z;
+    this.timer -= dt;
+    const sameBank = Math.sign(v.z) === Math.sign(t.z) && Math.abs(v.z) > 72 && Math.abs(t.z) > 72;
+    const onBridge = Math.abs(v.z) < 90 && Math.abs(t.z) < 90 && Math.abs(v.x - t.x) < 19;
+    const direct = known && d < 60 && (sameBank || onBridge) && city.lineOfSight(v.x, v.z, t.x, t.z);
+    let want = 45;
+    if (!direct) {
+      if (this.timer <= 0 || !this.route) {
+        this.timer = 1.2 + Math.random() * 0.6;
+        if (!known && dist(v.x, v.z, heat.last.x, heat.last.z) < 30) {
+          // Lost sight: comb the streets nearby.
+          if (!this.search || dist(v.x, v.z, this.search.x, this.search.z) < 14) {
+            const c = city.nodes.filter((n) => dist(n.x, n.z, heat.last.x, heat.last.z) < 190);
+            this.search = c[Math.floor(Math.random() * c.length)] ?? city.nodes[0];
+          }
+        } else if (known) this.search = null;
+        const q = this.search ?? { x: gx, z: gz };
+        this.route = city.routePoints(v.x, v.z, q.x, q.z);
+        this.k = 0;
+      }
+      while (this.k < this.route.length - 1 && dist(v.x, v.z, this.route[this.k].x, this.route[this.k].z) < 11 + v.speed * 0.25) this.k++;
+      const w = this.route[this.k];
+      const wd = dist(v.x, v.z, w.x, w.z);
+      gx = w.x; gz = w.z;
+      const a = Math.atan2(gx - v.x, gz - v.z);
+      const side = Math.abs(Math.cos(a)) > 0.7 ? city.keepRight(v.x) : 2.1;
+      gx += -Math.cos(a) * side; gz += Math.sin(a) * side;
+      const nx = this.route[this.k + 1];
+      if (nx) {
+        const turn = Math.abs(wrapAngle(Math.atan2(nx.x - w.x, nx.z - w.z) - a));
+        if (turn > 0.5) want = Math.min(want, 9 + Math.max(0, wd - 8) * 0.55);
+      }
+      if (this.search) want = Math.min(want, 15);
+    } else {
+      this.route = null; this.search = null;
+      if (!p.vehicle || p.vehicle.speed < 4) want = clamp((d - (p.vehicle ? 5 : 8)) * 1.1, 0, 30);
+      else if (heat.level < 2) want = Math.min(want, t.speed + 4 + d * 0.3); // follow, do not ram yet
+    }
+    let err = wrapAngle(Math.atan2(gx - v.x, gz - v.z) - v.yaw);
+    // Feel ahead for walls and water.
+    const probe = (ang, len) => {
+      const x = v.x + Math.sin(v.yaw + ang) * len;
+      const z = v.z + Math.cos(v.yaw + ang) * len;
+      const c = city.surface(x, z);
+      return c === S.WATER || c === S.BUILDING;
+    };
+    const L = 7 + v.speed * 0.55;
+    if (v.y < 0.5 && v.speed > 3) {
+      const left = probe(0.35, L * 0.8);
+      const right = probe(-0.35, L * 0.8);
+      if (left && !right) err = Math.min(err, -0.35); else if (right && !left) err = Math.max(err, 0.35);
+      if (probe(0, L)) want = Math.min(want, 8);
+    }
+    v.steer = clamp(-err * 2.2, -1, 1);
+    if (Math.abs(err) > 0.7) want = Math.min(want, 10);
+    const dv = want - v.vf;
+    v.throttle = dv > 0 ? clamp(dv * 0.4, 0, 1) : 0;
+    v.brake = dv < -1 ? clamp(-dv * 0.2, 0, 1) : want < 0.5 ? 1 : 0;
+    v.hand = Math.abs(err) > 1.1 && v.speed > 9;
+    if (v.speed < 1 && want > 2) this.stuck += dt; else this.stuck = Math.max(0, this.stuck - dt * 2);
+    if (this.stuck > 1.3) { this.back = 1.3; this.stuck = 0; }
+    if (this.back > 0) { this.back -= dt; v.throttle = -1; v.brake = 0; v.steer = -Math.sign(err || 1); }
+
+    // Get out and grab.
+    const slow = !p.vehicle || p.vehicle.speed < 2.5;
+    if (known && slow && d < 17 && v.speed < 6 && v.crew > 0 && p.free) {
+      v.throttle = 0; v.brake = 1;
+      if (v.speed < 1.5) {
+        for (; v.crew > 0; v.crew--) {
+          const s = v.crew % 2 ? 1 : -1;
+          const o = new Person(v.x - v.cos * s * (v.hx + 0.7), v.z + v.sin * s * (v.hx + 0.7), 'officer');
+          o.car = v; o.y = v.y;
+          game.peds.push(o);
+        }
+      }
+    }
+    if (v.crew <= 0) { v.throttle = 0; v.brake = 1; }
+    if (v.type === 'spuit') this.spray(dt, game, d, known);
+  }
+  spray(dt, game, d, known) {
+    const v = this.v;
+    const p = game.player;
+    const t = p.vehicle ?? p;
+    v.jet = null;
+    if (!known || d > 30 || !p.free || !game.city.lineOfSight(v.x, v.z, t.x, t.z)) return;
+    v.jet = { x: t.x, y: t.y + 0.8, z: t.z };
+    const nx = (t.x - v.x) / d;
+    const nz = (t.z - v.z) / d;
+    if (p.vehicle) { t.vx += nx * 7 * dt; t.vz += nz * 7 * dt; t.w += (Math.random() - 0.5) * 3 * dt; } else { p.vx += nx * 34 * dt; p.vz += nz * 34 * dt; p.hurt(5 * dt, game); }
+  }
+}
+
+export class Police {
+  constructor(game) { this.game = game; this.timer = 0; this.heli = null; this.block = 20; }
+  spawnUnit(type, patrol = false) {
+    const g = this.game;
+    const v = g.population.spawnOnLane(type, patrol ? 90 : 75, patrol ? 200 : 190);
+    if (!v) return null;
+    v.color = colorFor(type);
+    v.crew = type === 'wachtbus' ? 4 : 2;
+    if (!patrol) v.ai = new PoliceDriver(v);
+    return v;
+  }
+  update(dt) {
+    const g = this.game;
+    const lvl = g.heat.level;
+    this.timer -= dt;
+    for (const v of g.vehicles) {
+      if (!v.spec.police || v === g.player.vehicle || !v.driver) continue;
+      if (lvl > 0 && !(v.ai instanceof PoliceDriver)) { if (dist(v.x, v.z, g.player.x, g.player.z) < 140) v.ai = new PoliceDriver(v); }
+      if (lvl === 0 && v.ai instanceof PoliceDriver) {
+        v.siren = false; v.jet = null; v.hand = false;
+        const n = g.city.nearestEdge(v.x, v.z);
+        const fwd = n.e.axis === 'z' ? v.cos > 0 : v.sin > 0;
+        const from = fwd ? n.e.a : n.e.b;
+        const at = Math.max(0, n.e.axis === 'z' ? Math.abs(v.z - from.z) - from.hh : Math.abs(v.x - from.x) - from.hv);
+        v.ai = new LaneDriver(g.city, v, n.e, from, Math.min(at + 4, n.e.len - 30));
+      }
+    }
+    if (this.timer <= 0) {
+      this.timer = lvl ? 1.4 : 3;
+      const units = g.vehicles.filter((v) => v.spec.police && v.alive && v.driver && v !== g.player.vehicle);
+      const want = [1, 2, 3, 4, 6, 7][lvl];
+      if (units.length < want) {
+        let type = 'wacht';
+        if (lvl >= 4 && !units.some((v) => v.type === 'spuit')) type = 'spuit';
+        else if (lvl >= 3 && Math.random() < 0.3) type = 'wachtbus';
+        this.spawnUnit(type, lvl === 0);
+      }
+    }
+    // Roadblocks ahead of a fast car.
+    const car = g.player.vehicle;
+    this.block -= dt;
+    if (lvl >= 3 && car && car.speed > 14 && this.block <= 0) {
+      this.block = 16;
+      const ux = car.vx / car.speed;
+      const uz = car.vz / car.speed;
+      const n = g.city.nodes.find((q) => {
+        const f = (q.x - car.x) * ux + (q.z - car.z) * uz;
+        return f > 95 && f < 210 && Math.abs((q.x - car.x) * uz - (q.z - car.z) * ux) < 12;
+      });
+      if (n) {
+        const across = Math.abs(ux) > Math.abs(uz);
+        for (const s of [-1, 1]) {
+          const x = n.x + (across ? 0 : s * 2.9);
+          const z = n.z + (across ? s * 2.9 : 0);
+          if (!g.population.clear(x, z, 3)) continue;
+          const v = g.addVehicle('wacht', x, z, across ? 0 : Math.PI / 2, colorFor('wacht'));
+          v.siren = true; v.barricade = true;
+          const o = new Person(x - ux * -3, z - uz * -3, 'officer');
+          o.car = v;
+          g.peds.push(o);
+        }
+      }
+    }
+    this.updateHeli(dt, lvl);
+  }
+  updateHeli(dt, lvl) {
+    const g = this.game;
+    const p = g.player;
+    if (lvl >= 5 && !this.heli) this.heli = { x: p.x + 160, z: p.z - 160, y: 70, vx: 0, vz: 0, yaw: 0, time: 45, rest: 0 };
+    const h = this.heli;
+    if (!h) return;
+    h.time -= dt;
+    if (h.time < -35) h.time = 45; // refuelled
+    const leave = h.time <= 0 || lvl < 4;
+    const gx = leave ? h.x + 200 : p.x + Math.sin(g.time * 0.3) * 16;
+    const gz = leave ? h.z - 200 : p.z + Math.cos(g.time * 0.3) * 16;
+    h.vx = damp(h.vx, clamp((gx - h.x) * 0.8, -34, 34), 1.2, dt);
+    h.vz = damp(h.vz, clamp((gz - h.z) * 0.8, -34, 34), 1.2, dt);
+    h.x += h.vx * dt; h.z += h.vz * dt;
+    h.y = damp(h.y, leave ? 130 : 42, 0.6, dt);
+    h.yaw += wrapAngle(Math.atan2(p.x - h.x, p.z - h.z) - h.yaw) * Math.min(1, 1.5 * dt);
+    if (lvl < 4 && dist(h.x, h.z, p.x, p.z) > 260) this.heli = null;
+  }
+}
+export { WATER_Y };

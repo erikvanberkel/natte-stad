@@ -1,0 +1,16 @@
+{
+  "name": "natte-stad",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Natte Stad: an original open-world crime comedy set in a rainy Dutch harbour city",
+  "type": "module",
+  "scripts": {
+    "build": "esbuild src/main.js --bundle --format=iife --target=es2022 --minify --outfile=dist/natte-stad.js",
+    "dev": "esbuild src/main.js --bundle --format=iife --target=es2022 --sourcemap --outfile=dist/natte-stad.js --servedir=. --serve=127.0.0.1:8000 --watch",
+    "test": "node --test test/*.test.js"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "three": "^0.188.0"
+  }
+}
