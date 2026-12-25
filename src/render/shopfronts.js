@@ -1,0 +1,70 @@
+// Shops on the ground floor: painted fronts with big windows, a recessed door, a board for the name, awnings and things on the pavement.
+import { BACK, BOTTOM, FRONT, LOOK, TOP, skin } from './mason.js';
+import { CLOTH } from './fabrics.js';
+import { SHOP } from './interiors.js';
+import { IRON, blank, bush, lantern, planter, stone, tint, wood } from './parts.js';
+
+const { PLAIN, STRIPES: STRIPED } = CLOTH;
+export const STOREY = 4.35; const GLASS = 3.2; const BOARD = 4.3; const DEPTH = 0.42; const RISER = 0.5;
+const TRADES = [[/bakker/i, 'bakery'], [/fiets/i, 'bikes'], [/caf|koffie|kroeg/i, 'cafe'], [/nacht|super|markt/i, 'grocer'], [/paraplu/i, 'umbrellas'], [/kapper|knip/i, 'barber'], [/haring|slager|worst|vis/i, 'tiles'], [/kaas/i, 'cheese'], [/bami|tosti|meeuw|koek|friet|snack/i, 'snacks'], [/wasser/i, 'laundry'], [/boek|plat/i, 'books'], [/plant|bloem/i, 'flowers'], [/drogist|ijzer/i, 'hardware'], [/kansje|tweede/i, 'junk'], [/schoen|mode|jas/i, 'clothes'], [/snoep|speel/i, 'sweets'], [/stadswacht|druppel|centraal/i, 'public'], [/haven|kantoor/i, 'lobby']];
+const PAINT = [0x1f3a34, 0x27304a, 0x55201f, 0x1d2022, 0x5c4026, 0x2b5254, 0x3f4a3a, 0x6a2f1e, 0xd8cfb8, 0x34323c];
+const BRASS = skin(0xa88a4a, PLAIN, 0.3, 0.9);
+const AWNINGS = [[0xa03a2e, STRIPED], [0x2f5d46, STRIPED], [0x2c4a70, STRIPED], [0xb0802c, STRIPED], [0x6a2a34, PLAIN], [0x31504a, PLAIN], [0x2b2d30, PLAIN], [0x9a5230, PLAIN]];
+
+// What kind of shop hangs behind a sign, and how it is painted. Without a sign the seed decides.
+export function shopOf(sign, rng) {
+  const kinds = Object.keys(SHOP); const trade = (sign && TRADES.find(([re]) => re.test(sign.text))?.[1]) ?? kinds[Math.floor(rng.next() * 16)]; const smart = trade === 'public' || trade === 'lobby';
+  return { trade, room: 8 + SHOP[trade], paint: smart ? 0x2a3036 : rng.pick(PAINT), awning: !smart && rng.chance(0.6) ? rng.pick(AWNINGS) : null, modern: smart || rng.chance(0.2), warm: trade === 'laundry' || smart ? 0xcfe4ff : trade === 'cafe' || trade === 'books' ? 0xffb060 : 0xffd9a0, rng };
+}
+
+function awning(f, p, q, [color, cloth]) {
+  const o = f.c.big; const [y0, y1, w0, w1] = [2.6, 3.17, 1.42, 0.3]; const s = skin(color, cloth, 0.85); const lit = skin(tint(color, 0.8), cloth, 0.9, 0, -0.4);
+  f.poly(o, [[p, y0, w0], [q, y0, w0], [q, y1, w1], [p, y1, w1]], s); f.poly(o, [[q, y0 - 0.01, w0], [p, y0 - 0.01, w0], [p, y1 - 0.01, w1], [q, y1 - 0.01, w1]], lit, 0.6); f.poly(o, [[p, y0 - 0.18, w0], [q, y0 - 0.18, w0], [q, y0, w0], [p, y0, w0]], s); f.poly(o, [[q, y0 - 0.18, w0 - 0.01], [p, y0 - 0.18, w0 - 0.01], [p, y0, w0 - 0.01], [q, y0, w0 - 0.01]], lit, 0.7);
+  for (const u of [p + 0.02, q - 0.02]) { const end = [[u, y0, w0], [u, y1, w1], [u, y0, w1]]; f.poly(o, end, skin(color, PLAIN, 0.85)); f.poly(o, end.reverse(), skin(color, PLAIN, 0.85)); }
+}
+
+// One front from u0 to u1. door: whether people go in here; wide: the width of the whole shop when it goes round a corner, begin: where this front starts in it.
+export function shopfront(f, u0, u1, shop, { door = true, sign = true, height = STOREY } = {}) {
+  const { big, small } = f.c; const { rng, modern } = shop; const L = u1 - u0; const s = wood(shop.paint); const dark = wood(tint(shop.paint, 0.5)); const riser = modern ? 0.14 : RISER; const dw = door ? Math.min(1.7, L * 0.42) : 0;
+  const n = Math.max(1, Math.round((L - dw) / 3)); const ww = (L - dw) / n; const at = !door ? -1 : L > 7 ? n >> 1 : rng.chance(0.5) ? 0 : n; const room = Math.min(25, L / Math.max(1, Math.round(L / 7.5)));
+  const glass = (u, w, h, o) => ({ ...LOOK, w, h, lift: 0, lintel: 0, sill: false, deep: 0.1, across: Math.max(1, Math.round(w / 1.7)), up: 1, transom: modern ? 0 : 0.78, above: modern ? 1 : Math.max(2, Math.round(w / 0.55)), wood: 0.07, bar: 0.022, cloth: PLAIN, color: shop.paint, frame: shop.paint, trim: shop.paint, room: shop.room, shop: room, eaves: ((u - u0) % room) / 25.5, shelter: 0.25, drape: 0, seed: 7, ...o });
+  let u = u0; const posts = [u0 + 0.13];
+  for (let i = 0; i <= n; i++) {
+    if (i === at) {
+      // The door stands back in a small porch.
+      const back = 0.7; const g = f.shift(u + 0.1, 0.03, -back, dw - 0.2, GLASS - 0.03); g.patch(0, 0, g.len, g.h, glass(u + 0.1, g.len - 0.04, g.h - 0.04, { across: g.len > 1.3 ? 2 : 1, transom: 0.76, above: 1, wood: 0.08, deep: 0.04 }));
+      for (const [x, dir] of [[u + 0.1, 1], [u + dw - 0.1, -1]]) { const t = f.turn(x, -back, 0, dir); t.patch(0, riser, t.len, GLASS, glass(u, t.len - 0.06, GLASS - riser - 0.06, { across: 1, transom: 0, deep: 0.03 })); t.box(big, 0, 0, 0, t.len, riser, 0.02, s, 63 - FRONT); }
+      f.poly(big, [[u + 0.1, GLASS - 0.01, 0], [u + dw - 0.1, GLASS - 0.01, 0], [u + dw - 0.1, GLASS - 0.01, -back], [u + 0.1, GLASS - 0.01, -back]].reverse(), wood(0xd8d2c4), 0.6); f.poly(big, [[u + 0.1, 0.03, 0.04], [u + dw - 0.1, 0.03, 0.04], [u + dw - 0.1, 0.03, -back], [u + 0.1, 0.03, -back]], stone(0x5a5650), 0.7);
+      f.box(big, u + dw / 2 - 0.12, GLASS - 0.09, -back * 0.6, u + dw / 2 + 0.12, GLASS - 0.02, -back * 0.3, skin(0xfff0d0, PLAIN, 0.4, 0, -3), TOP);
+      g.box(small, 0.06, 0.02, 0, g.len - 0.06, 0.3, 0.02, s); for (const k of g.len > 1.3 ? [0.11, -0.11] : [g.len * 0.5 - 0.17]) { const x = g.len * 0.5 + k; g.box(small, x - 0.012, 0.85, 0.05, x + 0.012, 1.4, 0.075, BRASS, 0); for (const y of [0.9, 1.33]) g.box(small, x - 0.01, y, 0, x + 0.01, y + 0.02, 0.05, BRASS, BACK | FRONT); }
+      u += dw; posts.push(u - dw + 0.02, u - 0.02);
+    }
+    if (i === n) break;
+    f.patch(u, riser, u + ww, GLASS, glass(u, ww - 0.1, GLASS - riser - 0.04)); f.patch(u, 0, u + ww, riser, glass(u, ww - 0.04, riser - 0.12, { lift: -0.02, across: Math.max(1, Math.round(ww / 0.8)), transom: 1, apron: 1, deep: 0.02, wood: 0.05, bar: 0.05, shelter: 0 }), 1, 1, 0.08); f.box(big, u, riser - 0.05, 0, u + ww, riser + 0.02, 0.15, s, BACK);
+    u += ww; if (i < n - 1 && i + 1 !== at) posts.push(u);
+  }
+  posts.push(u1 - 0.13); f.patch(u0, GLASS, u1, height, blank(glass(u0, 0, 0)));
+  if (!modern) for (const x of posts) { f.box(big, x - 0.11, 0, 0, x + 0.11, GLASS, 0.13, s, BACK | BOTTOM | TOP, 0.65, 0.9); f.box(big, x - 0.14, 0, 0, x + 0.14, 0.28, 0.17, s, BACK | BOTTOM, 0.6); f.box(small, x - 0.14, GLASS - 0.22, 0, x + 0.14, GLASS - 0.06, 0.17, s, BACK | TOP, 0.7); f.box(small, x - 0.05, 0.45, 0.13, x + 0.05, GLASS - 0.4, 0.135, dark, 63 - FRONT); }
+  // The board that carries the name.
+  f.box(big, u0, GLASS, 0, u1, BOARD, sign ? DEPTH : 0.2, wood(0x101214), BACK, 0.9); const e = sign ? DEPTH : 0.2;
+  f.box(big, u0 - 0.03, BOARD, 0, u1 + 0.03, BOARD + 0.1, e + 0.12, s, BACK, 0.8); f.box(big, u0 - 0.02, GLASS - 0.07, 0, u1 + 0.02, GLASS + 0.02, e + 0.04, s, BACK, 0.7);
+  if (!modern) for (const x of [u0, u1 - 0.2]) { f.box(big, x, GLASS - 0.1, 0, x + 0.2, BOARD, e + 0.07, s, BACK, 0.8); f.box(small, x + 0.05, GLASS + 0.1, e + 0.07, x + 0.15, BOARD - 0.12, e + 0.08, dark, 63 - FRONT); }
+  f.box(big, u0 + 0.25, GLASS - 0.1, 0.12, u1 - 0.25, GLASS - 0.06, 0.2, skin(shop.warm, PLAIN, 0.4, 0, -2.4), BACK | TOP);
+  if (shop.awning) awning(f, u0 + 0.12, u1 - 0.12, shop.awning);
+  else if (sign && !modern) for (let k = 0; k < Math.max(2, Math.round(L / 2.4)); k++) lamp(f, u0 + ((k + 0.5) / Math.max(2, Math.round(L / 2.4))) * L, BOARD + 0.32, e);
+  f.c.glow.pool(f, u0, u1, shop.warm); if (sign) street(f, u0, u1, u0 + (at < 0 ? L : at * ww + dw / 2), dw, shop);
+}
+// A lamp on a bent arm that shines on the board.
+function lamp(f, u, v, e) { const o = f.c.small; f.bar(o, [u, v, 0], [u, v + 0.16, e * 0.7], 0.03, IRON); f.bar(o, [u, v + 0.16, e * 0.7], [u, v + 0.02, e + 0.3], 0.03, IRON); f.post(o, u, v - 0.12, e + 0.3, 0.13, 0.04, 0.15, 7, IRON); f.box(o, u - 0.05, v - 0.13, e + 0.25, u + 0.05, v - 0.08, e + 0.35, skin(0xffe0b0, PLAIN, 0.4, 0, -3), TOP); }
+// Things in front of the shop, all within half a metre of it.
+function street(f, u0, u1, door, dw, { trade, rng }) {
+  const o = f.c.small; const free = [u0 + 0.6, u1 - 0.6].filter((u) => Math.abs(u - door) > dw * 0.5 + 0.7);
+  for (const u of free) {
+    const r = rng.next();
+    if (trade === 'flowers' || trade === 'grocer') { for (let k = 0; k < 2; k++) { f.box(o, u - 0.55, 0.12, 0.12 + k * 0.2, u + 0.55, 0.36 + (1 - k) * 0.3, 0.32 + k * 0.22, skin(0x7a5a3c, CLOTH.WOOD), BACK, 0.7); if (trade === 'flowers') bush(f, u, 0.36 + (1 - k) * 0.3, 0.22 + k * 0.2, 1.1, 0.42, rng); else for (let i = 0; i < 7; i++) f.post(o, u - 0.45 + i * 0.15, 0.34 + (1 - k) * 0.3, 0.22 + k * 0.2, 0.06, 0.04, 0.09, 5, skin(rng.pick([0xb8702a, 0x9a3228, 0x6a8a34, 0xb89a34]))); } }
+    else if (r < 0.4) { planter(f, u, rng.range(0.5, 0.9), rng, 0.12); }
+    else if (r < 0.75) { const s = wood(rng.pick([0x3a2a1c, 0x1f3a34, 0x55201f])); f.box(o, u - 0.3, 0.12, 0.3, u + 0.3, 1.05, 0.36, s, 0, 0.8); f.box(o, u - 0.24, 0.24, 0.36, u + 0.24, 0.98, 0.37, skin(0x1a1d1c, PLAIN, 0.9), BACK); for (let i = 0; i < 6; i++) f.box(o, u - 0.18, 0.82 - i * 0.09, 0.37, u - 0.18 + rng.range(0.12, 0.36), 0.85 - i * 0.09, 0.375, skin(i ? 0xd8d4c8 : 0xe0b040, PLAIN, 0.9), BACK); f.poly(o, [[u - 0.3, 1.05, 0.3], [u - 0.3, 0.12, 0.08], [u - 0.24, 0.12, 0.08], [u - 0.24, 1.05, 0.3]], s); }
+    else { f.box(o, u - 0.7, 0.52, 0.1, u + 0.7, 0.57, 0.48, skin(0x7a5a3c, CLOTH.WOOD), 0); f.box(o, u - 0.7, 0.7, 0.08, u + 0.7, 0.95, 0.12, skin(0x7a5a3c, CLOTH.WOOD), 0); for (const k of [-0.6, 0.6]) f.box(o, u + k - 0.03, 0.12, 0.12, u + k + 0.03, 0.52, 0.46, IRON, 0); }
+  }
+  lantern(f, door + dw * 0.5 + 0.16, 2.2);
+}

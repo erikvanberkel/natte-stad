@@ -2,23 +2,25 @@
 import * as THREE from 'three';
 import { Chunks } from './geo.js';
 import { waterMaterial } from './materials.js';
-import { building } from './buildings.js';
-import { buildGround, buildMarks, quays } from './ground.js';
-import { LANDMARK, buildShip, container, dyke, fence, ramp } from './landmarks.js';
-import { tree } from './nature.js';
+import { buildingMeshes } from './buildings.js';
+import { buildGround, quays } from './ground.js';
+import { LANDMARK, buildShip, container, fence, ramp, turbines } from './landmarks.js';
+import { treeMeshes } from './nature.js';
+import { paving } from './paving.js';
 import { signs } from './signs.js';
-import { RIVER, WATER_Y, CURB } from '../world/layout.js';
+import { WATER_Y, CURB } from '../world/layout.js';
 import { makeRng } from '../core/util.js';
 
-export function buildCityMeshes(city, solid) {
+// The part of town with canals.
+function reach(city) { const g = city.blocks.filter((b) => b.kind === 'gracht'); return [Math.min(...g.map((b) => b.x0)), Math.min(...g.map((b) => b.z0)), Math.max(...g.map((b) => b.x1)), Math.min(-140, Math.max(...g.map((b) => b.z1)))]; }
+// Meshes with userData.near are only drawn when the camera is that close to them, those with userData.far when it is farther away than that.
+export function buildCityMeshes(city, solid, q, renderer) {
   const root = new THREE.Group();
   const rng = makeRng(77);
   const ch = new Chunks();
 
-  root.add(buildGround(city));
-  buildMarks(city, root);
-  for (const b of city.buildings) building(ch.at(b.x, b.z), b, rng);
-  for (const t of city.trees) tree(ch.at(t.x, t.z), t);
+  root.add(buildGround(city, paving(renderer, q.detail > 0.8 ? 1024 : 512)));
+  root.add(...buildingMeshes(city, solid, q), ...treeMeshes(city, solid, q));
   for (const c of city.containers) container(ch.at(c.x, c.z), c);
   for (const f of city.fences) fence(ch.at((f.x0 + f.x1) / 2, (f.z0 + f.z1) / 2), f);
   for (const r of city.ramps) ramp(ch.at(r.x, r.z), r);
@@ -28,13 +30,13 @@ export function buildCityMeshes(city, solid) {
   quays(low, city);
   // Quay walls sit below street level, so the street mirror must not see them.
   for (const m of low.meshes(solid)) { m.receiveShadow = true; m.layers.set(1); root.add(m); }
-  dyke(ch);
+  turbines(ch);
   for (const m of ch.meshes(solid)) { m.castShadow = true; m.receiveShadow = true; root.add(m); }
 
-  const water = new THREE.Mesh(new THREE.PlaneGeometry(2600, RIVER * 2).rotateX(-Math.PI / 2), waterMaterial());
-  water.position.y = WATER_Y;
-  water.layers.set(1);
-  root.add(water);
+  // One sheet for the river and one for the canals, drawn after the ground so that only what shows is worked out.
+  const flat = (x0, z0, x1, z1) => new THREE.PlaneGeometry(x1 - x0, z1 - z0).rotateX(-Math.PI / 2).translate((x0 + x1) / 2, 0, (z0 + z1) / 2);
+  const water = new THREE.Mesh(flat(-1600, -140, 1600, 140), waterMaterial()); const canals = new THREE.Mesh(flat(...reach(city)), water.material);
+  for (const w of [water, canals]) { w.position.y = WATER_Y; w.layers.set(1); w.renderOrder = 2; root.add(w); }
   const ponds = city.landmarks.filter((l) => l.kind === 'pond');
   for (const p of ponds) {
     const m = new THREE.Mesh(new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2), water.material);
@@ -42,5 +44,8 @@ export function buildCityMeshes(city, solid) {
     root.add(m);
   }
   root.add(signs(city));
-  return { root, water, ship: buildShip(solid, root, rng) };
+  const ship = buildShip(solid, root, rng);
+  const near = [];
+  root.traverse((m) => { const u = m.userData; if (!u.near && !u.far) return; const o = m.isInstancedMesh ? m : m.geometry; o.computeBoundingSphere(); u.ball = o.boundingSphere; near.push(m); });
+  return { root, water, ship, near };
 }

@@ -7,8 +7,8 @@ const M = new THREE.Matrix4(); const Q = new THREE.Quaternion(); const E = new T
 const CAP = 96;
 const cap = (r, l) => new THREE.CapsuleGeometry(r, l, 3, 8).translate(0, -l / 2, 0);
 export class PeopleView {
-  constructor(scene) {
-    this.scene = scene;
+  constructor(scene, q) {
+    this.scene = scene; this.q = q;
     const mat = new THREE.MeshStandardMaterial({ roughness: 0.75 });
     const shiny = new THREE.MeshStandardMaterial({ roughness: 0.35, side: THREE.DoubleSide });
     const part = (geo, m = mat, n = CAP) => { const i = new THREE.InstancedMesh(geo, m, n); i.frustumCulled = false; i.castShadow = true; i.count = 0; i.setColorAt(0, C.setHex(0xffffff)); scene.add(i); return i; };
@@ -80,7 +80,8 @@ export class PeopleView {
       const f = this.joint(u, 0, -0.42, 0, k, 0, 0); this.put('shin', f, L.pants); this.put('shoe', f, 0x1b1c1e);
     }
   }
-  update(game, time, rain) {
+  // eye: camera position. cars: the VehicleView, whose frame(v) says where a car body is.
+  update(game, time, rain, eye, cars) {
     this.begin();
     for (const p of game.peds) this.draw(p, time, { rain, umbrella: p.look.brolly && rain > 0.25 && p.down <= 0 && p.state !== 'flee' && !p.swim && p.role === 'ped' && !p.name ? p.look.brolly : null, talk: p.name && game.story.line?.who === p.name });
     for (const v of game.vehicles) {

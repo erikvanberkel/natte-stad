@@ -4,7 +4,7 @@ import { wrapAngle } from './util.js';
 
 const CAR = ['x', 'z', 'y', 'yaw', 'sin', 'cos', 'pitch', 'roll', 'dive', 'heave', 'lean', 'steerAngle', 'wheelSpin'];
 const PERSON = ['x', 'z', 'y', 'yaw', 'phase'];
-const TRAM = ['x', 'z', 'y', 'pitch'];
+const TRAM = ['x', 'z', 'y', 'yaw', 'sin', 'cos', 'pitch'];
 const SHOT = ['x', 'z', 'y'];
 const HELI = ['x', 'z', 'y', 'yaw'];
 const CRANE = ['x', 'z', 'hook', 'sx', 'sz'];

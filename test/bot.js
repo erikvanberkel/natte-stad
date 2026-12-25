@@ -58,7 +58,7 @@ function bot(g) {
     let w = d < 28 && (g.city.lineOfSight(v.x, v.z, goal.x, goal.z)) && route.length - k < 3 ? goal : route[k];
     if (w !== goal && k < route.length - 2) {
       const a = Math.atan2(w.x - v.x, w.z - v.z);
-      const off = Math.abs(Math.cos(a)) > 0.7 ? g.city.keepRight(v.x) : 2.1;
+      const off = w.side ?? 0;
       w = { x: w.x - Math.cos(a) * off, z: w.z + Math.sin(a) * off };
     }
     const err = wrapAngle(Math.atan2(w.x - v.x, w.z - v.z) - v.yaw);

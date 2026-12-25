@@ -10,6 +10,7 @@ import { buildCityMeshes } from './citymesh.js';
 import { VehicleView, heliMesh } from './vehicles.js';
 import { PeopleView } from './people.js';
 import { PropsView } from './props.js';
+import { surroundings } from './surroundings.js';
 import { Rain, Particles, Lights, Skids, Markers } from './effects.js';
 import { circleVs } from '../sim/collide.js';
 import { clamp, damp, dampAngle, lerp, smooth, wrapAngle } from '../core/util.js';
@@ -29,10 +30,11 @@ const DAY = [
   [20, 0x0a1826, 0x24323f, 0x9fc0e0, 0.6, 0x5a7ea2, 0x3a3634, 1.75, 1, 0x000000, 0x172634],
   [24, 0x0a1826, 0x24323f, 0x9fc0e0, 0.6, 0x5a7ea2, 0x3a3634, 1.75, 1, 0x000000, 0x172634],
 ];
+// detail: how far away small things stay visible, and how fine models are
 export const QUALITY = {
-  high: { ratio: 1.5, samples: 4, shadow: 2048, mirror: 0.5, bloom: true, rain: 5200, lamps: 3 },
-  medium: { ratio: 1, samples: 4, shadow: 1536, mirror: 0.36, bloom: true, rain: 3200, lamps: 2 },
-  low: { ratio: 0.8, samples: 0, shadow: 1024, mirror: 0, bloom: false, rain: 1600, lamps: 0 },
+  high: { ratio: 1.5, samples: 4, shadow: 2048, mirror: 0.5, bloom: true, rain: 5200, lamps: 3, detail: 1 },
+  medium: { ratio: 1, samples: 4, shadow: 1536, mirror: 0.36, bloom: true, rain: 3200, lamps: 2, detail: 0.6 },
+  low: { ratio: 0.8, samples: 0, shadow: 1024, mirror: 0, bloom: false, rain: 1600, lamps: 0, detail: 0.3 },
 };
 
 export class View {
@@ -50,10 +52,10 @@ export class View {
     this.mirrorCam = new THREE.PerspectiveCamera(); this.mirrorCam.layers.set(0);
 
     this.solid = solidMaterial();
-    this.city = buildCityMeshes(game.city, this.solid);
+    this.city = buildCityMeshes(game.city, this.solid, this.q, r);
     s.add(this.city.root);
     this.sky = new THREE.Mesh(new THREE.SphereGeometry(1500, 32, 20), skyMaterial()); this.sky.frustumCulled = false; this.sky.renderOrder = -10; s.add(this.sky);
-    this.envScene = new THREE.Scene(); this.envSky = new THREE.Mesh(new THREE.SphereGeometry(50, 24, 16), this.sky.material); this.envScene.add(this.envSky);
+    this.envScene = new THREE.Scene(); this.envSky = new THREE.Mesh(new THREE.SphereGeometry(50, 24, 16), this.sky.material); this.around = surroundings(); this.envScene.add(this.envSky, this.around);
     this.pmrem = new THREE.PMREMGenerator(r); this.envAt = -9;
 
     this.hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 1); s.add(this.hemi);
@@ -62,7 +64,7 @@ export class View {
     this.lampLights = Array.from({ length: this.q.lamps }, () => { const l = new THREE.PointLight(0xffb060, 0, 20, 1.6); s.add(l); return l; });
     this.head = new THREE.SpotLight(0xfff0d0, 0, 55, 0.62, 0.7, 1.3); s.add(this.head, this.head.target);
 
-    this.vehicles = new VehicleView(s, this.solid); this.people = new PeopleView(s); this.props = new PropsView(s, game.city, this.solid);
+    this.vehicles = new VehicleView(s, this.solid, this.q); this.people = new PeopleView(s, this.q); this.props = new PropsView(s, game.city, this.solid);
     this.rain = new Rain(s, this.q.rain); this.particles = new Particles(s); this.lights = new Lights(s, game.city); this.skids = new Skids(s); this.markers = new Markers(s, game.city);
     this.heli = heliMesh(this.solid); this.heli.visible = false; s.add(this.heli);
     this.cable = this.makeCrane();
@@ -118,9 +120,9 @@ export class View {
     const a = DAY[i]; const b = DAY[i + 1]; const t = clamp((h - a[0]) / (b[0] - a[0]), 0, 1);
     const c = (k, out) => out.setHex(a[k]).lerp(this._c.setHex(b[k]), t); this._c ??= new THREE.Color();
     const n = (k) => lerp(a[k], b[k], t); const u = this.sky.material.uniforms;
-    // Showers come and go; the ground stays wet for a while after.
-    const w = Math.sin(this.game.time * 0.021 + 1.1) * 0.5 + Math.sin(this.game.time * 0.0073) * 0.5; const want = smooth(-0.65, 0.35, w);
-    this.rainNow = damp(this.rainNow, want, 0.2, dt); U.rain.value = this.rainNow; U.wet.value = damp(U.wet.value, 0.55 + 0.45 * smooth(0.05, 0.5, this.rainNow), 0.05, dt);
+    // Showers come and go; the ground stays wet for a while after. `weather` fixes both, for pictures.
+    const w = Math.sin(this.game.time * 0.021 + 1.1) * 0.5 + Math.sin(this.game.time * 0.0073) * 0.5; const want = smooth(-0.65, 0.35, w); const fixed = this.weather;
+    this.rainNow = fixed ? fixed.rain : damp(this.rainNow, want, 0.2, dt); U.rain.value = this.rainNow; U.wet.value = fixed ? fixed.wet : damp(U.wet.value, 0.55 + 0.45 * smooth(0.05, 0.5, this.rainNow), 0.05, dt);
     c(1, u.top.value); c(2, u.horizon.value); c(9, u.glow.value); u.cover.value = 0.62 + this.rainNow * 0.3;
     const night = U.night.value = n(8); this.night = night;
     c(3, this.sun.color); this.sun.intensity = n(4) * (1 - this.rainNow * 0.35); c(5, this.hemi.color); c(6, this.hemi.groundColor); this.hemi.intensity = n(7);
@@ -214,7 +216,9 @@ export class View {
     // Shadow box follows, snapped to whole texels so edges do not crawl.
     const texel = 150 / this.q.shadow; const sx = Math.round((f.x + (this.mode === 'title' ? 0 : Math.sin(this.yaw) * 28)) / texel) * texel; const sz = Math.round((f.z + (this.mode === 'title' ? 0 : Math.cos(this.yaw) * 28)) / texel) * texel;
     this.sun.target.position.set(sx, 0, sz); this.sun.position.set(sx + this.dir.x * 200, this.dir.y * 200, sz + this.dir.z * 200); this.sky.position.copy(c.position);
-    this.vehicles.update(g, dt, T); this.people.update(g, T, this.rainNow > 0.2 ? this.rainNow : 0); this.props.update(g, dt, g.fx);
+    this.vehicles.update(g, dt, T, c.position); this.people.update(g, T, this.rainNow > 0.2 ? this.rainNow : 0, c.position, this.vehicles);
+    for (const m of this.city.near) { const { ball, near = Infinity, far = -Infinity } = m.userData; const d = (Math.hypot(ball.center.x - c.position.x, ball.center.z - c.position.z) - ball.radius) / this.q.detail; m.visible = d < near && d >= far; }
+    this.props.update(g, dt, g.fx);
     this.emit(dt); this.particles.update(dt, this.pxH); this.lights.update(g, this.props, this.night, c.position, T, this.pxH); this.skids.update(g); this.markers.update(g, T); this.rain.update(c.position, this.rainNow);
     // Real lights are few: the nearest street lamps and your own headlights.
     if (this.lampLights.length) { const q = this.props.lamps.filter((l) => !l.hit && Math.abs(l.x - f.x) < 34 && Math.abs(l.z - f.z) < 34).sort((a, b) => Math.hypot(a.x - f.x, a.z - f.z) - Math.hypot(b.x - f.x, b.z - f.z)); this.lampLights.forEach((l, i) => { const o = q[i]; l.intensity = o ? 46 * Math.max(0, this.night - 0.2) : 0; if (o) l.position.set(o.x + Math.sin(o.yaw) * 1.7, o.y + 6.4, o.z + Math.cos(o.yaw) * 1.7); }); }

@@ -12,6 +12,7 @@ import { Game } from '../src/sim/game.js';
 import { DeafContext } from './deaf.js';
 import { SPECS } from '../src/sim/vehicle.js';
 import { buildCity } from '../src/world/layout.js';
+import { corner, straight } from './places.js';
 import { makeRng } from '../src/core/util.js';
 import { rms, peak, mean, tone, bright, loud, seam, channels, pitch } from './listen.js';
 
@@ -224,12 +225,13 @@ test('a building in the way muffles', () => {
 
 test('streets echo, the riverside does not, and only the riverside laps', () => {
   const city = buildCity(); const avg = (f, list) => list.reduce((a, [x, z]) => a + f(city, x, z), 0) / list.length;
-  // Halfway between the junctions of a downtown street, and on the bridge in the middle of the river.
-  const street = [[150, -140], [150, -235], [265, -235], [205, -185], [205, -280]]; const bridge = [[40, -20], [40, 0], [40, 20]]; const quay = [[-20, -76], [-20, 76], [100, 76]];
+  // Along the high street, and on the bridge in the middle of the river.
+  const street = [15, 45, 75, 105, 135].map((f) => { const p = lane.at(f); return [p.x, p.z]; }); const bridge = [[40, -20], [40, 0], [40, 20]]; const quay = [[-20, -76], [-20, 76], [100, 76]];
   assert.ok(avg(enclosure, street) > 0.5, `street ${avg(enclosure, street).toFixed(2)}`);
   assert.ok(avg(enclosure, bridge) < 0.05, `bridge ${avg(enclosure, bridge).toFixed(2)}`);
   assert.ok(avg(enclosure, quay) < avg(enclosure, street) * 0.7, `quay ${avg(enclosure, quay).toFixed(2)}`);
   assert.ok(avg(waterside, bridge) > 0.4 && avg(waterside, quay) > 0.2 && avg(waterside, street) === 0);
+  const canal = city.edges.filter((e) => /gracht/.test(e.street.name)).map((e) => { const p = e.path.at(e.len / 2); return [p.x, p.z]; }); assert.ok(avg(waterside, canal) > 0.1, 'silent canals');
 });
 
 // ---------------------------------------------------------------- music
@@ -307,7 +309,9 @@ function city(setup) {
   const heard = (name) => ctx.loops().filter((s) => s.name === name);
   return { ctx, audio, game, view, run, heard, engines: () => ctx.loops().filter((s) => /^engine/.test(s.name)) };
 }
-const inCar = (type = 'sedan', speed = 12) => (g) => { g.teleport(56.5, -262, 0); const v = g.addVehicle(type, 56.5, -262, 0); v.keep = true; v.immortal = true; g.board(v); v.vz = speed; };
+// A straight street in the old town. Places in it are metres ahead of its start and metres to the right of the lane.
+const lane = straight(buildCity(), 150, 4); const stand = (g, f, r = 0) => { const p = lane.at(f, r); g.teleport(p.x, p.z, lane.yaw); }; const park = (g, type, f, r = 0) => { const p = lane.at(f, r); const v = g.addVehicle(type, p.x, p.z, lane.yaw); v.keep = true; return v; };
+const inCar = (type = 'sedan', speed = 12) => (g) => { stand(g, 28); const v = park(g, type, 28); v.immortal = true; g.board(v); lane.go(v, speed); };
 const alone = (g) => { g.vehicles = g.vehicles.filter((v) => v === g.player.vehicle); g.population.update = () => {}; g.police.update = () => {}; g.peds = []; g.trams = []; }; // and nobody who switches a siren off
 
 test('without a sound card, or with sound blocked, the game plays on in silence', () => {
@@ -344,22 +348,22 @@ function dB(c, names) {
   return 10 * Math.log10(sum + 1e-12);
 }
 test('the weather stays behind the things that happen in it', () => {
-  const street = (g) => { g.teleport(52, -250, 0); alone(g); g.clock = 14; }; const weather = /^(rain|roof|canopy|city|quay|wind)$/;
+  const street = (g) => { stand(g, 40, 4.5); alone(g); g.clock = 14; }; const weather = /^(rain|roof|canopy|city|quay|wind)$/;
   const calm = city(street); calm.run(1); const outside = dB(calm, weather);
   // A car going by at 50 km/h, 4.5 metres away.
-  const by = city(street); const v = by.game.addVehicle('sedan', 56.5, -290, 0); v.driver = by.game.makeDriver(v); let loudest = -99;
-  for (let k = 0; k < 60; k++) { by.run(0.1, () => { v.vz = 14; v.vx = 0; v.x = 56.5; v.throttle = 0.4; return {}; }); loudest = Math.max(loudest, dB(by, /^(engine|spray)/)); }
+  const by = city(street); const v = park(by.game, 'sedan', 0); v.driver = by.game.makeDriver(v); let loudest = -99;
+  for (let k = 0; k < 60; k++) { by.run(0.1, () => { Object.assign(v, lane.at((v.x - lane.x) * lane.s + (v.z - lane.z) * lane.c)); lane.go(v, 14); v.throttle = 0.4; return {}; }); loudest = Math.max(loudest, dB(by, /^(engine|spray)/)); }
   assert.ok(loudest > outside + 5, `a passing car ${loudest.toFixed(1)}, the weather ${outside.toFixed(1)}`);
   const car = city((g) => { inCar('sedan', 14)(g); alone(g); g.clock = 14; }); car.run(1.5, { my: 0.35 }); const inside = dB(car, weather); const cruise = dB(car, /^engine/);
   assert.ok(cruise > inside + 2, /* and the closed window takes off more */ `your engine ${cruise.toFixed(1)}, the weather ${inside.toFixed(1)}`);
   car.run(2, { my: 1 }); const flat = dB(car, /^engine/); assert.ok(flat > cruise + 3, `flat out ${flat.toFixed(1)}, cruising ${cruise.toFixed(1)}`);
-  const bang = city(street); bang.run(0.5); bang.audio.play('boom', { x: 60, z: -244 }); const boom = dB(bang, /^boom$/);
+  const bang = city(street); bang.run(0.5); bang.audio.play('boom', lane.at(46, -3.5)); const boom = dB(bang, /^boom$/);
   assert.ok(boom > flat + 6, `an explosion at 10 metres ${boom.toFixed(1)}, your engine flat out ${flat.toFixed(1)}`);
 });
 
 test('a car taken from its driver is still running, a parked one has to be started', () => {
   const heardAfter = (taken) => {
-    const c = city((g) => { g.teleport(54.5, -262, 0); alone(g); const v = g.addVehicle('sedan', 56.5, -262, 0); v.keep = true; if (taken) v.driver = g.makeDriver(v); });
+    const c = city((g) => { stand(g, 28, 2); alone(g); const v = park(g, 'sedan', 28); if (taken) v.driver = g.makeDriver(v); });
     c.run(0.2); const v = c.game.vehicles[0]; const gaps = []; let started = false;
     c.run(0.05, { enter: true }); assert.ok(c.game.player.entering, 'not getting in');
     for (let k = 0; k < 60; k++) { c.run(STEP); if (c.game.player.vehicle === v) { gaps.push(c.engines().length === 0); started ||= [...c.ctx.sources].some((s) => s.name === 'start'); } }
@@ -386,13 +390,13 @@ test('in a car the weather is outside: duller, and drumming on the roof', () => 
 });
 
 test('a ring of police cars does not drown out everything else', () => {
-  const ring = (n) => { const c = city((g) => { g.teleport(56, -230); alone(g); for (let k = 0; k < n; k++) { const v = g.addVehicle('wacht', 51 + (k % 2) * 10, -222 - Math.floor(k / 2) * 16, 0); v.keep = true; v.siren = true; } }); c.run(0.5); return dB(c, /^siren$/); };
+  const ring = (n) => { const c = city((g) => { stand(g, 60); alone(g); for (let k = 0; k < n; k++) park(g, 'wacht', 68 - Math.floor(k / 2) * 16, 5 - (k % 2) * 10).siren = true; }); c.run(0.5); return dB(c, /^siren$/); };
   const one = ring(1); const four = ring(4); assert.ok(four > one && four < one + 3, `one siren ${one.toFixed(1)}, four ${four.toFixed(1)}`);
 });
 
 test('people do not all talk at once', () => {
-  const c = city((g) => { g.teleport(56, -230); alone(g); }); c.run(0.2);
-  for (let k = 0; k < 6; k++) { c.audio.mumble({ id: k, x: 58 + k, y: 0, z: -228, role: 'officer' }, 'Stop! Stadswacht!'); c.run(0.1); }
+  const c = city((g) => { stand(g, 60); alone(g); }); c.run(0.2);
+  for (let k = 0; k < 6; k++) { c.audio.mumble({ id: k, ...lane.at(62, -2 - k), y: 0, role: 'officer' }, 'Stop! Stadswacht!'); c.run(0.1); }
   const talking = [...c.ctx.sources].filter((s) => s.name === 'speech').length; assert.ok(talking > 0 && talking <= 2, `${talking} voices`);
 });
 
@@ -443,9 +447,9 @@ test('the engine you hear is the one you drive, and follows its revs', () => {
 
 test('traffic has engines too, but no more than a handful at a time', () => {
   const engines = (c) => new Set(c.engines().map((s) => s.voice)).size;
-  const jam = city((g) => { g.teleport(52, -250, 0); alone(g); for (let k = 0; k < 9; k++) { const v = g.addVehicle('sedan', 56.5, -278 + k * 7, 0); v.keep = true; v.driver = g.makeDriver(v); } });
+  const jam = city((g) => { stand(g, 40, 4.5); alone(g); for (let k = 0; k < 9; k++) { const v = park(g, 'sedan', 12 + k * 7); v.driver = g.makeDriver(v); } });
   jam.run(1); assert.equal(engines(jam), 5, 'nine cars around you');
-  const c = city((g) => { g.teleport(56, -230); });
+  const c = city((g) => { const p = corner(g.city); g.teleport(p.x, p.z); });
   for (let k = 0; k < 40; k++) {
     c.run(0.5); const { ear } = c.audio; assert.ok(engines(c) <= 5, `${engines(c)} at once`);
     const near = c.game.vehicles.find((v) => v.driver && v.spec.engine && v.alive && Math.hypot(v.x - ear.x, v.z - ear.z) < 45); assert.ok(!near || engines(c), `a ${near?.type} drives by in silence`);
@@ -453,7 +457,7 @@ test('traffic has engines too, but no more than a handful at a time', () => {
 });
 
 test('a siren sounds from every police car near you, and only while it is on', () => {
-  const c = city((g) => { g.teleport(56, -230); alone(g); for (const dx of [0, 9]) { const v = g.addVehicle('wacht', 56.5 + dx, -262, 0); v.keep = true; v.siren = true; } });
+  const c = city((g) => { stand(g, 60); alone(g); for (const r of [0, -9]) park(g, 'wacht', 28, r).siren = true; });
   c.run(0.5); assert.equal(c.heard('siren').length, 2);
   c.game.vehicles[0].siren = false; c.run(0.7); assert.equal(c.heard('siren').length, 1);
 });
@@ -481,14 +485,14 @@ test('a pause in the middle of a sentence does not swallow the rest of it', () =
 });
 
 test('whoever shouts at you does not finish the sentence somewhere else', () => {
-  const c = city((g) => { g.teleport(56, -230); alone(g); }); c.run(0.2); const talking = () => [...c.ctx.sources].some((s) => s.name === 'speech' && c.ctx.level(s) > 0.001);
-  c.audio.mumble({ id: 1, x: 59, y: 0, z: -228, role: 'ped' }, 'Mind where you are going with that thing, will you, this is a pavement!'); c.run(0.7); assert.ok(talking(), 'nobody shouts');
+  const c = city((g) => { stand(g, 60); alone(g); }); c.run(0.2); const talking = () => [...c.ctx.sources].some((s) => s.name === 'speech' && c.ctx.level(s) > 0.001);
+  c.audio.mumble({ id: 1, ...lane.at(62, -3), y: 0, role: 'ped' }, 'Mind where you are going with that thing, will you, this is a pavement!'); c.run(0.7); assert.ok(talking(), 'nobody shouts');
   c.game.story.line = { who: 'Rinus', text: 'This is going to take me quite a while to explain, so sit down.', t: 9 }; c.run(0.3); c.run(0.5, {}, false);
   c.game.teleport(-88, 80); alone(c.game); c.run(0.3); assert.ok(talking(), 'the story stops too'); c.game.story.line = null; c.run(0.5); assert.ok(!talking(), 'still shouting');
 });
 
 test('a wreck crackles for a while after the bang, and no longer', () => {
-  const c = city((g) => { g.teleport(56, -230); alone(g); g.player.safe = 1e9; const v = g.addVehicle('sedan', 56, -205, 0); v.keep = true; });
+  const c = city((g) => { stand(g, 60); alone(g); g.player.safe = 1e9; park(g, 'sedan', 85); });
   c.run(0.5); assert.equal(c.heard('fire').length, 0); c.game.blowUp(c.game.vehicles[0]); c.run(2); assert.equal(c.heard('fire').length, 1, 'burns in silence'); c.run(25); assert.equal(c.heard('fire').length, 0, 'never goes out');
 });
 

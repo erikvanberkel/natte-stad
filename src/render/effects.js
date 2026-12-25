@@ -88,7 +88,7 @@ export class Lights {
       vertexShader: 'attribute vec3 col; attribute float size; varying vec3 c; uniform float h, fog; void main(){ vec4 v = modelViewMatrix * vec4(position, 1.); float d = -v.z; c = col * exp(-d * fog); gl_Position = projectionMatrix * v; gl_PointSize = clamp(size * h / d, 1.5, 300.); }',
       fragmentShader: 'uniform sampler2D map; varying vec3 c; void main(){ gl_FragColor = vec4(c * texture2D(map, gl_PointCoord).a, 1.); }' });
     this.glow = new THREE.Points(g, this.gm); this.glow.frustumCulled = false; scene.add(this.glow);
-    this.lamps = city.lamps; this.nodes = city.nodes.filter((n) => n.signal); this.o = o; this.city = city;
+    this.lamps = city.lamps; this.o = o; this.city = city;
   }
   add(x, y, z, r, g, b, s) { const i = this.n; if (i >= this.max) return; this.gp[i * 3] = x; this.gp[i * 3 + 1] = y; this.gp[i * 3 + 2] = z; this.gc[i * 3] = r; this.gc[i * 3 + 1] = g; this.gc[i * 3 + 2] = b; this.gs[i] = s; this.n++; }
   update(game, props, night, cam, time, height) {
@@ -96,15 +96,11 @@ export class Lights {
     this.gm.uniforms.h.value = height;
     this.pool.color.setRGB(0.6 * on, 0.33 * on, 0.14 * on);
     if (on > 0.01) props.lamps.forEach((l) => { if (l.hit) return; const d = Math.abs(l.x - cam.x) + Math.abs(l.z - cam.z); if (d < 420) this.add(l.x + Math.sin(l.yaw) * 1.7, l.y + 6.7, l.z + Math.cos(l.yaw) * 1.7, 1.5 * on, 0.8 * on, 0.36 * on, 2.6); });
-    // Traffic lights: a lamp on the corner for each arriving lane.
-    for (const n of this.nodes) {
-      if (Math.abs(n.x - cam.x) > 170 || Math.abs(n.z - cam.z) > 170) continue;
-      for (const [k, sx, sz, ax] of [['n', -1, -1, 'z'], ['s', 1, 1, 'z'], ['w', -1, 1, 'x'], ['e', 1, -1, 'x']]) {
-        if (!n.legs[k]) continue;
-        const c = this.city.light(n, ax, game.time); const x = n.x + sx * (n.hv + 0.8); const z = n.z + sz * (n.hh + 0.8);
-        this.add(x, c === 'r' ? 3.3 : c === 'y' ? 3.0 : 2.7, z, c === 'g' ? 0.1 : 2.4, c === 'r' ? 0.12 : c === 'y' ? 1.4 : 2.2, c === 'g' ? 1.1 : 0.05, 0.75);
-      }
-    }
+    // Traffic lights, on their posts beside each arriving lane.
+    this.city.signals.forEach((l, i) => {
+      if (Math.abs(l.x - cam.x) > 170 || Math.abs(l.z - cam.z) > 170 || props.signals[i].hit) return; const c = this.city.light(l.n, l.e, game.time);
+      if ((cam.x - l.x) * Math.sin(l.yaw) + (cam.z - l.z) * Math.cos(l.yaw) > -1) this.add(l.x + Math.sin(l.yaw) * 0.3, CURB + (c === 'r' ? 3.21 : c === 'y' ? 2.88 : 2.55), l.z + Math.cos(l.yaw) * 0.3, c === 'g' ? 0.1 : 2.4, c === 'r' ? 0.12 : c === 'y' ? 1.4 : 2.2, c === 'g' ? 1.1 : 0.05, 0.75);
+    });
     let b = 0; const C = this.c ??= new THREE.Color();
     const pool = (x, y, z, yaw, w, l, r, g, bl) => { if (b >= 140) return; this.o.position.set(x, y, z); this.o.rotation.set(0, yaw, 0); this.o.scale.set(w, 1, l); this.o.updateMatrix(); this.beams.setMatrixAt(b, this.o.matrix); this.beams.setColorAt(b, C.setRGB(r, g, bl)); b++; };
     for (const v of game.vehicles) {

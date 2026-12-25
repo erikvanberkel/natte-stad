@@ -3,7 +3,7 @@ import { buildCity, POI, WATER_Y, CRANE, S } from '../world/layout.js';
 import { StaticWorld, circleVs } from './collide.js';
 import { Vehicle, stepVehicle, steerInput, collideStatic, collideVehicles, atRest, hush } from './vehicle.js';
 import { LaneDriver, Tram, Population } from './traffic.js';
-import { Person, movePerson, knock, say, scare, updatePed, updateHunter, buildRings, populatePeds } from './people.js';
+import { Person, movePerson, knock, say, scare, updatePed, updateHunter, populatePeds } from './people.js';
 import { Heat, Police } from './police.js';
 import { Story } from './missions.js';
 import { clamp, damp, dampAngle, dist } from '../core/util.js';
@@ -48,7 +48,6 @@ class Player extends Person {
 export class Game {
   constructor({ fx = NO_FX, save = null, seed } = {}) {
     this.city = buildCity(seed);
-    buildRings(this.city);
     this.world = new StaticWorld(this.city.colliders);
     this.fx = fx;
     this.time = 0;
@@ -61,7 +60,7 @@ export class Game {
     this.population = new Population(this);
     this.population.fresh = true;
     this.police = new Police(this);
-    this.trams = [new Tram(this.city, -300, 1), new Tram(this.city, 210, -1), new Tram(this.city, 20, 1)];
+    this.trams = [new Tram(this.city, 200, 1), new Tram(this.city, 720, -1), new Tram(this.city, 525, 1)];
     this.found = new Set(save?.found ?? []);
     this.prompt = null; this.cutscene = null; this.timer = null; this.meter = null;
     this.objective = null; this.waypoint = null; this.markers = [];

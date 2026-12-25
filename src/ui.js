@@ -1,18 +1,17 @@
 // HUD, menus and the map. Plain DOM over the canvas.
 import * as THREE from 'three';
-import { S, WORLD } from './world/layout.js';
+import { WORLD } from './world/layout.js';
+import { FIELD, SCALE, cityMap, cityNames } from './map.js';
 import { ITEMS } from './sim/game.js';
 import { CHAPTERS } from './sim/missions.js';
 import { STATIONS } from './audio/index.js';
 
 const $ = (id) => document.getElementById(id);
-const PAL = { [S.WATER]: [38, 74, 88], [S.ROAD]: [214, 209, 196], [S.BIKE]: [196, 128, 112], [S.WALK]: [92, 104, 108], [S.PLAZA]: [84, 95, 98], [S.GRASS]: [52, 78, 62], [S.YARD]: [74, 82, 84], [S.BUILDING]: [42, 52, 57], [S.BRIDGE]: [232, 226, 212], [S.TRAM]: [242, 200, 100], [S.PARKING]: [104, 112, 114] };
 
 export class UI {
   constructor(game) {
     this.game = game; this.shown = {}; this.route = []; this.routeT = 0;
-    const c = this.base = document.createElement('canvas'); const { W, H, raster } = game.city; c.width = W; c.height = H; const x = c.getContext('2d'); const d = x.createImageData(W, H);
-    for (let i = 0; i < W * H; i++) { const p = PAL[raster[i]]; d.data.set([p[0], p[1], p[2], 255], i * 4); } x.putImageData(d, 0, 0);
+    this.base = cityMap(game.city);
     this.mini = $('mini').getContext('2d'); this.big = $('map').getContext('2d'); this.bub = [0, 1, 2, 3].map(() => { const b = document.createElement('div'); b.hidden = true; $('bubbles').append(b); return { b, t: 0 }; }); this.v = new THREE.Vector3();
   }
   text(id, t) { if (this.shown[id] === t) return; this.shown[id] = t; $(id).textContent = t; }
@@ -53,14 +52,12 @@ export class UI {
   me(x, k) { const p = this.game.player; x.save(); x.translate(p.x, p.z); x.rotate(Math.PI - p.yaw); x.beginPath(); x.moveTo(0, -11 * k); x.lineTo(7.5 * k, 8 * k); x.lineTo(0, 4 * k); x.lineTo(-7.5 * k, 8 * k); x.closePath(); x.fillStyle = '#fff'; x.fill(); x.lineWidth = 2 * k; x.strokeStyle = '#10181d'; x.stroke(); x.restore(); }
   drawMini(view) {
     const x = this.mini; const p = this.game.player; const v = p.vehicle; const s = this.zoom = (this.zoom ?? 2) + ((v ? 1.5 - Math.min(0.5, v.speed / 80) : 2.2) - (this.zoom ?? 2)) * 0.05; const Z = 440;
-    x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = '#344e3e'; x.fillRect(0, 0, Z, Z); x.translate(Z / 2, Z * 0.6); x.rotate(view.yaw - Math.PI); x.scale(s, s); x.translate(-p.x, -p.z); x.imageSmoothingEnabled = true; x.drawImage(this.base, WORLD.minX, WORLD.minZ); this.marks(x, 2 / s); this.me(x, 2 / s);
+    x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = FIELD; x.fillRect(0, 0, Z, Z); x.translate(Z / 2, Z * 0.6); x.rotate(view.yaw - Math.PI); x.scale(s, s); x.translate(-p.x, -p.z); x.drawImage(this.base, WORLD.minX, WORLD.minZ, this.base.width / SCALE, this.base.height / SCALE); this.marks(x, 2 / s); this.me(x, 2 / s);
     // Destinations off the edge stick to the rim.
     const w = this.game.waypoint; if (w) { const a = Math.atan2(w.x - p.x, w.z - p.z) - view.yaw; const d = Math.hypot(w.x - p.x, w.z - p.z) * s; if (d > 190) { x.setTransform(1, 0, 0, 1, Z / 2 - Math.sin(a) * 192, Math.min(Z - 24, Z * 0.6 - Math.cos(a) * 230)); x.beginPath(); x.arc(0, 0, 13, 0, 7); x.fillStyle = '#f2b632'; x.fill(); x.lineWidth = 4; x.strokeStyle = '#10181d'; x.stroke(); } }
   }
   drawMap() {
-    const x = this.big; const g = this.game; x.setTransform(1, 0, 0, 1, 0, 0); x.drawImage(this.base, 0, 0); x.setTransform(1, 0, 0, 1, -WORLD.minX, -WORLD.minZ); this.marks(x, 1.5); this.me(x, 1.7);
-    x.font = '600 21px Bahnschrift, "Arial Narrow", sans-serif'; x.textAlign = 'center'; x.lineWidth = 5; x.strokeStyle = '#10181d'; x.fillStyle = '#f4efe2';
-    for (const [t, a, b] of [['De Vette Meeuw', 100, 238], ["Fenna's workshop", -120, -128], ['Terminal', -290, 100], ['HavenBrein', 92, 142], ['Centraal', -22, -425], ['De Teil', 312, 384], ['Fireworks depot', 360, 130], ['Houseboat', -100, 52], ['De Spriet', -255, -158], ['The Dice', 208, -132], ['Sint-Druppel', 208, -312], ['Stadswacht', -142, -212]]) { x.strokeText(t, a, b); x.fillText(t, a, b); }
+    const x = this.big; const g = this.game; x.setTransform(1, 0, 0, 1, 0, 0); x.drawImage(this.base, 0, 0); x.setTransform(SCALE, 0, 0, SCALE, -WORLD.minX * SCALE, -WORLD.minZ * SCALE); cityNames(g.city, x); this.marks(x, 1.5); this.me(x, 1.7);
     for (const u of g.city.umbrellas) if (g.found.has(u.id)) { x.beginPath(); x.arc(u.x, u.z, 5, Math.PI, 0); x.fillStyle = '#e07aa0'; x.fill(); }
     const s = g.story; $('stats').textContent = `Chapters finished: ${s.chapter} of ${CHAPTERS.length}\nLost umbrellas: ${g.found.size} of ${g.city.umbrellas.length}\nDistance driven: ${(g.stats.distance / 1000).toFixed(1)} km\nLongest jump: ${g.stats.jump} m`; $('bRetry').hidden = !s.failed && !s.active;
   }

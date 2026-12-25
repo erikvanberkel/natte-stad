@@ -114,13 +114,15 @@ function wheelGeo(r, w, bikeWheel) {
 const M = new THREE.Matrix4(); const M2 = new THREE.Matrix4(); const GROUND = new THREE.Matrix4(); const Q = new THREE.Quaternion(); const E = new THREE.Euler(); const V = new THREE.Vector3(); const ONE = new THREE.Vector3(1, 1, 1);
 
 export class VehicleView {
-  constructor(scene, solid) {
-    this.scene = scene; this.solid = solid; this.cache = new Map(); this.map = new Map();
+  constructor(scene, solid, q) {
+    this.scene = scene; this.solid = solid; this.q = q; this.cache = new Map(); this.map = new Map();
     this.brake = new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 0.25, 0.12) });
     this.blue = [new THREE.MeshBasicMaterial({ color: new THREE.Color(0.4, 1.4, 9) }), new THREE.MeshBasicMaterial({ color: 0x0a1230 })];
     this.wheels = this.inst(wheelGeo(0.33, 0.22), 420); this.rims = this.inst(wheelGeo(0.33, 0.04, true), 260);
     this.trams = [];
   }
+  // Where the body of this vehicle is drawn, leaning and bouncing included. Undefined when it is not drawn.
+  frame(v) { return this.map.get(v)?.g.matrix; }
   inst(geo, n) { const m = new THREE.InstancedMesh(geo, this.solid, n); m.frustumCulled = false; m.count = 0; m.castShadow = true; this.scene.add(m); return m; }
   geometry(v) {
     const k = `${v.type}:${v.color}`;

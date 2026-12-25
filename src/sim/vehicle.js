@@ -1,6 +1,6 @@
 // Arcade vehicle dynamics on a two-axle slip model, plus rigid collisions.
 import { clamp, damp, lerp, smooth } from '../core/util.js';
-import { boxVsBox, boxVsPost } from './collide.js';
+import { boxVsBox, boxVsPoly, boxVsPost } from './collide.js';
 import { IDLE, stepEngine } from './engine.js';
 import { S, WATER_Y } from '../world/layout.js';
 
@@ -322,7 +322,7 @@ export function collideStatic(v, world, onHit) {
     const ramp = c.kind === 'ramp';
     const above = v.y + (ramp ? Math.abs(v.pitch) * v.hz : 0) > c.top - 0.35;
     if ((above && !ramp) || (c.kind === 'rail' && v.y < -0.5)) continue;
-    const hit = c.r !== undefined ? boxVsPost(v, c) : boxVsBox(v, c);
+    const hit = c.poly ? boxVsPoly(v, c) : c.r !== undefined ? boxVsPost(v, c) : boxVsBox(v, c);
     if (!hit) continue;
     // Coming down behind it, the tail still hangs over that wall. It may leave, not go back, and is not pushed out in one go.
     if (ramp && (above || v.over)) { over = true; if (above) continue; hit.depth = 0; }

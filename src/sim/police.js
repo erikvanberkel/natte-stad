@@ -45,6 +45,9 @@ export class Heat {
   }
 }
 
+// Can you drive straight from a to b without getting wet?
+function dryWay(city, a, b) { const n = Math.ceil(dist(a.x, a.z, b.x, b.z) / 3); for (let k = 0; k <= n; k++) if (city.isWater(a.x + ((b.x - a.x) * k) / (n || 1), a.z + ((b.z - a.z) * k) / (n || 1))) return false; return true; }
+
 export class PoliceDriver {
   constructor(v) { this.v = v; this.route = null; this.timer = 0; this.stuck = 0; this.back = 0; this.jitter = Math.random() * 6; }
   update(dt, game) {
@@ -58,9 +61,7 @@ export class PoliceDriver {
     let gx = known ? t.x + t.vx * clamp(d / 30, 0, 1.1) : heat.last.x;
     let gz = known ? t.z + t.vz * clamp(d / 30, 0, 1.1) : heat.last.z;
     this.timer -= dt;
-    const sameBank = Math.sign(v.z) === Math.sign(t.z) && Math.abs(v.z) > 72 && Math.abs(t.z) > 72;
-    const onBridge = Math.abs(v.z) < 90 && Math.abs(t.z) < 90 && Math.abs(v.x - t.x) < 19;
-    const direct = known && d < 60 && (sameBank || onBridge) && city.lineOfSight(v.x, v.z, t.x, t.z);
+    const direct = known && d < 60 && dryWay(city, v, t) && city.lineOfSight(v.x, v.z, t.x, t.z);
     let want = 45;
     if (!direct) {
       if (this.timer <= 0 || !this.route) {
@@ -81,12 +82,13 @@ export class PoliceDriver {
       const wd = dist(v.x, v.z, w.x, w.z);
       gx = w.x; gz = w.z;
       const a = Math.atan2(gx - v.x, gz - v.z);
-      const side = Math.abs(Math.cos(a)) > 0.7 ? city.keepRight(v.x) : 2.1;
-      gx += -Math.cos(a) * side; gz += Math.sin(a) * side;
-      const nx = this.route[this.k + 1];
-      if (nx) {
-        const turn = Math.abs(wrapAngle(Math.atan2(nx.x - w.x, nx.z - w.z) - a));
-        if (turn > 0.5) want = Math.min(want, 9 + Math.max(0, wd - 8) * 0.55);
+      gx += -Math.cos(a) * (w.side ?? 0); gz += Math.sin(a) * (w.side ?? 0);
+      // Brake in time for the bends ahead.
+      let run = wd; for (let j = this.k; j < this.route.length - 1 && run < 90; j++) {
+        const p0 = j > this.k ? this.route[j - 1] : v; const p1 = this.route[j]; const p2 = this.route[j + 1];
+        const turn = Math.abs(wrapAngle(Math.atan2(p2.x - p1.x, p2.z - p1.z) - Math.atan2(p1.x - p0.x, p1.z - p0.z)));
+        if (turn > 0.22) want = Math.min(want, Math.max(9, 24 - turn * 15) + Math.max(0, run - 8) * 0.55);
+        run += dist(p1.x, p1.z, p2.x, p2.z);
       }
       if (this.search) want = Math.min(want, 15);
     } else {
@@ -151,6 +153,18 @@ export class PoliceDriver {
   }
 }
 
+// The middle of the street `far` metres on, for someone who keeps following it; the direction is the one they come from. Never in the middle of a crossing.
+export function streetAhead(city, v, far) {
+  const n = city.nearestEdge(v.x, v.z); if (n.d > n.e.half + 3) return null;
+  let { e } = n; const p = e.path.at(n.s); let from = v.vx * p.dx + v.vz * p.dz < 0 ? e.b : e.a; let s = from === e.a ? n.s : e.len - n.s;
+  for (let k = 0; k < 9; k++) {
+    const to = city.other(e, from); const last = e.len - city.cut(to, e) - 7;
+    if (s + far < last) { const at = Math.max(s + far, city.cut(from, e) + 7); const q = from === e.a ? e.path.at(at) : e.path.at(e.len - at); const f = from === e.a ? 1 : -1; return { x: q.x, z: q.z, dx: q.dx * f, dz: q.dz * f, e }; }
+    far -= e.len - s; s = 0; from = to; e = city.exits(to, e).reduce((m, o) => (Math.abs(o.turn) < Math.abs(m.turn) ? o : m)).e;
+  }
+  return null;
+}
+
 export class Police {
   constructor(game) { this.game = game; this.timer = 0; this.heli = null; this.block = 20; }
   spawnUnit(type, patrol = false) {
@@ -173,11 +187,9 @@ export class Police {
       if (lvl > 0 && !(v.ai instanceof PoliceDriver)) { if (dist(v.x, v.z, g.player.x, g.player.z) < 140) v.ai = new PoliceDriver(v); }
       if (lvl === 0 && v.ai instanceof PoliceDriver) {
         v.hand = false;
-        const n = g.city.nearestEdge(v.x, v.z);
-        const fwd = n.e.axis === 'z' ? v.cos > 0 : v.sin > 0;
-        const from = fwd ? n.e.a : n.e.b;
-        const at = Math.max(0, n.e.axis === 'z' ? Math.abs(v.z - from.z) - from.hh : Math.abs(v.x - from.x) - from.hv);
-        v.ai = new LaneDriver(g.city, v, n.e, from, Math.min(at + 4, n.e.len - 30));
+        const { e, s } = g.city.nearestEdge(v.x, v.z); const p = e.path.at(s); const back = !e.oneway && v.sin * p.dx + v.cos * p.dz < 0;
+        const from = back ? e.b : e.a; const at = (back ? e.len - s : s) - g.city.cut(from, e);
+        v.ai = new LaneDriver(g.city, v, e, from, Math.max(0, at + 4));
       }
     }
     if (this.timer <= 0) {
@@ -196,21 +208,16 @@ export class Police {
     this.block -= dt;
     if (lvl >= 3 && car && car.speed > 14 && this.block <= 0) {
       this.block = 16;
-      const ux = car.vx / car.speed;
-      const uz = car.vz / car.speed;
-      const n = g.city.nodes.find((q) => {
-        const f = (q.x - car.x) * ux + (q.z - car.z) * uz;
-        return f > 95 && f < 210 && Math.abs((q.x - car.x) * uz - (q.z - car.z) * ux) < 12;
-      });
-      if (n) {
-        const across = Math.abs(ux) > Math.abs(uz);
+      const at = streetAhead(g.city, car, 105 + Math.random() * 45);
+      if (at && dist(at.x, at.z, car.x, car.z) > 70) {
+        const yaw = Math.atan2(at.dx, at.dz) + Math.PI / 2;
         for (const s of [-1, 1]) {
-          const x = n.x + (across ? 0 : s * 2.9);
-          const z = n.z + (across ? s * 2.9 : 0);
+          const x = at.x - at.dz * s * 2.9;
+          const z = at.z + at.dx * s * 2.9;
           if (!g.population.clear(x, z, 3)) continue;
-          const v = g.addVehicle('wacht', x, z, across ? 0 : Math.PI / 2, colorFor('wacht'));
+          const v = g.addVehicle('wacht', x, z, yaw, colorFor('wacht'));
           v.siren = true; v.barricade = true;
-          const o = new Person(x - ux * -3, z - uz * -3, 'officer');
+          const o = new Person(x + at.dx * 3, z + at.dz * 3, 'officer');
           o.car = v;
           g.peds.push(o);
         }

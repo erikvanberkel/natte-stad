@@ -7,7 +7,25 @@ const MIX = ['hatch', 'hatch', 'sedan', 'sedan', 'estate', 'suv', 'taxi', 'van',
 export const colorFor = (type, rnd = Math.random) => ({ taxi: 0x24292c, wacht: 0xf2f4f3, wachtbus: 0xf2f4f3, spuit: 0xf2f4f3 }[type]
   ?? CAR_COLORS[Math.floor(rnd() * CAR_COLORS.length)]);
 
-// A driver that keeps to its lane, obeys lights and brakes for whatever is in the way.
+// Place and direction `at` metres along a lane.
+export function onLane(l, at) {
+  const P = l.pts; let k = 0; for (; k < P.length - 2; k++) { const d = dist(P[k].x, P[k].z, P[k + 1].x, P[k + 1].z); if (at < d) break; at -= d; }
+  const dx = P[k + 1].x - P[k].x; const dz = P[k + 1].z - P[k].z; const d = Math.hypot(dx, dz) || 1; return { x: P[k].x + (dx / d) * at, z: P[k].z + (dz / d) * at, dx: dx / d, dz: dz / d };
+}
+// A smooth bend from the end of one lane to the start of the next, without the two ends themselves.
+function bend(l, m) {
+  const a = l.pts[l.pts.length - 1]; const b = m.pts[0]; const d = dist(a.x, a.z, b.x, b.z); const k = d * 0.39; const n = Math.max(2, Math.ceil(d / 2.4)); const out = [];
+  const c = [a.x + l.d1.x * k, a.z + l.d1.z * k]; const e = [b.x - m.d0.x * k, b.z - m.d0.z * k];
+  for (let i = 1; i < n; i++) { const t = i / n; const u = 1 - t; const p = [u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t]; out.push({ x: p[0] * a.x + p[1] * c[0] + p[2] * e[0] + p[3] * b.x, z: p[0] * a.z + p[1] * c[1] + p[2] * e[1] + p[3] * b.z }); }
+  return out;
+}
+// Speed at which a bend through three points still feels calm.
+function calm(a, b, c, bike) {
+  const area = Math.abs((b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x)) / 2; if (area < 0.02) return 99;
+  const R = (dist(a.x, a.z, b.x, b.z) * dist(b.x, b.z, c.x, c.z) * dist(c.x, c.z, a.x, a.z)) / (4 * area); return Math.max(bike ? 3.2 : 4.4, Math.sqrt((bike ? 2.6 : 3.2) * R));
+}
+
+// A driver that keeps to its lane, obeys lights, gives way and brakes for whatever is in the way.
 export class LaneDriver {
   constructor(city, v, edge, from, at = 0) {
     this.city = city;
@@ -24,35 +42,15 @@ export class LaneDriver {
     this.panic = 0;
     this.enter(edge, from, at);
   }
+  // Adds a street and the bend after it to the path. Points know the street's end (stop) and how fast a car may pass them (max).
   enter(edge, from, at = 0) {
-    const l = this.city.lane(edge, from, this.bike ? edge.bike : edge.lane);
+    const off = this.bike ? 'bike' : 'lane'; const l = this.city.lane(edge, from, edge[off]); const first = this.pts.length;
     this.edge = edge; this.from = from; this.lane = l; this.to = l.to;
-    const len = Math.hypot(l.x1 - l.x0, l.z1 - l.z0);
-    const n = Math.max(2, Math.ceil(len / 6));
-    for (let k = 0; k <= n; k++) {
-      const t = k / n;
-      if (t * len < at) continue;
-      this.pts.push({ x: l.x0 + (l.x1 - l.x0) * t, z: l.z0 + (l.z1 - l.z0) * t, turn: false });
-    }
-    this.pts[this.pts.length - 1].stop = l.to;
-    const dir = this.city.heading(edge, from);
-    const outs = this.city.exits(l.to, dir);
-    let sum = 0;
-    for (const o of outs) sum += o.w;
-    let r = Math.random() * sum;
-    this.next = outs[outs.length - 1];
-    for (const o of outs) { r -= o.w; if (r <= 0) { this.next = o; break; } }
-    const nl = this.city.lane(this.next.e, l.to, this.bike ? this.next.e.bike : this.next.e.lane);
-    if (this.next.dir !== dir) {
-      const cx = l.dx ? nl.x0 : l.x1;
-      const cz = l.dx ? l.z1 : nl.z0;
-      for (let k = 1; k < 7; k++) {
-        const t = k / 7;
-        const u = 1 - t;
-        this.pts.push({ x: u * u * l.x1 + 2 * u * t * cx + t * t * nl.x0, z: u * u * l.z1 + 2 * u * t * cz + t * t * nl.z0, turn: true });
-      }
-    }
-    this.axis = edge.axis;
+    let run = 0; l.pts.forEach((p, k) => { if (k) run += dist(p.x, p.z, l.pts[k - 1].x, l.pts[k - 1].z); if (run >= at || k > l.pts.length - 3) this.pts.push({ x: p.x, z: p.z }); });
+    const outs = this.city.exits(l.to, edge); let r = Math.random() * outs.reduce((s, o) => s + o.w, 0); this.next = outs[outs.length - 1]; for (const o of outs) { r -= o.w; if (r <= 0) { this.next = o; break; } }
+    this.pts[this.pts.length - 1].stop = { n: l.to, e: edge, free: this.bike && this.next.turn > 0.6 }; // cyclists may turn right on red
+    this.pts.push(...bend(l, this.city.lane(this.next.e, l.to, this.next.e[off])));
+    const P = this.pts; for (let k = Math.max(0, first - 1); k < P.length; k++) { P[k].max = k && k < P.length - 1 ? calm(P[k - 1], P[k], P[k + 1], this.bike) : 99; P[k].s = k ? P[k - 1].s + dist(P[k].x, P[k].z, P[k - 1].x, P[k - 1].z) : 0; }
   }
   update(dt, game) {
     const v = this.v;
@@ -64,7 +62,7 @@ export class LaneDriver {
       if (dist(v.x, v.z, p.x, p.z) > 14 && (v.x - p.x) * (q.x - p.x) + (v.z - p.z) * (q.z - p.z) < 0) break;
       this.i++;
     }
-    if (this.pts.length - this.i < 9) this.enter(this.next.e, this.to);
+    if (this.pts[this.pts.length - 1].s - this.pts[this.i].s < 60) this.enter(this.next.e, this.to);
     if (this.i > 40) { this.pts.splice(0, 30); this.i -= 30; }
 
     const look = this.bike ? 2.2 + v.speed * 0.3 : 3.2 + v.speed * 0.42;
@@ -93,6 +91,15 @@ export class LaneDriver {
     if (this.stuck > 6) { this.back = 1.1; this.stuck = 2.5; }
     if (this.back > 0) { this.back -= dt; v.brake = 0; v.throttle = -0.6; v.steer = -v.steer; }
   }
+  // Is anyone coming that has right of way at n, seen from street e?
+  crossing(n, e, game) {
+    const mine = n === e.a ? e.dir[0] : e.dir[1]; const coming = (o) => {
+      const x = n.x - o.x; const z = n.z - o.z; const d = Math.hypot(x, z); if (d > 30 || o === this.v) return false;
+      if (d > n.r + 2 && (-x * mine.x - z * mine.z) / d > 0.8) return false; // on my own street
+      const speed = Math.hypot(o.vx, o.vz); return speed > 1.5 && (o.vx * x + o.vz * z > 0 ? d / speed < 3.4 : d < n.r + 1);
+    };
+    return game.vehicles.some((o) => o.driver && coming(o)) || game.trams.some((q) => q.cars.some((c) => !c.hidden && coming(c)));
+  }
   // Highest sensible speed right now.
   assess(game) {
     const v = this.v;
@@ -106,14 +113,13 @@ export class LaneDriver {
       const p = this.pts[k];
       if (k > this.i) run += dist(p.x, p.z, prev.x, prev.z);
       prev = p;
-      if (p.turn) limit = Math.min(limit, (this.bike ? 3.6 : 5.6) + run * 0.35);
+      if (p.max < 20) limit = Math.min(limit, Math.sqrt(p.max * p.max + 4.4 * run));
       if (p.stop) {
-        const l = this.city.light(p.stop, this.axis, game.time);
-        const gap = run - v.hz - 5.2;
-        const crossing = this.bike && this.next.dir === 'x';
-        if (!crossing && gap > -1.5 && (l === 'r' || (l === 'y' && gap > (v.vf * v.vf) / 11)) && this.panic <= 0) {
-          limit = Math.min(limit, gap < 0.6 ? 0 : Math.sqrt(2 * 3.2 * gap));
-          if (gap < 3) this.atLight = true;
+        const { n, e, free } = p.stop; const gap = run - v.hz - 5.2; const calmly = gap < 0.6 ? 0 : Math.sqrt(2 * 3.2 * gap); const l = this.city.light(n, e, game.time);
+        if (!free && gap > -1.5 && (l === 'r' || (l === 'y' && gap > (v.vf * v.vf) / 11)) && this.panic <= 0) { limit = Math.min(limit, calmly); if (gap < 3) this.atLight = true; }
+        if (this.city.gives(n, e) && gap > -1.5 && this.panic <= 0) {
+          limit = Math.min(limit, Math.sqrt(30 + 5 * Math.max(0, gap)));
+          if (gap < 26 && this.wait < 6 && this.crossing(n, e, game)) { limit = Math.min(limit, calmly); if (gap < 3) { this.atLight = true; this.wait += 0.1; } } else if (gap > 8) this.wait = 0;
         }
       }
       if (run < stopDist + 12) probes.push(p, run);
@@ -159,10 +165,11 @@ export class LaneDriver {
 }
 
 export class Tram {
-  constructor(city, z, dir) {
+  // s: how far along the line the front is; dir: 1 to the south, -1 to the north.
+  constructor(city, s, dir) {
     this.city = city;
     this.line = city.tram;
-    this.dir = dir; this.z = z; this.v = 8; this.dwell = 0; this.lastStop = null;
+    this.dir = dir; this.s = s; this.v = 8; this.dwell = 0; this.lastStop = null;
     this.bell = 0;
     this.cars = [0, 1, 2].map(() => ({
       tram: this, x: 0, z: 0, y: 0, hx: 1.25, hz: 5, sin: 0, cos: 1, yaw: 0, pitch: 0,
@@ -171,22 +178,20 @@ export class Tram {
     this.place();
   }
   place() {
+    const { path, offset, s0, s1 } = this.line; const { dir } = this;
     this.cars.forEach((c, k) => {
-      c.x = this.line.x - this.dir * this.line.offset;
-      c.z = this.z - this.dir * (5 + k * 10.3);
-      c.y = this.city.groundHeight(c.x, c.z);
-      c.cos = this.dir; c.sin = 0; c.yaw = this.dir > 0 ? 0 : Math.PI;
-      const a = this.city.groundHeight(c.x, c.z + this.dir * 4);
-      const b = this.city.groundHeight(c.x, c.z - this.dir * 4);
-      c.pitch = -Math.atan2(a - b, 8);
-      c.vz = this.v * this.dir; c.speed = this.v; c.vx = 0; c.w = 0;
-      c.hidden = c.z < this.line.z0 || c.z > this.line.z1;
+      // Each car stands on two bogies, seven metres apart.
+      const s = this.s - dir * (5 + k * 10.3); const a = path.at(s + dir * 3.5, dir * offset); const b = path.at(s - dir * 3.5, dir * offset); const l = Math.hypot(a.x - b.x, a.z - b.z) || 1;
+      c.x = (a.x + b.x) / 2; c.z = (a.z + b.z) / 2; c.sin = (a.x - b.x) / l; c.cos = (a.z - b.z) / l; c.yaw = Math.atan2(c.sin, c.cos);
+      const ya = this.city.groundHeight(a.x, a.z); const yb = this.city.groundHeight(b.x, b.z); c.y = (ya + yb) / 2; c.pitch = -Math.atan2(ya - yb, 7);
+      c.vx = this.v * c.sin; c.vz = this.v * c.cos; c.speed = this.v; c.w = 0;
+      c.hidden = s < s0 || s > s1;
     });
   }
   update(dt, game) {
-    const { stops, z0, z1 } = this.line;
+    const { path, offset, stops, nodes, s0, s1 } = this.line; const { dir } = this;
     let want = 12;
-    const ahead = (z) => (z - this.z) * this.dir;
+    const ahead = (s) => (s - this.s) * dir;
     for (const s of stops) {
       const d = ahead(s);
       if (d > -1 && d < 40 && this.lastStop !== s) {
@@ -195,28 +200,28 @@ export class Tram {
       }
     }
     if (this.dwell > 0) { this.dwell -= dt; want = 0; }
-    for (const n of this.city.nodes) {
-      if (n.x !== this.line.x) continue;
-      const d = ahead(n.z) - n.hh - 4;
-      if (d > -1 && d < 45 && this.city.light(n, 'z', game.time) !== 'g') want = Math.min(want, Math.sqrt(Math.max(0, 2 * 1.8 * d)));
+    for (const { n, s, e } of nodes) {
+      const d = ahead(s) - n.r - 4;
+      if (d > -1 && d < 45 && this.city.light(n, e, game.time) !== 'g') want = Math.min(want, Math.sqrt(Math.max(0, 2 * 1.8 * d)));
     }
-    const x = this.cars[0].x;
+    const front = path.at(this.s, dir * offset);
     const block = (o, w) => {
-      const d = ahead(o.z);
-      if (d > 0 && d < 26 && Math.abs(o.x - x) < 1.4 + w) {
+      if (Math.abs(o.x - front.x) > 30 || Math.abs(o.z - front.z) > 30) return;
+      const p = path.near(o.x, o.z, this.s - 30, this.s + 30); const d = ahead(p.s);
+      if (d > 0 && d < 26 && Math.abs(p.side - dir * offset) < 1.4 + w) {
         want = Math.min(want, Math.sqrt(Math.max(0, 2 * 2.4 * (d - 4.5))));
-        if (this.bell <= 0) { this.bell = 1.6; game.fx.sound('tram', x, this.z); }
+        if (this.bell <= 0) { this.bell = 1.6; game.fx.sound('tram', front.x, front.z); }
       }
     };
     for (const o of game.vehicles) block(o, o.hx + 0.2);
     if (!game.player.vehicle) block(game.player, 0.5);
     this.bell -= dt;
     this.v += clamp(want - this.v, -2.6 * dt, 1.3 * dt);
-    this.z += this.v * this.dir * dt;
+    this.s += this.v * dir * dt;
     const tail = 32;
-    if ((this.dir > 0 && this.z > z1 + tail) || (this.dir < 0 && this.z < z0 - tail)) {
+    if ((dir > 0 && this.s > s1 + tail) || (dir < 0 && this.s < s0 - tail)) {
       this.dir *= -1; this.lastStop = null; this.v = 4;
-      this.z = this.dir > 0 ? z0 : z1;
+      this.s = this.dir > 0 ? s0 : s1;
     }
     this.place();
   }
@@ -249,19 +254,18 @@ export class Population {
     const p = g.player;
     for (let tries = 0; tries < 14; tries++) {
       const e = g.city.edges[Math.floor(Math.random() * g.city.edges.length)];
-      const from = Math.random() < 0.5 ? e.a : e.b;
+      const from = e.oneway || Math.random() < 0.5 ? e.a : e.b;
       const l = g.city.lane(e, from, SPECS[type].bike ? e.bike : e.lane);
-      const len = Math.hypot(l.x1 - l.x0, l.z1 - l.z0);
-      const at = 6 + Math.random() * Math.max(1, len - 24);
-      const x = l.x0 + l.dx * at;
-      const z = l.z0 + l.dz * at;
+      if (l.len < 20) continue;
+      const at = 4 + Math.random() * (l.len - 18);
+      const { x, z, dx, dz } = onLane(l, at);
       const d = dist(x, z, p.x, p.z);
       if (d > max || !this.hidden(x, z, min) || !this.clear(x, z, 7)) continue;
-      const v = g.addVehicle(type, x, z, Math.atan2(l.dx, l.dz), colorFor(type));
+      const v = g.addVehicle(type, x, z, Math.atan2(dx, dz), colorFor(type));
       v.y = g.city.groundHeight(x, z);
       v.driver = g.makeDriver(v);
       v.ai = new LaneDriver(g.city, v, e, from, at + 2);
-      v.vx = l.dx * 6; v.vz = l.dz * 6;
+      v.vx = dx * 6; v.vz = dz * 6;
       if (v.spec.bike) { v.vx *= 0.6; v.vz *= 0.6; }
       return v;
     }

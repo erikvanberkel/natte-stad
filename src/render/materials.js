@@ -12,7 +12,7 @@ export const U = {
   sky: { value: new THREE.Color() },
 };
 
-const NOISE = /* glsl */`
+export const NOISE = /* glsl */`
   float h12(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
   float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
     return mix(mix(h12(i), h12(i+vec2(1,0)), f.x), mix(h12(i+vec2(0,1)), h12(i+vec2(1,1)), f.x), f.y); }
@@ -65,75 +65,6 @@ export function solidMaterial() {
       .replace('#include <emissivemap_fragment>', `totalEmissiveRadiance += gLit;
         float gl = vMisc.y; // negative values only shine after dark
         totalEmissiveRadiance += vColor.rgb * (gl >= 0. ? gl : -gl * uNight);`);
-  };
-  return m;
-}
-
-// Kinds: 0 asphalt, 1 cycle path, 2 pavement tiles, 3 grass, 4 concrete yard, 5 brick paving, 6 raised deck (no mirror)
-export function groundMaterial() {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
-  m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { uTime: U.time, uWet: U.wet, uRain: U.rain, uMirror: U.mirror, uMM: U.mirrorMatrix, uMirrorOn: U.mirrorOn });
-    s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aKind; varying float vKind; varying vec3 vW; varying vec4 vMir; uniform mat4 uMM;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvKind = aKind; vW = (modelMatrix * vec4(position, 1.)).xyz; vMir = uMM * vec4(vW, 1.);');
-    s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying float vKind; varying vec3 vW; varying vec4 vMir; uniform float uTime, uWet, uRain, uMirrorOn; uniform sampler2D uMirror;${NOISE}
-        float gPud, gRough; vec2 gRip;
-        float tiles(vec2 p, vec2 size, float shift, out float id) {
-          vec2 g = p / size; g.x += shift * mod(floor(g.y), 2.);
-          vec2 f = fract(g), w = fwidth(p / size); id = h12(floor(g));
-          vec2 e = smoothstep(vec2(0.), w * 1.2 + .04, f) * smoothstep(vec2(0.), w * 1.2 + .04, 1. - f);
-          return mix(e.x * e.y, 1., clamp(max(w.x, w.y) * 2. - .4, 0., 1.));
-        }
-        vec2 ripples(vec2 p) {
-          vec2 sum = vec2(0.);
-          for (int k = 0; k < 2; k++) {
-            vec2 q = p * (1.3 + float(k) * .7) + float(k) * 17.;
-            vec2 i = floor(q), f = fract(q) - .5;
-            float r = h12(i), t = fract(uTime * (1.1 + r * .6) + r * 9.);
-            vec2 o = (vec2(h12(i + 3.1), h12(i + 7.7)) - .5) * .5;
-            vec2 d = f - o; float l = length(d);
-            sum += d / max(l, .01) * sin((l - t * .42) * 48.) * smoothstep(.07, 0., abs(l - t * .42)) * (1. - t);
-          }
-          return sum;
-        }`)
-      .replace('#include <color_fragment>', `#include <color_fragment>
-        vec2 P = vW.xz; int kind = int(vKind + .5);
-        float big = vnoise(P * .11) * .6 + vnoise(P * .37) * .4;
-        float grain = vnoise(P * 9.);
-        gRough = .92; float soak = 1.;
-        if (kind == 0 || kind == 6) { diffuseColor.rgb *= .82 + .2 * grain + .16 * big; gRough = .8; }
-        else if (kind == 1) { diffuseColor.rgb *= .85 + .2 * grain; gRough = .8; }
-        else if (kind == 2) { float id; float t = tiles(P, vec2(.6), .5, id); diffuseColor.rgb *= mix(.68, .92 + .16 * id, t); gRough = .82; soak = .8; }
-        else if (kind == 5) { float id; float t = tiles(P, vec2(.44, .2), .5, id); diffuseColor.rgb *= mix(.6, .8 + .35 * id, t); gRough = .85; soak = .7; }
-        else if (kind == 3) { diffuseColor.rgb *= .62 + .5 * vnoise(P * 1.7) + .3 * grain * vnoise(P * .2); soak = .0; }
-        else if (kind == 4) { float id; float t = tiles(P, vec2(5.), 0., id); diffuseColor.rgb *= mix(.7, .88 + .12 * id, t) * (.85 + .2 * grain); soak = .9; }
-        gPud = smoothstep(.52, .7, big) * soak * uWet;
-        diffuseColor.rgb *= mix(1., .58, uWet * soak * .8) * mix(1., .72, gPud);`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(gRough, mix(.42, .06, gPud), uWet * soak);')
-      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = 0.;')
-      .replace('#include <normal_fragment_maps>', `
-        float fade = 1. / (1. + length(vViewPosition) * .06);
-        gRip = ripples(P) * uRain * gPud * fade;
-        vec2 rough2 = vec2(grain - vnoise(P * 9. + 11.), vnoise(P * 9. + 23.) - vnoise(P * 9. + 31.)) * (1. - gPud) * .22 * fade;
-        normal = normalize(normal + (viewMatrix * vec4(gRip.x * .35 + rough2.x, 0., gRip.y * .35 + rough2.y, 0.)).xyz);`)
-      .replace('#include <opaque_fragment>', `
-        if (uMirrorOn > .5 && kind != 6 && kind != 3) {
-          vec3 V = normalize(vViewPosition);
-          float ndv = clamp(dot(normalize(vNormal), V), 0., 1.);
-          float fres = .035 + .965 * pow(1. - ndv, 5.);
-          vec2 uvm = vMir.xy / vMir.w;
-          float d = 1. - gPud;
-          vec2 wob = vec2(vnoise(P * 3.) - .5, vnoise(P * 3. + 9.) - .5) * mix(.006, .02, d) + gRip * .012;
-          // Rough wet asphalt smears lights downwards, puddles stay sharp.
-          vec3 r = vec3(0.); float sm = mix(.004, .055, d);
-          for (int k = 0; k < 6; k++) { float o = (float(k) - 2.5) / 2.5; r += min(texture2D(uMirror, uvm + wob + vec2((h12(P * 23. + float(k)) - .5) * sm * .12, o * sm)).rgb, vec3(1.6)); }
-          r /= 6.;
-          float k2 = clamp(mix(fres * .75 + .05, fres * 1.1 + .16, gPud), 0., .9) * uWet * soak;
-          outgoingLight = mix(outgoingLight, r, k2);
-        }
-        #include <opaque_fragment>`);
   };
   return m;
 }

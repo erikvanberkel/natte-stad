@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { Game } from '../src/sim/game.js';
 import { Blend } from '../src/core/blend.js';
 import { elapsed } from '../src/core/util.js';
+import { straight } from './places.js';
 
 const STEP = 1 / 60;
 const quiet = () => { const g = new Game({}); g.story.intro = false; g.story.chapter = 99; g.population.update = () => {}; g.police.update = () => {}; g.vehicles = []; g.peds = []; return g; };
@@ -21,18 +22,18 @@ function play(g, hz, secs, frame) {
 
 test('a car moves evenly on screen at any refresh rate', () => {
   for (const hz of [59.94, 60, 100, 120, 144]) {
-    const g = quiet(); const v = g.addVehicle('sedan', 45.45, -330, 0); v.driver = {}; v.keep = true;
+    const g = quiet(); const p = straight(g.city); const v = g.addVehicle('sedan', p.x, p.z, p.yaw); v.driver = {}; v.keep = true; const way = () => (v.x - p.x) * p.s + (v.z - p.z) * p.c;
     g.world = { query: (x, z, r, out) => { out.length = 0; return out; } };
     let was = null; let worst = 0; let n = 0;
-    play(g, hz, 4, (dt) => { v.vx = 0; if (was !== null && n++ > 5) worst = Math.max(worst, Math.abs((v.z - was) / (25 * dt) - 1)); was = v.z; v.vz = 25; });
+    play(g, hz, 4, (dt) => { if (was !== null && n++ > 5) worst = Math.max(worst, Math.abs((way() - was) / (25 * dt) - 1)); was = way(); v.vx = p.s * 25; v.vz = p.c * 25; });
     assert.ok(worst < 0.01, `${hz} Hz: a frame is off by ${(worst * 100).toFixed(1)}%`);
   }
 });
 
 test('drawing between steps leaves the simulation untouched', () => {
-  const g = quiet(); const v = g.addVehicle('sedan', 45.45, -330, 0.4); v.driver = {}; v.vz = 20; v.w = 1;
+  const g = quiet(); const p = straight(g.city); const v = g.addVehicle('sedan', p.x, p.z, p.yaw + 0.4); v.driver = {}; v.vx = p.s * 20; v.vz = p.c * 20; v.w = 1;
   const b = new Blend(); b.capture(g); g.step(STEP, { mx: 1, my: 1, yaw: 0 });
-  const pose = () => JSON.stringify([v.x, v.y, v.z, v.yaw, v.sin, v.cos, v.roll, v.wheelSpin, g.player.x, g.player.z, g.trams[0].cars[0].z]);
+  const pose = () => JSON.stringify([v.x, v.y, v.z, v.yaw, v.sin, v.cos, v.roll, v.wheelSpin, g.player.x, g.player.z, g.trams[0].cars[0].x, g.trams[0].cars[0].z, g.trams[0].cars[0].yaw]);
   const before = pose(); b.apply(g, 0.37); assert.notEqual(pose(), before, 'nothing was blended'); b.restore();
   assert.equal(pose(), before);
 });
@@ -57,7 +58,7 @@ test('things that appear or vanish between steps are drawn where they are', () =
 });
 
 test('the driver is where the car is, not where it was', () => {
-  const g = quiet(); const v = g.addVehicle('fiets', 45.45, -330, 0); v.keep = true; g.board(v); v.vz = 9;
+  const g = quiet(); const p = straight(g.city); const v = g.addVehicle('fiets', p.x, p.z, p.yaw); v.keep = true; g.board(v); p.go(v, 9);
   for (let i = 0; i < 20; i++) { g.step(STEP, { mx: 0.3, my: 1, yaw: 0 }); assert.deepEqual([g.player.x, g.player.z, g.player.yaw], [v.x, v.z, v.yaw]); }
 });
 

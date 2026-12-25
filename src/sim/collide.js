@@ -1,28 +1,33 @@
-// Flat (x, z) collision: static boxes and posts in a spatial hash, oriented boxes for vehicles.
+// Flat (x, z) collision: static boxes, posts and convex outlines in a spatial hash, oriented boxes for vehicles.
 import { clamp } from '../core/util.js';
+import { side } from '../world/shape.js';
 
 const CELL = 16;
 const key = (i, j) => (i + 512) * 1024 + (j + 512);
 
+// The straight sides of a { poly } collider; a building keeps its shape, so they are worked out once.
+const sides = (c) => (c.sides ??= c.poly.map((p, i) => side(p, c.poly[(i + 1) % c.poly.length])));
+
 export class StaticWorld {
   constructor(colliders) {
     this.cells = new Map();
+    this.list = []; this.mark = []; // the marks are kept here, because several games can share one city
     this.stamp = 0;
     for (const c of colliders) this.add(c);
   }
   add(c) {
-    c.mark = 0;
-    if (c.r === undefined) {
-      c.sin = Math.sin(c.yaw ?? 0);
-      c.cos = Math.cos(c.yaw ?? 0);
+    const n = this.list.push(c) - 1; this.mark.push(0);
+    let x0; let x1; let z0; let z1;
+    if (c.poly) { x0 = z0 = Infinity; x1 = z1 = -Infinity; for (const [x, z] of c.poly) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); } } else {
+      if (c.r === undefined) { c.sin = Math.sin(c.yaw ?? 0); c.cos = Math.cos(c.yaw ?? 0); }
+      const ex = c.r ?? Math.abs(c.hx * c.cos) + Math.abs(c.hz * c.sin); const ez = c.r ?? Math.abs(c.hx * c.sin) + Math.abs(c.hz * c.cos);
+      x0 = c.x - ex; x1 = c.x + ex; z0 = c.z - ez; z1 = c.z + ez;
     }
-    const ex = c.r ?? Math.abs(c.hx * c.cos) + Math.abs(c.hz * c.sin);
-    const ez = c.r ?? Math.abs(c.hx * c.sin) + Math.abs(c.hz * c.cos);
-    for (let i = Math.floor((c.x - ex) / CELL); i <= Math.floor((c.x + ex) / CELL); i++) {
-      for (let j = Math.floor((c.z - ez) / CELL); j <= Math.floor((c.z + ez) / CELL); j++) {
+    for (let i = Math.floor(x0 / CELL); i <= Math.floor(x1 / CELL); i++) {
+      for (let j = Math.floor(z0 / CELL); j <= Math.floor(z1 / CELL); j++) {
         const k = key(i, j);
         if (!this.cells.has(k)) this.cells.set(k, []);
-        this.cells.get(k).push(c);
+        this.cells.get(k).push(n);
       }
     }
   }
@@ -33,15 +38,23 @@ export class StaticWorld {
       for (let j = Math.floor((z - r) / CELL); j <= Math.floor((z + r) / CELL); j++) {
         const cell = this.cells.get(key(i, j));
         if (!cell) continue;
-        for (const c of cell) if (c.mark !== this.stamp) { c.mark = this.stamp; out.push(c); }
+        for (const n of cell) if (this.mark[n] !== this.stamp) { this.mark[n] = this.stamp; out.push(this.list[n]); }
       }
     }
     return out;
   }
 }
 
-// Push a circle out of a box or post. Returns {nx, nz, depth} or null.
+// Push a circle out of a box, a post or a convex outline. Returns {nx, nz, depth} or null.
 export function circleVs(x, z, r, c) {
+  if (c.poly) {
+    const S = sides(c); let best = -Infinity; let k = 0;
+    for (let i = 0; i < S.length; i++) { const d = (x - c.poly[i][0]) * S[i].nx + (z - c.poly[i][1]) * S[i].nz; if (d >= r) return null; if (d > best) { best = d; k = i; } }
+    const s = S[k]; const [ax, az] = c.poly[k]; const t = (x - ax) * s.ux + (z - az) * s.uz;
+    if (best <= 0 || (t >= 0 && t <= s.len)) return { nx: s.nx, nz: s.nz, depth: r - best };
+    const [px, pz] = t < 0 ? c.poly[k] : c.poly[(k + 1) % S.length]; const d = Math.hypot(x - px, z - pz); // beside a corner
+    return d >= r ? null : { nx: (x - px) / d, nz: (z - pz) / d, depth: r - d };
+  }
   if (c.r !== undefined) {
     const dx = x - c.x;
     const dz = z - c.z;
@@ -109,4 +122,26 @@ export function boxVsPost(a, c) {
   const h = circleVs(c.x, c.z, c.r, { ...a, r: undefined });
   if (!h) return null;
   return { nx: -h.nx, nz: -h.nz, depth: h.depth, px: c.x - h.nx * c.r, pz: c.z - h.nz * c.r };
+}
+
+// The same for an oriented box and a convex outline.
+export function boxVsPoly(a, c) {
+  let best = Infinity; let nx = 0; let nz = 0; const S = sides(c); const P = c.poly;
+  const apart = (ux, uz) => {
+    const m = a.x * ux + a.z * uz; const r = a.hx * Math.abs(a.cos * ux - a.sin * uz) + a.hz * Math.abs(a.sin * ux + a.cos * uz);
+    let lo = Infinity; let hi = -Infinity; for (const [x, z] of P) { const d = x * ux + z * uz; if (d < lo) lo = d; if (d > hi) hi = d; }
+    const f = hi - m + r; const b = m + r - lo; if (f <= 0 || b <= 0) return true;
+    if (f < best) { best = f; nx = ux; nz = uz; } if (b < best) { best = b; nx = -ux; nz = -uz; }
+    return false;
+  };
+  if (apart(a.cos, -a.sin) || apart(a.sin, a.cos)) return null;
+  for (const s of S) if (apart(s.nx, s.nz)) return null;
+  let px = 0; let pz = 0; let n = 0; let deep = Infinity; let qx = 0; let qz = 0;
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    const x = a.x + sx * a.hx * a.cos + sz * a.hz * a.sin; const z = a.z - sx * a.hx * a.sin + sz * a.hz * a.cos;
+    const d = x * nx + z * nz; if (d < deep) { deep = d; qx = x; qz = z; }
+    if (S.every((s, i) => (x - P[i][0]) * s.nx + (z - P[i][1]) * s.nz <= 0.02)) { px += x; pz += z; n++; }
+  }
+  for (const [x, z] of P) { const ex = x - a.x; const ez = z - a.z; if (Math.abs(ex * a.cos - ez * a.sin) <= a.hx + 0.02 && Math.abs(ex * a.sin + ez * a.cos) <= a.hz + 0.02) { px += x; pz += z; n++; } }
+  return { nx, nz, depth: best, px: n ? px / n : qx, pz: n ? pz / n : qz };
 }

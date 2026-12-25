@@ -1,0 +1,125 @@
+// Ornaments for house fronts: mouldings, doors, steps, balconies, bay windows, turrets, dormers, chimneys.
+// Positions are on a Face: u to the right, v up, w towards the street.
+import { BACK, BOTTOM, FRONT, Face, LEFT, RIGHT, TOP, skin } from './mason.js';
+import { CLOTH } from './fabrics.js';
+import { TAU } from '../core/util.js';
+
+const { PLAIN, STONE, TILES, SLATE, WOOD, ZINC } = CLOTH;
+export const IRON = skin(0x14171a, PLAIN, 0.45, 0.5);
+export const STEEL = skin(0x9aa0a4, PLAIN, 0.35, 0.8);
+export const LEAD = skin(0x6d7478, ZINC, 0.5, 0.4);
+const PIPE = skin(0x60625f, PLAIN, 0.6);
+export const BULB = skin(0xffcf90, PLAIN, 0.4, 0, -2.2);
+export const wood = (c) => skin(c, PLAIN, 0.42);
+export const stone = (c) => skin(c, PLAIN, 0.85);
+export const tint = (hex, k) => [16, 8, 0].reduce((s, b) => s + (Math.min(255, Math.max(0, Math.round(((hex >> b) & 255) * k))) << b), 0);
+export const blend = (a, b, t) => [16, 8, 0].reduce((s, k) => s + (Math.round(((a >> k) & 255) * (1 - t) + ((b >> k) & 255) * t) << k), 0);
+
+// A storey, or several alike: one look for every bay from left to right. Equal neighbours share a patch.
+export function storey(f, v0, v1, looks, rows = 1, u0 = 0, u1 = f.len) {
+  const cw = (u1 - u0) / looks.length;
+  for (let i = 0, j; i < looks.length; i = j) { j = i + 1; while (j < looks.length && looks[j] === looks[i]) j++; f.patch(u0 + i * cw, v0, u0 + j * cw, v1, looks[i], j - i, rows); }
+}
+export const blank = (look) => ({ ...look, w: 0 });
+// Places a window with its lower edge at foot in a bay h high.
+export const from = (look, h, foot) => ({ ...look, lift: foot + look.h / 2 - h / 2 });
+
+// A moulding in three steps, the top one sticking out most, with blocks under it.
+export function cornice(f, v, h, out, s, blocks = 0, u0 = 0, u1 = f.len) {
+  const { big, small } = f.c;
+  f.box(big, u0, v, 0, u1, v + h * 0.3, out * 0.28, s, BACK, 0.75); f.box(big, u0 - 0.02, v + h * 0.3, 0, u1 + 0.02, v + h * 0.66, out * 0.45, s, BACK | BOTTOM | TOP, 0.55, 0.45); f.box(big, u0 - 0.04, v + h * 0.66, 0, u1 + 0.04, v + h, out, s, BACK, 0.9);
+  if (blocks) { const n = Math.round((u1 - u0) / blocks); for (let i = 0; i <= n; i++) { const u = u0 + 0.07 + ((u1 - u0 - 0.14) * i) / n; f.box(small, u - 0.07, v + h * 0.12, out * 0.28, u + 0.07, v + h * 0.66, out * 0.9, s, BACK | TOP, 0.8, 0.5); } }
+}
+export const band = (f, v, h, out, s, u0 = 0, u1 = f.len) => f.box(f.c.big, u0, v, 0, u1, v + h, out, s, BACK, 0.8);
+
+// Stone along the top of an outline of points [u, v], from right to left, between w0 and w1.
+export function coping(f, pts, w0, w1, t, s) {
+  for (let i = 1; i < pts.length; i++) {
+    const [a, b] = pts[i - 1]; const [c, d] = pts[i]; const l = Math.hypot(c - a, d - b); if (l < 0.02) continue;
+    const du = (c - a) / l; const dv = (d - b) / l; const e = t * 0.45; const P = [a - du * e, b - dv * e]; const Q = [c + du * e, d + dv * e]; const O = [P[0] + dv * t, P[1] - du * t]; const R = [Q[0] + dv * t, Q[1] - du * t];
+    for (const [q, k] of [[[[Q, w1], [P, w1], [O, w1], [R, w1]], 1], [[[R, w1], [O, w1], [O, w0], [R, w0]], 1], [[[P, w0], [Q, w0], [R, w0], [O, w0]], 1], [[[P, w1], [Q, w1], [Q, w0], [P, w0]], 0.6]]) f.poly(f.c.big, q.map(([p, w]) => [p[0], p[1], w]), s, k);
+  }
+}
+
+// The look of a bay with a front door: closed panels below, a fanlight above.
+export const doorway = (look, h, foot, color, o = {}) => from({ ...look, w: 1.08, h: 2.75, sill: false, lintel: look.lintel === 2 ? 2 : 0, across: 2, up: 2, transom: 0.79, above: 1, apron: 1, trim: color, wood: 0.09, bar: 0.05, room: 3, drape: 0, share: 1, deep: 0.24, joints: false, ...o }, h, foot);
+// Step and bell of a door with its foot at v.
+export function doorSet(f, u, v, w = 1.08) {
+  const o = f.c.small; f.box(o, u - w / 2 - 0.06, v, 0, u + w / 2 + 0.06, v + 0.05, 0.03, stone(0x8a8880)); f.box(o, u + w / 2 + 0.17, v + 1.2, 0, u + w / 2 + 0.24, v + 1.34, 0.02, skin(0xb08a3c, PLAIN, 0.3, 0.9)); f.box(o, u + w / 2 + 0.185, v + 1.25, 0.02, u + w / 2 + 0.225, v + 1.29, 0.03, skin(0x1a1a1a));
+}
+// Pilasters and a small roof round a door.
+export function surround(f, u, v, w, h, s, fancy) {
+  const { big } = f.c; const a = w / 2; for (const k of [-1, 1]) { const x = u + k * (a + 0.13); f.box(big, x - 0.12, v, 0, x + 0.12, v + h, 0.1, s, BACK | BOTTOM | TOP, 0.8, 0.9); f.box(big, x - 0.15, v, 0, x + 0.15, v + 0.3, 0.14, s, BACK | BOTTOM, 0.7); }
+  f.box(big, u - a - 0.27, v + h, 0, u + a + 0.27, v + h + 0.26, 0.12, s, BACK, 0.7); f.box(big, u - a - 0.36, v + h + 0.26, 0, u + a + 0.36, v + h + 0.38, 0.32, s, BACK, 0.8);
+  if (fancy) { const top = v + h + 0.38; f.poly(big, [[u - a - 0.34, top, 0.2], [u + a + 0.34, top, 0.2], [u, top + 0.42, 0.2]], s); f.poly(big, [[u + a + 0.36, top, 0.3], [u + a + 0.36, top, 0], [u, top + 0.5, 0], [u, top + 0.5, 0.3]], s); f.poly(big, [[u, top + 0.5, 0.3], [u, top + 0.5, 0], [u - a - 0.36, top, 0], [u - a - 0.36, top, 0.3]], s); }
+}
+// Steps along the wall up to a door at height v; they go down towards dir.
+export function stoop(f, u, v, dir, s, w = 1.36, out = 0.57) {
+  const { big } = f.c; const n = Math.max(2, Math.round(v / 0.18)); const run = 0.27;
+  f.box(big, u - w / 2, 0, 0, u + w / 2, v, out, s, BACK | BOTTOM, 0.6); f.box(big, u - w / 2 - 0.03, v - 0.05, 0, u + w / 2 + 0.03, v + 0.02, out + 0.02, s, BACK, 0.8);
+  for (let i = 1; i < n; i++) { const a = u + dir * (w / 2 + (i - 1) * run); f.box(big, Math.min(a, a + dir * run), 0, 0, Math.max(a, a + dir * run), v * (1 - i / n), out, s, BACK | BOTTOM, 0.65); }
+  const e = u + dir * w / 2; const g = e + dir * (n - 1) * run; const l = (p, q, y0, y1) => (dir > 0 ? f.rail([p, y0, out - 0.03], [q, y1, out - 0.03], 0.9, IRON, 0) : f.rail([q, y1, out - 0.03], [p, y0, out - 0.03], 0.9, IRON, 0));
+  f.rail([u - w / 2, v, out - 0.03], [u + w / 2, v, out - 0.03], 0.9, IRON, 1); l(e, g, v, v / n); f.rail([u - dir * (w / 2 - 0.02), v, 0.02], [u - dir * (w / 2 - 0.02), v, out - 0.03], 0.9, IRON, 0);
+  f.post(f.c.small, g, 0, out - 0.03, 0.03, 0.03, 1.05, 6, IRON); f.post(f.c.small, e, v, out - 0.03, 0.026, 0.026, 0.98, 6, IRON);
+}
+
+export function balcony(f, u0, u1, v, out, s, pattern, rail = IRON, brackets = true) {
+  const { big, small } = f.c; f.box(big, u0, v - 0.16, 0, u1, v, out, s, BACK, 0.55, 0.9); f.box(big, u0 - 0.03, v - 0.05, 0, u1 + 0.03, v + 0.01, out + 0.03, s, BACK | BOTTOM);
+  f.rail([u0 + 0.03, v, out - 0.04], [u1 - 0.03, v, out - 0.04], 1, rail, pattern); f.rail([u0 + 0.03, v, 0], [u0 + 0.03, v, out - 0.04], 1, rail, pattern); f.rail([u1 - 0.03, v, out - 0.04], [u1 - 0.03, v, 0], 1, rail, pattern);
+  if (brackets) for (const u of [u0 + 0.2, u1 - 0.2]) { f.poly(small, [[u + 0.07, v - 0.16, 0], [u + 0.07, v - 0.62, 0], [u + 0.07, v - 0.5, out * 0.22], [u + 0.07, v - 0.16, out * 0.75]].reverse(), s, 0.7); f.poly(small, [[u - 0.07, v - 0.16, 0], [u - 0.07, v - 0.62, 0], [u - 0.07, v - 0.5, out * 0.22], [u - 0.07, v - 0.16, out * 0.75]], s, 0.7); f.poly(small, [[u - 0.07, v - 0.5, out * 0.22], [u + 0.07, v - 0.5, out * 0.22], [u + 0.07, v - 0.16, out * 0.75], [u - 0.07, v - 0.16, out * 0.75]], s, 0.6); }
+}
+
+// A bay window with slanted sides, from v0 to v1, on a tapering foot and with a small roof.
+export function bay(f, u, v0, v1, w, out, look, rows, s, roof = LEAD) {
+  const { big } = f.c; const a = w / 2; const k = out * 0.75; const foot = (g) => [[u + a + g, 0], [u + a - k + g * 0.6, out + g], [u - a + k - g * 0.6, out + g], [u - a - g, 0]]; const P = foot(0);
+  for (let i = 0; i < 3; i++) { const p = f.at(P[i][0], v0, P[i][1]); const q = f.at(P[i + 1][0], v0, P[i + 1][1]); const g = new Face(f.c, [p[0], p[2]], [q[0], q[2]], p[1], v1 - v0); const wide = i === 1; g.patch(0, 0, g.len, g.h, { ...look, w: g.len - (wide ? 0.34 : 0.28), h: (v1 - v0) / rows - 1.02, lift: 0.14, across: wide ? 2 : 1, above: wide ? 2 : 1, sill: false, lintel: 0, rise: 0, deep: 0.08, share: 1 }, 1, rows); }
+  for (let i = 0; i < 3; i++) { const [b, c] = P[i]; const [d, e] = P[i + 1]; f.poly(big, [[u + (d - u) * 0.55, v0 - 0.62, e * 0.1], [u + (b - u) * 0.55, v0 - 0.62, c * 0.1], [b, v0, c], [d, v0, e]], s, 0.6); }
+  const h = (v1 - v0) / rows; for (let i = 0; i < rows; i++) f.prism(big, foot(0.04), v0 + i * h - 0.02, v0 + i * h + 0.14, s, false, 0.8);
+  f.prism(big, foot(0.06), v1 - 0.12, v1 + 0.06, s, false, 0.7); f.prism(big, foot(0.16), v1 + 0.06, v1 + 0.18, s, false, 0.6);
+  const R = foot(0.1); const T = [[u + a * 0.7, 0], [u + a * 0.45, out * 0.35], [u - a * 0.45, out * 0.35], [u - a * 0.7, 0]]; for (let i = 0; i < 3; i++) f.poly(big, [[R[i + 1][0], v1 + 0.18, R[i + 1][1]], [R[i][0], v1 + 0.18, R[i][1]], [T[i][0], v1 + 0.62, T[i][1]], [T[i + 1][0], v1 + 0.62, T[i + 1][1]]], roof); f.poly(big, [...T].reverse().map(([x, z]) => [x, v1 + 0.62, z]), roof);
+}
+
+// A round corner tower over a cut-off corner: c is that short wall. It starts at v0 and ends in a pointed roof above v1.
+export function turret(f, v0, v1, look, rows, s, slate) {
+  const { big } = f.c; const r = Math.max(1.5, f.len * 0.52); const cu = f.len / 2; const cw = -r * 0.42; const ring = (k) => [0, 1, 2, 3, 4, 5, 6, 7].map((i) => { const a = ((3.5 - i) / 8) * TAU; return [cu + Math.sin(a) * k, cw + Math.cos(a) * k]; });
+  const P = ring(r / Math.cos(TAU / 16));
+  for (let i = 0; i < 8; i++) { const p = f.at(P[i][0], v0, P[i][1]); const q = f.at(P[(i + 1) % 8][0], v0, P[(i + 1) % 8][1]); const g = new Face(f.c, [p[0], p[2]], [q[0], q[2]], p[1], v1 - v0); g.patch(0, 0, g.len, g.h, { ...look, w: g.len * 0.58, across: 1, above: 1, sill: true, eaves: 0.4 }, 1, rows); }
+  const foot = ring(r * 0.35); for (let i = 0; i < 8; i++) { const j = (i + 1) % 8; f.poly(big, [[foot[j][0], v0 - 0.9, foot[j][1]], [foot[i][0], v0 - 0.9, foot[i][1]], [P[i][0], v0, P[i][1]], [P[j][0], v0, P[j][1]]], s, 0.6); }
+  const k = 1 / Math.cos(TAU / 16); f.prism(big, ring((r + 0.07) * k), v0 - 0.02, v0 + 0.16, s, true, 0.8); f.prism(big, ring((r + 0.1) * k), v1 - 0.3, v1 - 0.12, s, true, 0.7); f.prism(big, ring((r + 0.3) * k), v1 - 0.12, v1 + 0.06, s, true, 0.6);
+  const curve = [[r + 0.24, 0.06], [r * 0.86, 0.5], [r * 0.55, 1.35], [r * 0.24, 2.5], [0.05, 3.7]].map(([q, v]) => [ring(q * k), v1 + v * r * 0.62 + 0.02]);
+  for (let j = 1; j < curve.length; j++) for (let i = 0; i < 8; i++) { const [A, a] = curve[j - 1]; const [B, b] = curve[j]; const n = (i + 1) % 8; f.poly(big, [[A[n][0], a, A[n][1]], [A[i][0], a, A[i][1]], [B[i][0], b, B[i][1]], [B[n][0], b, B[n][1]]], slate); }
+  const top = v1 + 3.7 * r * 0.62; f.post(big, cu, top - 0.1, cw, 0.035, 0.02, 1.1, 5, IRON); f.post(big, cu, top + 0.28, cw, 0.03, 0.12, 0.1, 6, IRON); f.post(big, cu, top + 0.38, cw, 0.12, 0.02, 0.12, 6, IRON);
+}
+
+// A window that stands on a roof: v is the height of the eaves, d how far back its front is, pitch how fast the roof rises.
+export function dormer(f, u, v, w, h, d, pitch, look, s, roof, gabled, n = 1) {
+  const { big } = f.c; const y0 = v + d * pitch; const y1 = y0 + h; const a = w / 2; const back = d + h / pitch; const g = f.shift(u - a, y0, -d, w, h);
+  g.patch(0, 0, w, h, { ...look, w: w / n - 0.26, h: h - 0.34, lift: 0.03, lintel: 0, sill: false, rise: 0, bands: false, deep: 0.05, eaves: 0.2, cloth: PLAIN, color: look.frame }, n, 1);
+  f.poly(big, [[u + a, y0, -d], [u + a, y1, -back], [u + a, y1, -d]], s, 0.8); f.poly(big, [[u - a, y0, -d], [u - a, y1, -d], [u - a, y1, -back]], s, 0.8);
+  if (!gabled) { f.box(big, u - a - 0.12, y1, -back - 0.05, u + a + 0.12, y1 + 0.13, -d + 0.2, wood(look.frame), BACK | TOP, 0.7); f.poly(big, [[u - a - 0.12, y1 + 0.13, -d + 0.2], [u + a + 0.12, y1 + 0.13, -d + 0.2], [u + a + 0.12, y1 + 0.13, -back - 0.05], [u - a - 0.12, y1 + 0.13, -back - 0.05]], roof); return; }
+  const p = w * 0.42; const e = 0.14; const b2 = back + p / pitch; const o = -d + 0.16; f.poly(big, [[u - a - e, y1, o - 0.04], [u + a + e, y1, o - 0.04], [u, y1 + p + 0.06, o - 0.04]], wood(look.frame)); f.box(big, u - a - e, y1 - 0.08, -d, u + a + e, y1 + 0.06, o, wood(look.frame), BACK, 0.7);
+  f.poly(big, [[u + a + e, y1 - 0.02, o], [u + a + e, y1 - 0.02, -back], [u, y1 + p + 0.1, -b2], [u, y1 + p + 0.1, o]], roof); f.poly(big, [[u, y1 + p + 0.1, o], [u, y1 + p + 0.1, -b2], [u - a - e, y1 - 0.02, -back], [u - a - e, y1 - 0.02, o]], roof);
+}
+
+export function chimney(c, x, z, y, h, ux, uz, s, w = 0.9, d = 0.55) {
+  const g = Face.stand(c, x, z, y, ux, uz); const o = c.big; g.box(o, -w / 2, 0, -d / 2, w / 2, h, d / 2, s, TOP | BOTTOM, 0.8); g.box(o, -w / 2 - 0.06, h, -d / 2 - 0.06, w / 2 + 0.06, h + 0.12, d / 2 + 0.06, stone(0xa39c8c), 0, 0.8);
+  const n = Math.round(w / 0.42); for (let i = 0; i < n; i++) g.post(o, -w / 2 + ((i + 0.5) / n) * w, h + 0.12, 0, 0.12, 0.09, 0.34, 7, skin(i % 2 ? 0x7a4a36 : 0x8f5a40, PLAIN, 0.9));
+}
+export const downpipe = (f, u, v0, v1, s = PIPE) => { f.post(f.c.small, u, v0, 0.07, 0.036, 0.036, v1 - v0, 5, s, false); f.box(f.c.small, u - 0.08, v1 - 0.2, 0, u + 0.08, v1, 0.15, s, BACK | BOTTOM); };
+export const gutter = (f, v, out, s, u0 = 0, u1 = f.len) => f.box(f.c.big, u0, v - 0.16, out - 0.17, u1, v, out, s, 0, 0.7);
+// Four slanted sides, r0 wide below and r1 above.
+function taper(f, u, w, v0, v1, r0, r1, s) { const P = (r, v) => [[u - r, v, w + r], [u + r, v, w + r], [u + r, v, w - r], [u - r, v, w - r]]; const A = P(r0, v0); const B = P(r1, v1); for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; f.poly(f.c.small, [A[i], A[j], B[j], B[i]], s); } }
+export function lantern(f, u, v, out = 0.22) { const o = f.c.small; f.box(o, u - 0.02, v + 0.07, 0, u + 0.02, v + 0.11, out, IRON, BACK | BOTTOM); f.box(o, u - 0.04, v - 0.06, 0, u + 0.04, v + 0.16, 0.02, IRON); taper(f, u, out, v - 0.24, v - 0.02, 0.05, 0.085, BULB); taper(f, u, out, v - 0.02, v + 0.08, 0.11, 0.025, IRON); taper(f, u, out, v - 0.28, v - 0.24, 0.02, 0.055, IRON); }
+export function shutters(f, u, v, w, h, s) { for (const k of [-1, 1]) { const a = u + k * (w / 2 + 0.05); const b = a + k * w * 0.48; f.box(f.c.big, Math.min(a, b), v, 0, Math.max(a, b), v + h, 0.06, s, BACK, 0.85); f.box(f.c.small, Math.min(a, b) + 0.05, v + h * 0.2, 0.06, Math.max(a, b) - 0.05, v + h * 0.24, 0.08, IRON); f.box(f.c.small, Math.min(a, b) + 0.05, v + h * 0.76, 0.06, Math.max(a, b) - 0.05, v + h * 0.8, 0.08, IRON); } }
+// Plants are drawn on a few crossing sheets by the iron material.
+const BLOOMS = [0xb83a46, 0xd0a030, 0xcfc8d0, 0x9a4fa8, 0xc8602c].map((c) => skin(c, PLAIN, 0.75));
+export function bush(f, u, v, w, len, h, rng) {
+  const s = rng.pick(BLOOMS); f.rail([u - len / 2, v - 0.04, w - 0.06], [u + len / 2, v - 0.04, w + 0.06], h, s, 6); if (len > 0.7) f.rail([u - len / 2, v - 0.04, w + 0.07], [u + len / 2, v - 0.04, w - 0.05], h * 0.9, s, 6);
+  const n = Math.max(1, Math.round(len / 0.5)); const d = Math.min(0.2, h * 0.45); for (let i = 0; i < n; i++) { const x = u + ((i + 0.5) / n - 0.5) * len * 0.8; f.rail([x - 0.06, v - 0.04, w - d], [x + 0.06, v - 0.04, w + d], h * 0.92, s, 6); }
+}
+export function planter(f, u, w, rng, v = 0, out = 0.5, h = 0.45) { f.box(f.c.small, u - w / 2, v, out - 0.36, u + w / 2, v + h, out, stone(rng.pick([0x4a4e50, 0x7a5a42, 0x9a948a, 0x33403a])), BOTTOM, 0.7); bush(f, u, v + h, out - 0.18, w * 1.1, rng.range(0.32, 0.6), rng); }
+export const ivy = (f, u0, u1, h, rng) => f.rail([u0, 0, 0.05], [u1, 0, 0.05], h, rng.pick([skin(0x7a2f22, PLAIN, 0.7), skin(0x3f5a24, PLAIN, 0.7), skin(0x8a5a2a, PLAIN, 0.7)]), 7);
+const PAINTS = [0x1c1e20, 0x1c1e20, 0x1f3a5a, 0x7a2a22, 0x2f5a4a, 0xb0a890, 0x5a4a7a].map((c) => skin(c, PLAIN, 0.35, 0));
+// A bicycle against the wall, its saddle and handlebars sticking out a little.
+export function bicycle(f, u, v, rng) { const dir = rng.chance(0.5) ? 1 : -1; const s = rng.pick(PAINTS); const w = 0.3; const X = (x) => u + dir * (x - 0.94); const a = [X(0), v, w]; const b = [X(1.88), v, w + 0.02]; f.c.iron.sheet(...f.at(...a), ...f.at(...b), 1.12, s, 8); f.box(f.c.small, Math.min(X(0.7), X(0.94)), v + 0.88, w - 0.07, Math.max(X(0.7), X(0.94)), v + 0.95, w + 0.08, skin(0x2a1c14, PLAIN, 0.6), 0); f.box(f.c.small, X(1.14) - 0.02, v + 1.03, w - 0.26, X(1.14) + 0.02, v + 1.06, w + 0.26, skin(0x2a2c2e, PLAIN, 0.4, 0.5), 0); }
+export { BACK, BOTTOM, FRONT, LEFT, RIGHT, SLATE, STONE, TILES, TOP, WOOD };

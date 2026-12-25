@@ -1,7 +1,7 @@
 // The story. Each chapter is a generator that yields once per frame until it is done.
 import { Person } from './people.js';
-import { LaneDriver } from './traffic.js';
-import { POI, CRANE } from '../world/layout.js';
+import { LaneDriver, onLane } from './traffic.js';
+import { POI, CRANE, MASTS } from '../world/layout.js';
 import { dist } from '../core/util.js';
 
 class Failed extends Error {}
@@ -238,11 +238,11 @@ export const CHAPTERS = [
         ['S', 'So he stole the key, and the bike, from a bike thief.'],
         ['F', 'Bike redistributor. Take that one. Hold Shift to pedal harder. And nobody looks twice at a cyclist here, not even the Stadswacht.'],
       ]);
-      const e = g.city.nearestEdge(w.x + 30, -90).e;
+      // The courier leaves along the quay, a little way ahead.
+      const { e, s: gone } = g.city.nearestEdge(w.x + 38, w.z + 14);
       const thief = g.addVehicle('bakfiets', 0, 0, 0, 0xd9553b);
-      const at = Math.max(4, w.x + 26 - e.a.x);
-      const ln = g.city.lane(e, e.a, e.bike);
-      thief.x = ln.x0 + at; thief.z = ln.z0; thief.yaw = Math.PI / 2; thief.sin = 1; thief.cos = 0;
+      const at = Math.max(4, gone - g.city.cut(e.a, e)); const on = onLane(g.city.lane(e, e.a, e.bike), at);
+      thief.x = on.x; thief.z = on.z; thief.yaw = Math.atan2(on.dx, on.dz); thief.sin = on.dx; thief.cos = on.dz;
       thief.keep = true; thief.locked = true; thief.driver = g.makeDriver(thief); thief.hp = 1e6; s.props.push(thief);
       thief.ai = new LaneDriver(g.city, thief, e, e.a, at + 2);
       thief.ai.cruise = 7.4;
@@ -338,8 +338,7 @@ export const CHAPTERS = [
       g.fx.toast('Drainpipe rockets ×12 · Bangers ×8');
       g.guardsActive = false;
       const c2 = chat(s, [['S', 'There is a drainpipe in here with a trigger on it.'], ['F', 'Hold the right mouse button to aim, left to celebrate. Four masts, they are on your map.']]);
-      const spots = [[268, 78], [-62, 84.5], [-168, 292.5], [30.9 - 1.2, 286]];
-      g.targets = spots.map(([x, z], k) => ({ id: k, x, z, h: 9, hp: 1 }));
+      g.targets = MASTS.map(([x, z], k) => ({ id: k, x, z, h: 9, hp: 1 }));
       let left = 4;
       while (left > 0) {
         c2.tick();
@@ -396,7 +395,7 @@ export const CHAPTERS = [
         const held = g.crane.load === limo;
         g.objective = held ? 'Swing it out over the river and let go' : 'Pick up the limousine with the crane';
         g.markers = held ? [{ x: CRANE.x, z: 48, kind: 'goal', r: 8 }] : [{ x: limo.x, z: limo.z, kind: 'goal', r: 3 }];
-        if (!held && limo.z < 64 && !limo.sunk && limo.grounded) limo.sunk = 0.01;
+        if (!held && !limo.sunk && limo.grounded && g.city.isWater(limo.x, limo.z)) limo.sunk = 0.01;
         yield;
       }
       yield* scene(s, look(CRANE.x + 20, 6, 66, limo.x, 0, limo.z, -0.4, 0.2, 0), [
@@ -427,7 +426,7 @@ export const SNACK_RUN = {
   title: 'Hot Snacks', side: true, pay: 0,
   * run(g, s) {
     const p = g.player;
-    const near = g.city.rings.flat().filter((c) => { const d = dist(c.x, c.z, p.x, p.z); return d > 110 && d < 330 && c.z > 90; });
+    const near = g.city.walks.flatMap((w) => w.cross.map((c) => w.path.at(c.s))).filter((c) => { const d = dist(c.x, c.z, p.x, p.z); return d > 110 && d < 330 && c.z > 90; });
     let pay = 0;
     s.line = { who: 'Rinus', text: 'Four orders, all hungry, all rude. Go!', t: 3.5 };
     g.timer = { label: 'Snacks going cold', t: 75, total: 75, why: `Cold kroket. The customer has written a review.` };

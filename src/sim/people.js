@@ -125,9 +125,9 @@ export function updatePed(p, dt, game) {
   }
   if (p.swim) {
     // Swim for the nearest bank.
-    const s = p.z > 0 ? 1 : -1;
-    movePerson(p, 0, s * 1.8, dt, game, 4);
-    p.yaw = s > 0 ? 0 : Math.PI;
+    const w = game.city.wet; const gx = w.at(p.x - 1, p.z) - w.at(p.x + 1, p.z); const gz = w.at(p.x, p.z - 1) - w.at(p.x, p.z + 1); const l = Math.hypot(gx, gz) || 1;
+    movePerson(p, (gx / l) * 1.8, (gz / l) * 1.8, dt, game, 4);
+    p.yaw = Math.atan2(gx, gz);
     return;
   }
   let mx = 0;
@@ -146,9 +146,9 @@ export function updatePed(p, dt, game) {
     const dx = g.x - p.x;
     const dz = g.z - p.z;
     const d = Math.hypot(dx, dz);
-    if (d < 0.7) { nextGoal(p, game); } else if (p.waiting) {
-      const n = p.waiting.node;
-      if (game.city.light(n, p.waiting.axis, game.time) === 'r' || (p.waited += dt) > 12) p.waiting = null;
+    if (p.waiting) {
+      if (mayCross(p, dt, game)) p.waiting = null;
+    } else if (d < 0.7) { nextGoal(p, game);
     } else { mx = (dx / d) * p.pace; mz = (dz / d) * p.pace; }
   }
   // Step round each other.
@@ -181,51 +181,32 @@ export function scare(p, x, z, secs, game) {
   p.state = 'flee'; p.fear = secs; p.threat = { x, z }; p.veer = (Math.random() - 0.5) * 0.9;
 }
 
-// ---- pavement circuits ----
-export function buildRings(city) {
-  const I = 2.6;
-  const corners = [];
-  city.rings = city.blocks.map((b, bi) => [[b.x0 + I, b.z0 + I], [b.x1 - I, b.z0 + I], [b.x1 - I, b.z1 - I], [b.x0 + I, b.z1 - I]].map(([x, z], k) => {
-    const c = { x, z, block: bi, k, cross: [] };
-    corners.push(c);
-    return c;
-  }));
-  for (const a of corners) for (const b of corners) {
-    if (a.block === b.block) continue;
-    const dx = Math.abs(a.x - b.x);
-    const dz = Math.abs(a.z - b.z);
-    if ((dx < 0.5 && dz < 26) || (dz < 0.5 && dx < 26)) a.cross.push({ to: b, axis: dx < 0.5 ? 'x' : 'z', node: city.nearestNode((a.x + b.x) / 2, (a.z + b.z) / 2) });
-  }
-}
+// ---- footpaths ----
+// A step along the path is some eight metres, a little to one side so that people do not walk in file.
+const place = (w, s, sway = 0.75) => { const p = w.path.at(((s % w.len) + w.len) % w.len, (Math.random() * 2 - 1) * sway); return { x: p.x, z: p.z }; };
 function pickGoal(p, game) {
   let best = null;
-  let bd = Infinity;
-  for (const ring of game.city.rings) for (let k = 0; k < 4; k++) {
-    const a = ring[k];
-    const b = ring[(k + 1) % 4];
-    const L = dist(a.x, a.z, b.x, b.z);
-    const t = clamp(((p.x - a.x) * (b.x - a.x) + (p.z - a.z) * (b.z - a.z)) / (L * L), 0, 1);
-    const d = dist(p.x, p.z, a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t);
-    if (d < bd) { bd = d; best = { ring, k, x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t }; }
-  }
-  p.spin2 = Math.random() < 0.5 ? 1 : -1;
-  p.ring = best.ring;
-  p.corner = p.spin2 > 0 ? best.k : (best.k + 1) % 4;
-  p.goal = bd > 1.2 ? { x: best.x, z: best.z } : jitter(p.ring[(p.corner = (p.corner + p.spin2 + 4) % 4)]);
+  for (const w of game.city.walks) { if (p.x < w.x0 - 40 || p.x > w.x1 + 40 || p.z < w.z0 - 40 || p.z > w.z1 + 40) continue; const n = w.path.near(p.x, p.z); if (n.d < (best?.d ?? 200)) best = { w, ...n }; }
+  if (!best) { p.state = 'idle'; p.idle = 9; return; }
+  p.walk = best.w; p.s = best.s; p.dir = Math.random() < 0.5 ? 1 : -1; p.over = null; p.goal = { x: best.x, z: best.z };
+  if (best.d < 1.2) nextGoal(p, game);
 }
-const jitter = (c) => ({ x: c.x + (Math.random() - 0.5) * 1.6, z: c.z + (Math.random() - 0.5) * 1.6 });
 function nextGoal(p, game) {
-  const here = p.ring[p.corner];
-  if (dist(here.x, here.z, p.x, p.z) < 3 && here.cross.length && Math.random() < 0.4) {
-    const c = here.cross[Math.floor(Math.random() * here.cross.length)];
-    p.waiting = { node: c.node, axis: c.axis }; p.waited = 0;
-    p.ring = game.city.rings[c.to.block]; p.corner = c.to.k;
-    p.goal = jitter(c.to);
-    return;
+  if (p.over) { // at the kerb: wait, then to the other side
+    const c = p.over; p.over = null; p.waiting = c; p.waited = 0; p.walk = c.to; p.s = c.ts; p.dir = Math.random() < 0.5 ? 1 : -1; p.goal = place(c.to, c.ts, 0.4); return;
   }
-  p.corner = (p.corner + p.spin2 + 4) % 4;
-  p.goal = jitter(p.ring[p.corner]);
-  if (Math.random() < 0.12) { p.state = 'idle'; p.idle = 3 + Math.random() * 6; say(p, 'idle', game, 0.6); }
+  const { walk: w } = p; const step = 6 + Math.random() * 4; const ahead = (s) => ((((s - p.s) * p.dir) % w.len) + w.len) % w.len;
+  const c = Math.random() < 0.35 ? w.cross.find((o) => { const d = ahead(o.s); return d > 0.6 && d < step; }) : null;
+  if (c) { p.over = c; p.s = c.s; p.goal = place(w, c.s, 0.3); return; }
+  p.s += p.dir * step; p.goal = place(w, p.s);
+  // The path round a block by the river runs out where a bridge begins.
+  if (game.city.isWater(p.goal.x, p.goal.z)) { p.dir *= -1; p.s += p.dir * step; p.goal = place(w, p.s, 0.3); }
+  if (Math.random() < 0.012) { p.state = 'idle'; p.idle = 3 + Math.random() * 6; say(p, 'idle', game, 0.6); }
+}
+// Walk when the cars have red. Without lights: when nothing is coming, or when someone has waited long enough to be brave.
+function mayCross(p, dt, game) {
+  const { node, edge } = p.waiting; p.waited += dt; if (node.signal) return game.city.light(node, edge, game.time) === 'r' || p.waited > 12;
+  return p.waited > 4 || (p.waited > 0.4 && !game.vehicles.some((v) => v.speed > 2 && dist(v.x, v.z, p.x, p.z) < 6 + v.speed * 2.2 && (p.x - v.x) * v.vx + (p.z - v.z) * v.vz > 0));
 }
 
 export function populatePeds(game, want) {
@@ -233,16 +214,13 @@ export function populatePeds(game, want) {
   for (const o of game.peds) if (!o.keep && dist(o.x, o.z, p.x, p.z) > 125) o.gone = true;
   const n = game.peds.reduce((s, o) => s + (o.role === 'ped' ? 1 : 0), 0);
   if (n >= want) return;
-  const close = game.city.rings.filter((r) => p.x > r[0].x - 95 && p.x < r[2].x + 95 && p.z > r[0].z - 95 && p.z < r[2].z + 95);
+  const close = game.city.walks.filter((w) => p.x > w.x0 - 95 && p.x < w.x1 + 95 && p.z > w.z0 - 95 && p.z < w.z1 + 95);
   if (!close.length) return;
-  for (let t = 0; t < 8; t++) {
-    const ring = close[Math.floor(Math.random() * close.length)];
-    const k = Math.floor(Math.random() * 4);
-    const a = ring[k];
-    const b = ring[(k + 1) % 4];
-    const u = Math.random();
-    const x = a.x + (b.x - a.x) * u;
-    const z = a.z + (b.z - a.z) * u;
+  let total = 0; for (const w of close) total += Math.min(w.len, 700);
+  for (let t = 0; t < 12; t++) {
+    // Long paths get more people, but only the part nearby counts.
+    let r = Math.random() * total; const w = close.find((o) => (r -= Math.min(o.len, 700)) <= 0) ?? close[0]; const at = w.len > 700 ? w.path.near(p.x, p.z).s + (Math.random() - 0.5) * 240 : Math.random() * w.len;
+    const { x, z } = place(w, at);
     const d = dist(x, z, p.x, p.z);
     if (d > 110 || !(game.warm ? d > 8 : game.population.hidden(x, z, 38))) continue;
     if (game.city.surface(x, z) !== S.WALK) continue;

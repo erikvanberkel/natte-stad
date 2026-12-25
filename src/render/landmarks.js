@@ -1,7 +1,7 @@
 // Bridges, cranes, the stadium and the other things you find your way by.
 import * as THREE from 'three';
 import { Geo } from './geo.js';
-import { RIVER, WATER_Y, WORLD, bridgeHeight, CRANE } from '../world/layout.js';
+import { CURB, WATER_Y, bridgeHeight, CRANE } from '../world/layout.js';
 
 export function container(g, c) {
   const yaw = c.yaw; const o = { color: c.color, rough: 0.55, metal: 0.25 };
@@ -26,24 +26,8 @@ export function ramp(g, r) {
   g.mat = null;
 }
 
-// The town ends at a dyke, with wind turbines turning up in the haze behind it.
-export function dyke(ch) {
-  const grass = { color: 0x4c6137, rough: 0.95 }; const path = { color: 0x8c8a80 };
-  const run = (x0, z0, x1, z1, nx, nz) => {
-    const L = Math.hypot(x1 - x0, z1 - z0); const n = Math.ceil(L / 40); const dx = (x1 - x0) / n; const dz = (z1 - z0) / n;
-    for (let k = 0; k < n; k++) {
-      const a = [x0 + dx * k, z0 + dz * k]; const b = [a[0] + dx, a[1] + dz]; const g = ch.at(a[0], a[1]);
-      const P = (q, out, y) => [q[0] + nx * out, y, q[1] + nz * out];
-      g.quad(P(a, 0, 0), P(b, 0, 0), P(b, 13, 5.5), P(a, 13, 5.5), { ...grass, shade: 0.9 + (k % 3) * 0.05 });
-      g.quad(P(a, 13, 5.5), P(b, 13, 5.5), P(b, 17, 5.5), P(a, 17, 5.5), path);
-    }
-  };
-  const { minX, maxX, minZ, maxZ } = WORLD; const m = 7;
-  run(minX - 17, minZ + m, maxX + 17, minZ + m, 0, -1); run(maxX + 17, maxZ - m, minX - 17, maxZ - m, 0, 1);
-  for (const s of [-1, 1]) {
-    const za = s < 0 ? minZ - 11 : RIVER; const zb = s < 0 ? -RIVER : maxZ + 11;
-    run(minX + m, zb, minX + m, za, -1, 0); run(maxX - m, za, maxX - m, zb, 1, 0);
-  }
+// Wind turbines turn up in the haze behind the dyke.
+export function turbines(ch) {
   const white = { color: 0xdfe3e2, rough: 0.5 };
   [[-420, -640], [-180, -690], [120, -650], [380, -700], [-640, -300], [-660, 330], [650, -240], [670, 260], [-300, 680], [60, 700], [400, 660]].forEach(([x, z], k) => {
     const g = ch.at(x, z); g.cyl(x, 0, z, 2, 1, 74, 8, white); const f = Math.atan2(-x, -z); const hx = x + Math.sin(f) * 3; const hz = z + Math.cos(f) * 3;
@@ -54,26 +38,29 @@ export function dyke(ch) {
 
 // ---- landmarks ----
 const cable = (g, a, b, o = { color: 0xe9ebe6, rough: 0.4 }) => g.beam(a, b, 0.14, o);
-function deckEdge(ch, x, half, color) {
-  for (let z = -74; z < 74; z += 4) {
-    const g = ch.at(x, z);
-    const ya = bridgeHeight(z); const yb = bridgeHeight(z + 4);
+// Edge beams, railings and the lights along them.
+function deckEdge(ch, l, color) {
+  const { x, reach, deck } = l;
+  for (let d = -reach; d < reach; d += 4) {
+    const z = l.z + d; const g = ch.at(x, z); const ya = bridgeHeight(d); const yb = bridgeHeight(d + 4); const X = deck + 0.3;
     for (const s of [-1, 1]) {
-      g.beam([x + s * (half + 0.3), ya - 0.4, z], [x + s * (half + 0.3), yb - 0.4, z + 4], 0.6, { color }, 1.3);
-      g.beam([x + s * (half + 0.35), ya + 1.1, z], [x + s * (half + 0.35), yb + 1.1, z + 4], 0.09, { color: 0xd5d8d4, metal: 0.5, rough: 0.4 });
-      g.beam([x + s * (half + 0.35), ya, z], [x + s * (half + 0.35), ya + 1.1, z], 0.08, { color: 0xd5d8d4 });
-      if (Math.abs(z + 2) < 60) g.box(x + s * (half + 0.62), (ya + yb) / 2 - 0.25, z + 2, 0.06, 0.12, 2.6, { color: 0xffb45e, glow: -2.2 });
+      g.beam([x + s * X, ya - 0.4, z], [x + s * X, yb - 0.4, z + 4], 0.6, { color }, 1.3);
+      for (const [h, t] of [[1.22, 0.1], [0.85, 0.035], [0.55, 0.035]]) g.beam([x + s * (X + 0.05), ya + h, z], [x + s * (X + 0.05), yb + h, z + 4], t, { color: 0xc3c9c6, metal: 0.6, rough: 0.35 });
+      for (const q of [0, 2]) g.beam([x + s * (X + 0.05), bridgeHeight(d + q), z + q], [x + s * (X + 0.05), bridgeHeight(d + q) + 1.22, z + q], 0.07, { color: 0x4a5256, metal: 0.4, rough: 0.5 });
+      if (Math.abs(d + 2) < 60) g.box(x + s * (deck + 0.62), (ya + yb) / 2 - 0.25, z + 2, 0.06, 0.12, 2.6, { color: 0xffb45e, glow: -2.2 });
     }
-    g.quad([x - half, ya - 1, z], [x + half, ya - 1, z], [x + half, yb - 1, z + 4], [x - half, yb - 1, z + 4], { color: 0x33373a });
+    g.quad([x - deck, ya - 1, z], [x + deck, ya - 1, z], [x + deck, yb - 1, z + 4], [x - deck, yb - 1, z + 4], { color: 0x33373a });
   }
 }
+// Local coordinates for something that stands at l and is turned by its yaw.
+const turned = (g, l, y = 0) => { g.mat = new THREE.Matrix4().makeRotationY(l.yaw ?? 0).setPosition(l.x, y, l.z); };
 export const LANDMARK = {
   // "De Reiger": two coral legs leaning over the river, folded like a wading heron.
   cableBridge(_, l, rng, ch) {
-    const x = l.x; const h = l.half; const g = ch.at(x, -36);
-    deckEdge(ch, x, h, 0x5a6166);
+    const x = l.x; const h = l.deck; const g = ch.at(x, -36);
+    deckEdge(ch, l, 0x5a6166);
     const o = { color: 0xe2574a, rough: 0.45 };
-    const zb = -38; const yb = bridgeHeight(zb) - 1;
+    const zb = -38;
     const knee = [0, 40, zb - 13]; const tip = [0, 76, zb + 9];
     for (const s of [-1, 1]) {
       g.beam([x + s * (h + 2.4), -4, zb], [x + s * 4.2, knee[1], knee[2]], 2.3, o, 3.2);
@@ -89,19 +76,18 @@ export const LANDMARK = {
     g.beam([x - 4.6, knee[1], knee[2]], [x + 4.6, knee[1], knee[2]], 1.5, o, 2);
     g.beam([x - 8, 22, zb - 6.4], [x + 8, 22, zb - 6.4], 1.2, o, 1.6);
     g.ball(x, tip[1] + 1.2, tip[2], 0.6, { color: 0xff2a1a, glow: -5 }, 1, 0);
-    void yb;
   },
   archBridge(_, l, rng, ch) {
-    deckEdge(ch, l.x, l.half, 0x2f5d50);
+    deckEdge(ch, l, 0x2f5d50);
     const o = { color: 0x3a7a68, rough: 0.5 };
     const Y = (z) => 24 * Math.max(0, 1 - (z / 66) ** 2) - 2;
     for (const s of [-1, 1]) {
-      const x = l.x + s * (l.half + 0.9);
-      for (let z = -66; z < 66; z += 6) {
-        const g = ch.at(l.x, z);
-        g.beam([x, Y(z), z], [x, Y(z + 6), z + 6], 1, o, 1.5);
-        if (Y(z) > bridgeHeight(z) + 2) g.beam([x, bridgeHeight(z), z], [x, Y(z), z], 0.22, o);
-        if (Y(z) > bridgeHeight(z) + 7 && s > 0) g.beam([x, Y(z), z], [l.x - (l.half + 0.9), Y(z), z], 0.5, o);
+      const x = l.x + s * (l.deck + 0.9);
+      for (let d = -66; d < 66; d += 6) {
+        const z = l.z + d; const g = ch.at(l.x, z);
+        g.beam([x, Y(d), z], [x, Y(d + 6), z + 6], 1, o, 1.5);
+        if (Y(d) > bridgeHeight(d) + 2) g.beam([x, bridgeHeight(d), z], [x, Y(d), z], 0.22, o);
+        if (Y(d) > bridgeHeight(d) + 7 && s > 0) g.beam([x, Y(d), z], [l.x - (l.deck + 0.9), Y(d), z], 0.5, o);
       }
     }
   },
@@ -183,7 +169,7 @@ export const LANDMARK = {
   },
   floodlight(g, l) {
     g.beam([l.x, 0, l.z], [l.x, 34, l.z], 0.9, { color: 0x8a8f93, metal: 0.4 });
-    g.box(l.x, 33, l.z, 6, 4, 1.4, { color: 0x3a3f42 }, Math.atan2(313 - l.x, 377 - l.z));
+    g.box(l.x, 33, l.z, 6, 4, 1.4, { color: 0x3a3f42 }, Math.atan2(318 - l.x, 384 - l.z));
     for (let k = -1; k <= 1; k++) for (const y of [34, 35.8]) g.ball(l.x + k * 1.7, y, l.z, 0.75, { color: 0xf0f6ff, glow: -3 }, 1, 0);
   },
   quayCrane(g, l) {
@@ -203,22 +189,54 @@ export const LANDMARK = {
     for (const s of [-1, 1]) for (const q of [CRANE.reach, -20, 10]) g.ball(x + s * 2.6, 30, z + q, 0.4, { color: 0xffe2b0, glow: -4 }, 1, 0);
     g.ball(x, 52.8, z - 4, 0.6, { color: 0xff2a1a, glow: -5 }, 1, 0);
   },
+  // Moored along the quay, with a gangway to it. side: where the quay is.
   houseboat(g, l) {
-    const { x, z, color, side } = l; const y = WATER_Y - 0.4;
-    g.box(x, y, z, 17, 1.7, 5.4, { color: 0x24282b, top: 0x6a5236 });
-    g.box(x - 9.4, y + 0.3, z, 2.4, 1.5, 3.4, { color: 0x24282b, top: 0x6a5236 }); g.box(x + 9.2, y + 0.2, z, 2, 1.5, 4, { color: 0x24282b, top: 0x6a5236 });
-    g.box(x + 0.6, y + 1.7, z, 12, 2.5, 4.2, { color, fac: [2.4, 2.5, 0.55, 0.44], seed: 4 + Math.abs(x), top: 0x3a4a3f });
-    g.box(x - 5.2, y + 1.7, z, 2.6, 3.5, 3, { color: 0xe9e4d6, fac: [1.4, 3.5, 0.7, 0.4], seed: 6 });
-    g.beam([x + 3, y + 4, z], [x + 3, y + 5.6, z], 0.35, { color: 0x2b2f31 });
-    for (let k = -2; k < 3; k++) g.box(x + k * 2.3, y + 4.2, z + side * 1.2, 1.1, 0.4, 0.5, { color: 0x9a4a2f, top: 0x5b7a3a });
-    g.beam([x, y + 1.75, z + side * 2.4], [x, 0.14, side * (RIVER + 0.6)], 1.4, { color: 0x8a6b45 }, 0.12);
+    const { color, side } = l; turned(g, l, WATER_Y - 0.4); const reach = Math.abs(l.quay - l.z);
+    g.box(0, 0, 0, 17, 1.7, 5.4, { color: 0x24282b, top: 0x6a5236 });
+    g.box(-9.4, 0.3, 0, 2.4, 1.5, 3.4, { color: 0x24282b, top: 0x6a5236 }); g.box(9.2, 0.2, 0, 2, 1.5, 4, { color: 0x24282b, top: 0x6a5236 });
+    g.box(0.6, 1.7, 0, 12, 2.5, 4.2, { color, fac: [2.4, 2.5, 0.55, 0.44], seed: 4 + Math.abs(l.x), top: 0x3a4a3f });
+    g.box(-5.2, 1.7, 0, 2.6, 3.5, 3, { color: 0xe9e4d6, fac: [1.4, 3.5, 0.7, 0.4], seed: 6 });
+    g.beam([3, 4, 0], [3, 5.6, 0], 0.35, { color: 0x2b2f31 });
+    for (let k = -2; k < 3; k++) g.box(k * 2.3, 4.2, side * 1.2, 1.1, 0.4, 0.5, { color: 0x9a4a2f, top: 0x5b7a3a });
+    g.beam([0, 1.75, side * 2.4], [0, 0.4 - WATER_Y + CURB + 0.03, side * (reach + 0.6)], 1.4, { color: 0x8a6b45 }, 0.12); g.mat = null;
   },
+  // The tram goes underground here. The mouth looks back along its yaw, towards the town.
   portal(g, l) {
-    const { x, z, side: s } = l;
-    for (const q of [-1, 1]) g.box(x + q * 6.6, 0, z, 1.2, 8, 16, { color: 0x77787a });
-    g.box(x, 6.2, z, 14.4, 2, 16, { color: 0x8a8b88, top: 0x4c6137, under: true });
-    g.box(x, 0, z + s * 7.8, 13, 7, 0.4, { color: 0x050607 });
-    g.box(x, 6.6, z - s * 8.1, 9, 1, 0.12, { color: 0xf2b632, glow: -0.8 });
+    turned(g, l); for (const q of [-1, 1]) { g.box(q * 6.6, 0, 0, 1.2, 8, 16, { color: 0x77787a }); g.box(q * 6.6, 8, 0, 1.5, 0.3, 16.3, { color: 0x9b9c98 }); }
+    g.box(0, 6.2, 0, 14.4, 2, 16, { color: 0x8a8b88, top: 0x4c6137, under: true }); g.box(0, 0, 7.8, 13, 7, 0.4, { color: 0x050607 });
+    g.box(0, 6.6, -8.1, 9, 1, 0.12, { color: 0xf2b632, glow: -0.8 }); for (let k = -6; k <= 6; k += 4) for (const q of [-1, 1]) g.box(q * 5.9, 4.6, k, 0.12, 0.16, 1.4, { color: 0xffd9a0, glow: 1.6 }); g.mat = null;
+  },
+  // The Oude Kerk: a brick nave with pointed windows, and a tower that has leaned on the canal for six hundred years.
+  kerk(g, l) {
+    turned(g, l); const brick = { color: 0x7d5243, rough: 0.9 }; const stone = { color: 0xbdb3a0, rough: 0.8 }; const slate = { color: 0x363d42, rough: 0.55 }; const glass = { color: 0xe0a860, glow: -0.75, rough: 0.2 };
+    const window = (x, y, z, w, h, nx, nz) => { // a pointed arch, flat against a wall that faces (nx, nz)
+      const P = (a, b, o) => [x + (nz ? a : nx * o), y + b, z + (nx ? a : nz * o)]; const pts = [[-w / 2, 0], [w / 2, 0], [w / 2, h * 0.68], [w * 0.3, h * 0.87], [0, h], [-w * 0.3, h * 0.87], [-w / 2, h * 0.68]]; const flip = nx + nz * -1 > 0; const fan = (k, o, q) => { const v = pts.map(([a, b]) => P(a * k, (b - h * 0.45) * k + h * 0.45, o)); for (let i = 1; i < v.length - 1; i++) g.tri(v[0], flip ? v[i + 1] : v[i], flip ? v[i] : v[i + 1], q); }; fan(1.18, 0.03, stone); fan(1, 0.06, glass);
+      for (const a of [-w / 6, w / 6]) g.beam(P(a, 0, 0.09), P(a, h * 0.85, 0.09), 0.07, stone); g.beam(P(-w / 2, h * 0.42, 0.09), P(w / 2, h * 0.42, 0.09), 0.07, stone); };
+    g.box(0, 0, 0, 11, 11, 26, brick); g.box(0, 0, 0, 11.3, 1.1, 26.3, stone); g.box(0, 10.8, 0, 11.5, 0.35, 26.4, stone); g.gable(0, 11, 0, 11.6, 26, 9.5, 'z', slate, brick);
+    for (const s of [-1, 1]) for (let k = 0; k < 5; k++) { const z = -10.4 + k * 5.2; if (k < 5) window(s * 5.5, 2.6, z, 2.1, 6.6, s, 0); if (k < 4) { g.box(s * 5.9, 0, z + 2.6, 1.0, 8.4, 0.9, brick); g.box(s * 5.8, 8.4, z + 2.6, 0.8, 0.9, 0.8, stone); } }
+    window(0, 3, 13, 3.6, 8.6, 0, 1); g.box(0, 0, 12.9, 0.2, 0.2, 0.4, stone);
+    const T = -16.5; g.box(0, 0, T, 7.6, 34, 7.6, brick); for (const y of [0, 11.5, 22.5, 33.4]) g.box(0, y, T, 8.1, y ? 0.55 : 1.4, 8.1, stone); for (const a of [-1, 1]) for (const b of [-1, 1]) { g.box(a * 3.55, 0, T + b * 3.55, 1.1, 33.6, 1.1, { ...brick, shade: 0.86 }); g.cyl(a * 3.4, 34, T + b * 3.4, 0.55, 0.05, 4.4, 6, slate); }
+    for (const [nx, nz] of [[1, 0], [-1, 0], [0, -1], [0, 1]]) { window(nx * 3.8, 24.4, T + nz * 3.8, 2.2, 7, nx, nz); const c = [nx * 3.86, 18.6, T + nz * 3.86]; const ring = (r, o, q) => { for (let i = 0; i < 16; i++) { const at = (t) => { const a = (t / 16) * 2 * Math.PI; return [c[0] + nx * o + (nz ? Math.cos(a) * r * nz : 0), c[1] + Math.sin(a) * r, c[2] + nz * o - (nx ? Math.cos(a) * r * nx : 0)]; }; g.tri([c[0] + nx * o, c[1], c[2] + nz * o], at(i), at(i + 1), q); } }; ring(1.75, 0.03, { color: 0x1a2226 }); ring(1.5, 0.07, { color: 0xf0e8d0, glow: -0.7 }); const hand = (a, r) => g.beam([c[0] + nx * 0.12, c[1], c[2] + nz * 0.12], [c[0] + nx * 0.12 + (nz ? Math.cos(a) * r * nz : 0), c[1] + Math.sin(a) * r, c[2] + nz * 0.12 - (nx ? Math.cos(a) * r * nx : 0)], 0.13, { color: 0x15181a }); hand(1.9, 1.3); hand(0.5, 0.9); }
+    g.box(0, 0, T - 3.9, 2.6, 4.2, 0.3, stone); g.box(0, 0, T - 4.1, 1.9, 3.6, 0.2, { color: 0x3a2a1e });
+    g.cyl(0, 34, T, 4.6, 3.1, 3, 8, slate, false); g.cyl(0, 37, T, 2.6, 2.6, 4, 8, { color: 0xbdb3a0, fac: [1.95, 4, 0.5, 0.8], seed: 5 }, false); g.cyl(0, 41, T, 3.2, 2.2, 1.6, 8, slate, false); g.cyl(0, 42.6, T, 2.2, 0.12, 15, 8, slate, false); g.beam([0, 57, T], [0, 60, T], 0.1, { color: 0xc9a23a, metal: 0.8, rough: 0.3 }); g.box(0, 59.4, T, 0.08, 0.7, 1.3, { color: 0xc9a23a, metal: 0.8, rough: 0.3, top: 0xc9a23a }); g.mat = null;
+  },
+  // The fountain on the star square: an umbrella that leaks.
+  paraplu(g, l) {
+    turned(g, l, CURB); const n = 8; const stone = { color: 0x9b968b, rough: 0.7 }; const steel = { color: 0xb9c0c2, metal: 0.8, rough: 0.25 };
+    g.cyl(0, 0, 0, 5.2, 5.1, 0.55, 24, stone, false); g.cyl(0, 0.55, 0, 4.75, 4.75, 0.02, 24, { color: 0x173036, rough: 0.05, metal: 0.3 }, false); for (let k = 0; k < 24; k++) { const a = (k / 24) * 2 * Math.PI; const b = ((k + 1) / 24) * 2 * Math.PI; g.beam([Math.sin(a) * 4.95, 0.62, Math.cos(a) * 4.95], [Math.sin(b) * 4.95, 0.62, Math.cos(b) * 4.95], 0.42, stone, 0.16); }
+    g.beam([0, 0.4, 0], [0, 13.4, 0], 0.34, steel); g.cyl(0, 13.2, 0, 0.3, 0.05, 1.3, 8, steel, false);
+    // Panels hang between the ribs, a little lower in the middle of the rim.
+    const R = (k, t) => { const a = (k / n) * 2 * Math.PI; const r = 7.2 * Math.sin(t * 1.42); return [Math.sin(a) * r, 9.6 + 3.7 * Math.cos(t * 1.42), Math.cos(a) * r]; }; const mid = (p, q, sag) => p.map((v, i) => (v + q[i]) / 2 + (i === 1 ? sag : 0));
+    for (let k = 0; k < n; k++) { const cloth = { color: k % 2 ? 0xf0e6d2 : 0xe2574a, rough: 0.6 }; const under = { ...cloth, shade: 0.55, glow: -0.16 }; for (let i = 0; i < 5; i++) { const [a, b, c, d] = [R(k, i / 5), R(k + 1, i / 5), R(k + 1, (i + 1) / 5), R(k, (i + 1) / 5)]; const m = mid(d, c, i === 4 ? 0.55 : 0); if (i) g.tri(a, m, b, cloth); g.tri(a, d, m, cloth); g.tri(b, m, c, cloth); if (i) g.tri(a, b, m, under); g.tri(a, m, d, under); g.tri(b, c, m, under); } for (let i = 0; i < 5; i++) g.beam(R(k, i / 5), R(k, (i + 1) / 5), 0.1, steel); g.beam(R(k, 0.55), [0, 9, 0], 0.07, steel); g.ball(...R(k, 1), 0.14, steel, 1, 0); const t = R(k, 1); for (let q = 0; q < 6; q++) g.beam([t[0], t[1] - 0.2 - q * 1.55, t[2]], [t[0], t[1] - 1.1 - q * 1.55, t[2]], 0.035, { color: 0xbfe0e8, glow: -0.35, rough: 0.05 }); }
+    g.mat = null;
+  },
+  // The bandstand on the round green.
+  muziektent(g, l) {
+    turned(g, l, CURB); const n = 8; const green = { color: 0x2f5d50, rough: 0.5 }; const cream = { color: 0xe9e0c8, rough: 0.6 }; const at = (k, r, y) => { const a = (k / n) * 2 * Math.PI; return [Math.cos(a) * r, y, Math.sin(a) * r]; };
+    g.cyl(0, 0, 0, 5.2, 5.0, 0.7, 24, { color: 0x8a5a48, top: 0x8f7355 }, false); for (const [r, h] of [[6, 0.22], [5.6, 0.44]]) g.box(r - 0.6, 0, 0, 1.2, h, 2.6, { color: 0x9b968b });
+    for (let k = 0; k < n; k++) { g.beam(at(k, 4.2, 0.7), at(k, 4.2, 4.5), 0.16, green); if (k) { for (const y of [1.0, 1.65]) g.beam(at(k, 4.2, y), at(k + 1, 4.2, y), 0.07, green); for (let q = 1; q < 6; q++) { const m = (y) => at(k, 4.2, y).map((v, i) => v + (at(k + 1, 4.2, y)[i] - v) * (q / 6)); g.beam(m(1.0), m(1.65), 0.035, green); } } g.beam(at(k, 4.2, 4.4), at(k + 1, 4.2, 4.4), 0.2, cream, 0.55); g.beam(at(k, 4.2, 3.7), at(k, 3.5, 4.3), 0.08, cream); g.beam(at(k, 4.2, 3.7), at(k + 0.18, 4.1, 4.3), 0.08, cream);
+      for (const [r0, y0, r1, y1, o] of [[5.2, 4.55, 3.6, 5.5, green], [3.6, 5.5, 1.5, 6.5, { ...green, shade: 1.15 }], [1.5, 7.2, 0.15, 8.3, green]]) { g.quad(at(k + 1, r0, y0), at(k, r0, y0), at(k, r1, y1), at(k + 1, r1, y1), o); } g.quad(at(k + 1, 1.45, 6.5), at(k, 1.45, 6.5), at(k, 1.45, 7.2), at(k + 1, 1.45, 7.2), { color: 0xffd9a0, glow: -1.1 }); g.tri([0, 4.6, 0], at(k, 5.2, 4.55), at(k + 1, 5.2, 4.55), { color: 0xcdbf9c, glow: -0.1 }); g.ball(...at(k, 5.15, 4.5), 0.13, { color: 0xffe2b0, glow: -3 }, 1, 0); }
+    g.beam([0, 8.2, 0], [0, 9.6, 0], 0.08, { color: 0xc9a23a, metal: 0.8, rough: 0.3 }); g.mat = null;
   },
   // The snack bar's mascot has had a lot of chips.
   gull(g, l) {

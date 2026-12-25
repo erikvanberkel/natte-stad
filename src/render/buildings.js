@@ -1,60 +1,79 @@
-// Houses, towers and sheds.
+// Houses, towers and sheds: from outlines on the ground to meshes.
+import * as THREE from 'three';
+import { Face, Iron, Solid, Walls } from './mason.js';
+import { Fabrics, together } from './fabrics.js';
+import { Interiors } from './interiors.js';
+import { materials } from './facade.js';
+import { block, canal, house } from './houses.js';
+import { apartments, offices, podium, shed, tower } from './blocks.js';
+import { shopOf } from './shopfronts.js';
+import { wood } from './parts.js';
+import { centre, rect, side } from '../world/shape.js';
+import { S, WORLD } from '../world/layout.js';
+import { makeRng } from '../core/util.js';
 
-const FAC = {
-  brick: [2.7, 3.3, 0.44, 0.52], house: [3.2, 3.2, 0.5, 0.46], glass: [1.6, 3.6, 0.88, 0.76],
-  concrete: [3.1, 3.4, 0.6, 0.48], plinth: [4.2, 4, 0.86, 0.66],
-};
+const STYLE = { canal, brick: block, house, flat: apartments, concrete: offices, glass: tower, plinth: podium, shed };
 
-const ROOFS = [0x9c4a30, 0x7a3a2a, 0x4a4543, 0xb0583a, 0x5c4038];
-export function building(g, b, rng) {
-  const fac = FAC[b.style];
-  const o = { color: b.color, fac, seed: b.shop && b.style === 'plinth' ? -1 - (b.seed % 50) : (b.seed % 97) + 1, rough: b.style === 'glass' ? 0.35 : 0.9, metal: b.style === 'glass' ? 0.35 : 0, top: 0x4d5052 };
-  if (b.style === 'shed') return shed(g, b, o);
-  let y = b.y;
-  let h = b.h;
-  if (b.style === 'plinth') {
-    g.box(b.x, y, b.z, b.w, Math.min(h, 4.2), b.d, { ...o, fac: [4.2, 4.2, 0.86, 0.66] });
-    if (h > 4.2) g.box(b.x, y + 4.2, b.z, b.w, h - 4.2, b.d, { ...o, fac: FAC.concrete, seed: Math.abs(o.seed) });
-    g.box(b.x, y + 4.0, b.z, b.w + 0.5, 0.28, b.d + 0.5, { color: 0x2c3033, under: true });
-  } else if (b.shop) {
-    g.box(b.x, y, b.z, b.w, 4, b.d, { ...o, color: 0x33373a, fac: FAC.plinth, seed: -1 - (b.seed % 50) });
-    g.box(b.x, y + 3.9, b.z, b.w + 0.7, 0.2, b.d + 0.7, { color: 0x24282b, under: true });
-    y += 4; h -= 4;
-    g.box(b.x, y, b.z, b.w, h, b.d, o);
-  } else {
-    g.box(b.x, y, b.z, b.w, h, b.d, o);
-    if (b.style === 'house') {
-      const s = b.door === 'n' ? -1 : 1;
-      g.box(b.x - 2, y, b.z + s * (b.d / 2 + 0.04), 1.05, 2.3, 0.1, { color: [0x2f5d50, 0x7a1f22, 0x20344a, 0xc9a23a][b.seed % 4], rough: 0.4 });
-      g.box(b.x - 2, y + 2.35, b.z + s * (b.d / 2 + 0.35), 1.5, 0.12, 0.8, { color: 0xd8d2c4, under: true });
-    }
-  }
-  const top = b.y + b.h;
-  if (b.roof === 'gable') {
-    const r = { color: ROOFS[b.seed % ROOFS.length], rough: 0.7 };
-    const rh = b.style === 'house' ? 3.1 : Math.min(b.w, b.d) * 0.34;
-    g.gable(b.x, top, b.z, b.w, b.d, rh, b.ridge, r, { color: b.color, rough: 0.9 });
-    if (b.seed % 3) { const cx = b.x + b.w * 0.28; g.box(cx, top + rh * 0.4, b.z + (b.ridge === 'x' ? 0 : b.d * 0.2), 0.8, rh * 0.9, 0.8, { color: 0x5d3f38 }); }
-  } else if (b.y + b.h < 140) {
-    const t = 0.4; const c = { color: b.style === 'glass' ? 0x2c3338 : 0x6a6a66 };
-    g.box(b.x, top, b.z + b.d / 2 - t / 2, b.w, 0.8, t, c); g.box(b.x, top, b.z - b.d / 2 + t / 2, b.w, 0.8, t, c);
-    g.box(b.x + b.w / 2 - t / 2, top, b.z, t, 0.8, b.d, c); g.box(b.x - b.w / 2 + t / 2, top, b.z, t, 0.8, b.d, c);
-    if (b.w > 9) { g.box(b.x + rng.range(-0.2, 0.2) * b.w, top, b.z + rng.range(-0.2, 0.2) * b.d, 3.4, 2.4, 2.8, { color: 0x7c8182 }); g.cyl(b.x - b.w * 0.25, top, b.z + b.d * 0.2, 0.7, 0.7, 1.3, 8, { color: 0x9a9c9b, metal: 0.6, rough: 0.4 }); }
-    if (top > 55) { g.beam([b.x, top, b.z], [b.x, top + 9, b.z], 0.25, { color: 0x8a8f93 }); g.ball(b.x, top + 9.2, b.z, 0.35, { color: 0xff2a1a, glow: -4 }, 1, 0); }
+// Older records are a box without an outline: work out what every side looks onto.
+function outline(b, city) {
+  if (b.poly) return b;
+  const poly = rect(b.x, b.z, b.w, b.d); const front = b.door === 'n' ? 0 : 2;
+  const walls = poly.map((p, i) => { const q = poly[(i + 1) % 4]; const s = side(p, q); const at = city.surface((p[0] + q[0]) / 2 + s.nx * 2.5, (p[1] + q[1]) / 2 + s.nz * 2.5); return i === front ? 'street' : at === S.BUILDING ? 'party' : at === S.GRASS ? 'back' : 'street'; });
+  return { ...b, poly, walls, front };
+}
+
+// How much light of street lamps (red) and shop windows (green) reaches every spot in town.
+function lampMap(city) {
+  const step = 2; const W = Math.ceil((WORLD.maxX - WORLD.minX) / step); const H = Math.ceil((WORLD.maxZ - WORLD.minZ) / step); const d = new Uint8Array(W * H * 2);
+  const spill = (x, z, r, k, c) => {
+    const i = (x - WORLD.minX) / step - 0.5; const j = (z - WORLD.minZ) / step - 0.5; const n = r / step;
+    for (let b = Math.max(0, Math.ceil(j - n)); b <= Math.min(H - 1, j + n); b++) for (let a = Math.max(0, Math.ceil(i - n)); a <= Math.min(W - 1, i + n); a++) { const q = 1 - ((a - i) ** 2 + (b - j) ** 2) / (n * n); if (q > 0) { const o = (b * W + a) * 2 + c; d[o] = Math.min(255, d[o] + q * q * k); } }
+  };
+  for (const l of city.lamps) spill(l.x + Math.sin(l.yaw) * 1.7, l.z + Math.cos(l.yaw) * 1.7, 17, 150, 0);
+  for (const s of city.signs) spill(s.x + Math.sin(s.yaw) * 2, s.z + Math.cos(s.yaw) * 2, 11, 130, 1);
+  const texture = new THREE.DataTexture(d, W, H, THREE.RGFormat); texture.magFilter = texture.minFilter = THREE.LinearFilter; texture.needsUpdate = true;
+  return { texture, box: new THREE.Vector4(WORLD.minX, WORLD.minZ, 1 / (W * step), 1 / (H * step)) };
+}
+
+// Light that falls through a shop window onto the pavement.
+class Glow extends Iron {
+  pool(f, u0, u1, color) {
+    this.room(4, 6); const y = 0.16 - f.y; const c = wood(color); const out = 4.2;
+    for (const [u, w, a, b] of [[u0 - 1.6, out, -1, 1], [u1 + 1.6, out, 1, 1], [u1, 0.02, 0.8, 0], [u0, 0.02, -0.8, 0]]) { const [x, h, z] = f.at(u, y, w); const q = this.corner(x, h, z, 0, 1, 0); this.run[q / 2] = a; this.run[q / 2 + 1] = b; this.tint[q] = c.r; this.tint[q + 1] = c.g; this.tint[q + 2] = c.b; } this.close(4);
   }
 }
-function shed(g, b, o) {
-  o = { ...o, fac: undefined, rough: 0.6, metal: 0.25 };
-  g.box(b.x, b.y, b.z, b.w, b.h, b.d, o);
-  // Ribbed cladding, a door on each street side and a saw-tooth roof.
-  for (let x = -b.w / 2 + 1; x < b.w / 2; x += 2) for (const s of [-1, 1]) g.box(b.x + x, 0.1, b.z + s * (b.d / 2 + 0.05), 0.18, b.h - 0.3, 0.12, { ...o, shade: 0.8 });
-  for (let z = -b.d / 2 + 1; z < b.d / 2; z += 2) for (const s of [-1, 1]) g.box(b.x + s * (b.w / 2 + 0.05), 0.1, b.z + z, 0.12, b.h - 0.3, 0.18, { ...o, shade: 0.8 });
-  for (const s of [-1, 1]) g.box(b.x, 0.12, b.z + s * (b.d / 2 + 0.12), Math.min(7, b.w * 0.4), Math.min(5, b.h * 0.65), 0.16, { color: 0xb9b4a8, rough: 0.5 });
-  const n = Math.max(2, Math.round(b.w / 9)); const w = b.w / n;
-  for (let k = 0; k < n; k++) {
-    const x0 = b.x - b.w / 2 + k * w; const y = b.y + b.h; const z0 = b.z - b.d / 2; const z1 = b.z + b.d / 2;
-    g.quad([x0, y + 2.4, z1], [x0 + w, y, z1], [x0 + w, y, z0], [x0, y + 2.4, z0], { color: 0x565b5d, rough: 0.5, metal: 0.3 });
-    g.quad([x0, y, z0], [x0, y, z1], [x0, y + 2.4, z1], [x0, y + 2.4, z0], { color: 0xffffff, fac: [2.4, 2.4, 0.9, 0.7], seed: 5 + k }, [[0, 0], [b.d, 0], [b.d, 2.4], [0, 2.4]]);
-    g.tri([x0, y, z1], [x0 + w, y, z1], [x0, y + 2.4, z1], o); g.tri([x0 + w, y, z0], [x0, y, z0], [x0, y + 2.4, z0], o);
+
+// Big shapes per 150 m, small ones per 75 m: those are only drawn from nearby.
+class Town {
+  constructor() { this.far = new Map(); this.near = new Map(); }
+  at(x, z) {
+    const get = (map, size, make) => { const k = `${Math.floor(x / size)},${Math.floor(z / size)}`; if (!map.has(k)) map.set(k, make()); return map.get(k); };
+    return { ...get(this.far, 150, () => ({ walls: new Walls(), big: new Solid() })), ...get(this.near, 75, () => ({ small: new Solid(), iron: new Iron(), glow: new Glow() })) };
   }
+}
+
+export function buildingMeshes(city, solid, q) {
+  const town = new Town(); const signs = city.signs.map((s) => ({ s, used: false }));
+  for (const b of city.buildings.map((r) => outline(r, city))) {
+    const [x, z] = centre(b.poly); const rng = makeRng(b.seed * 7919 + Math.round(x * 13 + z * 7)); const c = town.at(x, z); const hung = signsOn(b, signs); const name = hung.find((h) => h.s.y < 4.1); if (name) { b.front = name.side; b.shop = true; }
+    b.kind = shopOf(name?.s, rng); (STYLE[b.style] ?? block)(c, b, rng);
+    // Names that hang higher than a shop board get one of their own.
+    for (const h of hung) if (h !== name) h.f(c).box(c.big, h.u - h.s.w / 2 - 0.15, h.s.y - b.y - 0.68, 0, h.u + h.s.w / 2 + 0.15, h.s.y - b.y + 0.68, 0.42, wood(0x101214));
+  }
+  const size = q.detail > 0.5 ? 1024 : 512; const fabrics = new Fabrics(size); const rooms = new Interiors(size / 2); const m = materials(fabrics.texture, rooms.rooms.texture, rooms.shops.texture, lampMap(city));
+  const out = []; const add = (pile, material, near) => { if (!pile.n) return; const o = pile.mesh(material); if (near) { o.userData.near = near; o.layers.set(1); } o.castShadow = !near; o.receiveShadow = pile instanceof Glow === false; out.push(o); };
+  for (const c of town.far.values()) { add(c.walls, m.wall); add(c.big, m.solid); }
+  for (const w of out.filter((o) => o.material === m.wall)) { const o = new THREE.Mesh(w.geometry, m.depth); o.renderOrder = -1; o.layers.set(1); out.push(o); }
+  for (const c of town.near.values()) { add(c.small, m.solid, 90); add(c.iron, m.iron, 160); add(c.glow, m.glow, 140); }
+  // The pictures are painted when the first building is about to be drawn, because that takes a renderer.
+  let done = false; const develop = (r, scene, camera) => { if (done) return; done = true; const t = r.getRenderTarget(); together(r, new Map(out.map((o) => [o.material, o.geometry])), camera, scene); fabrics.paint(r); rooms.paint(r); r.setRenderTarget(t); };
+  for (const o of out) o.onBeforeRender = develop;
+  return out;
+}
+
+// Signs that hang in front of a wall of this building.
+function signsOn(b, signs) {
+  const out = []; const n = b.poly.length;
+  b.poly.forEach((p, i) => { const s = side(p, b.poly[(i + 1) % n]); for (const e of signs) { if (e.used) continue; const dx = e.s.x - p[0]; const dz = e.s.z - p[1]; const w = dx * s.nx + dz * s.nz; if (w < 0.2 || w > 0.6) continue; const t = dx * s.ux + dz * s.uz; if (t < 0 || t > s.len || e.s.y < b.y || e.s.y > b.y + b.h) continue; e.used = true; out.push({ s: e.s, side: i, u: s.len - t, f: (c) => new Face(c, p, b.poly[(i + 1) % n], b.y, b.h) }); } });
+  return out;
 }
