@@ -13,7 +13,7 @@ import { makeRng } from '../core/util.js';
 // The part of town with canals.
 function reach(city) { const g = city.blocks.filter((b) => b.kind === 'gracht'); return [Math.min(...g.map((b) => b.x0)), Math.min(...g.map((b) => b.z0)), Math.max(...g.map((b) => b.x1)), Math.min(-140, Math.max(...g.map((b) => b.z1)))]; }
 // Meshes with userData.near are only drawn when the camera is that close to them, those with userData.far when it is farther away than that.
-// art: the painters of the paving, the houses and the waves. hand: called for everything that is ready, so that its shaders can be translated while the rest is
+// art: the painters of the paving, the houses, the trees and the waves. hand: called for everything that is ready, so that its shaders can be translated while the rest is
 // being built. Goes in steps: each yields how far the start is and what comes next.
 export function* buildCityMeshes(city, solid, q, art, hand) {
   const root = new THREE.Group(); const add = (...list) => { for (const o of list) { root.add(o); hand(o); } };
@@ -22,7 +22,7 @@ export function* buildCityMeshes(city, solid, q, art, hand) {
 
   yield [0.2, 'Laying the streets, brick by brick']; const pave = art.paving(); const ground = buildGround(city, pave); add(ground);
   yield [0.28, 'Leaning the houses against each other']; add(...buildingMeshes(houses(city), solid, q, art.houses()));
-  yield [0.42, 'Watering the trees']; add(...treeMeshes(city, solid, q, { renderer: art.renderer, stain: pave.stain }));
+  yield [0.42, 'Watering the trees']; add(...treeMeshes(city, solid, q, { green: art.green, stain: pave.stain }));
   yield [0.5, 'Mooring the boats'];
   for (const c of city.containers) container(ch.at(c.x, c.z), c);
   for (const f of city.fences) fence(ch.at((f.x0 + f.x1) / 2, (f.z0 + f.z1) / 2), f);
