@@ -10,7 +10,7 @@ const LAYOUT = {
 };
 
 // Corners and triangles in typed arrays that grow.
-export class Pile {
+class Pile {
   constructor(kind) {
     this.layout = LAYOUT[kind]; this.n = 0; this.m = 0; this.cap = 512; this.index = new Uint32Array(1024);
     for (const k in this.layout) this[k] = new this.layout[k][1](this.cap * this.layout[k][0]);

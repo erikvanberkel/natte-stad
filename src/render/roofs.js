@@ -5,10 +5,17 @@ import { centre, inset, inside, side } from '../world/shape.js';
 import { IRON, LEAD, STEEL, chimney, stone, wood } from './parts.js';
 
 const { BRICK, CONCRETE, FELT, GRAVEL, OLD, PLAIN, SLATE, STEEL: RIBBED, TILES } = CLOTH;
-export const TILE = [0x9a4a30, 0x8a4430, 0xa85a3a, 0x3c3f44, 0x4a4540, 0x7a3c2c].map((c) => skin(c, TILES, 0.8));
+export const TILE = [0x8e5340, 0x7e4a3a, 0x9a6048, 0x3c3f44, 0x4a4540, 0x70443a].map((c) => skin(c, TILES, 0.8));
 export const SLATES = [0x4a5058, 0x3f454c, 0x565a5e].map((c) => skin(c, SLATE, 0.6));
 const RED = skin(0xff3a2a, PLAIN, 0.4, 0, -5);
 const at = ([x, z], y) => [x, y, z];
+
+// Moves the sides in like inset(), but lets a cut-off corner disappear on the way.
+export function shrink(poly, d) {
+  const q = inset(poly, d); const n = poly.length; if (q || n < 5) return q; const S = poly.map((p, i) => side(p, poly[(i + 1) % n])); const k = S.reduce((m, s, i) => (s.len < S[m].len ? i : m), 0);
+  const a = S[(k + n - 1) % n]; const b = S[(k + 1) % n]; const det = a.ux * b.uz - a.uz * b.ux; if (Math.abs(det) < 0.1) return null;
+  const [p, e] = [poly[k], poly[(k + 1) % n]]; const t = ((e[0] - p[0]) * b.uz - (e[1] - p[1]) * b.ux) / det; return shrink([[p[0] + a.ux * t, p[1] + a.uz * t], ...Array.from({ length: n - 2 }, (_, i) => poly[(k + 2 + i) % n])], d);
+}
 
 // Slopes that rise from every side of an outline until they meet, or until they have risen by most.
 export function hip(o, poly, y, pitch, s, most = Infinity) {
@@ -35,8 +42,12 @@ export function ridge(c, b, first, pitch, s, o = {}) {
   const dx = M[1][0] - M[0][0]; const dz = M[1][1] - M[0][1]; const l = Math.hypot(dx, dz);
   return { rise, pitch: rise / ((S[1].len + S[3].len) / 4), M, ux: dx / l, uz: dz / l, len: l, y: y + rise };
 }
-// The wall under the end of such a roof, with a small window when somebody can see it.
-export function endWall(f, rise, look, window) { const L = f.len; f.shape([[0, f.h], [L, f.h], [L / 2, f.h + rise]], window ? { ...look, w: 0.8, h: 1.1, across: 2, up: 1, transom: 0.62, above: 2, lift: 0, eaves: 0 } : { ...look, w: 0, eaves: 0 }, L / 2 - 1.2, f.h + 0.3, L / 2 + 1.2, f.h + Math.min(rise * 0.75, 2.4)); }
+// The wall under the end of such a roof, with a small window when somebody can see it, and one more above that when there is room.
+export function endWall(f, rise, look, window) {
+  const a = f.len / 2; const plain = { ...look, w: 0, eaves: 0 }; const one = { ...look, w: 0.8, h: 1.1, across: 2, up: 1, transom: 0.62, above: 2, lift: 0, eaves: 0, single: true }; const y = f.h;
+  const cut = window && rise > 4 ? 2.5 : rise; const s = (a * cut) / rise; const lower = cut < rise ? [[f.len - s, y + cut], [s, y + cut]] : [[a, y + rise]];
+  f.shape([[0, y], [f.len, y], ...lower], window ? one : plain, a - 1.2, y + 0.3, a + 1.2, y + Math.min(rise * 0.75, 2.4)); if (cut < rise) f.shape([[s, y + cut], [f.len - s, y + cut], [a, y + rise]], { ...one, w: 0.55, h: 0.72, transom: 0 }, a - 0.8, y + cut, a + 0.8, y + cut + 1.1);
+}
 
 // A steep lower part all round except against neighbours, and a nearly flat top.
 export function mansard(c, b, slate, h = 2.7, look) {
@@ -58,7 +69,7 @@ export function flat(c, b, look, o = {}) {
 
 // Lift housing, machinery, vents, skylights and aerials on a flat roof.
 export function clutter(c, b, roof, rng, { lift = false, machines = 0, chimneys = 0, rail = false, solar = false } = {}) {
-  const { poly, y } = roof; const zone = inset(poly, 1.3); if (!zone) return; const q = b.poly.map((p, i) => side(p, b.poly[(i + 1) % b.poly.length])).sort((a, d) => d.len - a.len)[0]; const { ux, uz } = q; const [mx, mz] = centre(poly); const used = [];
+  const { poly, y } = roof; const zone = shrink(poly, 1.3); if (!zone) return; const q = b.poly.map((p, i) => side(p, b.poly[(i + 1) % b.poly.length])).sort((a, d) => d.len - a.len)[0]; const { ux, uz } = q; const [mx, mz] = centre(poly); const used = [];
   const place = (r) => { for (let k = 0; k < 14; k++) { const s = rng.range(-0.5, 0.5) * q.len; const t = rng.range(-9, 9); const x = mx + ux * s - uz * t; const z = mz + uz * s + ux * t; if (inside(zone, x, z) && used.every(([a, d, e]) => Math.hypot(a - x, d - z) > e + r)) { used.push([x, z, r]); return Face.stand(c, x, z, y, ux, uz); } } return null; };
   const o = c.big; const paint = skin(0x8f9492, PLAIN, 0.7); let g;
   if (lift) { used.push([mx, mz, 2.6]); g = Face.stand(c, mx, mz, y, ux, uz); const s = skin(rng.pick([0x8a8d8a, 0x9c968a, 0x6f7476]), CONCRETE, 0.9); g.box(o, -2, 0, -1.6, 2, 2.9, 1.6, s, BOTTOM, 0.7); g.box(o, -2.15, 2.9, -1.75, 2.15, 3.06, 1.75, stone(0x7c7f7e), 0, 0.8); g.box(o, -1.4, 0.05, 1.6, -0.5, 2.05, 1.63, wood(0x4a5a5e)); for (let i = 0; i < 6; i++) g.box(c.small, 0.3, 0.9 + i * 0.2, 1.6, 1.6, 1.02 + i * 0.2, 1.68, paint); mast(g, 1.4, 3.06, 1, rng.range(2.5, 5), rng); }
@@ -70,7 +81,7 @@ export function clutter(c, b, roof, rng, { lift = false, machines = 0, chimneys 
   if (rail) poly.forEach((p, i) => { const n = poly[(i + 1) % poly.length]; c.iron.sheet(p[0], y + 0.5, p[1], n[0], y + 0.5, n[1], 0.95, STEEL, 3); });
 }
 // An aerial with its little cross bars.
-export function mast(g, u, v, w, h, rng) { const o = g.c.big; g.post(o, u, v, w, 0.025, 0.018, h, 4, STEEL, false); for (let i = 0; i < 4; i++) { const k = h * (0.62 + i * 0.1); const l = 0.55 - i * 0.09; g.box(o, u - l, v + k, w - 0.01, u + l, v + k + 0.02, w + 0.01, STEEL, 0); } if (rng.chance(0.4)) { g.post(g.c.small, u + 0.05, v + h * 0.4, w + 0.12, 0.32, 0.05, 0.12, 9, skin(0xd8dad8, PLAIN, 0.5)); } }
+function mast(g, u, v, w, h, rng) { const o = g.c.big; g.post(o, u, v, w, 0.025, 0.018, h, 4, STEEL, false); for (let i = 0; i < 4; i++) { const k = h * (0.62 + i * 0.1); const l = 0.55 - i * 0.09; g.box(o, u - l, v + k, w - 0.01, u + l, v + k + 0.02, w + 0.01, STEEL, 0); } if (rng.chance(0.4)) { g.post(g.c.small, u + 0.05, v + h * 0.4, w + 0.12, 0.32, 0.05, 0.12, 9, skin(0xd8dad8, PLAIN, 0.5)); } }
 export function beacon(g, v, h) { const o = g.c.big; g.post(o, 0, v, 0, 0.16, 0.05, h, 6, STEEL); g.box(o, -0.12, v + h, -0.12, 0.12, v + h + 0.24, 0.12, RED, 0); g.box(o, -0.1, v + h * 0.55, -0.1, 0.1, v + h * 0.55 + 0.18, 0.1, RED, 0); }
 
 // Strips with a steep glazed side and a sloping one.
@@ -85,4 +96,3 @@ export function saw(c, b, metal) {
     strip.forEach((p, k) => { const d = strip[(k + 1) % strip.length]; const a = hgt(p); const e = hgt(d); if (a - y < 0.13 && e - y < 0.13) return; const s = side(p, d); const high = Math.min(a, e) - y > rise * 0.9; c.big.poly([at(d, y - 0.02), at(p, y - 0.02), at(p, a), at(d, e)], high && s.len > 2 ? pane : wall); if (high && s.len > 2) { const f = new Face(c, p, d, y, 0); for (let u = 0; u <= f.len + 0.01; u += f.len / Math.round(f.len / 1.3)) f.box(c.big, u - 0.04, 0.1, 0, u + 0.04, rise + 0.1, 0.06, frame, BACK | TOP | BOTTOM); f.box(c.big, 0, rise + 0.02, -0.1, f.len, rise + 0.2, 0.14, frame, BACK, 0.7); f.box(c.big, 0, 0, 0, f.len, 0.2, 0.1, frame, BACK); } });
   }
 }
-export { BRICK, FELT, IRON, LEAD, STEEL, TOP };

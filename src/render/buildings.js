@@ -1,45 +1,41 @@
 // Houses, towers and sheds: from outlines on the ground to meshes.
 import * as THREE from 'three';
 import { Face, Iron, Solid, Walls } from './mason.js';
-import { Fabrics, together } from './fabrics.js';
-import { Interiors } from './interiors.js';
+import { fabrics } from './fabrics.js';
+import { interiors } from './interiors.js';
+import { adverts } from './adverts.js';
 import { materials } from './facade.js';
 import { block, canal, house } from './houses.js';
 import { apartments, offices, podium, shed, tower } from './blocks.js';
 import { shopOf } from './shopfronts.js';
 import { wood } from './parts.js';
-import { centre, rect, side } from '../world/shape.js';
-import { S, WORLD } from '../world/layout.js';
+import { centre, inside, rect, side } from '../world/shape.js';
+import { S } from '../world/layout.js';
 import { makeRng } from '../core/util.js';
 
 const STYLE = { canal, brick: block, house, flat: apartments, concrete: offices, glass: tower, plinth: podium, shed };
 
 // Older records are a box without an outline: work out what every side looks onto.
 function outline(b, city) {
-  if (b.poly) return b;
+  if (b.poly) return tidy(b);
   const poly = rect(b.x, b.z, b.w, b.d); const front = b.door === 'n' ? 0 : 2;
   const walls = poly.map((p, i) => { const q = poly[(i + 1) % 4]; const s = side(p, q); const at = city.surface((p[0] + q[0]) / 2 + s.nx * 2.5, (p[1] + q[1]) / 2 + s.nz * 2.5); return i === front ? 'street' : at === S.BUILDING ? 'party' : at === S.GRASS ? 'back' : 'street'; });
   return { ...b, poly, walls, front };
 }
 
-// How much light of street lamps (red) and shop windows (green) reaches every spot in town.
-function lampMap(city) {
-  const step = 2; const W = Math.ceil((WORLD.maxX - WORLD.minX) / step); const H = Math.ceil((WORLD.maxZ - WORLD.minZ) / step); const d = new Uint8Array(W * H * 2);
-  const spill = (x, z, r, k, c) => {
-    const i = (x - WORLD.minX) / step - 0.5; const j = (z - WORLD.minZ) / step - 0.5; const n = r / step;
-    for (let b = Math.max(0, Math.ceil(j - n)); b <= Math.min(H - 1, j + n); b++) for (let a = Math.max(0, Math.ceil(i - n)); a <= Math.min(W - 1, i + n); a++) { const q = 1 - ((a - i) ** 2 + (b - j) ** 2) / (n * n); if (q > 0) { const o = (b * W + a) * 2 + c; d[o] = Math.min(255, d[o] + q * q * k); } }
-  };
-  for (const l of city.lamps) spill(l.x + Math.sin(l.yaw) * 1.7, l.z + Math.cos(l.yaw) * 1.7, 17, 150, 0);
-  for (const s of city.signs) spill(s.x + Math.sin(s.yaw) * 2, s.z + Math.cos(s.yaw) * 2, 11, 130, 1);
-  const texture = new THREE.DataTexture(d, W, H, THREE.RGFormat); texture.magFilter = texture.minFilter = THREE.LinearFilter; texture.needsUpdate = true;
-  return { texture, box: new THREE.Vector4(WORLD.minX, WORLD.minZ, 1 / (W * step), 1 / (H * step)) };
+// Nothing fits on a wall shorter than a metre: a corner that is cut off by so little becomes a sharp one.
+function tidy(b) {
+  const n = b.poly.length; const keep = b.poly.map((p, i) => i === b.front || side(p, b.poly[(i + 1) % n]).len > 1); const o = { ...b, poly: [], walls: [] };
+  b.poly.forEach((p, i) => { if (!keep[i]) return; const j = (i + n - 1) % n; const q = b.poly[j]; if (i === b.front) o.front = o.poly.length; o.poly.push(keep[j] ? p : [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]); o.walls.push(b.walls[i]); });
+  return o;
 }
 
-// Light that falls through a shop window onto the pavement.
+// The light of a lantern on the wall behind it.
 class Glow extends Iron {
-  pool(f, u0, u1, color) {
-    this.room(4, 6); const y = 0.16 - f.y; const c = wood(color); const out = 4.2;
-    for (const [u, w, a, b] of [[u0 - 1.6, out, -1, 1], [u1 + 1.6, out, 1, 1], [u1, 0.02, 0.8, 0], [u0, 0.02, -0.8, 0]]) { const [x, h, z] = f.at(u, y, w); const q = this.corner(x, h, z, 0, 1, 0); this.run[q / 2] = a; this.run[q / 2 + 1] = b; this.tint[q] = c.r; this.tint[q + 1] = c.g; this.tint[q + 2] = c.b; } this.close(4);
+  // r: how far it reaches to all sides, but not past the end of the wall; up: how much of that above the middle; out: distance from the wall.
+  halo(f, u, v, r, color, out = 0.15, up = 1) {
+    this.room(4, 6); const c = wood(color); const a0 = Math.max(-1, -u / r); const a1 = Math.min(1, (f.len - u) / r);
+    for (const [a, b] of [[a0, -1], [a1, -1], [a1, up], [a0, up]]) { const q = this.corner(...f.at(u + a * r, v + b * r, out), 0, 1, 0); this.run[q / 2] = a; this.run[q / 2 + 1] = b; this.tint[q] = c.r; this.tint[q + 1] = c.g; this.tint[q + 2] = c.b; } this.close(4);
   }
 }
 
@@ -48,27 +44,49 @@ class Town {
   constructor() { this.far = new Map(); this.near = new Map(); }
   at(x, z) {
     const get = (map, size, make) => { const k = `${Math.floor(x / size)},${Math.floor(z / size)}`; if (!map.has(k)) map.set(k, make()); return map.get(k); };
-    return { ...get(this.far, 150, () => ({ walls: new Walls(), big: new Solid() })), ...get(this.near, 75, () => ({ small: new Solid(), iron: new Iron(), glow: new Glow() })) };
+    return { ...get(this.far, 150, () => ({ walls: new Walls(), big: new Solid(), paint: new Iron() })), ...get(this.near, 75, () => ({ small: new Solid(), iron: new Iron(), glow: new Glow() })) };
   }
 }
 
-export function buildingMeshes(city, solid, q) {
-  const town = new Town(); const signs = city.signs.map((s) => ({ s, used: false }));
-  for (const b of city.buildings.map((r) => outline(r, city))) {
-    const [x, z] = centre(b.poly); const rng = makeRng(b.seed * 7919 + Math.round(x * 13 + z * 7)); const c = town.at(x, z); const hung = signsOn(b, signs); const name = hung.find((h) => h.s.y < 4.1); if (name) { b.front = name.side; b.shop = true; }
-    b.kind = shopOf(name?.s, rng); (STYLE[b.style] ?? block)(c, b, rng);
+// What is painted once: bricks and tiles, the rooms behind the windows and adverts. Returns the function that does it; see painter.js.
+export function pictures(renderer, q) {
+  const size = q.detail > 0.5 ? 1024 : 512; const cloth = fabrics(renderer, size); const rooms = interiors(renderer, size / 2);
+  return () => ({ cloth: cloth(), ...rooms(), paint: adverts(size) });
+}
+
+// art: what the function above gives.
+export function buildingMeshes(city, solid, q, art) {
+  const town = new Town(); const signs = city.signs.map((s) => ({ s, used: false })); const all = city.buildings.map((r) => outline(r, city)); stack(all); overlook(all);
+  for (const b of all) {
+    const [x, z] = centre(b.poly); const [x0, z0] = centre(b.root.poly); const rng = makeRng(b.root.seed * 7919 + Math.round(x0 * 13 + z0 * 7)); const c = town.at(x, z); const hung = signsOn(b, signs); const name = hung.find((h) => h.s.y < 4.1); if (name) { b.front = name.side; b.shop = true; }
+    b.kind = { ...shopOf((name ?? hung[0])?.s, rng), named: name ? Math.min(name.s.w, name.s.text.length * 0.46 + 0.6) : 0 }; (STYLE[b.style] ?? block)(c, b, rng);
     // Names that hang higher than a shop board get one of their own.
     for (const h of hung) if (h !== name) h.f(c).box(c.big, h.u - h.s.w / 2 - 0.15, h.s.y - b.y - 0.68, 0, h.u + h.s.w / 2 + 0.15, h.s.y - b.y + 0.68, 0.42, wood(0x101214));
   }
-  const size = q.detail > 0.5 ? 1024 : 512; const fabrics = new Fabrics(size); const rooms = new Interiors(size / 2); const m = materials(fabrics.texture, rooms.rooms.texture, rooms.shops.texture, lampMap(city));
-  const out = []; const add = (pile, material, near) => { if (!pile.n) return; const o = pile.mesh(material); if (near) { o.userData.near = near; o.layers.set(1); } o.castShadow = !near; o.receiveShadow = pile instanceof Glow === false; out.push(o); };
-  for (const c of town.far.values()) { add(c.walls, m.wall); add(c.big, m.solid); }
-  for (const w of out.filter((o) => o.material === m.wall)) { const o = new THREE.Mesh(w.geometry, m.depth); o.renderOrder = -1; o.layers.set(1); out.push(o); }
+  const m = materials(art); const out = []; const add = (pile, material, near) => { if (!pile.n) return; const o = pile.mesh(material); if (near) { o.userData.near = near; o.layers.set(1); } o.castShadow = !near; o.receiveShadow = pile instanceof Glow === false; out.push(o); };
+  for (const c of town.far.values()) { add(c.walls, m.wall); add(c.big, m.solid); add(c.paint, m.iron, 450); }
+  // Solid parts go before the walls, which take more work and are often behind them.
+  for (const o of out) if (o.material === m.solid) o.renderOrder = -0.5;
+  for (const w of out.filter((o) => o.material === m.wall)) { const o = new THREE.Mesh(w.geometry, m.depth); o.renderOrder = -1; out.push(o); }
   for (const c of town.near.values()) { add(c.small, m.solid, 90); add(c.iron, m.iron, 160); add(c.glow, m.glow, 140); }
-  // The pictures are painted when the first building is about to be drawn, because that takes a renderer.
-  let done = false; const develop = (r, scene, camera) => { if (done) return; done = true; const t = r.getRenderTarget(); together(r, new Map(out.map((o) => [o.material, o.geometry])), camera, scene); fabrics.paint(r); rooms.paint(r); r.setRenderTarget(t); };
-  for (const o of out) o.onBeforeRender = develop;
   return out;
+}
+
+// High buildings are made of parts that stand on each other: they look alike, and only the last one ends in a crown.
+function stack(all) {
+  for (const b of all) {
+    b.root = b; if (b.y < 1) continue; const [x, z] = centre(b.poly); const under = all.find((d) => Math.abs(d.y + d.h - b.y) < 0.1 && inside(d.poly, x, z)); if (!under) continue;
+    under.capped = true; if (under.style === b.style) b.root = under.root;
+  }
+}
+
+// High walls against a lower neighbour: from what height they rise above its roof.
+function overlook(all) {
+  const low = all.filter((d) => d.y < 1).map((d) => [d, ...centre(d.poly)]);
+  for (const b of all) if ((b.style === 'brick' || b.style === 'canal') && b.h > 12) b.free = b.walls.map((w, i) => {
+    const p = b.poly[i]; const q = b.poly[(i + 1) % b.poly.length]; const s = side(p, q); if (w !== 'party' || s.len < 5) return Infinity;
+    const x = (p[0] + q[0]) / 2 + s.nx; const z = (p[1] + q[1]) / 2 + s.nz; const [d] = low.find(([d, a, c]) => d !== b && Math.hypot(a - x, c - z) < 30 && inside(d.poly, x, z)) ?? []; return d ? d.h + (d.roof === 'flat' ? 1 : 5) : 2.6;
+  });
 }
 
 // Signs that hang in front of a wall of this building.

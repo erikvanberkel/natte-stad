@@ -2,8 +2,8 @@
 // walls and roofs only look them up, so they stay calm at a distance.
 // In every picture: red is how light it is (half is average), green and blue are the slope of the surface, alpha marks joints and dirt.
 import * as THREE from 'three';
-import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { NOISE } from './materials.js';
+import { paint, painter } from './painter.js';
 
 const LIST = [ // name, metres across, metres up
   ['PLAIN', 2, 2], ['PLASTER', 3, 3], ['BRICK', 2.64, 2.5], ['OLD', 2.64, 2.48], ['CONCRETE', 3, 3], ['STONE', 2.4, 2.4], ['STEEL', 2, 4], ['TILES', 2.2, 2.04],
@@ -15,16 +15,16 @@ export const SPANS = `const vec2 SPAN[${LIST.length}] = vec2[](${LIST.map((l) =>
 
 // Each paints brightness, height in metres and joints. r(i): a random number per tile, pn and fb: noise that repeats after n cells.
 const BRICKS = (old) => `
-  vec2 n = vec2(12., 40.); p += (vec2(pn(p, vec2(90.)), pn(p + .5, vec2(70.))) - .5) * ${old ? '.003' : '.0012'};
+  vec2 n = vec2(12., 40.); p += (vec2(pn(p, vec2(90.)), pn(p + .5, vec2(70.))) - .5) * ${old ? '.0018' : '.0012'};
   vec2 g = fract(p) * n; float row = floor(g.y), wide = 1.; ${old ? 'if (mod(row, 2.) > .5) { g.x = g.x * 2. + .5; wide = 2.; } else g.x += step(1.5, mod(row, 4.)) * .5;' : 'g.x += mod(row, 2.) * .5;'}
   vec2 id = vec2(mod(floor(g.x), n.x * wide), row), f = fract(g), e = min(f, 1. - f) * s / n / vec2(wide, 1.);
-  float edge = smoothstep(.0028, ${old ? '.0088' : '.0068'}, min(e.x, e.y)), grain = fb(p, vec2(60.)) - .5, b = r(id + 17.);
+  float edge = smoothstep(.0024, ${old ? '.0072' : '.0066'}, min(e.x, e.y)), grain = fb(p, vec2(60.)) - .5, b = r(id + 17.);
   light = mix(.5 + grain * .3, .5 + (r(id + 3.) - .5) * ${old ? '.3' : '.2'} - step(.9, b) * ${old ? '.16' : '.1'} + step(.94, r(id + 31.)) * .1 + grain * .22, edge);
   high = edge * (.005 + b * .0022) + grain * .0024; mark = 1. - edge;`;
 const PAINT = {
   PLAIN: 'light += (fb(p, vec2(7.)) - .5) * .07;',
   PLASTER: `float a = fb(p, vec2(5.)), b = fb(p + .3, vec2(60.)); light += (a - .5) * .1 + (b - .5) * .11; high = b * .0046;
-    mark = smoothstep(.0035, .0, abs(fb(p + .2, vec2(3.)) - .5)) * smoothstep(.55, .75, a + .1); light -= mark * .12;`,
+    mark = smoothstep(.0013, .0, abs(q.x - .3 - (fb(vec2(q.y, .2), vec2(3., 1.)) - .5) * .5)) * smoothstep(.5, .7, pn(vec2(q.y, .6), vec2(4., 1.))); light -= mark * .12;`,
   BRICK: BRICKS(false), OLD: BRICKS(true),
   CONCRETE: `float b = fb(p, vec2(40.)), h = r(floor(q * 46.) + 5.); mark = smoothstep(.16, .06, length(fract(q * 46.) - .3 - .4 * vec2(h, fract(h * 7.)))) * step(.6, fract(h * 13.));
     light += (fb(p, vec2(3.)) - .5) * .16 + (b - .5) * .12 - mark * .1; high = b * .0016 - mark * .003;`,
@@ -49,18 +49,16 @@ const PAINT = {
   WEATHER: `light = clamp((fb(p, vec2(5., 4.)) - .5) * 1.7 + .5, 0., 1.); high = clamp((pn(p, vec2(150., 3.)) * .6 + pn(p + .4, vec2(60., 5.)) * .4 - .5) * 1.8 + .5, 0., 1.); mark = clamp((fb(p + .6, vec2(17., 12.)) - .5) * 2. + .5, 0., 1.);`,
 };
 
-const VERTEX = 'varying vec2 u; void main(){ u = uv; gl_Position = vec4(position.xy, 0., 1.); }';
-export const flat = (fragmentShader, uniforms = {}) => new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, toneMapped: false, uniforms, vertexShader: VERTEX, fragmentShader });
-const painter = ([name, w, h]) => flat(`varying vec2 u; ${NOISE}
+const pattern = (name, w, h) => `varying vec2 vUv; ${NOISE}
   float r(vec2 i) { return h12(i); }
   float pn(vec2 p, vec2 n) { p = fract(p) * n; vec2 i = floor(p), f = p - i; f = f*f*(3.-2.*f); vec4 a = vec4(i, mod(i + 1., n)) + n.xyxy; return mix(mix(h12(a.xy), h12(a.zy), f.x), mix(h12(a.xw), h12(a.zw), f.x), f.y); }
   float fb(vec2 p, vec2 n) { float s = 0., k = .52; for (int i = 0; i < 4; i++) { s += pn(p, n) * k; p += .37; n *= 2.; k *= .52; } return s; }
-  void main() { const vec2 s = vec2(${w.toFixed(2)}, ${h.toFixed(2)}); vec2 p = u, q = u; float light = .5, high = 0., mark = 0.; ${PAINT[name]} gl_FragColor = vec4(light, high, mark, 1.); }`);
+  void main() { const vec2 s = vec2(${w.toFixed(2)}, ${h.toFixed(2)}); vec2 p = vUv, q = vUv; float light = .5, high = 0., mark = 0.; ${PAINT[name]} gl_FragColor = vec4(light, high, mark, 1.); }`;
 // Turns heights into slopes. The weather has none and is copied.
-const develop = () => flat(`varying vec2 u; uniform sampler2D raw; uniform vec2 span; void main() { ivec2 n = textureSize(raw, 0), i = ivec2(u * vec2(n)); vec4 a = texelFetch(raw, i, 0);
+const SLOPES = `varying vec2 vUv; uniform sampler2D raw; uniform vec2 span; void main() { ivec2 n = textureSize(raw, 0), i = ivec2(vUv * vec2(n)); vec4 a = texelFetch(raw, i, 0);
   if (span.x < 0.) { gl_FragColor = a; return; }
   vec2 d = -vec2(texelFetch(raw, ivec2((i.x + 1) % n.x, i.y), 0).g - a.g, texelFetch(raw, ivec2(i.x, (i.y + 1) % n.y), 0).g - a.g) / (span / vec2(n)); d /= sqrt(1. + dot(d, d));
-  gl_FragColor = vec4(clamp(a.r, 0., 1.), (d * 127. + 128.) / 255., clamp(a.b, 0., 1.)); }`, { raw: { value: null }, span: { value: new THREE.Vector2() } });
+  gl_FragColor = vec4(clamp(a.r, 0., 1.), (d * 127. + 128.) / 255., clamp(a.b, 0., 1.)); }`;
 
 // A stack of pictures the graphics card can paint on.
 export function stack(w, h, layers, anisotropy = 1, wrap = THREE.ClampToEdgeWrapping) {
@@ -68,20 +66,9 @@ export function stack(w, h, layers, anisotropy = 1, wrap = THREE.ClampToEdgeWrap
   t.texture.mipmapsAutoUpdate = false; return t;
 }
 
-// Starts compiling programs without waiting for one of them, so that they are made side by side: [material, geometry].
-export function together(renderer, list, camera, scene) { const all = new THREE.Group(); for (const [m, g] of list) all.add(new THREE.Mesh(g, m)); renderer.compile(all, camera, scene); }
-
-export class Fabrics {
-  constructor(size) { this.size = size; this.target = stack(size, size, LIST.length, 8, THREE.RepeatWrapping); this.texture = this.target.texture; }
-  paint(renderer) {
-    const raw = new THREE.WebGLRenderTarget(this.size, this.size, { depthBuffer: false, type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
-    const quad = new FullScreenQuad(); const painters = LIST.map(painter); const last = develop(); last.uniforms.raw.value = raw.texture;
-    // A program also depends on which attributes there are: a plane without normals is what the quad draws with.
-    renderer.setRenderTarget(raw); const like = new THREE.PlaneGeometry().deleteAttribute('normal'); together(renderer, [...painters, last].map((m) => [m, like]), new THREE.Camera());
-    LIST.forEach(([name, w, h], k) => {
-      quad.material = painters[k]; renderer.setRenderTarget(raw); quad.render(renderer);
-      last.uniforms.span.value.set(name === 'WEATHER' ? -1 : w, h); quad.material = last; this.texture.mipmapsAutoUpdate = k === LIST.length - 1; renderer.setRenderTarget(this.target, k); quad.render(renderer);
-    });
-    for (const m of [...painters, last, quad, raw]) m.dispose();
-  }
+// Returns the function that paints them, size pixels each, and gives the stack. First the heights, then their slopes.
+export function fabrics(renderer, size) {
+  const all = stack(size, size, LIST.length, 8, THREE.RepeatWrapping); const raw = new THREE.WebGLRenderTarget(size, size, { depthBuffer: false, type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+  const work = painter(renderer, LIST.flatMap(([name, w, h], k) => [[paint(pattern(name, w, h)), raw], [paint(SLOPES, { raw: { value: raw.texture }, span: { value: new THREE.Vector2(name === 'WEATHER' ? -1 : w, h) } }), all, k]]));
+  return () => { work(); raw.dispose(); return all.texture; };
 }

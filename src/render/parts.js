@@ -1,6 +1,6 @@
 // Ornaments for house fronts: mouldings, doors, steps, balconies, bay windows, turrets, dormers, chimneys.
 // Positions are on a Face: u to the right, v up, w towards the street.
-import { BACK, BOTTOM, FRONT, Face, LEFT, RIGHT, TOP, skin } from './mason.js';
+import { BACK, BOTTOM, Face, TOP, skin } from './mason.js';
 import { CLOTH } from './fabrics.js';
 import { TAU } from '../core/util.js';
 
@@ -9,16 +9,16 @@ export const IRON = skin(0x14171a, PLAIN, 0.45, 0.5);
 export const STEEL = skin(0x9aa0a4, PLAIN, 0.35, 0.8);
 export const LEAD = skin(0x6d7478, ZINC, 0.5, 0.4);
 const PIPE = skin(0x60625f, PLAIN, 0.6);
-export const BULB = skin(0xffcf90, PLAIN, 0.4, 0, -2.2);
+const BULB = skin(0xffcf90, PLAIN, 0.4, 0, -2.2);
 export const wood = (c) => skin(c, PLAIN, 0.42);
 export const stone = (c) => skin(c, PLAIN, 0.85);
 export const tint = (hex, k) => [16, 8, 0].reduce((s, b) => s + (Math.min(255, Math.max(0, Math.round(((hex >> b) & 255) * k))) << b), 0);
 export const blend = (a, b, t) => [16, 8, 0].reduce((s, k) => s + (Math.round(((a >> k) & 255) * (1 - t) + ((b >> k) & 255) * t) << k), 0);
 
-// A storey, or several alike: one look for every bay from left to right. Equal neighbours share a patch.
+// A storey, or several alike: one look for every bay from left to right. Equal neighbours share a patch. Only the top one is in the shade of the eaves.
 export function storey(f, v0, v1, looks, rows = 1, u0 = 0, u1 = f.len) {
-  const cw = (u1 - u0) / looks.length;
-  for (let i = 0, j; i < looks.length; i = j) { j = i + 1; while (j < looks.length && looks[j] === looks[i]) j++; f.patch(u0 + i * cw, v0, u0 + j * cw, v1, looks[i], j - i, rows); }
+  const cw = (u1 - u0) / looks.length; const open = v1 < f.h - 0.1 ? { eaves: 0 } : null;
+  for (let i = 0, j; i < looks.length; i = j) { j = i + 1; while (j < looks.length && looks[j] === looks[i]) j++; f.patch(u0 + i * cw, v0, u0 + j * cw, v1, { ...looks[i], ...open }, j - i, rows); }
 }
 export const blank = (look) => ({ ...look, w: 0 });
 // Places a window with its lower edge at foot in a bay h high.
@@ -73,7 +73,7 @@ export function balcony(f, u0, u1, v, out, s, pattern, rail = IRON, brackets = t
 export function bay(f, u, v0, v1, w, out, look, rows, s, roof = LEAD) {
   const { big } = f.c; const a = w / 2; const k = out * 0.75; const foot = (g) => [[u + a + g, 0], [u + a - k + g * 0.6, out + g], [u - a + k - g * 0.6, out + g], [u - a - g, 0]]; const P = foot(0);
   for (let i = 0; i < 3; i++) { const p = f.at(P[i][0], v0, P[i][1]); const q = f.at(P[i + 1][0], v0, P[i + 1][1]); const g = new Face(f.c, [p[0], p[2]], [q[0], q[2]], p[1], v1 - v0); const wide = i === 1; g.patch(0, 0, g.len, g.h, { ...look, w: g.len - (wide ? 0.34 : 0.28), h: (v1 - v0) / rows - 1.02, lift: 0.14, across: wide ? 2 : 1, above: wide ? 2 : 1, sill: false, lintel: 0, rise: 0, deep: 0.08, share: 1 }, 1, rows); }
-  for (let i = 0; i < 3; i++) { const [b, c] = P[i]; const [d, e] = P[i + 1]; f.poly(big, [[u + (d - u) * 0.55, v0 - 0.62, e * 0.1], [u + (b - u) * 0.55, v0 - 0.62, c * 0.1], [b, v0, c], [d, v0, e]], s, 0.6); }
+  for (let i = 0; i < 3; i++) { const [b, c] = P[i]; const [d, e] = P[i + 1]; f.poly(big, [[u + (d - u) * 0.55, v0 - 0.62, e * 0.1], [u + (b - u) * 0.55, v0 - 0.62, c * 0.1], [b, v0, c], [d, v0, e]], wood(0xb8ae9c), 0.7); }
   const h = (v1 - v0) / rows; for (let i = 0; i < rows; i++) f.prism(big, foot(0.04), v0 + i * h - 0.02, v0 + i * h + 0.14, s, false, 0.8);
   f.prism(big, foot(0.06), v1 - 0.12, v1 + 0.06, s, false, 0.7); f.prism(big, foot(0.16), v1 + 0.06, v1 + 0.18, s, false, 0.6);
   const R = foot(0.1); const T = [[u + a * 0.7, 0], [u + a * 0.45, out * 0.35], [u - a * 0.45, out * 0.35], [u - a * 0.7, 0]]; for (let i = 0; i < 3; i++) f.poly(big, [[R[i + 1][0], v1 + 0.18, R[i + 1][1]], [R[i][0], v1 + 0.18, R[i][1]], [T[i][0], v1 + 0.62, T[i][1]], [T[i + 1][0], v1 + 0.62, T[i + 1][1]]], roof); f.poly(big, [...T].reverse().map(([x, z]) => [x, v1 + 0.62, z]), roof);
@@ -105,21 +105,23 @@ export function chimney(c, x, z, y, h, ux, uz, s, w = 0.9, d = 0.55) {
   const g = Face.stand(c, x, z, y, ux, uz); const o = c.big; g.box(o, -w / 2, 0, -d / 2, w / 2, h, d / 2, s, TOP | BOTTOM, 0.8); g.box(o, -w / 2 - 0.06, h, -d / 2 - 0.06, w / 2 + 0.06, h + 0.12, d / 2 + 0.06, stone(0xa39c8c), 0, 0.8);
   const n = Math.round(w / 0.42); for (let i = 0; i < n; i++) g.post(o, -w / 2 + ((i + 0.5) / n) * w, h + 0.12, 0, 0.12, 0.09, 0.34, 7, skin(i % 2 ? 0x7a4a36 : 0x8f5a40, PLAIN, 0.9));
 }
-export const downpipe = (f, u, v0, v1, s = PIPE) => { f.post(f.c.small, u, v0, 0.07, 0.036, 0.036, v1 - v0, 5, s, false); f.box(f.c.small, u - 0.08, v1 - 0.2, 0, u + 0.08, v1, 0.15, s, BACK | BOTTOM); };
+export const downpipe = (f, u, v0, v1, s = PIPE, w = 0) => { f.post(f.c.small, u, v0, w + 0.07, 0.036, 0.036, v1 - v0, 5, s, false); f.box(f.c.small, u - 0.08, v1 - 0.2, 0, u + 0.08, v1, w + 0.15, s, BACK | BOTTOM); };
+// A lamp in a ceiling: a disc that faces down.
+export function downlight(f, u, v, w, warm = 0xffe4bc) { for (const [r, s] of [[0.13, STEEL], [0.1, skin(warm, PLAIN, 0.4, 0, -3)]]) f.poly(f.c.big, [0, 1, 2, 3, 4, 5, 6, 7].map((i) => [u + Math.cos((i / 8) * TAU) * r, v - 0.02 + r * 0.1, w + Math.sin((i / 8) * TAU) * r]), s); }
 export const gutter = (f, v, out, s, u0 = 0, u1 = f.len) => f.box(f.c.big, u0, v - 0.16, out - 0.17, u1, v, out, s, 0, 0.7);
 // Four slanted sides, r0 wide below and r1 above.
-function taper(f, u, w, v0, v1, r0, r1, s) { const P = (r, v) => [[u - r, v, w + r], [u + r, v, w + r], [u + r, v, w - r], [u - r, v, w - r]]; const A = P(r0, v0); const B = P(r1, v1); for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; f.poly(f.c.small, [A[i], A[j], B[j], B[i]], s); } }
-export function lantern(f, u, v, out = 0.22) { const o = f.c.small; f.box(o, u - 0.02, v + 0.07, 0, u + 0.02, v + 0.11, out, IRON, BACK | BOTTOM); f.box(o, u - 0.04, v - 0.06, 0, u + 0.04, v + 0.16, 0.02, IRON); taper(f, u, out, v - 0.24, v - 0.02, 0.05, 0.085, BULB); taper(f, u, out, v - 0.02, v + 0.08, 0.11, 0.025, IRON); taper(f, u, out, v - 0.28, v - 0.24, 0.02, 0.055, IRON); }
+function taper(f, u, w, v0, v1, r0, r1, s, o = f.c.small) { const P = (r, v) => [[u - r, v, w + r], [u + r, v, w + r], [u + r, v, w - r], [u - r, v, w - r]]; const A = P(r0, v0); const B = P(r1, v1); for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; f.poly(o, [A[i], A[j], B[j], B[i]], s); } }
+// A lantern also lights the wall behind it, and its glass is big enough to be seen in a wet street.
+export function lantern(f, u, v, out = 0.22) { const o = f.c.small; f.c.glow.halo(f, u, v - 0.12, 1.5, 0xffb060); f.box(o, u - 0.02, v + 0.07, 0, u + 0.02, v + 0.11, out, IRON, BACK | BOTTOM); f.box(o, u - 0.04, v - 0.06, 0, u + 0.04, v + 0.16, 0.02, IRON); taper(f, u, out, v - 0.24, v - 0.02, 0.05, 0.085, BULB, f.c.big); taper(f, u, out, v - 0.02, v + 0.08, 0.11, 0.025, IRON); taper(f, u, out, v - 0.28, v - 0.24, 0.02, 0.055, IRON); }
 export function shutters(f, u, v, w, h, s) { for (const k of [-1, 1]) { const a = u + k * (w / 2 + 0.05); const b = a + k * w * 0.48; f.box(f.c.big, Math.min(a, b), v, 0, Math.max(a, b), v + h, 0.06, s, BACK, 0.85); f.box(f.c.small, Math.min(a, b) + 0.05, v + h * 0.2, 0.06, Math.max(a, b) - 0.05, v + h * 0.24, 0.08, IRON); f.box(f.c.small, Math.min(a, b) + 0.05, v + h * 0.76, 0.06, Math.max(a, b) - 0.05, v + h * 0.8, 0.08, IRON); } }
 // Plants are drawn on a few crossing sheets by the iron material.
 const BLOOMS = [0xb83a46, 0xd0a030, 0xcfc8d0, 0x9a4fa8, 0xc8602c].map((c) => skin(c, PLAIN, 0.75));
 export function bush(f, u, v, w, len, h, rng) {
   const s = rng.pick(BLOOMS); f.rail([u - len / 2, v - 0.04, w - 0.06], [u + len / 2, v - 0.04, w + 0.06], h, s, 6); if (len > 0.7) f.rail([u - len / 2, v - 0.04, w + 0.07], [u + len / 2, v - 0.04, w - 0.05], h * 0.9, s, 6);
-  const n = Math.max(1, Math.round(len / 0.5)); const d = Math.min(0.2, h * 0.45); for (let i = 0; i < n; i++) { const x = u + ((i + 0.5) / n - 0.5) * len * 0.8; f.rail([x - 0.06, v - 0.04, w - d], [x + 0.06, v - 0.04, w + d], h * 0.92, s, 6); }
+  const n = Math.max(1, Math.round(len / 0.5)); const d = Math.min(0.18, h * 0.42); for (let i = 0; i < n; i++) { const x = u + ((i + 0.5) / n - 0.5) * len * 0.8; f.rail([x - 0.06, v - 0.04, w - d], [x + 0.06, v - 0.04, w + d], h * 0.92, s, 6); }
 }
 export function planter(f, u, w, rng, v = 0, out = 0.5, h = 0.45) { f.box(f.c.small, u - w / 2, v, out - 0.36, u + w / 2, v + h, out, stone(rng.pick([0x4a4e50, 0x7a5a42, 0x9a948a, 0x33403a])), BOTTOM, 0.7); bush(f, u, v + h, out - 0.18, w * 1.1, rng.range(0.32, 0.6), rng); }
 export const ivy = (f, u0, u1, h, rng) => f.rail([u0, 0, 0.05], [u1, 0, 0.05], h, rng.pick([skin(0x7a2f22, PLAIN, 0.7), skin(0x3f5a24, PLAIN, 0.7), skin(0x8a5a2a, PLAIN, 0.7)]), 7);
 const PAINTS = [0x1c1e20, 0x1c1e20, 0x1f3a5a, 0x7a2a22, 0x2f5a4a, 0xb0a890, 0x5a4a7a].map((c) => skin(c, PLAIN, 0.35, 0));
 // A bicycle against the wall, its saddle and handlebars sticking out a little.
 export function bicycle(f, u, v, rng) { const dir = rng.chance(0.5) ? 1 : -1; const s = rng.pick(PAINTS); const w = 0.3; const X = (x) => u + dir * (x - 0.94); const a = [X(0), v, w]; const b = [X(1.88), v, w + 0.02]; f.c.iron.sheet(...f.at(...a), ...f.at(...b), 1.12, s, 8); f.box(f.c.small, Math.min(X(0.7), X(0.94)), v + 0.88, w - 0.07, Math.max(X(0.7), X(0.94)), v + 0.95, w + 0.08, skin(0x2a1c14, PLAIN, 0.6), 0); f.box(f.c.small, X(1.14) - 0.02, v + 1.03, w - 0.26, X(1.14) + 0.02, v + 1.06, w + 0.26, skin(0x2a2c2e, PLAIN, 0.4, 0.5), 0); }
-export { BACK, BOTTOM, FRONT, LEFT, RIGHT, SLATE, STONE, TILES, TOP, WOOD };
