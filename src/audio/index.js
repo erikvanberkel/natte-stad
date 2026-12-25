@@ -8,10 +8,10 @@ import { ENGINES, REVS, engineLoop, engineMix, engineRate, engineSpeed, rpmAt } 
 import { Radio, STATIONS } from './radio.js';
 import { LOOPS, SOUNDS } from './samples.js';
 import { enclosure, hear, waterside } from './space.js';
-import { CAST, speech, stranger, utter } from './voice.js';
+import { FRAMES, lips, unpack } from './voice.js';
 
 export { STATIONS };
-const RATE = 32000; const SPEECH = 24000;
+const RATE = 32000;
 const WHO = { Sjaan: 'S', Rinus: 'R', Fenna: 'F', Kees: 'K', 'Van Weelde': 'W' };
 const FRONT = new Set(['ui', 'coin', 'collect', 'clear', 'heat', 'win', 'lose']); // for you, not from the street
 // How far things carry: metres at half strength, metres until gone.
@@ -39,12 +39,12 @@ function makeKit() {
   const want = (key, make) => todo.push([key, () => make(seed(key))]);
   const effect = (n) => { for (let k = 0; k < SOUNDS[n].n; k++) want(`${n} ${k}`, (r) => SOUNDS[n].make(RATE, r)); };
   const engine = (kind) => { for (const load of [0, 1]) REVS.forEach((_, i) => want(`engine ${kind} ${load} ${i}`, () => engineLoop(kind, i, load, RATE))); };
-  const player = (n) => { for (const k of BAND[n].notes ?? [null]) want(k === null ? n : `${n} ${k}`, (r) => BAND[n].make(RATE, r, k)); };
+  const player = (n) => { if (BAND[n].make) for (const k of BAND[n].notes ?? [null]) want(k === null ? n : `${n} ${k}`, (r) => BAND[n].make(RATE, r, k)); };
   const rest = (all, first) => [...first, ...all.filter((n) => !first.includes(n))];
   const [first, ...bands] = [['rhodes', 'upright', 'vibes', 'kick', 'brush', 'hat', 'dust', 'rim'], ...rest(Object.keys(BAND), [])]; const [own, ...engines] = rest(Object.keys(ENGINES), ['three']);
   const loop = (n) => want(n, (r) => LOOPS[n].make(RATE, r));
   SLOW.forEach(loop); effect('ui'); first.forEach(player); engine(own); rest(Object.keys(SOUNDS), ['ui', 'step', 'door', 'start']).slice(1).forEach(effect);
-  Object.keys(LOOPS).filter((n) => !SLOW.includes(n)).forEach(loop); want('voices', () => Object.keys(CAST).forEach((who) => speech('Good morning.', who, SPEECH))); engines.forEach(engine); bands.filter((n) => !first.includes(n)).forEach(player);
+  Object.keys(LOOPS).filter((n) => !SLOW.includes(n)).forEach(loop); engines.forEach(engine); bands.filter((n) => !first.includes(n)).forEach(player);
   return { raw, todo };
 }
 
@@ -87,15 +87,13 @@ class Engine {
   stop() { const end = this.c.currentTime + 0.4; for (const p of this.parts) { p.gain.to(0, 0.06); p.s.stop(end); } this.revs.stop(end); }
 }
 
-// Someone talking. Working out what it sounds like takes a few milliseconds; those are spread over the first frames.
+// Someone talking. The recording is unpacked first, which takes a moment, but not of the picture's time.
 class Voice {
-  constructor(a, text, who, gain, h, out) { Object.assign(this, { a, gain, h, out, work: utter(text, who, SPEECH), b: null, s: null, said: 0, from: 0 }); }
-  think(end) {
-    let r; do r = this.work.next(); while (!r.done && performance.now() < end);
-    if (r.done) { this.work = null; this.b = this.a.c.createBuffer(1, r.value.length, SPEECH); this.b.copyToChannel(r.value, 0); }
-  }
+  constructor(a, who, text, gain, h, out, body) { Object.assign(this, { a, gain, h, out, body, b: null, s: null, said: 0, from: 0, mute: false }); unpack(a.c, who, text, (b) => { this.b = b; this.mute = !b; }); }
   get time() { return this.said + (this.s ? Math.max(0, this.a.c.currentTime - this.from) : 0); }
-  get over() { return !!this.b && this.time >= this.b.duration; }
+  get over() { return this.mute || (!!this.b && this.time >= this.b.duration); }
+  // How far the mouth is open, 0 to 1.
+  get mouth() { if (!this.s) return 0; this.lips ??= lips(this.b.getChannelData(0), this.b.sampleRate); const at = this.time * FRAMES; const i = Math.floor(at); const [a = 0, b = 0] = [this.lips[i], this.lips[i + 1]]; return a + (b - a) * (at - i); }
   // Starts, or carries on where it was interrupted.
   talk() {
     if (this.s || !this.b || this.over) return; const from = this.from = this.a.c.currentTime + 0.02; const s = this.s = this.a.once(this.b, this.gain, this.h, this.out, from, 1, this.said); s.name = 'speech';
@@ -107,7 +105,7 @@ class Voice {
 export class Audio {
   constructor(kit = makeKit()) {
     this.kit = kit; this.Context = globalThis.AudioContext ?? globalThis.webkitAudioContext; this.c = null; this.station = 0; this.vol = { master: 0.8, music: 0.6 };
-    this.ear = { x: 0, y: 1.6, z: 0, yaw: 0, vx: 0, vz: 0 }; this.last = {}; this.bufs = new Map(); this.beds = {}; this.pools = {}; this.walls = new WeakMap(); this.feet = new WeakMap(); this.wait = {}; this.line = null; this.own = null; this.crank = 0; this.soot = 0; this.around = 0; this.water = 0; this.voices = [];
+    this.ear = { x: 0, y: 1.6, z: 0, yaw: 0, vx: 0, vz: 0 }; this.last = {}; this.bufs = new Map(); this.beds = {}; this.pools = {}; this.walls = new WeakMap(); this.feet = new WeakMap(); this.wait = {}; this.line = null; this.voice = null; this.own = null; this.crank = 0; this.soot = 0; this.around = 0; this.water = 0; this.voices = [];
   }
   // Works out more sounds for so many milliseconds. True while there is more to do.
   prepare(ms) { const { raw, todo } = this.kit; const end = performance.now() + ms; while (todo.length && performance.now() < end) { const [key, make] = todo.shift(); raw.set(key, make()); } return todo.length > 0; }
@@ -129,7 +127,7 @@ export class Audio {
     this.front = bus(1, this.mix); this.talk = bus(1, this.mix); this.music = bus(1, this.mix);
     const echo = c.createConvolver(); echo.buffer = this.street(); this.send = c.createGain(); this.send.gain.value = 0; this.world.connect(this.send).connect(echo).connect(this.mix);
     this.knobs = { master: new Knob(c, this.master.gain), world: new Knob(c, this.world.gain), air: new Knob(c, this.air.gain), pane: new Knob(c, this.pane.frequency), send: new Knob(c, this.send.gain), talk: new Knob(c, this.talk.gain) };
-    this.radio = new Radio(c, this.music, (key) => this.buf(key));
+    this.radio = new Radio(c, this.music, (key) => (key === 'shout' ? this.shout() : this.buf(key))); this.shout();
   }
   // The answer of a street to a clap: first the houses across the road, then all the others at once.
   street() {
@@ -146,6 +144,8 @@ export class Audio {
     let b = this.bufs.get(key); if (b) return b; const x = this.kit.raw.get(key); if (!x) return null;
     const all = Array.isArray(x) ? x : [x]; b = this.c.createBuffer(all.length, all[0].length, rate); all.forEach((d, i) => b.copyToChannel(d, i)); this.bufs.set(key, b); return b;
   }
+  // Rinus, for the loudest of the songs. Asked again later if the recordings are not in yet.
+  shout() { const { bufs } = this; if (!bufs.has('shout')) { bufs.set('shout', null); unpack(this.c, 'R', 'Harder!', (b) => { if (b) bufs.set('shout', b); else bufs.delete('shout'); }); } return bufs.get('shout'); }
   setVolume(master, music) { this.vol = { master, music }; if (this.c) this.knobs.master.to(master); }
 
   // One sound, now. at: { x, z } in the world, or null for right here.
@@ -168,14 +168,16 @@ export class Audio {
   mumble(person, text) {
     if (!this.live) return; const officer = person.role === 'officer' || person.role === 'guard';
     const h = hear(this.ear, { x: person.x, y: person.y + 1.6, z: person.z, near: officer ? 12 : 8, far: 45, hidden: this.shut(person.x, person.z) ? 1 : 0 }); if (h.gain < 0.03 || this.voices.filter((v) => v !== this.voice).length > 1) return;
-    this.say(text, stranger(person.id), DESK.call * h.gain, h, this.world);
+    this.say(person.look.voice, text, DESK.call * h.gain, h, this.world, person);
   }
-  say(text, who, gain, h, out) { const v = new Voice(this, text, who, gain, h, out); this.voices.push(v); return v; }
+  say(who, text, gain, h, out, body) { const v = new Voice(this, who, text, gain, h, out, body); this.voices.push(v); return v; }
+  // How far somebody's mouth is open, 0 to 1; null for whoever is not saying anything.
+  mouth(p) { const v = this.voice?.body === p ? this.voice : this.voices.find((o) => o.body === p); return !v || v.mute ? null : v.mouth; }
   // You are suddenly somewhere else. Only the story comes along.
   moved() { for (const v of this.voices) if (v !== this.voice) v.hush(); this.voices = this.voices.filter((v) => v === this.voice); }
   // While the game is paused everybody holds their tongue, and afterwards they finish their sentence.
   talking(playing) {
-    const end = performance.now() + 2; for (const v of this.voices) { if (v.work && performance.now() < end) v.think(end); if (playing) v.talk(); else v.hush(); }
+    for (const v of this.voices) if (playing) v.talk(); else v.hush();
     this.voices = this.voices.filter((v) => !v.over);
   }
   // The line on screen. Whoever is not standing there is on the phone.
@@ -185,7 +187,7 @@ export class Audio {
     const p = this.game.player; const body = key === 'S' ? p : this.game.peds.find((o) => o.name === line.who && Math.hypot(o.x - p.x, o.z - p.z) < 25);
     const h = body ? { ...HERE, pan: hear(this.ear, { ...body, y: 1.6 }).pan * 0.5 } : HERE; let out = this.talk;
     if (!body && key !== 'K') { out = c.createBiquadFilter(); out.type = 'highpass'; out.frequency.value = 480; const top = c.createBiquadFilter(); top.type = 'lowpass'; top.frequency.value = 2900; out.connect(top).connect(this.talk); }
-    this.voice = this.say(line.text, key, DESK.line, h, out);
+    this.voice = this.say(key, line.text, DESK.line, h, out, body);
   }
 
   // ---------------------------------------------------------------- things that go on

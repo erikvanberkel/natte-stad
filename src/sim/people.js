@@ -6,7 +6,7 @@ import { WATER_Y, S } from '../world/layout.js';
 const COATS = [0x2f3b46, 0x6b2f33, 0x39543f, 0xb08a3c, 0x7c8388, 0x22262a, 0xa85a3a, 0x3c5f80, 0x59406b, 0xd8d2c4, 0x1f5a56];
 const PANTS = [0x22282e, 0x2f3f55, 0x4a4238, 0x1b1d20, 0x585d60];
 const SKIN = [0xf0c8a4, 0xd9a47a, 0xb67c50, 0x8a5a38, 0x5f3d28, 0xf5d8bd];
-const HAIR = [0x2a1d14, 0x6b4a2a, 0xc49a52, 0x14100e, 0x8c8c8c, 0xa5512a, 0xe2d6bd];
+const GREY = 0x8c8c8c; const HAIR = [0x2a1d14, 0x6b4a2a, 0xc49a52, 0x14100e, GREY, 0xa5512a, 0xe2d6bd];
 const BROLLY = [0xc8372d, 0x1f6f8b, 0xf2b632, 0x22282e, 0x3f7d4e, 0xe07aa0, 0xeae6da, 0x5a3f7a];
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
@@ -20,6 +20,17 @@ export const LINES = {
   officer: ['Come along, please!', 'Stop! In a calm manner!', 'That is a fine. That is also a fine!', 'I have a form for this!', 'Halt! I am wearing the wrong shoes!'],
   guard: ['Restricted area!', 'You got a visitor badge?', 'Kees said no humans!'],
 };
+// Whose voices there are, and what each of them has recorded. Capitals belong to the story.
+const STREET = ['bump', 'hit', 'flee', 'jack', 'bike', 'idle']; const FORCE = ['officer', 'hit', 'jack']; const GATE = ['guard', 'hit'];
+export const VOICES = {
+  student: STREET, nurse: STREET, trader: STREET, granny: STREET, lad: STREET, clerk: STREET, docker: STREET, grandpa: STREET,
+  sergeant: FORCE, constable: FORCE, rookie: FORCE, porter: GATE, watch: GATE, R: ['bump', 'hit'], F: ['bump', 'hit'], W: ['bump', 'hit'],
+};
+const WOMEN = new Set(['student', 'nurse', 'trader', 'granny', 'constable', 'watch', 'F']);
+const CASTING = { ped: [['student', 'nurse', 'trader'], ['lad', 'clerk', 'docker']], officer: [['constable'], ['sergeant', 'sergeant', 'rookie']], guard: [['watch'], ['porter']] };
+// A voice that goes with the rest of somebody.
+function casting(role, hair) { const man = Math.random() < (role === 'ped' ? 0.5 : 0.65); return role === 'ped' && hair === GREY ? (man ? 'grandpa' : 'granny') : pick(CASTING[role][+man]); }
+export const isMan = (look) => !WOMEN.has(look.voice);
 
 let nextId = 1;
 export class Person {
@@ -44,6 +55,7 @@ export class Person {
       : role === 'guard'
         ? { coat: 0x23292e, pants: 0x23292e, skin: pick(SKIN), hair: pick(HAIR), hat: 'helmet', hatColor: 0x3ce0ff }
         : { coat: pick(COATS), pants: pick(PANTS), skin: pick(SKIN), hair: pick(HAIR), hat: Math.random() < 0.25 ? 'beanie' : null, hatColor: pick(COATS), brolly: Math.random() < 0.55 ? pick(BROLLY) : null, scale: 0.92 + Math.random() * 0.16 };
+    if (role in CASTING) this.look.voice = casting(role, this.look.hair);
     this.sayCool = 0;
     this.stuck = 0;
   }
@@ -109,7 +121,7 @@ export function knock(p, vx, vz, up, secs, game) {
 }
 
 export function say(p, kind, game, chance = 1) {
-  if (p.sayCool > 0 || Math.random() > chance) return;
+  if (p.sayCool > 0 || Math.random() > chance || !VOICES[p.look.voice].includes(kind)) return;
   p.sayCool = 5 + Math.random() * 5;
   game.fx.say(p, pick(LINES[kind]));
 }

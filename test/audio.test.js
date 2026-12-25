@@ -3,7 +3,12 @@ import assert from 'node:assert/strict';
 import { ENGINES, REVS, TURNS, engineLoop, engineMix, engineRate, engineSpeed, rpmAt } from '../src/audio/engines.js';
 import { readFileSync, readdirSync } from 'node:fs';
 import { SOUNDS, LOOPS } from '../src/audio/samples.js';
-import { speech, utter, CAST } from '../src/audio/voice.js';
+import { FRAMES, lips } from '../src/audio/voice.js';
+import '../dist/voices.js';
+import { script } from '../voices/lines.mjs';
+import { pack } from '../voices/pack.mjs';
+import { TAKES } from '../src/sim/takes.js';
+import { isMan, LINES, Person, VOICES } from '../src/sim/people.js';
 import { hear, enclosure, waterside } from '../src/audio/space.js';
 import { BAND, reach } from '../src/audio/band.js';
 import { Radio, STATIONS, notes, score } from '../src/audio/radio.js';
@@ -154,33 +159,28 @@ test('the siren goes up and down between two clear notes', () => {
 });
 
 // ---------------------------------------------------------------- voices
-const LINE = 'I only came out for milk!';
+// Lines that the tests let people say.
+const RINUS = { who: 'Rinus', text: 'I might have something for you. Transport. Slightly greasy. Nobody asks what is in a drum if it smells bad enough.' };
+const line = (o = {}) => ({ ...RINUS, t: 9, ...o }); const shouting = (o = {}) => ({ id: 1, y: 0, role: 'officer', look: { voice: 'sergeant' }, ...o });
 
-test('everyone speaks at their own pitch', () => {
-  for (const [who, c] of Object.entries(CAST)) {
-    const f = pitch(speech(LINE, who, RATE), RATE, 60, 500);
-    assert.ok(f > c.pitch * 0.8 && f < c.pitch * 1.3, `${who} speaks at ${f.toFixed(0)} Hz, should be near ${c.pitch}`);
-  }
+test('every line in the game has been recorded, and the game has the newest recordings', () => {
+  const { sound, takes, missing } = pack(); assert.deepEqual(missing, []); assert.deepEqual(TAKES, takes, 'run npm run build'); assert.deepEqual(globalThis.VOICES, sound, 'run npm run build');
+  assert.ok(script().length > 400, `${script().length} lines`); // or the list itself has gone blind
 });
 
-test('speech lasts as long as the words, within reason, and never clips', () => {
-  const short = speech('Oi.', 'S', RATE); const long = speech('That is a fine. That is also a fine! I have a form for this!', 'S', RATE);
-  assert.ok(short.length / RATE > 0.15 && short.length / RATE < 0.7, `${(short.length / RATE).toFixed(2)} s`);
-  assert.ok(long.length / RATE > 2 && long.length / RATE < 5, `${(long.length / RATE).toFixed(2)} s`);
-  for (const x of [short, long]) assert.ok(peak(x) <= 1 && x.every(Number.isFinite) && Math.abs(x[0]) < 0.01 && Math.abs(x.at(-1)) < 0.01);
-  for (const odd of ['', '...', '€20', '???', 'Ó, één ijsje']) assert.ok(speech(odd, 'S', RATE).every(Number.isFinite), odd);
+test('nobody drawls and nobody gabbles', () => {
+  for (const { who, text } of script()) { const t = TAKES[who][text]; assert.ok(t > 0.3 && t < 1.3 + text.length * 0.115 && t > text.length * 0.034, `${who} takes ${t} s to say "${text}"`); }
 });
 
-test('working out a line can be spread over many frames', () => {
-  const text = 'This is going to take me quite a while to explain, so sit down and have some coffee.';
-  const work = utter(text, 'R', 24000); let at = 0; let most = 0; let r; while (!(r = work.next()).done) { most = Math.max(most, r.value - at); at = r.value; }
-  assert.ok(most < 0.3 * 24000, `${(most / 24000).toFixed(2)} s in one go`); assert.deepEqual(r.value, speech(text, 'R', 24000));
+test('people have a voice that suits them, and only say what it has recorded', () => {
+  const met = new Set(); for (let k = 0; k < 600; k++) for (const role of ['ped', 'officer', 'guard']) { const { look } = new Person(0, 0, role); met.add(look.voice); if (role === 'ped') assert.equal(look.hair === 0x8c8c8c, ['granny', 'grandpa'].includes(look.voice)); assert.equal(typeof isMan(look), 'boolean'); }
+  assert.deepEqual([...met].sort(), Object.keys(VOICES).filter((v) => v.length > 1).sort());
+  for (const [who, kinds] of Object.entries(VOICES)) for (const kind of kinds) for (const text of LINES[kind]) assert.ok(TAKES[who]?.[text], `${who}: ${text}`);
 });
 
-test('different words sound different, the same words the same', () => {
-  const [a, b, c] = ['Nice weather for ducks.', 'Nice weather for ducks.', 'Eight euros for a coffee.'].map((t) => speech(t, 'F', RATE));
-  assert.deepEqual(a, b);
-  assert.notEqual(a.length, c.length);
+test('a mouth opens for loud sounds and closes in between', () => {
+  const x = new Float32Array(48000); for (let i = 12000; i < 24000; i++) x[i] = Math.sin(i * 0.05) * 0.4; const m = lips(x, 48000);
+  assert.equal(m.length, FRAMES); assert.ok(m[5] < 0.01 && m[18] > 0.9 && m[40] < 0.01, `${m[5]}, ${m[18]}, ${m[40]}`);
 });
 
 // ---------------------------------------------------------------- hearing
@@ -269,7 +269,7 @@ test('the chase music grows with the heat and goes quiet when nobody sees you', 
 });
 
 test('every note of the band is clean and in tune', () => {
-  for (const [name, i] of Object.entries(BAND)) for (const n of i.notes ?? [null]) {
+  for (const [name, i] of Object.entries(BAND)) if (i.make) for (const n of i.notes ?? [null]) {
     const x = i.make(RATE, makeRng(3), n); const what = `${name} ${n ?? ''}`;
     assert.ok(x.every(Number.isFinite) && peak(x) <= 1 && peak(x) > 0.02 && Math.abs(x[0]) < 0.02 && rms(x.subarray(-32)) < 0.01, what);
     if (n === null || i.loose) continue;
@@ -396,7 +396,7 @@ test('a ring of police cars does not drown out everything else', () => {
 
 test('people do not all talk at once', () => {
   const c = city((g) => { stand(g, 60); alone(g); }); c.run(0.2);
-  for (let k = 0; k < 6; k++) { c.audio.mumble({ id: k, ...lane.at(62, -2 - k), y: 0, role: 'officer' }, 'Stop! Stadswacht!'); c.run(0.1); }
+  for (let k = 0; k < 6; k++) { c.audio.mumble(shouting({ id: k, ...lane.at(62, -2 - k) }), LINES.officer[k % 5]); c.run(0.1); }
   const talking = [...c.ctx.sources].filter((s) => s.name === 'speech').length; assert.ok(talking > 0 && talking <= 2, `${talking} voices`);
 });
 
@@ -429,7 +429,7 @@ test('switching cars switches engines', () => {
 test('a new game leaves nothing of the old one sounding', () => {
   const c = city((g) => { inCar('sport', 0)(g); alone(g); });
   const cop = c.game.addVehicle('wacht', c.game.player.x + 6, c.game.player.z, 0); cop.siren = true; cop.driver = c.game.makeDriver(cop); cop.horn = 9;
-  c.game.story.line = { who: 'Rinus', text: 'This is going to take me quite a while to explain, so sit down.', t: 9 };
+  c.game.story.line = line();
   c.run(2, { my: 1 }); const before = c.ctx.loops().map((s) => s.name); for (const name of ['engine sport', 'engine five', 'siren', 'horn']) assert.ok(before.includes(name), `${name} not heard before`);
   // As main.js does it: the same object, filled with a new story.
   const next = new Game(); next.story.intro = false; next.peace = true; for (const k of Object.keys(c.game)) delete c.game[k]; Object.assign(c.game, next); for (const o of [c.game.population, c.game.police, c.game.story]) o.game = c.game; alone(c.game);
@@ -476,7 +476,7 @@ test('nothing piles up during a long drive', () => {
 });
 
 test('a pause in the middle of a sentence does not swallow the rest of it', () => {
-  const c = city((g) => alone(g)); c.game.story.line = { who: 'Rinus', text: 'This is going to take me quite a while to explain, so sit down and have some coffee.', t: 9 };
+  const c = city((g) => alone(g)); c.game.story.line = line();
   const left = () => Math.max(0, ...[...c.ctx.sources].filter((s) => s.name === 'speech' && c.ctx.level(s) > 0.01).map((s) => s.ends - c.ctx.currentTime));
   c.run(1); const rest = left(); assert.ok(rest > 1, `only ${rest.toFixed(1)} s to go`);
   for (const secs of [0.3, 6]) { c.run(secs, {}, false); assert.equal(left(), 0, 'talks during the pause'); c.run(0.2); } // twice, once for longer than the sentence lasts
@@ -486,8 +486,8 @@ test('a pause in the middle of a sentence does not swallow the rest of it', () =
 
 test('whoever shouts at you does not finish the sentence somewhere else', () => {
   const c = city((g) => { stand(g, 60); alone(g); }); c.run(0.2); const talking = () => [...c.ctx.sources].some((s) => s.name === 'speech' && c.ctx.level(s) > 0.001);
-  c.audio.mumble({ id: 1, ...lane.at(62, -3), y: 0, role: 'ped' }, 'Mind where you are going with that thing, will you, this is a pavement!'); c.run(0.7); assert.ok(talking(), 'nobody shouts');
-  c.game.story.line = { who: 'Rinus', text: 'This is going to take me quite a while to explain, so sit down.', t: 9 }; c.run(0.3); c.run(0.5, {}, false);
+  c.audio.mumble(shouting(lane.at(62, -3)), 'That is a fine. That is also a fine!'); c.run(0.7); assert.ok(talking(), 'nobody shouts');
+  c.game.story.line = line(); c.run(0.3); c.run(0.5, {}, false);
   c.game.teleport(-88, 80); alone(c.game); c.run(0.3); assert.ok(talking(), 'the story stops too'); c.game.story.line = null; c.run(0.5); assert.ok(!talking(), 'still shouting');
 });
 
@@ -496,11 +496,10 @@ test('a wreck crackles for a while after the bang, and no longer', () => {
   c.run(0.5); assert.equal(c.heard('fire').length, 0); c.game.blowUp(c.game.vehicles[0]); c.run(2); assert.equal(c.heard('fire').length, 1, 'burns in silence'); c.run(25); assert.equal(c.heard('fire').length, 0, 'never goes out');
 });
 
-test('the picture never waits for a voice', (t) => {
-  let now = 0; t.mock.method(performance, 'now', () => (now += 0.5)); // each look at the clock takes half a millisecond
-  const c = city((g) => alone(g)); c.run(0.1); c.game.story.line = { who: 'Rinus', text: 'This is going to take me quite a while to explain, so sit down and have some coffee.', t: 9 };
-  let frames = 0; for (; frames < 200 && ![...c.ctx.sources].some((s) => s.name === 'speech'); frames++) { const was = now; c.run(STEP); assert.ok(now - was < 4, `${now - was} ms in one frame`); }
-  assert.ok(frames > 5 && frames < 60, `starts after ${frames} frames`);
+test('a line starts at once, and one that was never recorded does no harm', () => {
+  const c = city((g) => alone(g)); const talks = () => [...c.ctx.sources].some((s) => s.name === 'speech'); c.run(0.1); c.game.story.line = line(); c.run(0.05); assert.ok(talks(), 'waits');
+  c.game.story.line = line({ text: 'Nobody ever said this.' }); c.run(0.5); assert.ok(!talks()); assert.equal(c.audio.voices.length, 0);
+  const tapes = globalThis.VOICES; try { globalThis.VOICES = undefined; c.game.story.line = line(); c.run(0.5); assert.ok(!talks()); globalThis.VOICES = { R: { [RINUS.text]: 'bm90IHNvdW5k' } }; c.game.story.line = line(); c.run(0.5); assert.ok(!talks()); } finally { globalThis.VOICES = tapes; }
 });
 
 test('every line on screen is spoken, and skipping it stops the voice', () => {

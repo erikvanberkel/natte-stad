@@ -32,14 +32,15 @@ Progress is saved in the browser after each chapter and each umbrella you find.
 ```
 npm install
 npm run dev     # rebuilds on change and serves the game locally
-npm run build   # writes dist/natte-stad.js, which index.html loads
+npm run build   # writes dist/natte-stad.js and dist/voices.js, which index.html loads
 npm test
 ```
 
 - `src/world`: the city as plain data (streets, blocks, routes)
 - `src/sim`: the game itself, with no graphics, so it runs in Node
 - `src/render`: Three.js meshes, materials, effects and camera
-- `src/audio`: every engine, effect, voice and song is computed here, then placed around you by the mixer in `index.js`
+- `src/audio`: every engine, effect and song is computed here, then placed around you and the voices by the mixer in `index.js`
+- `voices`: the recorded speech and how it is made; `npm run build` packs it into `dist/voices.js`
 - `test`: includes a bot that plays all six chapters
 
 Add `?debug` to the address to get the running game as `window.NS` in the console.

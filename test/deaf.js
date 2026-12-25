@@ -1,5 +1,7 @@
 // A stand-in for the browser's Web Audio, which Node lacks: it makes no sound, but keeps track of what is connected,
 // what is playing and where every knob is heading.
+import { seconds } from '../voices/pack.mjs';
+
 class Knob {
   constructor(v = 0) { this.value = v; this.log = 0; }
   setTargetAtTime(v, t, k) { if (!Number.isFinite(v) || !Number.isFinite(t) || !(k > 0)) throw new TypeError(`bad knob: ${v}, ${t}, ${k}`); this.value = v; this.log++; return this; }
@@ -20,7 +22,7 @@ class Source extends Node {
 // What a wave shaper does to a quiet sound.
 const slope = (curve) => { const m = curve.length >> 1; return ((curve[m + 1] - curve[m]) * (curve.length - 1)) / 2; };
 export class DeafContext {
-  constructor() { this.currentTime = 0; this.sampleRate = 48000; this.state = 'running'; this.sources = new Set(); this.destination = new Node(this, 'out'); this.made = 0; }
+  constructor() { this.currentTime = 0; this.sampleRate = 48000; this.state = 'running'; this.sources = new Set(); this.destination = new Node(this, 'out'); this.made = 0; this.unpacking = []; }
   resume() { this.state = 'running'; return Promise.resolve(); }
   suspend() { this.state = 'suspended'; return Promise.resolve(); }
   node(kind, knobs, C = Node) { this.made++; return new C(this, kind, knobs); }
@@ -35,8 +37,10 @@ export class DeafContext {
   createOscillator() { return this.node('osc', { frequency: 440, detune: 0 }, Source); }
   createConstantSource() { return this.node('steady', { offset: 1 }, Source); }
   createBuffer(channels, length, sampleRate) { const d = Array.from({ length: channels }, () => new Float32Array(length)); return { length, sampleRate, numberOfChannels: channels, duration: length / sampleRate, copyToChannel: (x, c) => d[c].set(x), getChannelData: (c) => d[c] }; }
+  // A recording is ready a moment later: at the next tick. Its sound is left out, but it is as long as the real one.
+  decodeAudioData(data) { return { then: (done, failed) => { this.unpacking.push(() => { let b; try { b = this.createBuffer(1, Math.round(seconds(Buffer.from(data)) * this.sampleRate), this.sampleRate); b.getChannelData(0).fill(0.1); } catch (e) { failed(e); return; } done(b); }); } }; }
   // Time passes; whatever has ended is let go, as a browser would.
-  tick(dt) { this.currentTime += dt; for (const s of this.sources) if (s.ends <= this.currentTime) { this.sources.delete(s); s.onended?.(); } }
+  tick(dt) { this.currentTime += dt; for (const go of this.unpacking.splice(0)) go(); for (const s of this.sources) if (s.ends <= this.currentTime) { this.sources.delete(s); s.onended?.(); } }
   // The strongest path from a source to the speakers.
   level(src) { const walk = (n, g, depth) => { if (n === this.destination) return g; if (depth > 12 || n instanceof Knob) return 0; let best = 0; for (const o of n.out) { if (o instanceof Knob) continue; best = Math.max(best, walk(o, o.kind === 'gain' ? g * o.gain.value : o.kind === 'shape' ? g * slope(o.curve) : g, depth + 1)); } return best; }; return walk(src, 1, 0); }
   // Where a knob really stands: its own setting plus whatever other nodes feed into it.

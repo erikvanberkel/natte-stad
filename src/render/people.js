@@ -39,26 +39,28 @@ export class PeopleView {
   }
   // Somebody behind a wheel or on a saddle, as a person at that place.
   seated(v) { const s = this.stand; s.look = v.driver.look; s.x = v.x; s.y = v.y; s.z = v.z; s.yaw = v.yaw; return s; }
-  update(game, time, rain, eye, cars) {
+  // mouth: how far somebody's is open, or null for whoever says nothing.
+  update(game, time, rain, eye, cars, mouth = () => null) {
+    const babble = Math.max(0, 0.45 + 0.4 * Math.sin(time * 13) + 0.25 * Math.sin(time * 23.7)); const open = (p, talk) => mouth(p) ?? (talk ? babble : null); // without sound the lips just move
     const me = game.player; const { crowd } = this; const story = game.story.line?.who; const far = (o, up) => Math.hypot(o.x - eye.x, o.y + up - eye.y, o.z - eye.z); this.shade.begin(); crowd.begin();
     for (const p of game.peds) {
       const umbrella = p.look.brolly && rain > 0.25 && p.down <= 0 && p.state !== 'flee' && !p.swim && p.role === 'ped' && !p.name ? p.look.brolly : null; const talk = !!p.name && story === p.name;
-      crowd.show(p, p, p.role, p.name, far(p, 1), { time, rain, umbrella, item: null, talk, glance: glance(p, me, p.name ? 14 : p.role === 'ped' ? 4 : 9), held: p.act > 0 && p.actKind === 'shoot' ? GUN : 0 });
+      crowd.show(p, p, p.role, p.name, far(p, 1), { time, rain, umbrella, item: null, talk, open: open(p, talk), glance: glance(p, me, p.name ? 14 : p.role === 'ped' ? 4 : 9), held: p.act > 0 && p.actKind === 'shoot' ? GUN : 0 });
     }
     for (const v of game.vehicles) {
       if (!v.driver || v.driver === me || !v.alive || !(v.spec.bike ? BIKES : SEATS)[v.type]) continue; const d = far(v, 1); if (!v.spec.bike && d > INSIDE * this.q.detail) continue; const frame = cars.frame(v); if (!frame) continue;
-      crowd.show(v.driver, this.seated(v), v.spec.police ? 'officer' : 'ped', null, d, { time, rain, umbrella: null, item: null, vehicle: v, frame });
+      crowd.show(v.driver, this.seated(v), v.spec.police ? 'officer' : 'ped', null, d, { time, rain, umbrella: null, item: null, open: null, vehicle: v, frame });
     }
-    crowd.end(); this.player(game, time, rain, cars, story); this.shade.end(); this.rows.sent();
+    crowd.end(); this.player(game, time, rain, cars, story, open); this.shade.end(); this.rows.sent();
   }
-  player(game, time, rain, cars, story) {
+  player(game, time, rain, cars, story, open) {
     const p = game.player; const a = this.me; const v = p.vehicle; const L = p.look; const d = this.rows.data; const frame = v ? cars.frame(v) : null; const inside = v && !v.spec.bike; const shown = p.state !== 'crane' && (!v || (frame && v.alive && (inside ? SEATS : BIKES)[v.type])); this.fine.geometry.instanceCount = shown ? 1 : 0; if (!shown) return;
     const umbrella = p.brolly && !inside ? L.brolly : null; const item = v ? null : ITEMS[p.item].id; const talk = story === 'Sjaan' && !!game.cutscene; const up = L.hat === 'hood' && rain && !umbrella && !inside; const other = game.cutscene ? game.peds.find((q) => q.name && (q.name === story || talk)) : null;
     a.braid.rest = up ? BRAIDED.up : BRAIDED.down; a.update(p, { time, umbrella, item, talk, vehicle: v, frame, glance: other ? glance(p, other, 14) : 0 }); a.write(d, 0);
     d[ROW.pick + G.hat] = up ? HOOD_UP : HOOD_DOWN; d[ROW.pick + G.held] = umbrella ? OPEN : item === 'brolly' ? ROLLED : item === 'pijl' ? PIPE : 0;
     paint(d, 0, 0, mix(L.skin, 0xb06a55, 0.32)); paint(d, 0, 1, mix(L.hair, 0x84725f, 0.4)); paint(d, 0, 2, L.coat); paint(d, 0, 4, L.pants); paint(d, 0, 8, L.brolly);
     // How much rain falls on her, the shade of the hood, blinking, whether the coat gives way to the knees; gaze, mouth and smile; eyes, brows and skin.
-    const blink = Math.max(0, 1 - Math.abs(((time * 0.27) % 1) * 40 - 1)); d.set([umbrella || inside ? 0 : 1, up ? 1 : 0, p.down > 1.2 ? 1 : blink, a.kind === 'drive' ? 0 : 1, a.eyes, 0, talk ? Math.max(0, 0.45 + 0.4 * Math.sin(time * 13) + 0.25 * Math.sin(time * 23.7)) : p.act > 0 || p.airborne ? 0.5 : 0, 0.25, 0.16, 0.27, 0.36, 0, 0.0005, 1.05, 0, 0.62, 0.55, 0, 0.9, a.ground], ROW.state); if (!v && !p.swim) this.shade.add(0);
+    const blink = Math.max(0, 1 - Math.abs(((time * 0.27) % 1) * 40 - 1)); d.set([umbrella || inside ? 0 : 1, up ? 1 : 0, p.down > 1.2 ? 1 : blink, a.kind === 'drive' ? 0 : 1, a.eyes, 0, open(p, talk) ?? (p.act > 0 || p.airborne ? 0.5 : 0), 0.25, 0.16, 0.27, 0.36, 0, 0.0005, 1.05, 0, 0.62, 0.55, 0, 0.9, a.ground], ROW.state); if (!v && !p.swim) this.shade.add(0);
   }
 }
 // How far to the left of somebody's nose another person is, if they are close and not behind.

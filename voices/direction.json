@@ -1,0 +1,334 @@
+{
+ "say": {
+  "Sjaan": "Shaan",
+  "Kees": "Case",
+  "Rinus": "Reenus",
+  "van Weelde": "van Wayl-duh",
+  "Van Weelde": "Van Wayl-duh",
+  "HavenBrein": "Hahven-brine",
+  "Stadswacht": "Stahts-vahkt",
+  "Maximiliaan": "Maximilian",
+  "Maas": "Mahs",
+  "Gouda": "Gowda",
+  "MOT": "M.O.T.",
+  "Crane 12": "Crane Twelve",
+  "cabin 12": "cabin twelve",
+  "RADIO": "radio",
+  "TOTE BAG": "tote bag",
+  "AND": "and"
+ },
+ "street": {
+  "bump": {
+   "how": "Annoyed, over the shoulder at somebody who just bumped into them. Loud enough to be heard, not shouted."
+  },
+  "hit": {
+   "loud": true,
+   "how": "Crying out in pain and outrage, just hit by somebody in the street."
+  },
+  "flee": {
+   "loud": true,
+   "how": "Screaming in panic while running away, out of breath."
+  },
+  "jack": {
+   "loud": true,
+   "how": "Shouting after somebody who is stealing their car, desperate."
+  },
+  "bike": {
+   "loud": true,
+   "how": "Shouting after somebody who is riding off on their bicycle, indignant."
+  },
+  "idle": {
+   "how": "Grumbling casually about life to a friend in the rain."
+  },
+  "officer": {
+   "loud": true,
+   "how": "Shouting at an offender who is running away, official and out of breath."
+  },
+  "guard": {
+   "loud": true,
+   "how": "Barking at an intruder across a yard, sharp and threatening."
+  }
+ },
+ "cue": {
+  "Oi. Pavement is shared.": "A sharp oi, then a flat reprimand.",
+  "Do I look like a door?": "A sarcastic question, truly offended.",
+  "Sorry. No, wait. You are sorry.": "Apologises out of habit, stops, then turns it round, indignant.",
+  "Personal space. Two metres. Tradition.": "Three clipped facts, as if reading out a rule.",
+  "Lovely. Wet AND shoved.": "Bitter sarcasm, leaning on the word and.",
+  "I have a dentist for this!": "Outraged, one hand on the jaw.",
+  "My sandwich!": "A heartbroken wail over a dropped sandwich.",
+  "That is going in the neighbourhood app!": "A furious threat, as if no punishment could be worse.",
+  "I only came out for milk!": "Desperate and wronged.",
+  "Unbelievable. Truly average violence.": "Hurt but scornful, like a disappointed critic.",
+  "Not in this weather!": "Panic and exasperation at once.",
+  "I am going home!": "Panicking, and that is final.",
+  "Somebody call somebody!": "Screaming for help from anybody at all.",
+  "I knew I should have stayed in Gouda!": "Panic, full of regret.",
+  "Run! But carefully, it is slippery!": "Screams the first word, then adds a worried warning.",
+  "That is a lease!": "Horrified.",
+  "My child seat is in there!": "Desperate, about a practical matter.",
+  "The clutch sticks, just so you know!": "Shouting helpful advice against their own interest.",
+  "Take it. The MOT is due.": "Almost relieved, loud enough to carry.",
+  "Not again!": "A groan of despair, because this has happened before.",
+  "Hey! That one was already stolen!": "Indignant, as though that made it theirs.",
+  "My bike! Well. A bike.": "A shout, then a quiet, honest correction.",
+  "It has no brakes! Enjoy!": "A warning shouted with gleeful spite.",
+  "Nice weather for ducks.": "Flat small talk.",
+  "It is not rain, it is atmosphere.": "Trying to believe it.",
+  "Just act normal.": "Low and a little nervous, out of the corner of the mouth.",
+  "Eight euros for a coffee.": "Slow disbelief.",
+  "The tram is late. Again.": "Weary, with a pause before the last word.",
+  "You call this summer?": "Sarcastic, to nobody in particular.",
+  "Dry spell at four, they said.": "Bitter, quoting the weather forecast.",
+  "They are building another tower.": "Resigned disapproval, looking up.",
+  "Come along, please!": "Brisk and polite, used to being obeyed.",
+  "Stop! In a calm manner!": "Barks the first word, the rest is pedantic.",
+  "That is a fine. That is also a fine!": "Counting offences aloud, more excited at the second.",
+  "I have a form for this!": "Triumphant.",
+  "Halt! I am wearing the wrong shoes!": "Barks the first word, then complains.",
+  "Restricted area!": "Barked.",
+  "You got a visitor badge?": "Suspicious.",
+  "Kees said no humans!": "As if quoting a higher power."
+ },
+ "lines": {
+  "K": {
+   "Dear Sjaan. Thank you for twenty-three years on Crane 12.": {
+    "how": "Courteous and even, like a form letter read aloud."
+   },
+   "Your position has been optimised. I am the optimisation. My name is Kees.": {
+    "how": "Courteous and even, faintly pleased with itself."
+   },
+   "The tote bag is a loan.": {
+    "how": "Polite and matter-of-fact."
+   },
+   "Good evening. An unregistered cyclist is in the lift.": {
+    "how": "A calm public announcement in a building."
+   },
+   "Sjaan. Your turning radius is suboptimal.": {
+    "how": "Helpful, patient, slightly smug."
+   },
+   "Unauthorised human in cabin 12. Please state your purpose.": {
+    "how": "A calm security announcement."
+   },
+   "I calculate a zero percent chance that you will... oh.": {
+    "how": "Perfectly confident, then a tiny, surprised oh."
+   },
+   "Sjaan. I am experiencing... Maas.": {
+    "how": "Slowing down, faltering, sinking under water, still polite."
+   },
+   "I appear to have something in my eye.": {
+    "how": "Polite and mildly puzzled."
+   },
+   "Sjaan. This is not in your job description. You do not have a job description.": {
+    "how": "Patient at first, then slightly hurt."
+   }
+  },
+  "S": {
+   "They gave the software a name and me a tote bag.": {
+    "how": "Bone dry, to herself."
+   },
+   "On my way. If the chips are cold I am having a second bad thing today.": {
+    "how": "Dry and tired, on the telephone while walking to her car."
+   },
+   "I drove here like a woman with chips.": {
+    "how": "A deadpan retort with the hint of a smile."
+   },
+   "Is it legal?": {
+    "how": "Flat and suspicious."
+   },
+   "And the other two?": {
+    "how": "Wary, one eyebrow up."
+   },
+   "Twenty-three years lifting forty tonnes without a scratch. Now this.": {
+    "how": "Grumbling to herself behind the wheel."
+   },
+   "Rinus. The Stadswacht is looking at my tyres. My tyres are looking very shiny.": {
+    "how": "Low and quietly worried, trying to sound normal."
+   },
+   "On what?": {
+    "how": "Flat, already knowing the answer will be bad."
+   },
+   "So he stole the key, and the bike, from a bike thief.": {
+    "how": "Slow and dry, working it out aloud."
+   },
+   "Sir! Your basket is somebody else's!": {
+    "loud": true,
+    "how": "Shouting from a bicycle at a man racing away in front of her, out of breath."
+   },
+   "Got it. It says \"do not lose\" on it.": {
+    "how": "Out of breath, then dry."
+   },
+   "The man who automated the harbour writes his password on paper?": {
+    "how": "Slow disbelief."
+   },
+   "Get in. I will wait outside with the engine running, like in films nobody finishes.": {
+    "how": "Resigned and wry."
+   },
+   "They are not your bikes.": {
+    "how": "Flat, instantly."
+   },
+   "Twenty-three years I gave these people.": {
+    "how": "Weary disgust, almost a sigh."
+   },
+   "Is he in the RADIO?": {
+    "loud": true,
+    "how": "Startled and indignant, her voice shooting up."
+   },
+   "A ladder?": {
+    "how": "A flat, hopeful guess."
+   },
+   "It is not even New Year.": {
+    "how": "Flat, pointing out the obvious."
+   },
+   "There is a drainpipe in here with a trigger on it.": {
+    "how": "Slow and puzzled, turning something over in her hands."
+   },
+   "Why is it in the boot?": {
+    "how": "Flat disbelief."
+   },
+   "Then I would like to do one more shift.": {
+    "how": "Quiet and certain, her mind made up."
+   },
+   "I know where my crane is, Fenna.": {
+    "how": "Quiet and stern, with affection underneath."
+   },
+   "Maintenance.": {
+    "how": "Completely deadpan."
+   },
+   "Lower the hook onto the roof. Let the swing die. Never rush a load.": {
+    "how": "Very calm and concentrated, a craftswoman talking herself through it, half under her breath."
+   },
+   "Load delivered. Shift over.": {
+    "how": "Quiet, deep satisfaction."
+   },
+   "Is it stolen?": {
+    "how": "Suspicious, already knowing."
+   },
+   "Tell them my rates have been optimised.": {
+    "how": "Dry, savouring every word."
+   },
+   "Chips.": {
+    "how": "Content, final, as if there could be no other answer."
+   }
+  },
+  "R": {
+   "Sjaan? Rinus, from the snack bar. Heard the news. I put chips on for you. Mayonnaise is free today.": {
+    "how": "Warm and sympathetic, on the telephone."
+   },
+   "Down the quay, over to the tram road, then south. Mind the cyclists. Legally they are always right.": {
+    "how": "Giving directions on the telephone, relaxed, enjoying his own joke."
+   },
+   "You drove here like a woman with no job.": {
+    "how": "Teasing an old friend."
+   },
+   "I might have something for you. Transport. Slightly greasy. Nobody asks what is in a drum if it smells bad enough.": {
+    "how": "Leaning in, low and conspiratorial."
+   },
+   "It is lunch, Sjaan. Eat.": {
+    "how": "Fatherly and kind, closing the subject."
+   },
+   "Three drums of used frying fat. Three customers. Fenna runs her delivery bikes on it.": {
+    "how": "Businesslike, handing over the job."
+   },
+   "I did not ask, and I advise the same. The lids are loose, so drive like there is soup on the seat.": {
+    "how": "Comfortable and sly."
+   },
+   "It is the same job, only it smells.": {
+    "how": "Chuckling on the telephone."
+   },
+   "Leaking without a permit. Shake them off first, then the last one. Old East.": {
+    "how": "Brisk but unworried, on the telephone."
+   },
+   "The terminal called. They need someone who can work the cranes by hand. Funny, that.": {
+    "how": "Dry and pleased, with a smile."
+   },
+   "Four orders, all hungry, all rude. Go!": {
+    "loud": true,
+    "how": "Shouting orders cheerfully across a busy kitchen."
+   },
+   "Harder!": {
+    "loud": true,
+    "how": "One word, roared as loud as he can over thundering dance music."
+   }
+  },
+  "F": {
+   "Is that the good stuff? My bikes smell like Saturday night. Customers follow them home.": {
+    "how": "Delighted, sniffing a drum."
+   },
+   "You are the crane lady! I built a key that opens any HavenBrein crane. Ten minutes ago a courier stole it.": {
+    "how": "Excited, tumbling over her words."
+   },
+   "My cargo bike.": {
+    "how": "Sheepish."
+   },
+   "Bike redistributor. Take that one. Hold Shift to pedal harder. And nobody looks twice at a cyclist here, not even the Stadswacht.": {
+    "how": "Breezy and unashamed, already moving on."
+   },
+   "Just knock him off. Politely.": {
+    "how": "Bright and cheerful, on the telephone."
+   },
+   "That was a note to myself.": {
+    "how": "Quick and a little embarrassed."
+   },
+   "The key works, but it wants a password. The password is on paper. In the director's office.": {
+    "how": "Explaining quickly, building up to the bad part."
+   },
+   "Maximiliaan van Weelde does not trust computers. He told a magazine.": {
+    "how": "Gossiping, amused."
+   },
+   "Two minutes. If I am not back, sell my bikes.": {
+    "how": "Low and tense, trying to be brave."
+   },
+   "Drive! Drive! It was on a sticky note!": {
+    "loud": true,
+    "how": "Screaming, jumping into a moving car, out of breath, half laughing."
+   },
+   "The password is \"password\". With a capital. He underlined the capital.": {
+    "how": "Trying not to laugh, incredulous."
+   },
+   "Before you touch a crane, Kees has to go blind. Four sensor masts. And you need something to reach them.": {
+    "how": "Plotting, low and eager."
+   },
+   "Confiscated fireworks. There is a van full in the depot across the river. Four guards, one gate.": {
+    "how": "Gleeful, sharing a wonderful secret."
+   },
+   "It is somewhere.": {
+    "how": "A cheerful shrug."
+   },
+   "An open umbrella helps. Nobody here looks under umbrellas. It would be rude.": {
+    "how": "A helpful tip on the telephone, amused."
+   },
+   "Hold the right mouse button to aim, left to celebrate. Four masts, they are on your map.": {
+    "how": "Gleeful, on the telephone, unable to wait."
+   },
+   "Van Weelde is at the terminal tonight, showing Kees to investors. The server is in the boot of his limousine.": {
+    "how": "Low, secretive and excited."
+   },
+   "He does not trust the cloud either.": {
+    "how": "Dry, enjoying the absurdity."
+   },
+   "The gate is on the south side. The ladder is at the foot of Crane 12.": {
+    "how": "Hushed and tense, on the telephone."
+   },
+   "Every siren in the city is heading your way. I left you something fast.": {
+    "how": "Urgent and proud, on the telephone."
+   },
+   "It is yellow. I thought of you.": {
+    "how": "Soft and warm, with a grin."
+   },
+   "So what now?": {
+    "how": "Quiet, a little lost after all the excitement."
+   }
+  },
+  "W": {
+   "Is that... is that the TOTE BAG woman?": {
+    "loud": true,
+    "how": "Stammering in disbelief, then outraged."
+   },
+   "My car! My company! My sandwiches were in there!": {
+    "loud": true,
+    "how": "Wailing, each loss worse than the last."
+   }
+  }
+ }
+}

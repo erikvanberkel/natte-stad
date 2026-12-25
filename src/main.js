@@ -31,7 +31,7 @@ function* boot() {
   const v = new View($('view'), opts.quality); // its first shaders are translated while the city is drawn up
   yield [0.02, 'Filling the river']; game = new Game({ fx, save: store.get('nattestad.save', null) });
   game.story.intro = false;
-  yield* v.build(game); view = v; ui = new UI(game); input = new Input($('view'), opts);
+  yield* v.build(game); view = v; view.mouth = (p) => audio.mouth(p); ui = new UI(game); input = new Input($('view'), opts);
   while (audio.prepare(50) && !audio.ready('rain')); // the slow ones, while the loading screen is up and the graphics card is busy
   $('bContinue').hidden = !store.get('nattestad.save', null); if (!$('bContinue').hidden) $('bNew').textContent = 'New game';
   addEventListener('resize', () => view.resize()); ui.section('title'); $('load').classList.add('gone'); requestAnimationFrame(frame);

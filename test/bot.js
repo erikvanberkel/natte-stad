@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Game, POI, CRANE } from '../src/sim/game.js';
 import { CHAPTERS } from '../src/sim/missions.js';
+import { TAKES } from '../src/sim/takes.js';
 import { dist, wrapAngle, clamp } from '../src/core/util.js';
 
 const DT = 1 / 60;
@@ -97,9 +98,10 @@ export function playChapter(i) {
   test(`chapter ${i + 1}, "${ch.title}", can be finished`, () => {
     let result = null;
     let why = '';
+    const silent = new Set(); const all = Object.values(TAKES); const check = (text) => { if (!all.some((v) => text in v)) silent.add(text); }; // what nobody ever recorded
     for (let attempt = 0; attempt < 5 && result !== 'done'; attempt++) {
       result = null;
-      const fx = new Proxy({}, { get: (_, k) => (k === 'done' ? () => { result = 'done'; } : k === 'failed' ? (r) => { result = 'failed'; why = r; } : () => {}) });
+      const fx = new Proxy({}, { get: (_, k) => (k === 'done' ? () => { result = 'done'; } : k === 'failed' ? (r) => { result = 'failed'; why = r; } : k === 'say' ? (p, text) => { if (!TAKES[p.look.voice]?.[text]) silent.add(`${p.look.voice}: ${text}`); } : () => {}) });
       const g = new Game({ fx, save: i ? { chapter: i, money: 0, ammo: { knaller: 0, pijl: 0 }, found: [], clock: 18 } : null });
       if (i) g.teleport(POI[ch.at].x + 1, POI[ch.at].z);
       const play = bot(g);
@@ -112,13 +114,13 @@ export function playChapter(i) {
         const inp = idle();
         if (g.player.state === 'crane' && !g.cutscene) craneBot(g, inp); else play(inp);
         if (g.heat.level > 0 && t % 45 < DT) g.heat.clear();
-        g.step(DT, inp);
+        g.step(DT, inp); if (g.story.line) check(g.story.line.text);
         // Give up early when going nowhere, instead of idling to the time limit.
         if (dist(g.player.x, g.player.z, mark.x, mark.z) > 6 || g.cutscene) mark = { x: g.player.x, z: g.player.z, t };
         else if (t - mark.t > 50) { result = 'stuck'; why = 'no progress'; }
       }
       console.log(`  ${ch.title}, try ${attempt + 1}: ${result ?? 'timeout'} after ${t.toFixed(0)} s ${result === 'done' ? '' : `${why} | ${g.objective} | at ${g.player.x.toFixed(0)},${g.player.z.toFixed(0)}`}`);
     }
-    assert.equal(result, 'done');
+    assert.equal(result, 'done'); assert.deepEqual([...silent], []);
   });
 }

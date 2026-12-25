@@ -216,7 +216,7 @@ export class View {
     // Shadow box follows, snapped to whole texels so edges do not crawl.
     const texel = NEAR / this.q.shadow; const sx = Math.round((f.x + (this.mode === 'title' ? 0 : Math.sin(this.yaw) * 26)) / texel) * texel; const sz = Math.round((f.z + (this.mode === 'title' ? 0 : Math.cos(this.yaw) * 26)) / texel) * texel;
     this.sun.target.position.set(sx, 0, sz); this.sun.position.set(sx + this.dir.x * 200, this.dir.y * 200, sz + this.dir.z * 200); this.sky.position.copy(c.position);
-    this.vehicles.update(g, dt, T, c.position); this.people.update(g, T, this.rainNow > 0.2 ? this.rainNow : 0, c.position, this.vehicles);
+    this.vehicles.update(g, dt, T, c.position); this.people.update(g, T, this.rainNow > 0.2 ? this.rainNow : 0, c.position, this.vehicles, this.mouth);
     for (const m of this.city.near) { const { ball, near = Infinity, far = -Infinity } = m.userData; const d = (Math.hypot(ball.center.x - c.position.x, ball.center.z - c.position.z) - ball.radius) / this.q.detail; m.visible = d < near && d >= far; }
     this.props.update(g, dt, g.fx);
     this.emit(dt); this.particles.update(dt, this.pxH); this.markers.update(g, T, c.position, this.night); this.lights.update(g, this.props, this.night, c.position, T, dt, this.pxH, this.particles.flashes); this.skids.update(g); this.rain.update(c, dt, this.rainNow, this.pxH);

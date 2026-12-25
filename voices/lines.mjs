@@ -1,0 +1,16 @@
+// Everything that is said in the game, and in whose voice. Taken from the game itself, so that nothing is left out.
+import { readFileSync } from 'node:fs';
+import { LINES, VOICES } from '../src/sim/people.js';
+
+const STORY = readFileSync(new URL('../src/sim/missions.js', import.meta.url), 'utf8');
+const clean = (s) => s.replace(/\\(.)/g, '$1');
+
+export function script() {
+  const all = [];
+  for (const [, who, text] of STORY.matchAll(/\['([SRFKW])', '((?:[^'\\]|\\.)*)'/g)) all.push({ who, text: clean(text), kind: 'story' });
+  for (const [, who, text] of STORY.matchAll(/spoken\('([SRFKW])', '((?:[^'\\]|\\.)*)'/g)) all.push({ who, text: clean(text), kind: 'story' });
+  for (const [who, kinds] of Object.entries(VOICES)) for (const kind of kinds) for (const text of LINES[kind]) all.push({ who, text, kind });
+  all.push({ who: 'R', text: 'Harder!', kind: 'song' });
+  return all.filter((a, i) => all.findIndex((b) => b.who === a.who && b.text === a.text) === i);
+}
+if (process.argv[1]?.endsWith('lines.mjs')) console.log(JSON.stringify(script(), null, 1));

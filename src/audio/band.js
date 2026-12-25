@@ -2,7 +2,6 @@
 import { filter, hz } from './dsp.js';
 import { brass } from './samples.js';
 import { Tape, finish } from './tape.js';
-import { CAST, speech } from './voice.js';
 
 const TAU = Math.PI * 2;
 const pitched = (notes, secs, vol, record, o = {}) => ({ notes, ...o, make(rate, rng, n) { const t = new Tape(rate, rng, secs); record(t, hz(n), n); return finish(t.x, rate, vol); } });
@@ -42,7 +41,7 @@ export const BAND = {
   cymbal: drum(1.8, 0.09, (t) => { t.puff(0, 1.75, 1, 5600, 5200, 0.6, 'high'); for (let k = 0; k < 9; k++) t.ring(0, [[t.r(2400, 9000), t.r(0.4, 1.4), 0.1]]); }),
   taiko: drum(0.7, 0.16, (t) => { t.thump(0, 104, 50, 0.62, 1.3); t.puff(0, 0.05, 1.4, 500, 250, 0.7, 'low'); t.ring(0, [[156, 0.25, 0.4], [231, 0.16, 0.25]]); }),
   dust: drum(0.6, 0.03, (t) => t.scatter(26, (at, e) => t.puff(Math.min(at, 0.55), 0.003, e, t.r(1500, 6000), 2500, 1), 0, 0.55)),
-  shout: { make: (rate) => speech('Harder!', { ...CAST.R, pitch: 150, range: 2.2 }, rate) },
+  shout: {}, // Rinus, recorded: see voice.js
 };
 
 // Which recording to use for note n, and how many semitones to bend it.

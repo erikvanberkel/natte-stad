@@ -3,6 +3,7 @@ import { Person } from './people.js';
 import { LaneDriver, onLane } from './traffic.js';
 import { POI, CRANE, MASTS } from '../world/layout.js';
 import { dist } from '../core/util.js';
+import { TAKES } from './takes.js';
 
 class Failed extends Error {}
 
@@ -97,8 +98,11 @@ export class Story {
 
 // ---- building blocks for chapters ----
 function* wait(s, secs) { let t = 0; while (t < secs) { t += s.dt; yield; } }
+// A line stays up until it has been said and has sunk in; one without a recording for as long as it takes to read.
+const lasts = (who, text) => TAKES[who]?.[text] + 0.4 || 1.3 + text.length * 0.052;
+const spoken = (who, text) => ({ who: NAMES[who], text, t: lasts(who, text) });
 function* speak(s, who, text) {
-  const line = { who: NAMES[who] ?? who, text, t: 1.3 + text.length * 0.052 };
+  const line = spoken(who, text);
   s.line = line;
   while (s.line === line) yield;
 }
@@ -148,9 +152,9 @@ function cast(s, name, x, z, yaw, lookOver) {
   s.game.peds.push(o); s.props.push(o);
   return o;
 }
-const RINUS = { coat: 0xe9e4d6, pants: 0x3a4148, hair: 0x9a9a9a, hat: 'cap', hatColor: 0xd9553b, scale: 1.05 };
-const FENNA = { coat: 0x3f7d74, pants: 0x22282e, hair: 0xd9553b, hat: null };
-const WEELDE = { coat: 0x1d2430, pants: 0x1d2430, hair: 0xe2d6bd, hat: null, scale: 1.04 };
+const RINUS = { coat: 0xe9e4d6, pants: 0x3a4148, hair: 0x9a9a9a, hat: 'cap', hatColor: 0xd9553b, scale: 1.05, voice: 'R' };
+const FENNA = { coat: 0x3f7d74, pants: 0x22282e, hair: 0xd9553b, hat: null, voice: 'F' };
+const WEELDE = { coat: 0x1d2430, pants: 0x1d2430, hair: 0xe2d6bd, hat: null, scale: 1.04, voice: 'W' };
 
 export const CHAPTERS = [
   {
@@ -346,8 +350,8 @@ export const CHAPTERS = [
         if (now.length < left) {
           left = now.length;
           g.fx.toast(left ? `${left} mast${left > 1 ? 's' : ''} to go` : 'Kees is blind');
-          if (left === 3) s.line = { who: 'Kees', text: 'I appear to have something in my eye.', t: 4 };
-          if (left === 1) s.line = { who: 'Kees', text: 'Sjaan. This is not in your job description. You do not have a job description.', t: 5 };
+          if (left === 3) s.line = spoken('K', 'I appear to have something in my eye.');
+          if (left === 1) s.line = spoken('K', 'Sjaan. This is not in your job description. You do not have a job description.');
         }
         g.objective = 'Take out the four HavenBrein sensor masts';
         g.markers = now.map((m) => ({ x: m.x, z: m.z, kind: 'foe', high: m.h }));
@@ -428,7 +432,7 @@ export const SNACK_RUN = {
     const p = g.player;
     const near = g.city.walks.flatMap((w) => w.cross.map((c) => w.path.at(c.s))).filter((c) => { const d = dist(c.x, c.z, p.x, p.z); return d > 110 && d < 330 && c.z > 90; });
     let pay = 0;
-    s.line = { who: 'Rinus', text: 'Four orders, all hungry, all rude. Go!', t: 3.5 };
+    s.line = spoken('R', 'Four orders, all hungry, all rude. Go!');
     g.timer = { label: 'Snacks going cold', t: 75, total: 75, why: `Cold kroket. The customer has written a review.` };
     for (let k = 0; k < 4; k++) {
       const c = near[Math.floor(Math.random() * near.length)];
