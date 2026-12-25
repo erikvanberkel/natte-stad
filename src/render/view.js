@@ -22,11 +22,11 @@ const DAY = [
   [0, ...NIGHT],
   [5.6, ...NIGHT],
   [6.6, 0x24406a, 0xa07f86, 0xffa678, 1.2, 0x6f8db4, 0x46403f, 0.9, 0.6, 0x8a3c1c, 0xd08a78, 0x3c4460],
-  [7.6, 0x3a679a, 0xd9b296, 0xffbf90, 3.1, 0x8eabc8, 0x5c544c, 0.6, 0.12, 0x9a5226, 0xffcfae, 0x6b7690],
-  [10, 0x2f68a6, 0xc4d5de, 0xffecd2, 5.2, 0xa9c4da, 0x716a60, 0.42, 0, 0x4a3c28, 0xfff6ea, 0x8896a6],
-  [13, 0x2963a4, 0xc6d7e0, 0xfff4e4, 5.7, 0xaec8dc, 0x767066, 0.4, 0, 0x33302a, 0xffffff, 0x8d9caa],
-  [15.6, 0x2f629c, 0xd2cec2, 0xffdfb2, 5.1, 0xa2bcd4, 0x70675a, 0.42, 0.02, 0x6a4c2c, 0xfff0d6, 0x828d9c],
-  [17, 0x2a5080, 0xdeb491, 0xffb878, 3.6, 0x89a4c4, 0x5c5048, 0.62, 0.28, 0xa8602c, 0xffcb9e, 0x646b82],
+  [7.6, 0x3a679a, 0xd9b296, 0xffbf90, 3.1, 0x8eabc8, 0x5c544c, 0.8, 0.12, 0x9a5226, 0xffcfae, 0x6b7690],
+  [10, 0x2f68a6, 0xc4d5de, 0xffecd2, 5.2, 0xa9c4da, 0x716a60, 0.63, 0, 0x4a3c28, 0xfff6ea, 0x8896a6],
+  [13, 0x2963a4, 0xc6d7e0, 0xfff4e4, 5.7, 0xaec8dc, 0x767066, 0.6, 0, 0x33302a, 0xffffff, 0x8d9caa],
+  [15.6, 0x2f629c, 0xd2cec2, 0xffdfb2, 5.1, 0xa2bcd4, 0x70675a, 0.63, 0.02, 0x6a4c2c, 0xfff0d6, 0x828d9c],
+  [17, 0x2a5080, 0xdeb491, 0xffb878, 3.6, 0x89a4c4, 0x5c5048, 0.74, 0.28, 0xa8602c, 0xffcb9e, 0x646b82],
   [17.7, 0x1c3862, 0xcb8763, 0xff8e50, 2.3, 0x6d8ab2, 0x463e40, 0.85, 0.6, 0xb84c1e, 0xf29468, 0x474664],
   [18.6, 0x10203e, 0x6a5260, 0xc08c90, 0.5, 0x5876a2, 0x353138, 1.1, 0.95, 0x5a2618, 0x84586a, 0x2a2e46],
   [19.6, ...NIGHT],
@@ -61,7 +61,7 @@ export class View {
     // Drawn after everything solid, so that only what shows of it costs anything.
     AIR.uClouds.value = cloudTexture(r); this.sky = new THREE.Mesh(new THREE.SphereGeometry(1500, 32, 20), skyMaterial()); this.sky.frustumCulled = false; this.sky.renderOrder = 9; s.add(this.sky);
     this.envScene = new THREE.Scene(); this.envSky = new THREE.Mesh(new THREE.SphereGeometry(50, 24, 16), this.sky.material); this.around = surroundings(); this.envScene.add(this.envSky, this.around);
-    this.pmrem = new THREE.PMREMGenerator(r); this.envAt = -9; this.envFoul = 0; s.environmentIntensity = 0.62;
+    this.pmrem = new THREE.PMREMGenerator(r); this.envAt = -9; this.envFoul = 0; s.environmentIntensity = 0.68;
 
     this.hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 1); s.add(this.hemi);
     const sun = this.sun = new THREE.DirectionalLight(0xffffff, 2); sun.castShadow = true; sun.shadow.mapSize.set(this.q.shadow, this.q.shadow);
@@ -212,7 +212,7 @@ export class View {
     const k = this.cable; const cr = g.crane; const L = 30.4 - cr.hook; k.trolley.position.set(cr.x, 30.6, cr.z); k.spreader.position.set(cr.x + cr.sx, cr.hook + 0.15, cr.z + cr.sz); k.ropes.forEach((r, i) => { const ox = i % 2 ? 1 : -1; const oz = i < 2 ? 0.7 : -0.7; r.position.set(cr.x + ox + cr.sx / 2, cr.hook + L / 2 + 0.2, cr.z + oz + cr.sz / 2); r.scale.y = L; r.rotation.set(-Math.atan2(cr.sz, L), 0, Math.atan2(cr.sx, L)); });
     this.city.ship.position.y = WATER_Y + Math.sin(T * 0.5) * 0.12;
     this.hurt = Math.max(0, this.hurt - dt * 1.4);
-    const { glow, hurt, grey } = this.post.set; hurt.value = this.hurt; grey.value = damp(grey.value, p.out ? 0.85 : 0, 3, dt); glow.value = 0.1 + this.night * 0.12;
+    const { glow, lift, hurt, grey } = this.post.set; lift.value = lerp(0.84, 1, smooth(0, 0.7, this.night)); hurt.value = this.hurt; grey.value = damp(grey.value, p.out ? 0.85 : 0, 3, dt); glow.value = 0.1 + this.night * 0.12;
   }
   reflect() {
     const c = this.cam; const m = this.mirrorCam; const y = 0.06; const d = c.getWorldDirection(this._d ??= new THREE.Vector3());

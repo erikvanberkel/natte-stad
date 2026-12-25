@@ -21,16 +21,16 @@ export class Post {
         gl_FragColor = vec4(near * .125 + f(0., 0.) * .125 + mid * .0625 + far * .03125, 1.); }`, from());
     this.up = pass(`uniform sampler2D map; uniform vec2 px; vec3 f(float x, float y) { return texture2D(map, u + vec2(x, y) * px).rgb; }
       void main() { gl_FragColor = vec4((f(0., 0.) * 4. + (f(-1., 0.) + f(1., 0.) + f(0., -1.) + f(0., 1.)) * 2. + f(-1., -1.) + f(1., -1.) + f(-1., 1.) + f(1., 1.)) / 16. * .85, 1.); }`, from(), { blending: THREE.AdditiveBlending, transparent: true });
-    // hurt: red at the edges. grey: how far you are gone.
-    this.last = pass(`uniform sampler2D map, spill; uniform vec2 px; uniform float time, glow, hurt, grey; float h(vec2 p) { return fract(sin(dot(p, vec2(12.9, 78.2))) * 43758.5); }
+    // lift: below 1 it brings out what is in the shade, as eyes do by day. hurt: red at the edges. grey: how far you are gone.
+    this.last = pass(`uniform sampler2D map, spill; uniform vec2 px; uniform float time, glow, hurt, grey, lift; float h(vec2 p) { return fract(sin(dot(p, vec2(12.9, 78.2))) * 43758.5); }
       void main() {
         vec3 c = texture2D(map, u).rgb; if (px.x > 0.) c += (texture2D(spill, u + px * vec2(.5, .5)).rgb + texture2D(spill, u + px * vec2(-.5, .5)).rgb + texture2D(spill, u + px * vec2(.5, -.5)).rgb + texture2D(spill, u - px * .5).rgb) * .25 * glow; gl_FragColor = vec4(c, 1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
-        c = gl_FragColor.rgb; float l = dot(c, vec3(.3, .59, .11)); vec2 q = u - .5; c = mix(vec3(l), c, 1.16); c = mix(c, c * c * (3. - 2. * c), .3); c = mix(c, c * vec3(.94, 1., 1.06), smoothstep(.5, 0., l) * .7); c = mix(c, c * vec3(1.04, 1., .95), smoothstep(.4, .9, l));
+        c = pow(gl_FragColor.rgb, vec3(lift)); float l = dot(c, vec3(.3, .59, .11)); vec2 q = u - .5; c = mix(vec3(l), c, 1.16); c = mix(c, c * c * (3. - 2. * c), .3); c = mix(c, c * vec3(.94, 1., 1.06), smoothstep(.5, 0., l) * .7); c = mix(c, c * vec3(1.04, 1., .95), smoothstep(.4, .9, l));
         c *= 1. - dot(q, q) * dot(q, q) * 1.1; c += (h(u * 900. + fract(time)) - .5) * .02; c = mix(c, vec3(.55, .08, .05), hurt * smoothstep(.18, .75, length(q)) * .7); c = mix(c, vec3(l) * vec3(.8, .92, 1.), grey); gl_FragColor = vec4(c, 1.);
-      }`, { map: { value: this.scene.texture }, spill: { value: this.glow[0]?.texture ?? null }, px: { value: new THREE.Vector2() }, time: U.time, glow: { value: 0.1 }, hurt: { value: 0 }, grey: { value: 0 } });
-    this.set = Object.fromEntries(['glow', 'hurt', 'grey'].map((k) => [k, this.last.uniforms[k]]));
+      }`, { map: { value: this.scene.texture }, spill: { value: this.glow[0]?.texture ?? null }, px: { value: new THREE.Vector2() }, time: U.time, glow: { value: 0.1 }, lift: { value: 1 }, hurt: { value: 0 }, grey: { value: 0 } });
+    this.set = Object.fromEntries(['glow', 'lift', 'hurt', 'grey'].map((k) => [k, this.last.uniforms[k]]));
   }
   size(w, h) { this.scene.setSize(w, h); this.glow.forEach((t, i) => t.setSize(Math.max(1, Math.round(w / (4 << i))), Math.max(1, Math.round(h / (4 << i))))); }
   draw(m, from, to) { if (from) { m.uniforms.map.value = from.texture; m.uniforms.px.value.set(1 / from.width, 1 / from.height); } this.quad.material = m; this.r.setRenderTarget(to); this.quad.render(this.r); }
