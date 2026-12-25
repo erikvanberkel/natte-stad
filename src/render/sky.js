@@ -20,7 +20,7 @@ export const HAZE = /* glsl */`
 export function skyMaterial() {
   return new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { ...AIR, uNight: U.night },
-    vertexShader: 'varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    vertexShader: 'varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); gl_Position.z = gl_Position.w * .9999999; }', // behind everything, wherever the near plane is
     fragmentShader: /* glsl */`
       varying vec3 d; uniform vec3 uTop, uLit, uBase; uniform vec4 uDrift; uniform float uCover, uNight; uniform sampler2D uClouds; ${HAZE} ${NOISE}
       // Heaps of cloud seen from below. They hang down where they are thick, their rims catch the light and their bellies are in the shade.

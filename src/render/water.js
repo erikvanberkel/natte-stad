@@ -6,6 +6,10 @@ import { CURB, WATER_Y, WORLD } from '../world/surface.js';
 
 const TOP = (CURB - WATER_Y).toFixed(2); // from the water to the top of the quay
 
+// What lies or stands in the river, as boxes: the middle, the way it lies, half its length and width, the height of its top and of the edge between
+// the colours of its foot and its side. The street mirror shows nothing below the street, so the water paints that part of them itself.
+const houseboats = (city) => city.landmarks.filter((l) => l.kind === 'houseboat').map((l) => ({ x: l.x, z: l.z, yaw: l.yaw, long: 9.9, wide: 2.6, top: 3.7, edge: 1.1, foot: 0x17191b, side: l.color }));
+
 // Slopes of small waves in all sorts of sizes, mostly running with the wind. Repeats without a seam.
 function waves(renderer, size = 512) {
   const m = new THREE.ShaderMaterial({
@@ -26,6 +30,20 @@ const HEAD = /* glsl */`
   varying vec3 vW; uniform float uTime, uRain, uMirrorOn; uniform sampler2D uMirror, uWaves, uField; uniform mat4 uMM; uniform vec4 uMapAt; ${NOISE}
   #ifdef POND
     uniform vec4 uPond;
+  #endif
+  #ifdef RIVER
+    uniform vec4 uHullAt[HULLS], uHull[HULLS]; uniform vec3 uFoot[HULLS], uSide[HULLS];
+    // Where a ray over the water from p towards r meets the first hull, as a distance, and the colour it has there below the street.
+    float hullAt(vec2 p, vec3 r, out vec3 paint) {
+      float hit = 1e4; paint = vec3(0.);
+      for (int i = 0; i < HULLS; i++) {
+        vec4 a = uHullAt[i], b = uHull[i]; vec2 d = p - a.xy; if (dot(d, d) > (b.x + 70.) * (b.x + 70.)) continue;
+        vec2 o = vec2(d.x * a.z - d.y * a.w, d.x * a.w + d.y * a.z), v = vec2(r.x * a.z - r.z * a.w, r.x * a.w + r.z * a.z); v += step(abs(v), vec2(1e-4)) * 1e-4;
+        vec2 t1 = (-b.xy - o) / v, t2 = (b.xy - o) / v, n = min(t1, t2), f = max(t1, t2); float t = max(n.x, n.y), up = t * r.y;
+        if (t > 0. && t < min(f.x, f.y) && t < hit && up < b.z) { hit = t; paint = mix(uFoot[i], uSide[i], smoothstep(b.w - .06, b.w + .06, up)); }
+      }
+      return hit;
+    }
   #endif
   vec2 gSlope; float gWide, gWeed, gFar;
   // Rings where drops fall.
@@ -62,8 +80,12 @@ const LOOK = /* glsl */`
   diffuseColor.rgb = body;`;
 
 // kind: RIVER, CANAL or POND, the last with its landmark.
-export function waterMaterial(renderer, map, kind, pond) {
+export function waterMaterial(renderer, map, kind, pond, city) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.1, metalness: 0 }); const own = { uWaves: { value: waterMaterial.waves ??= waves(renderer) }, uField: { value: map.field }, uMapAt: { value: new THREE.Vector4(WORLD.minX, WORLD.minZ, map.w, map.h) } };
+  if (kind === 'RIVER') {
+    const all = houseboats(city); m.defines.HULLS = all.length; const paint = (k) => ({ value: all.map((o) => new THREE.Color(o[k])) });
+    Object.assign(own, { uHullAt: { value: all.map((o) => new THREE.Vector4(o.x, o.z, Math.cos(o.yaw), Math.sin(o.yaw))) }, uHull: { value: all.map((o) => new THREE.Vector4(o.long, o.wide, o.top, o.edge)) }, uFoot: paint('foot'), uSide: paint('side') });
+  }
   m.defines = { ...m.defines, [kind]: '' }; if (pond) own.uPond = { value: new THREE.Vector4(pond.x, pond.z, pond.rx, pond.rz) };
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, { uTime: U.time, uRain: U.rain, uMirror: U.mirror, uMM: U.mirrorMatrix, uMirrorOn: U.mirrorOn }, own);
@@ -79,7 +101,11 @@ export function waterMaterial(renderer, map, kind, pond) {
         if (uMirrorOn > .5) {
           // Follow the reflected ray: it ends on the wall of the quay, or on whatever the street mirror saw above it.
           vec3 to = (vW - cameraPosition) / gFar, n = normalize(vec3(-gSlope.x, 1., -gSlope.y)), r = reflect(to, n); r.y = max(r.y, .008);
-          vec4 seen = uMM * vec4(vW + r * max(clamp(gWide * 2. + 14., 14., 80.), min((${TOP} + 1.5) / r.y, 600.)), 1.); vec2 at = seen.xy / seen.w; float smear = .003 + .012 * smoothstep(20., 300., gFar); vec3 sky = vec3(0.);
+          float run = max(clamp(gWide * 2. + 14., 14., 80.), min((${TOP} + 1.5) / r.y, 600.));
+          #ifdef RIVER
+            vec3 paint; float hull = hullAt(P, r, paint); if (hull < 1e3) run = hull;
+          #endif
+          vec4 seen = uMM * vec4(vW + r * run, 1.); vec2 at = seen.xy / seen.w; float smear = .003 + .012 * smoothstep(20., 300., gFar); vec3 sky = vec3(0.);
           float grain = fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(.06711, .00584)))); for (int k = 0; k < 4; k++) sky += min(texture2D(uMirror, at + vec2(0., (float(k) - 2. + grain) * smear)).rgb, vec3(4.)); sky *= .25;
           vec2 rim = abs(at - .5); sky = mix(sky, radiance, smoothstep(.4, .5, max(rim.x, rim.y))); // what the mirror does not show is mostly sky
           #ifndef POND
@@ -87,6 +113,9 @@ export function waterMaterial(renderer, map, kind, pond) {
               vec2 in_ = vec2(depthAt(P + vec2(1.5, 0.)), depthAt(P + vec2(0., 1.5))) - depthAt(P); float bank = -dot(r.xz, in_) / max(length(in_), 1e-4);
               if (bank > .01) { float top = gWide / bank * r.y; vec3 wall = mix(vec3(.045, .055, .03), vec3(.17, .1, .075) * (.8 + .4 * vnoise(vec2(dot(P, vec2(in_.y, -in_.x)) * 3., top * 9.))), smoothstep(.1, .9, top)) * (reflectedLight.directDiffuse + reflectedLight.indirectDiffuse) / max(diffuseColor.rgb, vec3(.01)); sky = mix(wall, sky, smoothstep(${TOP} - .12, ${TOP} + .06, top)); }
             }
+          #endif
+          #ifdef RIVER
+            if (hull < 1e3) sky = mix(paint * (reflectedLight.directDiffuse + reflectedLight.indirectDiffuse) / max(diffuseColor.rgb, vec3(.01)), sky, smoothstep(${TOP} - .16, ${TOP} + .02, hull * r.y));
           #endif
           float face = max(dot(-to, n), .06); outgoingLight = mix(outgoingLight, sky, (.045 + .955 * pow(1. - face, 4.2)) * (1. - gWeed));
         }

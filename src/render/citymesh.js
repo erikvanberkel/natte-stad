@@ -36,7 +36,7 @@ export function buildCityMeshes(city, solid, q, renderer, hand) {
 
   // One sheet for the river and one for the canals, drawn after the ground so that only what shows is worked out.
   const flat = (x0, z0, x1, z1) => new THREE.PlaneGeometry(x1 - x0, z1 - z0).rotateX(-Math.PI / 2).translate((x0 + x1) / 2, 0, (z0 + z1) / 2);
-  const water = new THREE.Mesh(flat(-1600, -140, 1600, 140), waterMaterial(renderer, ground.userData.map, 'RIVER')); const canals = new THREE.Mesh(flat(...reach(city)), waterMaterial(renderer, ground.userData.map, 'CANAL'));
+  const water = new THREE.Mesh(flat(-1600, -140, 1600, 140), waterMaterial(renderer, ground.userData.map, 'RIVER', null, city)); const canals = new THREE.Mesh(flat(...reach(city)), waterMaterial(renderer, ground.userData.map, 'CANAL'));
   for (const w of [water, canals]) { w.position.y = WATER_Y; w.layers.set(1); w.renderOrder = 2; add(w); }
   const ponds = city.landmarks.filter((l) => l.kind === 'pond');
   for (const p of ponds) {

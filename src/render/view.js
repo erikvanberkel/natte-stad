@@ -41,6 +41,13 @@ export const QUALITY = {
   low: { ratio: 0.8, samples: 2, shadow: 1024, mirror: 0, glow: 0, rain: 1600, lamps: 2, detail: 0.3 },
 };
 
+const PLANE = new THREE.Plane(); const CUT = new THREE.Vector4(); const CORNER = new THREE.Vector4();
+// Lays the near plane of a camera that looks up from below on height y, so that it sees nothing lower than that (after Eric Lengyel).
+function cutBelow(cam, y) {
+  PLANE.normal.set(0, 1, 0); PLANE.constant = -y; PLANE.applyMatrix4(cam.matrixWorldInverse); CUT.set(PLANE.normal.x, PLANE.normal.y, PLANE.normal.z, PLANE.constant);
+  const e = cam.projectionMatrix.elements; CORNER.set((Math.sign(CUT.x) + e[8]) / e[0], (Math.sign(CUT.y) + e[9]) / e[5], -1, (1 + e[10]) / e[14]); CUT.multiplyScalar(2 / CUT.dot(CORNER)); e[2] = CUT.x; e[6] = CUT.y; e[10] = CUT.z + 1; e[14] = CUT.w;
+}
+
 export class View {
   constructor(canvas, game, quality) {
     this.game = game;
@@ -218,7 +225,7 @@ export class View {
   reflect() {
     const c = this.cam; const m = this.mirrorCam; const y = 0.06; const d = c.getWorldDirection(this._d ??= new THREE.Vector3());
     m.position.set(c.position.x, 2 * y - c.position.y, c.position.z); const up = this._u ??= new THREE.Vector3(); up.set(0, 1, 0).applyQuaternion(c.quaternion); up.y *= -1; m.up.copy(up);
-    m.lookAt(m.position.x + d.x, m.position.y - d.y, m.position.z + d.z); m.projectionMatrix.copy(c.projectionMatrix); m.projectionMatrixInverse.copy(c.projectionMatrixInverse); m.near = c.near; m.far = c.far; m.updateMatrixWorld();
+    m.lookAt(m.position.x + d.x, m.position.y - d.y, m.position.z + d.z); m.projectionMatrix.copy(c.projectionMatrix); m.projectionMatrixInverse.copy(c.projectionMatrixInverse); m.near = c.near; m.far = c.far; m.updateMatrixWorld(); if (c.position.y > 0.4) cutBelow(m, 0); // or the hulls of boats would hide the far bank
     U.mirrorMatrix.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(m.projectionMatrix).multiply(m.matrixWorldInverse);
     const r = this.r; const au = r.shadowMap.autoUpdate; r.shadowMap.autoUpdate = false; U.mirrorOn.value = 0; r.setRenderTarget(this.mirror); r.clear(); r.render(this.scene, m); r.setRenderTarget(null); U.mirrorOn.value = 1; r.shadowMap.autoUpdate = au;
   }
