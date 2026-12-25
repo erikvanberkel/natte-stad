@@ -44,8 +44,6 @@ export function skyMaterial() {
         float a = atan(n.x, n.z) * 57.3, high = n.y * 1600. + cameraPosition.y, ridge = 5. + 8. * vnoise(vec2(a * 1.1, 3.)) + 6. * vnoise(vec2(a * 9., 7.)) * vnoise(vec2(a * .7, 9.)), spire = (fract(a / 41. + .3) - .5) * 41.;
         ridge += 26. * step(abs(spire), .3 * smoothstep(38., 9., high)); float w = max(fwidth(high), 1e-3); c = mix(c, mix(dim(n), uTop * .3, .3 * smoothstep(-60., 4., high)), clamp((ridge - high) / w + .5, 0., 1.));
         gl_FragColor = vec4(c, 1.);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
       }`,
   });
 }

@@ -9,7 +9,8 @@ import { VehicleView, heliMesh } from './vehicles.js';
 import { PeopleView } from './people.js';
 import { PropsView } from './props.js';
 import { surroundings } from './surroundings.js';
-import { Rain, Particles, Lights, Skids, Markers } from './effects.js';
+import { Rain, Particles, Lights, Skids } from './effects.js';
+import { Markers } from './markers.js';
 import { circleVs } from '../sim/collide.js';
 import { clamp, damp, dampAngle, lerp, smooth, wrapAngle } from '../core/util.js';
 import { S, WATER_Y } from '../world/layout.js';
@@ -32,18 +33,19 @@ const DAY = [
   [24, ...NIGHT],
 ];
 const NEAR = 116; // metres around you with exact shadows; beyond that light.js knows where the town casts its own
+// samples: per pixel, for smooth edges. mirror: size of the picture that wet streets and water reflect. glow: how far bright light spills.
 // detail: how far away small things stay visible, and how fine models are. lamps: how many light one spot.
 export const QUALITY = {
-  high: { ratio: 1.5, samples: 4, shadow: 2048, mirror: 0.5, bloom: true, rain: 5200, lamps: 4, detail: 1 },
-  medium: { ratio: 1, samples: 4, shadow: 1536, mirror: 0.36, bloom: true, rain: 3200, lamps: 3, detail: 0.6 },
-  low: { ratio: 0.8, samples: 0, shadow: 1024, mirror: 0, bloom: false, rain: 1600, lamps: 2, detail: 0.3 },
+  high: { ratio: 1.5, samples: 4, shadow: 2048, mirror: 0.5, glow: 6, rain: 7000, lamps: 4, detail: 1 },
+  medium: { ratio: 1, samples: 4, shadow: 1536, mirror: 0.36, glow: 5, rain: 3200, lamps: 3, detail: 0.6 },
+  low: { ratio: 0.8, samples: 2, shadow: 1024, mirror: 0, glow: 0, rain: 1600, lamps: 2, detail: 0.3 },
 };
 
 export class View {
   constructor(canvas, game, quality) {
     this.game = game;
     this.q = QUALITY[quality] ?? QUALITY.high;
-    const r = this.r = new THREE.WebGLRenderer({ canvas, antialias: !this.q.bloom, powerPreference: 'high-performance' });
+    const r = this.r = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
     r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.12;
     r.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.q.ratio));
@@ -68,7 +70,7 @@ export class View {
 
     this.vehicles = new VehicleView(s, this.solid, this.q); this.people = new PeopleView(s, this.q); this.props = new PropsView(s, game.city, this.solid);
     this.town = new TownLight(game.city, r, this.q, this.props.lamps);
-    this.rain = new Rain(s, this.q.rain); this.particles = new Particles(s); this.lights = new Lights(s, game.city); this.skids = new Skids(s); this.markers = new Markers(s, game.city);
+    this.rain = new Rain(s, this.q.rain, game.city); this.particles = new Particles(s); this.lights = new Lights(s, game.city, this.town.shine); this.skids = new Skids(s); this.markers = new Markers(s, game.city, this.town.shine);
     this.heli = heliMesh(this.solid); this.heli.visible = false; s.add(this.heli);
     this.cable = this.makeCrane();
 
@@ -77,11 +79,10 @@ export class View {
 
     this.yaw = Math.PI * 0.75; this.pitch = 0.16; this.idle = 9; this.dist = 5; this.shake = 0; this.fov = 62; this.t = 0; this.mode = 'title'; this.chase = new Chase();
     this.pos = new THREE.Vector3(); this.look = new THREE.Vector3(); this.rainNow = 0.1; this.hurt = 0;
-    if (this.q.bloom) this.post = new Post(r, this.q.samples);
-    this.resize(); this.prepare();
+    this.post = new Post(r, this.q.samples, this.q.glow); this.resize(); this.prepare();
   }
   // Hands every shader over at once. The driver translates them side by side; otherwise each has to wait until something shows that needs it.
-  prepare() { this.update(0, {}); this.r.setRenderTarget(this.post?.scene ?? null); this.r.compile(this.scene, this.cam); this.r.setRenderTarget(null); }
+  prepare() { this.update(0, {}); this.r.setRenderTarget(this.post.scene); this.r.compile(this.scene, this.cam); this.r.setRenderTarget(null); }
   makeCrane() {
     const m = new THREE.MeshStandardMaterial({ color: 0x24292c, roughness: 0.5 }); const y = new THREE.MeshStandardMaterial({ color: 0xf2b632, roughness: 0.5 });
     const g = new THREE.Group(); const trolley = new THREE.Mesh(new THREE.BoxGeometry(5, 0.8, 3), y); const spreader = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.3, 1.8), y);
@@ -91,7 +92,7 @@ export class View {
   resize() {
     const w = window.innerWidth; const h = window.innerHeight;
     this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix();
-    const p = this.r.getPixelRatio(); this.post?.size(Math.floor(w * p), Math.floor(h * p));
+    const p = this.r.getPixelRatio(); this.post.size(Math.floor(w * p), Math.floor(h * p));
     this.mirror?.setSize(Math.max(2, Math.floor(w * p * this.q.mirror)), Math.max(2, Math.floor(h * p * this.q.mirror)));
     this.pxH = h * p;
   }
@@ -205,13 +206,13 @@ export class View {
     this.vehicles.update(g, dt, T, c.position); this.people.update(g, T, this.rainNow > 0.2 ? this.rainNow : 0, c.position, this.vehicles);
     for (const m of this.city.near) { const { ball, near = Infinity, far = -Infinity } = m.userData; const d = (Math.hypot(ball.center.x - c.position.x, ball.center.z - c.position.z) - ball.radius) / this.q.detail; m.visible = d < near && d >= far; }
     this.props.update(g, dt, g.fx);
-    this.emit(dt); this.particles.update(dt, this.pxH); this.lights.update(g, this.props, this.night, c.position, T, this.pxH); this.skids.update(g); this.markers.update(g, T); this.rain.update(c.position, this.rainNow);
+    this.emit(dt); this.particles.update(dt, this.pxH); this.markers.update(g, T, c.position, this.night); this.lights.update(g, this.props, this.night, c.position, T, dt, this.pxH, this.particles.flashes); this.skids.update(g); this.rain.update(c, dt, this.rainNow, this.pxH);
     const v = p.vehicle; this.head.intensity = v?.alive ? (v.spec.bike ? 25 : 130) * Math.max(0, this.night - 0.15) : 0; if (v) { this.head.position.set(v.x + v.sin * v.spec.l * 0.4, v.y + 0.9, v.z + v.cos * v.spec.l * 0.4); this.head.target.position.set(v.x + v.sin * 20, v.y - 0.3, v.z + v.cos * 20); }
     const h = g.police.heli; this.heli.visible = !!h; if (h) { this.heli.position.set(h.x, h.y, h.z); this.heli.rotation.set(0.12, h.yaw, 0, 'YXZ'); this.heli.userData.rotor.rotation.y = T * 34; }
     const k = this.cable; const cr = g.crane; const L = 30.4 - cr.hook; k.trolley.position.set(cr.x, 30.6, cr.z); k.spreader.position.set(cr.x + cr.sx, cr.hook + 0.15, cr.z + cr.sz); k.ropes.forEach((r, i) => { const ox = i % 2 ? 1 : -1; const oz = i < 2 ? 0.7 : -0.7; r.position.set(cr.x + ox + cr.sx / 2, cr.hook + L / 2 + 0.2, cr.z + oz + cr.sz / 2); r.scale.y = L; r.rotation.set(-Math.atan2(cr.sz, L), 0, Math.atan2(cr.sx, L)); });
     this.city.ship.position.y = WATER_Y + Math.sin(T * 0.5) * 0.12;
     this.hurt = Math.max(0, this.hurt - dt * 1.4);
-    if (this.post) { const { glow, hurt, grey } = this.post.set; hurt.value = this.hurt; grey.value = damp(grey.value, p.out ? 0.85 : 0, 3, dt); glow.value = 0.1 + this.night * 0.12; }
+    const { glow, hurt, grey } = this.post.set; hurt.value = this.hurt; grey.value = damp(grey.value, p.out ? 0.85 : 0, 3, dt); glow.value = 0.1 + this.night * 0.12;
   }
   reflect() {
     const c = this.cam; const m = this.mirrorCam; const y = 0.06; const d = c.getWorldDirection(this._d ??= new THREE.Vector3());
@@ -220,5 +221,5 @@ export class View {
     U.mirrorMatrix.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(m.projectionMatrix).multiply(m.matrixWorldInverse);
     const r = this.r; const au = r.shadowMap.autoUpdate; r.shadowMap.autoUpdate = false; U.mirrorOn.value = 0; r.setRenderTarget(this.mirror); r.clear(); r.render(this.scene, m); r.setRenderTarget(null); U.mirrorOn.value = 1; r.shadowMap.autoUpdate = au;
   }
-  render() { this.r.info.reset(); if (this.mirror && this.cam.position.y > -1) this.reflect(); if (this.post) this.post.render(this.scene, this.cam); else this.r.render(this.scene, this.cam); }
+  render() { this.r.info.reset(); if (this.mirror && this.cam.position.y > -1) this.reflect(); this.post.render(this.scene, this.cam); }
 }

@@ -7,6 +7,7 @@ import { side } from '../world/shape.js';
 import { WORLD } from '../world/surface.js';
 import { dataTexture } from './groundmap.js';
 import { AIR, HAZE } from './sky.js';
+import { Shine } from './shine.js';
 import { lampHead } from './props.js';
 
 // Maps of the town from above. Heights are in metres.
@@ -20,9 +21,14 @@ const TOWN = {
   uTownPatches: { value: 0 }, // how dark the shadow of a cloud is
 };
 const REACH = 24; // metres a street lamp shines
+// For shaders that do their own light as well. lampFall: how much of a lamp is left at that distance, squared; a lantern is no point, so what
+// stands right beside it does not burn out. shineAt: what the map of shop windows and headlamps gives at a height of y.
+export const FALLOFF = /* glsl */`
+  float lampFall(float d2) { float fade = max(1. - d2 / ${REACH * REACH}., 0.); return fade * fade / (d2 + 12.); }
+  vec3 shineAt(vec4 s, float y) { return s.rgb * (5. * exp(-.4 * max(abs(y - .3 - s.a / max(dot(s.rgb, vec3(.3333)), 1e-3)) - .9, 0.))); }`;
 
 const HEAD = /* glsl */`
-  uniform vec4 uTown, uDrift; uniform sampler2D uTownOpen, uTownShade, uTownShops, uClouds; uniform highp sampler2D uTownLampMap, uTownLamps; uniform float uTownLit, uTownShadeAt, uTownPatches, uCover; uniform int uTownMost;`;
+  uniform vec4 uTown, uDrift; uniform sampler2D uTownOpen, uTownShade, uTownShops, uClouds; uniform highp sampler2D uTownLampMap, uTownLamps; uniform float uTownLit, uTownShadeAt, uTownPatches, uCover; uniform int uTownMost;${FALLOFF}`;
 // Where this is in the town, how much sun gets there and how much sky it sees.
 const PLACE = /* glsl */`
   vec3 tAt = cameraPosition - (vec4(vViewPosition, 0.) * viewMatrix).xyz, tN = (vec4(normal, 0.) * viewMatrix).xyz; vec2 tUv = (tAt.xz - uTown.xy) * uTown.zw; float tSun = 1., tFar = 1.;
@@ -38,17 +44,17 @@ const LAMPS = /* glsl */`
       vec4 near = texelFetch(uTownLampMap, ivec2(clamp(tAt.xz - uTown.xy + .5, vec2(0.), 1. / uTown.zw)), 0);
       for (int q = 0; q < uTownMost; q++) {
         int k = int(near[q] + .5); if (k == 0) break; vec4 head = texelFetch(uTownLamps, ivec2(k - 1, 0), 0), tint = texelFetch(uTownLamps, ivec2(k - 1, 1), 0);
-        vec3 to = head.xyz - tAt; float d2 = dot(to, to), fade = max(1. - d2 / ${(REACH * REACH).toFixed(1)}, 0.); to /= sqrt(d2);
+        vec3 to = head.xyz - tAt; float d2 = dot(to, to), power = head.w * lampFall(d2); to /= sqrt(d2);
         directLight.direction = (viewMatrix * vec4(to, 0.)).xyz; directLight.visible = true;
-        directLight.color = tint.rgb * (uTownLit * head.w * fade * fade * mix(tint.w, 1., smoothstep(.05, .45, to.y)) / (d2 + 12.)); // the lantern spreads it, so what stands close by does not burn out
+        directLight.color = tint.rgb * (uTownLit * power * mix(tint.w, 1., smoothstep(.05, .45, to.y)));
         RE_Direct(directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
       }
     }
   #endif`;
 const AMBIENT = /* glsl */`
-  reflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(6.)); // a glint, not a second sun
+  reflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(4.)); // a glint, not a second sun
   #ifdef RE_IndirectDiffuse
-    irradiance *= tSky; if (uTownLit > .01) irradiance += texture2D(uTownShops, tUv + tN.xz * .9 * uTown.zw).rgb * (uTownLit * 5. * exp(-.4 * max(tAt.y - 1.2, 0.)));
+    irradiance *= tSky; if (uTownLit > .01) irradiance += uTownLit * shineAt(texture2D(uTownShops, tUv + tN.xz * .9 * uTown.zw), tAt.y);
   #endif
   #ifdef RE_IndirectSpecular
     radiance *= .35 + .65 * tSky;
@@ -82,7 +88,7 @@ export class TownLight {
     const W = WORLD.maxX - WORLD.minX; const H = WORLD.maxZ - WORLD.minZ; TOWN.uTown.value.set(WORLD.minX, WORLD.minZ, 1 / W, 1 / H);
     this.r = renderer; this.posts = posts; TOWN.uTownMost.value = q.lamps; const fine = q.detail > 0.5 ? 2 : 1;
     this.heights = this.survey(city, W * fine, H * fine); this.open = target(W, H); this.draw(this.open, OPEN(), { uH: { value: this.heights.texture }, uPx: { value: new THREE.Vector2(1 / W, 1 / H) } });
-    TOWN.uTownOpen.value = this.open.texture; TOWN.uTownShops.value = shopLight(city);
+    TOWN.uTownOpen.value = this.open.texture; this.shine = new Shine(renderer, shopLight(city)); TOWN.uTownShops.value = this.shine.map.texture;
     // Shadows of the town: two maps to work with, and two to show, one of them being made.
     this.work = [target(W * fine, H * fine), target(W * fine, H * fine)]; this.shown = [target(W * fine, H * fine), target(W * fine, H * fine)]; this.from = new THREE.Vector3(); TOWN.uTownShade.value = this.shown[0].texture; TOWN.uTownShadeAt.value = 1;
     this.reach = pass('uniform sampler2D uS; uniform vec3 uStep; void main(){ gl_FragColor = vec4(max(texture2D(uS, vUv).r, texture2D(uS, vUv + uStep.xy).r - uStep.z), 0., 0., 1.); }', { uS: { value: null }, uStep: { value: new THREE.Vector3() } });

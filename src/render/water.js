@@ -80,7 +80,8 @@ export function waterMaterial(renderer, map, kind, pond) {
           // Follow the reflected ray: it ends on the wall of the quay, or on whatever the street mirror saw above it.
           vec3 to = (vW - cameraPosition) / gFar, n = normalize(vec3(-gSlope.x, 1., -gSlope.y)), r = reflect(to, n); r.y = max(r.y, .008);
           vec4 seen = uMM * vec4(vW + r * max(clamp(gWide * 2. + 14., 14., 80.), min((${TOP} + 1.5) / r.y, 600.)), 1.); vec2 at = seen.xy / seen.w; float smear = .003 + .012 * smoothstep(20., 300., gFar); vec3 sky = vec3(0.);
-          for (int k = 0; k < 4; k++) sky += min(texture2D(uMirror, at + vec2(0., (float(k) - 1.5) * smear)).rgb, vec3(4.)); sky *= .25;
+          float grain = fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(.06711, .00584)))); for (int k = 0; k < 4; k++) sky += min(texture2D(uMirror, at + vec2(0., (float(k) - 2. + grain) * smear)).rgb, vec3(4.)); sky *= .25;
+          vec2 rim = abs(at - .5); sky = mix(sky, radiance, smoothstep(.4, .5, max(rim.x, rim.y))); // what the mirror does not show is mostly sky
           #ifndef POND
             if (gWide < 16.) {
               vec2 in_ = vec2(depthAt(P + vec2(1.5, 0.)), depthAt(P + vec2(0., 1.5))) - depthAt(P); float bank = -dot(r.xz, in_) / max(length(in_), 1e-4);
