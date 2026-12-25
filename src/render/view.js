@@ -55,21 +55,21 @@ export class View {
     this.cam = new THREE.PerspectiveCamera(62, 1, 0.12, 2200); this.cam.layers.enable(1);
     this.mirrorCam = new THREE.PerspectiveCamera(); this.mirrorCam.layers.set(0);
 
-    this.solid = solidMaterial();
-    this.city = buildCityMeshes(game.city, this.solid, this.q, r);
-    s.add(this.city.root);
-    // Drawn after everything solid, so that only what shows of it costs anything.
-    AIR.uClouds.value = cloudTexture(r); this.sky = new THREE.Mesh(new THREE.SphereGeometry(1500, 32, 20), skyMaterial()); this.sky.frustumCulled = false; this.sky.renderOrder = 9; s.add(this.sky);
+    this.post = new Post(r, this.q.samples, this.q.glow);
+
+    // Light and air first: every shader depends on them.
+    AIR.uClouds.value = cloudTexture(r); this.sky = new THREE.Mesh(new THREE.SphereGeometry(1500, 32, 20), skyMaterial()); this.sky.frustumCulled = false; this.sky.renderOrder = 9; s.add(this.sky); // after everything solid, so that only what shows of it costs anything
     this.envScene = new THREE.Scene(); this.envSky = new THREE.Mesh(new THREE.SphereGeometry(50, 24, 16), this.sky.material); this.around = surroundings(); this.envScene.add(this.envSky, this.around);
     this.pmrem = new THREE.PMREMGenerator(r); this.envAt = -9; this.envFoul = 0; s.environmentIntensity = 0.68;
-
     this.hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 1); s.add(this.hemi);
     const sun = this.sun = new THREE.DirectionalLight(0xffffff, 2); sun.castShadow = true; sun.shadow.mapSize.set(this.q.shadow, this.q.shadow);
     Object.assign(sun.shadow.camera, { left: -NEAR / 2, right: NEAR / 2, top: NEAR / 2, bottom: -NEAR / 2, near: 10, far: 420 }); sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.05; s.add(sun, sun.target);
     this.head = new THREE.SpotLight(0xfff0d0, 0, 55, 0.62, 0.7, 1.3); s.add(this.head, this.head.target);
+    this.solid = solidMaterial(); this.props = new PropsView(s, game.city, this.solid); this.town = new TownLight(game.city, r, this.q, this.props.lamps);
+    this.rainNow = 0.1; this.daylight(0); this.hand(s);
 
-    this.vehicles = new VehicleView(s, this.solid, this.q); this.people = new PeopleView(s, this.q); this.props = new PropsView(s, game.city, this.solid);
-    this.town = new TownLight(game.city, r, this.q, this.props.lamps);
+    this.city = buildCityMeshes(game.city, this.solid, this.q, r, (o) => this.hand(o));
+    this.vehicles = new VehicleView(s, this.solid, this.q); this.hand(s); this.people = new PeopleView(s, this.q); this.hand(s); s.add(this.city.root);
     this.rain = new Rain(s, this.q.rain, game.city); this.particles = new Particles(s); this.lights = new Lights(s, game.city, this.town.shine); this.skids = new Skids(s); this.markers = new Markers(s, game.city, this.town.shine);
     this.heli = heliMesh(this.solid); this.heli.visible = false; s.add(this.heli);
     this.cable = this.makeCrane();
@@ -78,11 +78,12 @@ export class View {
     U.mirrorOn.value = this.q.mirror ? 1 : 0;
 
     this.yaw = Math.PI * 0.75; this.pitch = 0.16; this.idle = 9; this.dist = 5; this.shake = 0; this.fov = 62; this.t = 0; this.mode = 'title'; this.chase = new Chase();
-    this.pos = new THREE.Vector3(); this.look = new THREE.Vector3(); this.rainNow = 0.1; this.hurt = 0;
-    this.post = new Post(r, this.q.samples, this.q.glow); this.resize(); this.prepare();
+    this.pos = new THREE.Vector3(); this.look = new THREE.Vector3(); this.hurt = 0;
+    this.resize(); this.update(0, {}); this.hand(s);
   }
-  // Hands every shader over at once. The driver translates them side by side; otherwise each has to wait until something shows that needs it.
-  prepare() { this.update(0, {}); this.r.setRenderTarget(this.post.scene); this.r.compile(this.scene, this.cam); this.r.setRenderTarget(null); }
+  // Hands over the shaders of o. The driver translates them side by side while we go on building; without this each has to wait until something
+  // shows that needs it.
+  hand(o) { this.r.setRenderTarget(this.post.scene); this.r.compile(o, this.cam, this.scene); this.r.setRenderTarget(null); }
   makeCrane() {
     const m = new THREE.MeshStandardMaterial({ color: 0x24292c, roughness: 0.5 }); const y = new THREE.MeshStandardMaterial({ color: 0xf2b632, roughness: 0.5 });
     const g = new THREE.Group(); const trolley = new THREE.Mesh(new THREE.BoxGeometry(5, 0.8, 3), y); const spreader = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.3, 1.8), y);
