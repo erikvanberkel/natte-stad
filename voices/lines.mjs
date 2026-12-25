@@ -4,6 +4,8 @@ import { LINES, VOICES } from '../src/sim/people.js';
 
 const STORY = readFileSync(new URL('../src/sim/missions.js', import.meta.url), 'utf8');
 const clean = (s) => s.replace(/\\(.)/g, '$1');
+// Where the recording of a line lives: takes/<voice>/<the line itself>.ogg
+export const file = (who, text) => `takes/${who}/${text.toLowerCase().replace(/['’]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 90)}.ogg`;
 
 export function script() {
   const all = [];
@@ -13,4 +15,4 @@ export function script() {
   all.push({ who: 'R', text: 'Harder!', kind: 'song' });
   return all.filter((a, i) => all.findIndex((b) => b.who === a.who && b.text === a.text) === i);
 }
-if (process.argv[1]?.endsWith('lines.mjs')) console.log(JSON.stringify(script(), null, 1));
+if (process.argv[1]?.endsWith('lines.mjs')) console.log(JSON.stringify(script().map((l) => ({ ...l, file: file(l.who, l.text) })), null, 1));

@@ -1,10 +1,8 @@
 // Packs the recordings in voices/takes for the game: the sound into dist/voices.js, how long each of them lasts into src/sim/takes.js.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { script } from './lines.mjs';
+import { file, script } from './lines.mjs';
 
 const here = (f) => new URL(f, import.meta.url);
-// Where the recording of a line lives: takes/<voice>/<the line itself>.ogg
-export const file = (who, text) => `takes/${who}/${text.toLowerCase().replace(/['’]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 90)}.ogg`;
 // Seconds of sound in an Ogg Opus file: its last page says how many samples have gone by, its first one how many of those to skip.
 export function seconds(b) {
   const page = b.lastIndexOf('OggS'); const head = b.indexOf('OpusHead'); if (page < 0 || head < 0) throw new Error('not an Ogg Opus file');

@@ -1,0 +1,196 @@
+{
+ "S": {
+  "voice": "A woman of about sixty who worked on the docks all her life. Low, slightly husky, weathered alto voice.",
+  "calm": [
+   "Dry and deadpan, quietly amused without showing it. Natural conversation, close to the microphone, not theatrical.",
+   "Nobody ever waved at me up there. Twenty-three years in the wind, moving other people's boxes. The view was good, though."
+  ],
+  "loud": [
+   "Calling out loudly to somebody across a noisy street, indignant and forceful, but still herself.",
+   "Hey! You there! That is my car you are sitting on! No, not the grey one! The yellow one! Off! Now!"
+  ]
+ },
+ "R": {
+  "voice": "A big, heavy-set man of about fifty-five who runs a snack bar in a Dutch port. Deep, warm, gravelly chest voice.",
+  "calm": [
+   "Friendly and generous, a little conspiratorial, a smile in his voice. Relaxed natural conversation.",
+   "Come in, come in, sit down. You look like a wet dog, my friend. I will put something in the fryer for you. No, no, you pay me when you have a job again."
+  ],
+  "loud": [
+   "Shouting orders cheerfully over the noise of a busy kitchen, loud and energetic.",
+   "Order up! Three large, one with everything! Come on, come on, it is getting cold, and I am not doing it twice!"
+  ]
+ },
+ "F": {
+  "voice": "A quick, cheeky woman of twenty-four with a natural, medium-low, slightly husky voice. Not high, not childish.",
+  "calm": [
+   "Playful and mischievous, relaxed, a grin in her voice. Natural conversation with a friend.",
+   "Okay, so, do not be angry, but I found another bike. Found, yes! It was just standing there, looking lonely, with only two locks on it."
+  ],
+  "loud": [
+   "Shouting, out of breath, thrilled and panicking at the same time, running for her life.",
+   "Go, go, go! They are right behind us! Left! No, the other left! Oh, this is brilliant! Do not stop!"
+  ]
+ },
+ "K": {
+  "voice": "A polite male computer assistant speaking from a loudspeaker. Smooth, even, mid-low synthetic voice with perfect articulation and a neutral accent.",
+  "calm": [
+   "Calm, courteous and measured, almost without emotion, faintly pleased with itself.",
+   "Good morning. I have completed all of your tasks for today. You are welcome to remain seated. Your chair will be collected at noon."
+  ]
+ },
+ "W": {
+  "voice": "A pompous company director of about fifty-five. Rich, plummy, over-articulated baritone, upper-class.",
+  "calm": [
+   "Self-satisfied and grand, addressing an audience of investors.",
+   "Ladies and gentlemen, what you see here tonight is the future of this harbour, and I am pleased to say that the future belongs, for the most part, to me."
+  ],
+  "loud": [
+   "Outraged and spluttering, his voice cracking upwards in disbelief, shouting.",
+   "This is outrageous! Do you have any idea who I am? I will have your badge, I will have your hat, and I will have a word with the mayor!"
+  ]
+ },
+ "student": {
+  "voice": "A student of about twenty-two, a woman with a clear, relaxed, medium-pitched, sarcastic voice. Not high.",
+  "calm": [
+   "Bored and ironic, muttering to a friend at a tram stop. Natural and casual.",
+   "Honestly, if that tram does not come in two minutes I am walking. I said the same thing twenty minutes ago, but this time I mean it."
+  ],
+  "loud": [
+   "Shouting in shock and anger down a busy street, her voice raised, breathless, genuinely upset.",
+   "Hey! Hey, you! What do you think you are doing? That is mine! Stop! Somebody stop that woman! I do not believe this!"
+  ]
+ },
+ "nurse": {
+  "voice": "A woman of about thirty-five with a warm, soft, rounded, slightly breathy alto voice.",
+  "calm": [
+   "Laconic and good-humoured after a long shift, talking half to herself. Natural and casual.",
+   "Honestly, if that tram does not come in two minutes I am walking. I said the same thing twenty minutes ago, but this time I mean it."
+  ],
+  "loud": [
+   "Shouting in shock and anger down a busy street, her voice raised, breathless, genuinely upset.",
+   "Hey! Hey, you! What do you think you are doing? That is mine! Stop! Somebody stop that woman! I do not believe this!"
+  ]
+ },
+ "trader": {
+  "voice": "A market trader of about fifty-five, a woman with a low, strong, hoarse, smoky voice.",
+  "calm": [
+   "Impatient and matter-of-fact, complaining with relish. Natural and casual.",
+   "Honestly, if that tram does not come in two minutes I am walking. I said the same thing twenty minutes ago, but this time I mean it."
+  ],
+  "loud": [
+   "Shouting in shock and anger down a busy street, her voice raised, breathless, genuinely upset.",
+   "Hey! Hey, you! What do you think you are doing? That is mine! Stop! Somebody stop that woman! I do not believe this!"
+  ]
+ },
+ "granny": {
+  "voice": "A woman of about seventy-eight with a thin, slightly trembling, tart old voice.",
+  "calm": [
+   "Disapproving and dry, talking to nobody in particular. Natural and unhurried.",
+   "Honestly, if that tram does not come in two minutes I am walking. I said the same thing twenty minutes ago, but this time I mean it."
+  ],
+  "loud": [
+   "Shouting in shock and anger down a busy street, her voice raised, breathless, genuinely upset.",
+   "Hey! Hey, you! What do you think you are doing? That is mine! Stop! Somebody stop that woman! I do not believe this!"
+  ]
+ },
+ "lad": {
+  "voice": "A young man of about twenty with a clear, slightly nasal, cheeky tenor voice, still a bit boyish.",
+  "calm": [
+   "Slack and jokey, talking to a friend on a street corner. Natural and casual.",
+   "Honestly, if that tram does not come in two minutes I am walking. I said the same thing twenty minutes ago, but this time I mean it."
+  ],
+  "loud": [
+   "Shouting in shock and anger down a busy street, his voice raised, breathless, genuinely upset.",
+   "Hey! Hey, you! What do you think you are doing? That is mine! Stop! Somebody stop that woman! I do not believe this!"
+  ]
+ },
+ "clerk": {
+  "voice": "An office worker of about forty, a man with a soft, precise, slightly nasal, ordinary voice.",
+  "calm": [
+   "Resigned and fussy, sighing over the weather. Natural and casual.",
+   "Honestly, if that tram does not come in two minutes I am walking. I said the same thing twenty minutes ago, but this time I mean it."
+  ],
+  "loud": [
+   "Shouting in shock and anger down a busy street, his voice raised, breathless, genuinely upset.",
+   "Hey! Hey, you! What do you think you are doing? That is mine! Stop! Somebody stop that woman! I do not believe this!"
+  ]
+ },
+ "docker": {
+  "voice": "A dock worker of about fifty, a man with a rough, deep, tired voice.",
+  "calm": [
+   "Gruff and flat, grumbling with a friend. Natural and casual.",
+   "Honestly, if that tram does not come in two minutes I am walking. I said the same thing twenty minutes ago, but this time I mean it."
+  ],
+  "loud": [
+   "Shouting in shock and anger down a busy street, his voice raised, breathless, genuinely upset.",
+   "Hey! Hey, you! What do you think you are doing? That is mine! Stop! Somebody stop that woman! I do not believe this!"
+  ]
+ },
+ "grandpa": {
+  "voice": "A man of about seventy-eight with a hoarse, creaky, grumbling old voice.",
+  "calm": [
+   "Grumpy and slow, talking to nobody in particular. Natural and unhurried.",
+   "Honestly, if that tram does not come in two minutes I am walking. I said the same thing twenty minutes ago, but this time I mean it."
+  ],
+  "loud": [
+   "Shouting in shock and anger down a busy street, his voice raised, breathless, genuinely upset.",
+   "Hey! Hey, you! What do you think you are doing? That is mine! Stop! Somebody stop that woman! I do not believe this!"
+  ]
+ },
+ "sergeant": {
+  "voice": "A city enforcement officer of about forty-five, a man with a firm, broad, official voice.",
+  "calm": [
+   "Polite, stern and a little pompous, addressing an offender.",
+   "Good afternoon. Can I see your permit for that, please? No? Then we have a small problem, and a rather large form."
+  ],
+  "loud": [
+   "Shouting orders at somebody who is running away, loud and official, out of breath.",
+   "You there! Yes, you, in the yellow coat! Stop right where you are! Hands where I can see them! Do not make me run after you!"
+  ]
+ },
+ "constable": {
+  "voice": "A city enforcement officer of about thirty, a woman with a crisp, clear, strict voice.",
+  "calm": [
+   "Polite, strict and unimpressed, addressing an offender.",
+   "Good afternoon. Can I see your permit for that, please? No? Then we have a small problem, and a rather large form."
+  ],
+  "loud": [
+   "Shouting orders at somebody who is running away, sharp and commanding, out of breath.",
+   "You there! Yes, you, in the yellow coat! Stop right where you are! Hands where I can see them! Do not make me run after you!"
+  ]
+ },
+ "rookie": {
+  "voice": "A very young city enforcement officer, a man of about twenty-two with a light, eager, slightly uncertain voice.",
+  "calm": [
+   "Correct and nervous, trying hard to sound official.",
+   "Good afternoon. Can I see your permit for that, please? No? Then we have a small problem, and a rather large form."
+  ],
+  "loud": [
+   "Shouting orders at somebody who is running away, excited, his voice nearly breaking.",
+   "You there! Yes, you, in the yellow coat! Stop right where you are! Hands where I can see them! Do not make me run after you!"
+  ]
+ },
+ "porter": {
+  "voice": "A security guard of about forty, a man with a very deep, slow, bored voice.",
+  "calm": [
+   "Flat and unimpressed, reciting the rules.",
+   "This is a closed terminal. No photographs, no visitors, and no sandwiches on the grass. Those are the rules."
+  ],
+  "loud": [
+   "Barking at an intruder across a yard, loud and threatening.",
+   "Hey! Who let you in here? Stop! Stay exactly where you are! This is private property! Somebody get to the gate, now!"
+  ]
+ },
+ "watch": {
+  "voice": "A security guard of about thirty-five, a woman with a hard, low, alert voice.",
+  "calm": [
+   "Curt and suspicious, reciting the rules.",
+   "This is a closed terminal. No photographs, no visitors, and no sandwiches on the grass. Those are the rules."
+  ],
+  "loud": [
+   "Barking at an intruder across a yard, loud and threatening.",
+   "Hey! Who let you in here? Stop! Stay exactly where you are! This is private property! Somebody get to the gate, now!"
+  ]
+ }
+}
