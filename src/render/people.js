@@ -1,96 +1,65 @@
-// Everyone on foot or on a bicycle, Sjaan included.
+// Everybody you see: on foot, on bicycles and behind the wheel.
 import * as THREE from 'three';
+import { wrapAngle } from '../core/util.js';
 import { ITEMS } from '../sim/game.js';
+import { Actor } from './actor.js';
+import { Crowd, paint } from './crowd.js';
+import { hands } from './cut.js';
+import { gear, GUN, OPEN, PIPE, ROLLED } from './gear.js';
+import { combedHair, ear, head, headField, skull } from './head.js';
+import { BRAIDED, coatMaps, raincoat } from './raincoat.js';
+import { reliefTexture } from './relief.js';
+import { BIKES, SEATS } from './seats.js';
+import { Shade } from './shade.js';
+import { Sheets } from './sheets.js';
+import { depthMaterial, FACE, FIRST, HAIR, METAL, peopleMaterial, PLAIN, ROW, Rows, RUBBER, SKIN } from './skin.js';
+import { Braid } from './swing.js';
 
-const M = new THREE.Matrix4(); const Q = new THREE.Quaternion(); const E = new THREE.Euler(); const V = new THREE.Vector3(); const ONE = new THREE.Vector3(1, 1, 1); const C = new THREE.Color();
+const mix = (a, b, t) => new THREE.Color(a).lerp(new THREE.Color(b), t).getHex();
+const ROOM = 160; const INSIDE = 45; // people at once, and how far away somebody in a car is still seen
+const G = { hat: 7, held: 12 }; const HOOD_UP = 1; const HOOD_DOWN = 2;
+// What is in the hand and what is worn, besides the colours of the look: strip and studs, boots, soles, clasps, black, pipe, rocket, lining.
+const COLOURS = [[3, 0xc4cacf], [5, 0x23402f], [6, 0x6e5a3d], [7, 0x9aa0a4], [9, 0x1c1f22], [10, 0x9aa1a5], [11, 0xc8372d], [12, 0x7d6c3c]];
 
-const CAP = 96;
-const cap = (r, l) => new THREE.CapsuleGeometry(r, l, 3, 8).translate(0, -l / 2, 0);
 export class PeopleView {
-  constructor(scene, q) {
-    this.scene = scene; this.q = q;
-    const mat = new THREE.MeshStandardMaterial({ roughness: 0.75 });
-    const shiny = new THREE.MeshStandardMaterial({ roughness: 0.35, side: THREE.DoubleSide });
-    const part = (geo, m = mat, n = CAP) => { const i = new THREE.InstancedMesh(geo, m, n); i.frustumCulled = false; i.castShadow = true; i.count = 0; i.setColorAt(0, C.setHex(0xffffff)); scene.add(i); return i; };
-    const torso = new THREE.CylinderGeometry(0.2, 0.17, 0.5, 10).scale(1, 1, 0.68).translate(0, 0.27, 0);
-    const brolly = new THREE.ConeGeometry(0.72, 0.3, 8, 1, true).translate(0, 0.15, 0);
-    this.p = {
-      torso: part(torso), chest: part(new THREE.SphereGeometry(0.205, 10, 6).scale(1, 0.55, 0.7).translate(0, 0.5, 0)), skirt: part(new THREE.CylinderGeometry(0.19, 0.29, 0.42, 10, 1, true).scale(1, 1, 0.78).translate(0, -0.14, 0), shiny),
-      head: part(new THREE.SphereGeometry(0.125, 12, 9).scale(0.92, 1.1, 1).translate(0, 0.09, 0)), nose: part(new THREE.SphereGeometry(0.026, 6, 5).translate(0, 0.08, 0.125)),
-      hair: part(new THREE.SphereGeometry(0.138, 10, 7, 0, 6.3, 0, 1.75).scale(0.95, 1.12, 1.02).translate(0, 0.1, -0.02)),
-      braid: part(cap(0.045, 0.34).translate(0, 0.06, -0.13)), hood: part(new THREE.SphereGeometry(0.17, 10, 8, 0, 6.3, 0, 1.9).scale(1, 1.12, 1.08).rotateX(-0.42).translate(0, 0.08, -0.03), shiny),
-      beanie: part(new THREE.SphereGeometry(0.146, 10, 6, 0, 6.3, 0, 1.35).scale(0.95, 1.2, 1).translate(0, 0.1, -0.01)), brim: part(new THREE.BoxGeometry(0.2, 0.02, 0.15).translate(0, 0.16, 0.16)),
-      upper: part(cap(0.058, 0.24), mat, CAP * 2), fore: part(cap(0.048, 0.22), mat, CAP * 2), hand: part(new THREE.SphereGeometry(0.052, 7, 6).translate(0, -0.27, 0), mat, CAP * 2),
-      thigh: part(cap(0.082, 0.34), mat, CAP * 2), shin: part(cap(0.064, 0.34), mat, CAP * 2), shoe: part(new THREE.BoxGeometry(0.11, 0.08, 0.27).translate(0, -0.42, 0.06), mat, CAP * 2),
-      vest: part(new THREE.CylinderGeometry(0.21, 0.185, 0.36, 10, 1, true).scale(1, 1, 0.72).translate(0, 0.32, 0), shiny),
-      brolly: part(brolly, shiny), stick: part(new THREE.CylinderGeometry(0.012, 0.012, 0.95, 5).translate(0, -0.2, 0)), rolled: part(new THREE.ConeGeometry(0.05, 0.85, 6).translate(0, 0.42, 0)), pipe: part(new THREE.CylinderGeometry(0.055, 0.055, 1.15, 8, 1, true).rotateX(Math.PI / 2).translate(0, 0, 0.2), shiny),
-    };
+  constructor(scene, q) { this.q = q; this.rows = new Rows(ROOM); this.shade = new Shade(scene, this.rows, ROOM); this.sjaan(scene); this.crowd = new Crowd(scene, q, this.rows, this.shade, 1, ROOM); this.stand = { gait: 0, phase: 0, act: 0, down: 0 }; }
+  // The player has a finer figure and a raincoat of her own.
+  sjaan(scene) {
+    const L = { plain: PLAIN, coat: FIRST, sleeve: FIRST + 1, hair: HAIR, boots: RUBBER, trousers: FIRST + 2, nylon: FIRST + 3, wood: FIRST + 4, metal: METAL, shell: FIRST + 5 }; const part = (slot, layer) => ({ group: 0, option: 0, slot, layer });
+    const s = new Sheets(); raincoat(s, L, G); const f = headField({ man: 0.2, old: 0.8, wide: 1.03, jaw: 1.05, nose: 1.12, cheeks: 1.1, full: 0.6 }); head(s, f, part(0, FACE)); ear(s, part(0, SKIN)); combedHair(s, skull(f), part(1, HAIR), { thick: 0.008, full: 0.012 }); hands(s, part(0, SKIN), { fine: 2 }); gear(s, L, G);
+    const geo = s.build([{ level: 0 }, { level: 2 }]); const cloth = reliefTexture(coatMaps());
+    const stuff = [[0.78, 0.25, 0.6, -1], [0.5, 0, 0, -1], [0.5, 0, 0, -1], [0.45, 0.3, 0.5, -1], [0.42, 0, 0, -1], [0.3, 0, 0, -1], [0.5, 0.05, 0, 0], [0.5, 0.05, 0, 1], [0.86, 0.5, 0.7, -1], [0.4, 0.1, 0.1, -1], [0.45, 0, 0.1, -1], [0.45, 0, 0, -1]];
+    const size = stuff.map(() => [1, 1]); size[RUBBER] = [0.35, 0.6]; size[FIRST] = [1.3, 1.06]; size[FIRST + 1] = [0.84, 0.594];
+    const material = peopleMaterial(this.rows, { cloth, stuff, size, fine: true, glow: [FIRST, FIRST + 1] }); for (const g of geo) g.setAttribute('aRow', new THREE.InstancedBufferAttribute(new Float32Array([0]), 1));
+    this.fine = new THREE.Mesh(geo[0], material); const coarse = new THREE.Mesh(geo[1], material); for (const m of [this.fine, coarse]) { m.frustumCulled = false; m.matrixAutoUpdate = false; m.receiveShadow = true; scene.add(m); }
+    // The fine one is for the camera, the coarse one for mirrors and shadows.
+    this.fine.layers.set(1); coarse.castShadow = true; coarse.customDepthMaterial = depthMaterial(this.rows); coarse.onBeforeRender = (r, sc, cam) => { geo[1].instanceCount = cam.layers.isEnabled(1) ? 0 : this.fine.geometry.instanceCount; }; coarse.onBeforeShadow = () => { geo[1].instanceCount = this.fine.geometry.instanceCount; };
+    for (const [slot, hex] of COLOURS) paint(this.rows.data, 0, slot, hex);
+    this.me = new Actor({ seed: 0.31, calm: 1, stoop: 0.03, wide: 0.2, feet: 1.15, uneven: 0.6, sway: 1, arms: 0.9, curious: 0.7, habit: 0, lively: 0.6, tall: 0.975, head: 1 }, { skirt: true }); this.me.braid = new Braid(BRAIDED.up);
   }
-  put(part, m, color) { const p = this.p[part]; if (p.count >= p.instanceMatrix.count) return; p.setMatrixAt(p.count, m); p.setColorAt(p.count, C.setHex(color)); p.count++; }
-  begin() { for (const k in this.p) this.p[k].count = 0; }
-  end() { for (const k in this.p) { const p = this.p[k]; p.instanceMatrix.needsUpdate = true; if (p.instanceColor) p.instanceColor.needsUpdate = true; } }
-  joint(parent, x, y, z, rx, ry, rz) { E.set(rx, ry, rz, 'YXZ'); return new THREE.Matrix4().multiplyMatrices(parent, M.compose(V.set(x, y, z), Q.setFromEuler(E), ONE)); }
-  // pose: {sit, item, rain}
-  draw(p, time, pose = {}) {
-    const L = p.look; const s = L.scale ?? 1;
-    let hip = 0.88; let lean = 0; let lt = 0; let rt = 0; let lk = 0; let rk = 0; let la = 0.06; let ra = 0.06; let le = 0.2; let re = 0.2; let lz = 0.07; let rz = 0.07; let roll = 0; let head = 0;
-    const run = Math.min(1, Math.max(0, (p.gait - 2) / 3)); const amp = Math.min(1, p.gait / 1.3) * (0.5 + run * 0.45); const a = p.phase;
-    const act = p.act > 0 ? p.actKind : null;
-    if (pose.sit === 'bike') { hip = 0.98; lean = 0.32; const c = p.phase * 0.9; lt = -1.0 - Math.sin(c) * 0.42; rt = -1.0 + Math.sin(c) * 0.42; lk = 1.25 + Math.cos(c) * 0.42; rk = 1.25 - Math.cos(c) * 0.42; la = ra = -1.05; le = re = 0.12; head = -0.25; } else if (p.down > 0 && !p.swim) { hip = 0.2; lt = 0.35; rt = -0.45; lk = 0.5; rk = 0.9; la = -2.4; ra = -1.2; lz = 0.7; rz = 0.9; } else if (p.swim) { lean = 1.15; hip = 1.1; lt = Math.sin(time * 5) * 0.4; rt = -lt; la = -2.4 + Math.sin(time * 3) * 0.8; ra = -2.4 - Math.sin(time * 3) * 0.8; head = -0.9; } else if (p.airborne && p.y > 0.6) { lt = -0.7; rt = 0.25; lk = 1; rk = 0.7; la = ra = -0.6; lz = rz = 0.7; } else {
-      lt = -Math.sin(a) * amp; rt = Math.sin(a) * amp; lk = Math.max(0, Math.sin(a - 1.35 + Math.PI)) * amp * 1.5; rk = Math.max(0, Math.sin(a - 1.35)) * amp * 1.5;
-      la = Math.sin(a) * amp * 0.9; ra = -Math.sin(a) * amp * 0.9; le = 0.25 + run * 1.1; re = le; lean = 0.03 + run * 0.17; hip = 0.88 - amp * 0.035 + Math.abs(Math.cos(a)) * amp * 0.045; roll = Math.sin(a) * amp * 0.05;
-      if (amp < 0.1) { const b = Math.sin(time * 1.8 + (p.id ?? 0)) * 0.02; la += b; ra -= b; head = b * 2; }
-    }
-    if (pose.talk) { ra = -0.7 + Math.sin(time * 6) * 0.25; re = 1.2; head = Math.sin(time * 5) * 0.06; }
-    if (act === 'punch') { const k = Math.sin(Math.min(1, p.act / 0.36) * Math.PI); ra = -1.5 * k; re = 1.5 - 1.4 * k; la = -0.7; le = 1.7; lean += 0.12 * k; }
-    if (act === 'swing') { const k = p.act / 0.5; ra = -2.7 + (1 - k) * 2.6; re = 0.2; lean += 0.1; }
-    if (act === 'throw') { const k = p.act / 0.5; ra = -2.9 + (1 - k) * 2.4; re = 0.5 * k; }
-    const launcher = pose.item === 'pijl' && !pose.sit;
-    if (launcher && (p.aiming || act === 'shoot')) { ra = -1.45; re = 0.5; la = -1.3; le = 0.6; lz = -0.35; } else if (act === 'shoot') { ra = la = -1.5; re = le = 0.05; lz = rz = -0.15; }
-    const root = new THREE.Matrix4();
-    if (p.down > 0 && !p.swim) {
-      // Lie along the direction of the fall.
-      E.set(p.airborne ? -1.1 - Math.sin(time * 9) * 0.3 : -Math.PI / 2, p.fallYaw + Math.PI, 0, 'YXZ');
-      root.compose(V.set(p.x, p.y + 0.12, p.z), Q.setFromEuler(E), new THREE.Vector3(s, s, s));
-      root.multiply(M.makeTranslation(0, -0.7, 0)); hip = 0.88;
-    } else { E.set(pose.pitch ?? 0, p.yaw, pose.lean ?? 0, 'YXZ'); root.compose(V.set(p.x, p.y + (pose.sit ? 0 : 0), p.z), Q.setFromEuler(E), new THREE.Vector3(s, s, s)); if (pose.sit === 'bike') root.multiply(M.makeTranslation(0, 0.02, -0.3)); }
-    const pel = this.joint(root, 0, hip, 0, 0, 0, roll);
-    const tor = this.joint(pel, 0, 0, 0, lean, 0, -roll);
-    this.put('torso', tor, L.coat); this.put('chest', tor, L.coat);
-    if (L.braid) this.put('skirt', pel, L.coat);
-    if (L.vest) this.put('vest', tor, L.vest);
-    const hd = this.joint(tor, 0, 0.62, 0.02, head - lean * 0.6, 0, 0);
-    this.put('head', hd, L.skin); this.put('nose', hd, L.skin); this.put('hair', hd, L.hair);
-    if (L.braid) this.put('braid', hd, L.hair);
-    const wetHood = L.hat === 'hood' && pose.rain && !p.brolly;
-    if (wetHood) this.put('hood', hd, L.hatColor); else if (L.hat === 'beanie' || L.hat === 'cap' || L.hat === 'helmet') { this.put('beanie', hd, L.hatColor); if (L.hat !== 'beanie') this.put('brim', hd, L.hatColor); }
-    const open = pose.umbrella;
-    if (open) { ra = -0.95; re = 1.35; rz = 0.05; }
-    // Local +x is the left-hand side because the figure faces +z.
-    for (const [sx, up, el, z] of [[1, la, le, lz], [-1, ra, re, rz]]) {
-      const u = this.joint(tor, sx * 0.212, 0.48, 0, up - lean, 0, sx * z); this.put('upper', u, L.coat);
-      const f = this.joint(u, 0, -0.26, 0, -el, 0, 0); this.put('fore', f, L.coat); this.put('hand', f, L.skin);
-      if (sx < 0) {
-        if (open) { E.set(0, p.yaw, 0, 'YXZ'); const h = new THREE.Vector3(0, -0.27, 0).applyMatrix4(f); const b = new THREE.Matrix4().compose(V.set(h.x, h.y + 0.62, h.z), Q.setFromEuler(E), ONE); this.put('brolly', b, open); this.put('stick', b, 0x333333); } else if (pose.item === 'brolly') this.put('rolled', this.joint(f, 0, -0.27, 0, act === 'swing' ? 2.2 : 2.6, 0, 0), L.brolly);
-        else if (launcher) { E.set(p.aiming ? -Math.asin(Math.max(-0.9, Math.min(0.9, p.aim.y))) : 0.6, p.yaw, 0, 'YXZ'); const h = new THREE.Vector3(0, -0.27, 0).applyMatrix4(f); this.put('pipe', new THREE.Matrix4().compose(h, Q.setFromEuler(E), ONE), 0xb9bdbf); }
-      }
-    }
-    for (const [sx, t, k] of [[1, lt, lk], [-1, rt, rk]]) {
-      const u = this.joint(pel, sx * 0.095, 0, 0, t, 0, 0); this.put('thigh', u, L.pants);
-      const f = this.joint(u, 0, -0.42, 0, k, 0, 0); this.put('shin', f, L.pants); this.put('shoe', f, 0x1b1c1e);
-    }
-  }
-  // eye: camera position. cars: the VehicleView, whose frame(v) says where a car body is.
+  // Somebody behind a wheel or on a saddle, as a person at that place.
+  seated(v) { const s = this.stand; s.look = v.driver.look; s.x = v.x; s.y = v.y; s.z = v.z; s.yaw = v.yaw; return s; }
   update(game, time, rain, eye, cars) {
-    this.begin();
-    for (const p of game.peds) this.draw(p, time, { rain, umbrella: p.look.brolly && rain > 0.25 && p.down <= 0 && p.state !== 'flee' && !p.swim && p.role === 'ped' && !p.name ? p.look.brolly : null, talk: p.name && game.story.line?.who === p.name });
-    for (const v of game.vehicles) {
-      if (!v.spec.bike || !v.driver || v.driver === game.player) continue;
-      this.draw({ x: v.x, y: v.y, z: v.z, yaw: v.yaw, look: v.driver.look, phase: v.wheelSpin * 0.35, gait: 0, act: 0, down: 0 }, time, { sit: 'bike', lean: v.lean, pitch: v.pitch, rain });
+    const me = game.player; const { crowd } = this; const story = game.story.line?.who; const far = (o, up) => Math.hypot(o.x - eye.x, o.y + up - eye.y, o.z - eye.z); this.shade.begin(); crowd.begin();
+    for (const p of game.peds) {
+      const umbrella = p.look.brolly && rain > 0.25 && p.down <= 0 && p.state !== 'flee' && !p.swim && p.role === 'ped' && !p.name ? p.look.brolly : null; const talk = !!p.name && story === p.name;
+      crowd.show(p, p, p.role, p.name, far(p, 1), { time, rain, umbrella, item: null, talk, glance: glance(p, me, p.name ? 14 : p.role === 'ped' ? 4 : 9), held: p.act > 0 && p.actKind === 'shoot' ? GUN : 0 });
     }
-    const p = game.player;
-    const v = p.vehicle;
-    if (p.state === 'crane') { /* in the cabin */ } else if (!v || v.spec.bike) this.draw(p, time, { rain, item: v ? null : ITEMS[p.item].id, umbrella: p.brolly ? p.look.brolly : null, sit: v ? 'bike' : null, lean: v?.lean, pitch: v?.pitch, talk: game.story.line?.who === 'Sjaan' && game.cutscene });
-    this.end();
+    for (const v of game.vehicles) {
+      if (!v.driver || v.driver === me || !v.alive || !(v.spec.bike ? BIKES : SEATS)[v.type]) continue; const d = far(v, 1); if (!v.spec.bike && d > INSIDE * this.q.detail) continue; const frame = cars.frame(v); if (!frame) continue;
+      crowd.show(v.driver, this.seated(v), v.spec.police ? 'officer' : 'ped', null, d, { time, rain, umbrella: null, item: null, vehicle: v, frame });
+    }
+    crowd.end(); this.player(game, time, rain, cars, story); this.shade.end(); this.rows.sent();
+  }
+  player(game, time, rain, cars, story) {
+    const p = game.player; const a = this.me; const v = p.vehicle; const L = p.look; const d = this.rows.data; const frame = v ? cars.frame(v) : null; const inside = v && !v.spec.bike; const shown = p.state !== 'crane' && (!v || (frame && v.alive && (inside ? SEATS : BIKES)[v.type])); this.fine.geometry.instanceCount = shown ? 1 : 0; if (!shown) return;
+    const umbrella = p.brolly && !inside ? L.brolly : null; const item = v ? null : ITEMS[p.item].id; const talk = story === 'Sjaan' && !!game.cutscene; const up = L.hat === 'hood' && rain && !umbrella && !inside; const other = game.cutscene ? game.peds.find((q) => q.name && (q.name === story || talk)) : null;
+    a.braid.rest = up ? BRAIDED.up : BRAIDED.down; a.update(p, { time, umbrella, item, talk, vehicle: v, frame, glance: other ? glance(p, other, 14) : 0 }); a.write(d, 0);
+    d[ROW.pick + G.hat] = up ? HOOD_UP : HOOD_DOWN; d[ROW.pick + G.held] = umbrella ? OPEN : item === 'brolly' ? ROLLED : item === 'pijl' ? PIPE : 0;
+    paint(d, 0, 0, mix(L.skin, 0xb06a55, 0.32)); paint(d, 0, 1, mix(L.hair, 0x84725f, 0.4)); paint(d, 0, 2, L.coat); paint(d, 0, 4, L.pants); paint(d, 0, 8, L.brolly);
+    // How much rain falls on her, the shade of the hood, blinking, whether the coat gives way to the knees; gaze, mouth and smile; eyes, brows and skin.
+    const blink = Math.max(0, 1 - Math.abs(((time * 0.27) % 1) * 40 - 1)); d.set([umbrella || inside ? 0 : 1, up ? 1 : 0, p.down > 1.2 ? 1 : blink, a.kind === 'drive' ? 0 : 1, a.eyes, 0, talk ? Math.max(0, 0.45 + 0.4 * Math.sin(time * 13) + 0.25 * Math.sin(time * 23.7)) : p.act > 0 || p.airborne ? 0.5 : 0, 0.25, 0.16, 0.27, 0.36, 0, 0.0005, 1.05, 0, 0.62, 0.55, 0, 0.9, a.ground], ROW.state); if (!v && !p.swim) this.shade.add(0);
   }
 }
+// How far to the left of somebody's nose another person is, if they are close and not behind.
+function glance(p, q, reach) { const x = q.x - p.x; const z = q.z - p.z; if (x * x + z * z > reach * reach) return 0; const a = wrapAngle(Math.atan2(x, z) - p.yaw); return Math.abs(a) < 1.9 ? Math.max(-1.05, Math.min(1.05, a)) : 0; }
