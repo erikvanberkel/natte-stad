@@ -2,10 +2,10 @@
 // Places are in metres from the feet, for somebody of 1.75 m: x to the left, y up, z ahead.
 import { clamp, lerp } from '../core/util.js';
 import { smooth } from './bones.js';
-import { arm, AX, AY, AZ, BEND, CP, CR, CURL, CW, DX, DY, DZ, FLEX, HOLD, HP, HR, HW, HX, HY, HZ, IK, LB, leg, LK, LP, LW, LX, LY, LZ, NP, NR, NW, PINCH, PX, PY, PZ, SHRUG, SP, SR, stand, SW, TWIST, TX, TY, TZ, walk, WIDE } from './pose.js';
+import { arm, BEND, CP, CR, CURL, CW, DX, FLEX, HOLD, HP, HR, HW, HX, HY, HZ, IK, LB, leg, LK, LP, LW, LX, LY, LZ, NP, NR, NW, PINCH, SHRUG, SP, SR, stand, SW, TX, walk, WIDE } from './pose.js';
 import { BIKES, grip, pedal, SEATS } from './seats.js';
 
-const { sin, cos, max, min, abs, PI } = Math; const LEFT = 0; const RIGHT = 1; const TAU = PI * 2;
+const { sin, cos, max, min, PI } = Math; const LEFT = 0; const RIGHT = 1; const TAU = PI * 2;
 const mix = (t, i, v, k) => { t[i] += (v - t[i]) * k; };
 // Sends a hand to a place. Sideways counts outwards, so one set of numbers serves both hands.
 // dir: along the fingers, thumb: towards the index finger. pole: where the elbow points.
@@ -14,7 +14,7 @@ function hand(t, side, k, x, y, z, dir, thumb, curl = 0.3, pinch = 0.2, pole = P
   t[at + IK] = max(t[at + IK], k); mix(t, at + CURL, curl, k); mix(t, at + PINCH, pinch, k); if (!dir) return;
   const h = [m * dir[0], dir[1], dir[2], m * thumb[0], thumb[1], thumb[2]]; for (let i = 0; i < 6; i++) mix(t, at + DX + i, h[i], k); t[at + HOLD] = max(t[at + HOLD], k);
 }
-const POLE = [0.75, -0.8, -0.45]; const LOW = [0.45, -1, -0.2]; const HIGH = [1, 0.1, -0.2];
+const POLE = [0.75, -0.8, -0.45]; const LOW = [0.45, -1, -0.2];
 function foot(t, side, x, y, z, pitch = 0, out = 0.12, toes = 0, knee = 0) { const m = side ? -1 : 1; const l = leg(side, 0); t[l + LX] = m * x; t[l + LY] = y; t[l + LZ] = z; t[l + LP] = pitch; t[l + LW] = out; t[l + LB] = toes; t[l + LK] = knee; }
 function trunk(t, hx, hy, hz, hp, hw, hr, sp, cp, cw = 0, cr = 0) { t[HX] = hx; t[HY] = hy; t[HZ] = hz; t[HP] = hp; t[HW] = hw; t[HR] = hr; t[SP] = sp; t[SW] = cw * 0.5; t[SR] = cr * 0.5; t[CP] = cp; t[CW] = cw * 0.5; t[CR] = cr * 0.5; }
 const look = (t, pitch, yaw = 0, roll = 0) => { t[NP] = pitch; t[NW] = yaw; t[NR] = roll; };
@@ -28,10 +28,21 @@ export function onFoot(t, a, p, c) {
   // Lean into a turn and into speeding up.
   const lean = clamp(a.ahead * 0.022, -0.13, 0.16); t[HP] += lean * 0.7; t[SP] += lean * 0.5; t[HZ] -= lean * 0.25; const roll = clamp(a.turn * a.speed * 0.02, -0.2, 0.2); t[HR] -= roll; t[HX] += roll * 0.55; t[NR] -= roll * 0.4; t[NW] += clamp(a.turn * 0.09, -0.35, 0.35);
   if (a.squash > 0.002) { const q = a.squash; t[HY] -= q; t[HP] += q * 1.6; t[SP] += q; t[HZ] -= q * 0.35; for (let i = 0; i < 2; i++) { t[arm(i, FLEX)] -= q; t[arm(i, WIDE)] += q * 1.3; t[arm(i, BEND)] += q * 2; } }
+  if (s.bag) straps(t, a, c);
   if (c.umbrella) umbrella(t, a, c); else if (c.item === 'pijl' && !p.swim) launcher(t, a, p, c); else if (c.item === 'brolly' && p.actKind !== 'swing') rolled(t, a); else if (!c.talk) habit(t, a, k);
   if (c.talk) talk(t, a, c);
   if (p.act > 0 && p.actKind) fight(t, a, p, c);
   if (p.held > 0 && p.act <= 0) { t[HP] -= 0.08; for (let i = 0; i < 2; i++) { t[arm(i, WIDE)] += 0.1; t[arm(i, BEND)] += 0.5; } }
+}
+// A shoulder bag hangs between the arm and the body: the elbow lies over it and the hand holds on to its handles. Hands also like the straps of a backpack.
+function straps(t, a, c) {
+  if (a.style.bag === 1) { hand(t, LEFT, 1, ...worn(t, 0.29 * a.build, 1.065, 0.135, 0.3), [-0.75, -0.15, -0.5], [0, 1, -0.1], 0.75, 0.4, [0.5, -0.5, -1]); return; }
+  for (let i = 0; i < (c.umbrella || c.item ? 1 : 2); i++) { const at = worn(t, (i ? -0.19 : 0.19) * a.build, 1.2, 0.168 * a.build, 1); hand(t, i, 1, i ? -at[0] : at[0], at[1], at[2], [-0.8, 0.5, -0.3], [0.4, 0.85, 0.1], 0.8, 0.5, [0.6, -1, -0.2]); }
+}
+// Where a place on the clothes is now; k: how much of the bend of the back it goes along with.
+function worn(t, x, y, z, k) {
+  const pitch = t[HP] + k * t[SP]; const yaw = t[HW] + k * (t[SW] + t[CW]); const roll = t[HR] + k * t[SR]; const h = y - 0.95 - k * 0.05;
+  return [x + t[HX] + yaw * z - roll * h, y + t[HY] + roll * x - pitch * z, z + t[HZ] + pitch * h - yaw * x];
 }
 function umbrella(t, a, c) {
   const w = a.cycle * TAU; const y = 1.21 + t[HY] * 0.7 + 0.004 * sin(c.time * 1.6); hand(t, RIGHT, 1, 0.155 - t[HX], y, 0.225 + t[HZ] * 0.5, [-0.42, 0.18, 0.9], [-0.1, 1, -0.1], 0.94, 0.8, LOW);
@@ -54,7 +65,8 @@ function launcher(t, a, p, c) {
 // Small habits keep a crowd from marching in step: hands in pockets, a telephone, folded arms.
 function habit(t, a, k) {
   const h = a.style.habit; const still = 1 - k; if (a.speed > 2.2) return; const calm = 1 - smooth(1.6, 2.2, a.speed);
-  if (h === 1 || h === 2) for (let i = 0; i < 2; i++) { if (h === 2 && i) continue; const m = i ? -1 : 1; hand(t, i, calm, 0.148 * a.build + m * t[HX] * 0.8, 0.985 + t[HY], 0.064 * a.build + t[HZ], [-0.3, -0.87, -0.4], [0.45, -0.05, 0.9], 0.75, 0.4, [1, -0.25, -0.75]); } // wrists at the pockets, hands inside the coat
+  if (h === 1 || h === 2) for (let i = 0; i < 2; i++) { if (h === 2 && i) continue; const m = i ? -1 : 1; const x = m * t[HX] * 0.8; const out = [1, -0.25, -0.75]; // wrists at the pockets, hands inside the coat; those of a short jacket sit higher and run to the front
+    if (a.style.short) hand(t, i, calm, 0.165 * a.build + x, 1.045 + t[HY], 0.066 * a.build + t[HZ], [-0.82, -0.5, -0.2], [-0.4, 0.85, 0.3], 0.75, 0.4, out); else hand(t, i, calm, 0.148 * a.build + x, 0.985 + t[HY], 0.064 * a.build + t[HZ], [-0.3, -0.87, -0.4], [0.45, -0.05, 0.9], 0.75, 0.4, out); }
   else if (h === 3) { hand(t, RIGHT, calm, 0.1, 1.16 + t[HY] * 0.6, 0.25, [-0.5, 0.62, 0.6], [0.8, 0.44, 0.33], 0.62, 0.75, LOW); t[NP] = lerp(t[NP], 0.42, calm); t[NW] = lerp(t[NW], -0.12, calm); a.shaft[0] = 0.15; a.shaft[1] = 0.8; a.shaft[2] = 0.6; } else if (h === 4 && still > 0) {
     hand(t, LEFT, still, -0.1, 1.16 + t[HY], 0.17, [-0.93, 0.18, -0.1], [0.2, 1, 0.1], 0.35, 0.1, [0.9, -0.9, 0.35]); hand(t, RIGHT, still, -0.09, 1.21 + t[HY], 0.195, [-0.95, 0.05, -0.12], [0, 1, 0.15], 0.4, 0.1, [0.9, -0.9, 0.35]);
   } else if (h === 5 && still > 0) { // one hand folded over the other, low in front

@@ -1,11 +1,11 @@
 // Two things to walk round: the fountain on the star square, an umbrella under which it always rains, and the bandstand in the park.
 import * as THREE from 'three';
-import { Craft, arc, circle, lerp, mix, plot } from './craft.js';
+import { Craft, arc, circle, lerp, mix } from './craft.js';
 import { OWN, cloth, coat } from './stonework.js';
 import { CLOTH } from './fabrics.js';
 import { skin } from './mason.js';
 
-const { PI, cos, sin, abs, sqrt } = Math; const TAU = PI * 2; const CURB = 0.12;
+const { PI, cos, sin, abs } = Math; const TAU = PI * 2; const CURB = 0.12;
 const STONE = cloth(0x8f897c, 'STONE', 0.75); const SMOOTH = cloth(0x969084, 'PLASTER', 0.62); const STEEL = coat(0xa9b0b2, 0.1, 0.35); const BRASS = cloth(0xa57f33, 'PLAIN', 0.32, 0.85);
 const DARK = coat(0x23292b, 0.1, 0.45); const LAMP = skin(0xffe2b4, CLOTH.PLAIN, 0.4, 0, -2.8);
 
@@ -22,10 +22,11 @@ const POOL = `{
 }`;
 const RAIN = `{
   float v = vRun.y, x = vRun.x, id = vTint.r * 97., run = v * 1.4 + uTime * 8. + id, low = 1. - v / ${(TOP - WATER).toFixed(2)}; float beads = vnoise(vec2(id, run)) * .7 + vnoise(vec2(id + 40., run * 2.7)) * .3, thin = smoothstep(.12 + .42 * low, .3 + .5 * low, beads), wide = .32 + .4 * beads;
-  gPane = 1.; gRough = .12; gN = vec3(x * .8, 0., 1.); diffuseColor.rgb = vec3(.62, .7, .74); gMetal = 0.; gGlow = vec3(1., .72, .46) * uNight * (.08 + .5 * low * low); own = thin * smoothstep(wide, wide * .3, abs(x)) * .62; }`;
+  gPane = 1.; gRough = .12; gN = vec3(x * .8, 0., 1.); diffuseColor.rgb = vec3(.62, .7, .74); gGlow = vec3(1., .72, .46) * uNight * (.08 + .5 * low * low); own = thin * smoothstep(wide, wide * .3, abs(x)) * .62; }`;
 
 export function paraplu(yard, l) {
-  const at = (o) => yard.pile(l.x, l.z, { cell: 60, key: 'paraplu', ...o }).at(l.x, CURB, l.z); const big = at(); const lit = at().lit(0.75); const fine = at({ near: 170 }); const glow = at({ near: 170 }).lit(0.8);
+  const at = (o) => yard.pile(l.x, l.z, { cell: 60, key: 'paraplu', ...o }).at(l.x, CURB, l.z); const big = at({ rough: 130 }); const lit = big.lit(0.75); const fine = at({ near: 170 });
+  const glow = at({ near: 170 }).lit(0.8);
   // Basin: a step, a bellied wall and a rim to sit on.
   const wall = [[5.18, 0], [5.18, 0.1], [5.06, 0.12], [4.97, 0.15], [4.93, 0.24], [4.95, 0.4], [5.05, 0.47], [5.12, 0.5], [5.14, 0.57], [5.1, 0.63], [4.62, 0.645], [4.56, 0.6], [4.54, 0.3]];
   big.lathe(wall, 64, SMOOTH, { shade: [0.75, 0.85, 0.8, 0.7, 0.8, 0.8, 0.75, 1, 1, 1, 1, 0.9, 0.6] });
@@ -72,7 +73,7 @@ export function paraplu(yard, l) {
       const a = ((i + 0.5) / THREADS) * TAU; const [x, z] = [l.x + sin(a) * FALL, l.z + cos(a) * FALL]; const s = skin((((i * 89) % 200) + 30) << 16, CLOTH.PLAIN, 0.1);
       rain.flat([[x, CURB + WATER, z], [x + 1e-3, CURB + WATER, z], [x + 1e-3, CURB + TOP - 0.1, z], [x, CURB + TOP - 0.1, z]], s, 1, [[-1, 0], [1, 0], [1, TOP - WATER], [-1, TOP - WATER]]);
     }
-    const fall = new THREE.Mesh(rain.heap.geometry(), f.make({ transparent: true, depthWrite: false, side: THREE.DoubleSide }, { key: 'thread', vertex: 'vec3 way = cameraPosition - vW; transformed.xz += normalize(vec2(way.z, -way.x)) * uv.x * .07;', look: RAIN, end: 'gl_FragColor = vec4(totalDiffuse * .8 + totalSpecular + totalEmissiveRadiance, own);' }));
+    const fall = new THREE.Mesh(rain.heap.geometry(), f.make({ transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }, { key: 'thread', vertex: 'vec3 way = cameraPosition - vW; transformed.xz += normalize(vec2(way.z, -way.x)) * uv.x * .07;', look: RAIN, end: 'gl_FragColor = vec4(totalDiffuse * .8 + totalSpecular + totalEmissiveRadiance, own);' }));
     fall.userData.near = 190; fall.layers.set(1); fall.renderOrder = 2;
     water.onBeforeRender = fall.onBeforeRender = f.develop; return [water, fall];
   });
@@ -82,8 +83,8 @@ export function paraplu(yard, l) {
 const GREEN = coat(0x1d4537, 0.16, 0.42); const CREAM = cloth(0xd9cfb4, 'BOARDS', 0.6); const PALE = coat(0xd9cfb4, 0.1, 0.5); const GOLD = cloth(0xa9822f, 'PLAIN', 0.3, 0.85);
 const COPPER = cloth(0x5b8574, 'ZINC', 0.6, 0.15);
 export function muziektent(yard, l) {
-  const at = (o) => yard.pile(l.x, l.z, { cell: 60, key: 'tent', ...o }).at(l.x, CURB, l.z); const big = at().lit(0.55); const roof = at(); const fine = at({ near: 150 }).lit(0.55);
-  const close = at({ near: 70 }).lit(0.55); const floor = at({ near: 200, kind: 'floor' }).lit(0.55); const c = yard.front(l.x, l.z);
+  const at = (o) => yard.pile(l.x, l.z, { cell: 60, key: 'tent', ...o }).at(l.x, CURB, l.z); const roof = at({ rough: 130 }); const big = roof.lit(0.55); const fine = at({ near: 260 }).lit(0.55);
+  const close = at({ near: 70 }).lit(0.55); const floor = at({ near: 450, kind: 'floor' }).lit(0.55); const c = yard.front(l.x, l.z);
   const P = (k, r, y) => [cos((k / 8) * TAU) * r, y, sin((k / 8) * TAU) * r]; const facing = (k) => PI / 2 - ((k + 0.5) / 8) * TAU; const half = (r) => r * sin(PI / 8); const deep = (r) => r * cos(PI / 8);
   // The floor lies level with the square, a star of tiles in a ring of stone.
   {
@@ -114,7 +115,7 @@ export function muziektent(yard, l) {
       const [x1, , z1] = P(k + s, 4.2, 0); const d = [x1 - x, z1 - z]; const L = Math.hypot(...d); const w = [d[0] / L, d[1] / L]; const Q = (u, y) => [x + w[0] * u, y, z + w[1] * u];
       fine.tube(arc(1.12, 2.62, 1.02, PI, PI / 2, 9).map(([u, y]) => Q(u, y)), 0.028, GREEN, 6);
       for (const [u0, y0, r, n] of [[0.36, 3.36, 0.22, 16], [0.76, 3.47, 0.13, 12]]) fine.tube(arc(u0, y0, r, 0, TAU * 0.94, n).map(([u, y]) => Q(u, y)), (t) => (t % 1 ? 0.018 : 0.003), GREEN, 5);
-      close.ball(...Q(0.36, 3.36), 0.045, GOLD, 8);
+      close.ball(...Q(0.36, 3.36), 0.045, GOLD, 6);
     }
     // Frieze and eaves.
     const g = big.at(0, 0, 0, facing(k)); const [h, q] = [half(4.2), deep(4.2)]; g.box(-h, 3.66, q - 0.07, h, 3.76, q + 0.07, GREEN, 'xX'); g.box(-h, 4.08, q - 0.08, h, 4.22, q + 0.08, GREEN, 'xX');
@@ -122,6 +123,7 @@ export function muziektent(yard, l) {
     const lobes = []; const H = half(5.3); const n = 15;
     for (let i = 0; i < n; i++) for (const [u, v] of arc(0, 0, H / n, PI, 0, 5).slice(i ? 1 : 0)) lobes.push([-H + ((2 * i + 1) * H) / n + u, 4.12 - v * 1.5]);
     fine.at(0, 0, 0, facing(k)).plate([...lobes, [H, 4.3], [-H, 4.3]], deep(5.3) - 0.02, deep(5.3), PALE, { back: true });
+    roof.far.at(0, 0, 0, facing(k)).flat([[-H, 3.97, deep(5.3) - 0.01], [H, 3.97, deep(5.3) - 0.01], [H, 4.3, deep(5.3) - 0.01], [-H, 4.3, deep(5.3) - 0.01]], PALE);
     const r1 = 5.3; g.flat([[-half(r1), 4.3, deep(r1)], [-h, 4.22, q], [h, 4.22, q], [half(r1), 4.3, deep(r1)]], CREAM, 0.8);
     g.flat([[half(4.2), 4.22, deep(4.2)], [-half(4.2), 4.22, deep(4.2)], [-half(1.3), 5.55, deep(1.3)], [half(1.3), 5.55, deep(1.3)]], CREAM, [0.85, 0.85, 0.6, 0.6]);
     big.beam(P(k, 4.15, 4.2), P(k, 1.3, 5.5), 0.08, 0.14, GREEN, { cap: false });
@@ -164,7 +166,7 @@ export function muziektent(yard, l) {
     yard.lamp([l.x + x, CURB + 4.0, l.z + z], 1.1, 0xffd49a, 0, 0.9);
   }
   for (let k = 0; k < 8; k++) for (let i = 0; i < 4; i++) {
-    const p = lerp(P(k, 5.16, 4.22), P(k + 1, 5.16, 4.22), i / 4); fine.ball(p[0], p[1], p[2], 0.05, LAMP, 8); yard.lamp([l.x + p[0], CURB + p[1], l.z + p[2]], 0.6, 0xffca86, 0, 1.1);
+    const p = lerp(P(k, 5.16, 4.22), P(k + 1, 5.16, 4.22), i / 4); fine.ball(p[0], p[1], p[2], 0.05, LAMP, 6); yard.lamp([l.x + p[0], CURB + p[1], l.z + p[2]], 0.6, 0xffca86, 0, 1.1);
   }
   {
     const g = big.at(0, 0, 0, facing(7)); const q = deep(4.2) + 0.1;

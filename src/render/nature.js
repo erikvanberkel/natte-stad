@@ -52,7 +52,7 @@ function species(city, t, block, ground) {
 }
 
 // How close the nearest wall is, and in which direction.
-export function nearestWall(city, x, z, reach) {
+function nearestWall(city, x, z, reach) {
   let best = [0, 0, reach]; for (let k = 0; k < 20; k++) { const a = (k / 20) * 2 * Math.PI; const dx = Math.sin(a); const dz = Math.cos(a); for (let d = 0.5; d < best[2]; d += 0.5) if (city.surface(x + dx * d, z + dz * d) === S.BUILDING) { best = [dx, dz, d]; break; } } return best;
 }
 

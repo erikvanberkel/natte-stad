@@ -1,7 +1,7 @@
 // The Spriet: a concrete mast with a crow's nest at ninety metres, from where you can see the whole city when it does not rain.
 import * as THREE from 'three';
 import { Craft, mix } from './craft.js';
-import { OWN, cloth, coat } from './stonework.js';
+import { OWN, cloth, coat, uplight } from './stonework.js';
 import { CLOTH } from './fabrics.js';
 import { Face, LOOK, skin } from './mason.js';
 import { SHOP } from './interiors.js';
@@ -13,7 +13,9 @@ const LAMP = skin(0xffe2b4, CLOTH.PLAIN, 0.5, 0, -2.2);
 const NEST = 84;
 
 export function spriet(yard, l) {
-  const { x, z } = l; const at = (o) => yard.pile(x, z, { cell: 400, key: 'spriet', ...o }).at(x, 0, z); const big = at().lit(0.42); const fine = at({ near: 230 }).lit(0.42);
+  const { x, z } = l; const at = (o) => yard.pile(x, z, { cell: 400, key: 'spriet', ...o }).at(x, 0, z); // Lamps on the lid of the hall light the shaft, others under the ribs the crow's nest.
+  const [low, high] = [uplight(0.75, 22, 0.12, 5), uplight(0.5, 14, 0, NEST - 6)]; const glow = (y) => low(y) + (y > NEST - 6 ? high(y) : 0); const big = at({ rough: 200 }).lit(glow);
+  const fine = at({ near: 400 }).lit(glow);
   const close = at({ near: 90 }); const c = yard.front(x, z);
   // Shaft: twelve ribs that melt into a flared foot; one side is open for the glass lift.
   const R = (y) => 3.5 + 1.9 * exp(-y / 11) + 0.35 * max(0, (y - 70) / 14); const N = 72; const LIFT = 0; // the lift is on the side that faces the street
@@ -74,7 +76,7 @@ export function spriet(yard, l) {
   const under = [[R(NEST - 3) + 0.2, NEST - 5], [5.4, NEST - 2.2], [8.6, NEST - 0.4], [11.3, NEST + 0.7], [11.9, NEST + 1.1], [11.9, NEST + 1.5]];
   big.lathe(under, 48, CONCRETE, { shade: [0.75, 0.6, 0.55, 0.6, 0.8, 1] });
   for (let i = 0; i < 24; i++) {
-    const a = ((i + 0.5) / 24) * TAU; const f = fine.at(0, 0, 0, a); f.beam([0, NEST - 3.4, 4.7], [0, NEST + 0.45, 11.3], 0.24, 0.5, CONCRETE);
+    const a = ((i + 0.5) / 24) * TAU; big.at(0, 0, 0, a).beam([0, NEST - 3.4, 4.7], [0, NEST + 0.45, 11.3], 0.24, 0.5, CONCRETE, { cap: false });
     const p = [sin(a + 0.13) * 8.9, NEST - 0.35, cos(a + 0.13) * 8.9]; fine.at(...p).lathe([[0.02, 0], [0.16, 0.02], [0.16, 0.2]], 8, LAMP);
     if (i % 2) yard.lamp([x + p[0], p[1] - 0.2, z + p[2]], 1.6, 0xffcf98, 0, 0.7);
   }
@@ -110,7 +112,7 @@ export function spriet(yard, l) {
   }
   big.pipe([0, top, 0], [0, top + 3, 0], 0.07, RED, 6); fine.ladder([0, m0, 0.2], [0, top - 2, 0.2], [1, 0, 0], STEEL, { w: 0.4, step: 0.6 });
   for (const [y, a, r] of [[m0 + 4, 0.8, 1.1], [m0 + 5.5, 3.6, 0.9], [m0 + 9.5, 5.2, 0.75], [m0 + 13, 2.2, 0.6]]) {
-    const f = fine.at(0, y, 0, a).at(0, 0, 1.7 - (y - m0) * 0.05, 0, PI / 2);
+    const f = big.at(0, y, 0, a).at(0, 0, 1.7 - (y - m0) * 0.05, 0, PI / 2);
     f.lathe([[0, 0.02], [r * 0.6, 0.12], [r, 0.42], [r + 0.03, 0.42], [r * 0.6, 0.06], [0.15, -0.1], [0.15, -0.5]].reverse(), 18, coat(0xd8d8d2, 0.1));
     f.pipe([0, 0.05, 0], [0, 0.75, 0], 0.03, STEEL, 5);
   }

@@ -37,6 +37,7 @@ export function reach(f, x, y, z, dx, dy, dz, far = 0.4) {
   return t;
 }
 
+function joined(lists, Type) { const all = new Type(lists.reduce((n, l) => n + l.length, 0)); let at = 0; for (const l of lists) { all.set(l, at); at += l.length; } return all; }
 // Weights as whole numbers that add up exactly: bones hold places in the whole city, where a rounding error becomes millimetres.
 function whole(share) {
   const s = new Uint16Array(share.length); for (let i = 0; i < s.length; i += 4) { let rest = 65535; for (let k = 3; k > 0; k--) { s[i + k] = Math.round(share[i + k] * 65535); rest -= s[i + k]; } s[i] = rest; }
@@ -44,25 +45,27 @@ function whole(share) {
 }
 
 // ---- grids ----
-const w = new Weights(); const out = { x: 0, y: 0, z: 0, u: 0, v: 0, ao: 1, slot: 0, layer: 0, fold: 0, own: 1 };
+// Faces are a part of their own, as they are drawn with another material.
+export const FACE = [0, 1];
+const w = new Weights(); const out = { x: 0, y: 0, z: 0, u: 0, v: 0, ao: 1, slot: 0, layer: 0, fold: 0, own: 1, lean: 0, slope: [0, 0, 0] };
 export class Sheets {
-  constructor() { this.pos = []; this.nor = []; this.uv = []; this.bone = []; this.share = []; this.tag = []; this.index = [0, 1, 2, 3].map(() => new Map()); } // index: per level of detail, the triangles of each part
-  get count() { return this.pos.length / 3; }
-  // nu, nv: cells round and along. at(u, v, o): the point, with o.x, o.y, o.z, o.u, o.v and o.ao to fill in, o.slot and o.layer to change, and o.own to hand on to weigh().
+  constructor() { this.count = 0; this.made = []; this.index = [0, 1, 2, 3].map(() => new Map()); } // made: the points of every sheet; index: per level of detail, the triangles of each part
+  // One kind of number of all points together.
+  all(kind, Type = Float32Array) { return joined(this.made.map((m) => m[kind]), Type); }
+  // nu, nv: cells round and along. at(u, v, o): the point, with o.x, o.y, o.z, o.u, o.v and o.ao to fill in, o.slot and o.layer to change, and o.own to hand on to weigh(). o.lean: how much of o.slope, facing outwards, it takes instead of the slope of the grid.
   // tag: { group, option, slot, layer, over }, which optional part this is, its colour and its cloth, and whether it lies over the legs.
-  // steps: how many lines to skip close by, a little further on and in the simplest figure; 0 leaves the sheet out. rough: the same for the level before that last one, which does without the last `hem` lines.
+  // steps: how many lines to skip close by, a little further on and in the simplest figure, as one number or as two, for round and along; 0 leaves the sheet out. rough: the same for the level before that last one, which does without the last `hem` lines.
   // mirror: also the other way round, for the right-hand side.
   // uneven: its lines lie at very different distances from each other; the slope then follows the nearest ones.
   add(nu, nv, at, weigh, tag, { closed = true, steps = [1, 2, 4], rough = steps[1] * 2, hem = 0, mirror = false, flip = false, uneven = false } = {}) {
-    const row = nu + 1; const n = row * (nv + 1); const P = new Float32Array(n * 3); const N = new Float32Array(n * 3); const T = new Float32Array(n * 6);
+    const row = nu + 1; const n = row * (nv + 1); const P = new Float32Array(n * 3); const N = new Float32Array(n * 3); const T = new Float32Array(n * 6); const lean = new Map();
     for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
-      const k = j * row + i; out.u = i / nu; out.v = j / nv; out.ao = out.own = 1; out.slot = tag.slot; out.layer = tag.layer;
-      at(i / nu, j / nv, out); T.set([out.u, out.v, out.ao, out.slot, out.own, out.layer], k * 6);
+      const k = j * row + i; out.u = i / nu; out.v = j / nv; out.ao = out.own = 1; out.lean = 0; out.slot = tag.slot; out.layer = tag.layer;
+      at(i / nu, j / nv, out); T.set([out.u, out.v, out.ao, out.slot, out.own, out.layer], k * 6); if (out.lean) lean.set(k, [out.lean, ...out.slope]);
       if (closed && i === nu) P.copyWithin(k * 3, (k - nu) * 3, (k - nu + 1) * 3); else { P[k * 3] = out.x; P[k * 3 + 1] = out.y; P[k * 3 + 2] = out.z; }
     }
-    const d = (a, b, c) => P[b * 3 + c] - P[a * 3 + c];
+    const d = (a, b, c) => P[b * 3 + c] - P[a * 3 + c]; const at0 = (q) => (closed ? (q + nu) % nu : Math.max(0, Math.min(nu, q)));
     for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
-      const at0 = (q) => (closed ? (q + nu) % nu : Math.max(0, Math.min(nu, q)));
       let nx = 0; let ny = 0; let nz = 0;
       // Where a row shrinks to a point, borrow from the row next to it.
       for (let t = 0; t < 3 && nx * nx + ny * ny + nz * nz < 1e-18; t++) {
@@ -74,34 +77,35 @@ export class Sheets {
           nx += uy * vz - uz * vy; ny += uz * vx - ux * vz; nz += ux * vy - uy * vx;
         }
       }
-      const l = (flip ? -1 : 1) * (Math.hypot(nx, ny, nz) || 1); const k = (j * row + i) * 3; N[k] = nx / l; N[k + 1] = ny / l; N[k + 2] = nz / l;
+      const k = (j * row + i) * 3; let l = (flip ? -1 : 1) * (Math.hypot(nx, ny, nz) || 1); nx /= l; ny /= l; nz /= l; const to = lean.get(j * row + i); if (to) { nx += (to[1] - nx) * to[0]; ny += (to[2] - ny) * to[0]; nz += (to[3] - nz) * to[0]; l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l; } N[k] = nx; N[k + 1] = ny; N[k + 2] = nz;
     }
     for (const s of mirror ? [1, -1] : [1]) {
-      const base = this.count;
+      const base = this.count; const m = { pos: new Float32Array(n * 3), nor: new Float32Array(n * 4), uv: new Float32Array(n * 2), bone: new Uint8Array(n * 4), share: new Float32Array(n * 4), tag: new Uint8Array(n * 4) }; this.made.push(m); this.count += n;
       for (let k = 0; k < n; k++) {
-        const x = P[k * 3] * s; const y = P[k * 3 + 1]; const z = P[k * 3 + 2];
+        const x = P[k * 3] * s; const y = P[k * 3 + 1]; const z = P[k * 3 + 2]; const q = k * 4;
         weigh(w, x, y, z, T[k * 6 + 1], T[k * 6 + 4]).pack();
-        this.pos.push(x, y, z); this.nor.push(N[k * 3] * s, N[k * 3 + 1], N[k * 3 + 2], 0); this.uv.push(T[k * 6], T[k * 6 + 1]);
-        this.bone.push(w.bone[0], w.bone[1], w.bone[2], w.bone[3]); this.share.push(w.share[0], w.share[1], w.share[2], w.share[3]);
-        this.tag.push(tag.group * 16 + tag.option, T[k * 6 + 3] + (tag.over ? 64 : 0), T[k * 6 + 5], Math.round(255 * Math.max(0, Math.min(1, T[k * 6 + 2]))));
+        m.pos[k * 3] = x; m.pos[k * 3 + 1] = y; m.pos[k * 3 + 2] = z; m.nor[q] = N[k * 3] * s; m.nor[q + 1] = N[k * 3 + 1]; m.nor[q + 2] = N[k * 3 + 2]; m.uv[k * 2] = T[k * 6]; m.uv[k * 2 + 1] = T[k * 6 + 1];
+        for (let c = 0; c < 4; c++) { m.bone[q + c] = w.bone[c]; m.share[q + c] = w.share[c]; }
+        m.tag[q] = tag.group * 16 + tag.option; m.tag[q + 1] = T[k * 6 + 3] + (tag.over ?? 0) * 64; m.tag[q + 2] = T[k * 6 + 5]; m.tag[q + 3] = Math.round(255 * Math.max(0, Math.min(1, T[k * 6 + 2])));
       }
       const turn = (s < 0) !== flip;
       [steps[0], steps[1], rough, steps[2]].forEach((step, level) => {
-        if (!step) return; const part = tag.group * 16 + tag.option; if (!this.index[level].has(part)) this.index[level].set(part, []); const L = this.index[level].get(part);
-        const end = level === 2 ? nv - hem : nv;
-        for (let j = 0; j < end; j += step) for (let i = 0; i < nu; i += step) {
-          const a = base + j * row + i; const b = base + j * row + Math.min(nu, i + step); const e = base + Math.min(end, j + step) * row; const c = e + i; const f = e + Math.min(nu, i + step);
-          if (turn) L.push(a, c, b, b, c, f); else L.push(a, b, c, b, f, c);
+        if (!step) return; const [across, down] = step.length ? step : [step, step]; const part = tag.group * 16 + tag.option; if (!this.index[level].has(part)) this.index[level].set(part, []);
+        const end = level === 2 ? nv - hem : nv; const L = new Uint32Array(Math.ceil(end / down) * Math.ceil(nu / across) * 6); this.index[level].get(part).push(L); let l = 0;
+        for (let j = 0; j < end; j += down) for (let i = 0; i < nu; i += across) {
+          const a = base + j * row + i; const b = base + j * row + Math.min(nu, i + across); const e = base + Math.min(end, j + down) * row; const c = e + i; const f = e + Math.min(nu, i + across);
+          L[l++] = a; L[l++] = turn ? c : b; L[l++] = turn ? b : c; L[l++] = b; L[l++] = turn ? c : f; L[l++] = turn ? f : c;
         }
       });
     }
     return this;
   }
-  // kits: per geometry { level, parts }, parts is a list of [group, option] or nothing for everything. All of them use the same points.
+  // kits: per geometry { level, parts }, parts is a list of [group, option] or nothing for everything but the face. All of them use the same points.
   build(kits) {
-    const g = { position: new THREE.BufferAttribute(new Float32Array(this.pos), 3), normal: new THREE.BufferAttribute(new Int16Array(this.nor.map((v) => Math.round(v * 32767))), 4, true), aUv: new THREE.BufferAttribute(new Float32Array(this.uv), 2), aBone: new THREE.BufferAttribute(new Uint8Array(this.bone), 4), aShare: new THREE.BufferAttribute(whole(this.share), 4, true), aTag: new THREE.BufferAttribute(new Uint8Array(this.tag), 4) };
+    const slopes = this.all('nor'); for (let i = 0; i < slopes.length; i++) slopes[i] = Math.round(slopes[i] * 32767);
+    const g = { position: new THREE.BufferAttribute(this.all('pos'), 3), normal: new THREE.BufferAttribute(new Int16Array(slopes), 4, true), aUv: new THREE.BufferAttribute(this.all('uv'), 2), aBone: new THREE.BufferAttribute(this.all('bone', Uint8Array), 4), aShare: new THREE.BufferAttribute(whole(this.all('share')), 4, true), aTag: new THREE.BufferAttribute(this.all('tag', Uint8Array), 4) };
     return kits.map(({ level, parts }) => {
-      const map = this.index[level]; const lists = parts ? parts.map(([p, o]) => map.get(p * 16 + o) ?? []) : [...map.values()]; const all = new Uint32Array(lists.reduce((n, l) => n + l.length, 0)); let at = 0; for (const l of lists) { all.set(l, at); at += l.length; }
+      const map = this.index[level]; const all = joined(parts ? parts.flatMap(([p, o]) => map.get(p * 16 + o) ?? []) : [...map].filter(([part]) => part !== FACE[1]).flatMap(([, list]) => list), Uint32Array);
       const o = new THREE.InstancedBufferGeometry(); for (const k in g) o.setAttribute(k, g[k]); o.setIndex(new THREE.BufferAttribute(all, 1)); o.instanceCount = 0; return o;
     });
   }

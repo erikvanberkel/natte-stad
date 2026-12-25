@@ -16,29 +16,40 @@ const BUNCH = 50; const MOST = 4; const ROOM = 4000; // blades that are drawn at
 
 // Where grass grows, on the half metres of the claims: 255 is lawn, less is rougher, and below half there is none. Next to an edge it is the distance to
 // it, so that the values blended in between give a straight line at any angle.
+// And how thick it stands, per metre. Along the open country groundshader.js draws grass up to the kerb, over what counts as pavement. Nothing may grow
+// there, so on the land next to it the blades get fewer and fewer.
 const rim = (d) => clamp(0.5 + d / 0.8, 0, 1);
-function grassMap(city, claims) {
-  const { w, h, v } = claims; const { W, H, raster, plot, front, wet } = city; const out = new Uint8Array(w * h);
+function grassMaps(city, claims) {
+  const { w, h, v } = claims; const { W, H, raster, plot, front, wet } = city; const out = new Uint8Array(w * h); const thin = new Uint8Array(W * H).fill(255);
   // Metres behind the line where the grass of a block starts.
-  const start = [0, ...city.blocks.map((b) => GROUND[b.kind]?.find((g) => g[1] === S.GRASS)?.[0] ?? 0)]; const within = (x, z, o) => rim(front.at(x, z) - start[plot[o]] - 0.1);
+  const start = [0, ...city.blocks.map((b) => GROUND[b.kind]?.find((g) => g[1] === S.GRASS)?.[0] ?? 0)]; const within = (x, z, id) => rim(front.at(x, z) - start[id] - 0.1);
   for (let j = 1; j < H - 1; j++) for (let i = 1; i < W - 1; i++) {
     const o = j * W + i; const own = raster[o] === S.GRASS; const n = (raster[o - 1] === S.GRASS) + (raster[o + 1] === S.GRASS) + (raster[o - W] === S.GRASS) + (raster[o + W] === S.GRASS); if (!own && (!n || (raster[o] !== S.WALK && raster[o] !== S.PLAZA))) continue;
-    for (let k = 0; k < 4; k++) { const a = i * 2 + (k & 1); const b = j * 2 + (k >> 1); if (v[b * w + a] > 1) continue; let share = 1; if (n < 4) { const x = WORLD.minX + (a + 0.5) / 2; const z = WORLD.minZ + (b + 0.5) / 2; share = within(x, z, o); if (!own && share === 1) continue; share = Math.min(share, rim(-0.8 - wet.at(x, z))); } out[b * w + a] = (plot[o] ? 255 : 178) * share; }
+    const id = own ? plot[o] : Math.max(...[o - 1, o + 1, o - W, o + W].map((q) => (raster[q] === S.GRASS ? plot[q] : 0))); // the block this grass belongs to, if any
+    let mown = 1; if (own && !id) {
+      const d = front.v[j * front.w + i]; mown -= 0.3 * clamp((d - 3) / 5, 0, 1); thin[o] = 255 * clamp((d - 0.9) / 2.6, 0, 1); // short along the road, rough behind it
+      if (n < 4 && [o - 1, o + 1, o - W, o + W].some((q) => raster[q] === S.WALK)) for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) if (raster[o + b * W + a] !== S.GRASS) thin[o + b * W + a] = 0;
+    }
+    for (let k = 0; k < 4; k++) { const a = i * 2 + (k & 1); const b = j * 2 + (k >> 1); if (v[b * w + a] > 1) continue; let share = 1; if (n < 4) { const x = WORLD.minX + (a + 0.5) / 2; const z = WORLD.minZ + (b + 0.5) / 2; if (id) { share = within(x, z, id); if (!own && share === 1) continue; } else if (raster[o] === S.PLAZA) continue; share = Math.min(share, rim(-0.8 - wet.at(x, z))); } out[b * w + a] = 255 * mown * share; }
   }
   // Paths and round pavements are known to a metre only. Grass grows right up to them.
   const slot = (e, m) => Math.floor((e - m) * 2); const around = (P, R, put) => { const [x0, z0, x1, z1] = [0, 1].map((k) => Math.min(...P.map((p) => p[k])) - R).concat([0, 1].map((k) => Math.max(...P.map((p) => p[k])) + R)); for (let b = slot(z0, WORLD.minZ); b <= slot(z1, WORLD.minZ); b++) for (let a = slot(x0, WORLD.minX); a <= slot(x1, WORLD.minX); a++) put(b * w + a, WORLD.minX + (a + 0.5) / 2, WORLD.minZ + (b + 0.5) / 2, (b >> 1) * W + (a >> 1)); };
   const off = (x, z, p, q) => toSegment(x, z, ...p, ...q).d; const pieces = city.paths.flatMap((q) => q.pts.slice(1).map((p, i) => [q.pts[i], p, q.w / 2]));
-  for (const [p, q, half] of pieces) around([p, q], half + 1.3, (k, x, z, o) => { if (raster[o] === S.PLAZA && v[k] < 2 && off(x, z, p, q) < half + 1.3) out[k] = Math.max(out[k], 255 * within(x, z, o)); });
+  for (const [p, q, half] of pieces) around([p, q], half + 1.3, (k, x, z, o) => { if (raster[o] === S.PLAZA && v[k] < 2 && off(x, z, p, q) < half + 1.3) out[k] = Math.max(out[k], 255 * within(x, z, plot[o])); });
   for (const [p, q, half] of pieces) around([p, q], half + 0.6, (k, x, z) => { out[k] = Math.min(out[k], 255 * rim(off(x, z, p, q) - half - 0.1)); });
   for (const { kind, poly } of city.yards) if (kind === 'plaza') around(poly, 0.6, (k, x, z) => { if (out[k]) out[k] = Math.min(out[k], 255 * rim(Math.min(...poly.map((p, i) => off(x, z, p, poly[(i + 1) % poly.length]))) * (inside(poly, x, z) ? -1 : 1) - 0.05)); });
   for (const t of city.trees) around([[t.x, t.z]], 0.5, (k) => { if (out[k] > 130) out[k] = 130; });
-  const t = new THREE.DataTexture(out, w, h, THREE.RedFormat); t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true; return t;
+  return [gridTexture(out, w, h), gridTexture(thin, W, H)];
 }
 
-const FIELD = `uniform sampler2D uGrass, uStain; uniform vec4 uField; uniform vec3 uLo, uHi, uSun; uniform float uTime, uRain; varying vec3 vGlow, vHaze; ${NOISE} ${CORNER_LIGHT}
+// Numbers between 0 and 1 on a grid over the whole city, blended in between.
+function gridTexture(data, w, h) { const t = new THREE.DataTexture(data, w, h, THREE.RedFormat); t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true; return t; }
+
+const FIELD = `uniform sampler2D uGrass, uThin, uStain; uniform vec4 uField; uniform vec3 uLo, uHi, uSun; uniform float uTime, uRain; varying vec3 vGlow, vHaze; ${NOISE} ${CORNER_LIGHT}
   struct DirectionalLight { vec3 direction; vec3 color; }; uniform DirectionalLight directionalLights[1];
   vec4 chance(ivec4 at) { uvec4 v = uvec4(at) * 1664525u + 1013904223u; v.x += v.y * v.w; v.y += v.z * v.x; v.z += v.x * v.y; v.w += v.y * v.z; v ^= v >> 16u; v.x += v.y * v.w; v.y += v.z * v.x; v.z += v.x * v.y; v.w += v.y * v.z; return vec4(v >> 8u) / 16777216.; }
-  float lushAt(vec2 p) { return textureLod(uGrass, (p - uField.xy) * uField.zw, 0.).r; }
+  // some: a number that is different for every plant.
+  float lushAt(vec2 p, float some) { vec2 at = (p - uField.xy) * uField.zw; return some < textureLod(uThin, at, 0.).r ? textureLod(uGrass, at, 0.).r : 0.; }
   float heightAt(vec2 p) { return vnoise(p * .8) * .6 + vnoise(p * .23 + 9.) * .4; }
   vec3 gustAt(vec2 p) { return vec3(.86, 0., .51) * sin(dot(p, vec2(.9, .5)) + uTime * 2.1 + 1.7 * sin(uTime * .37 + p.x * .13)) * mix(.05, .16, uRain); }
   // The colour of the ground below, as groundshader.js works it out. own: what sets this blade apart from others, half is average.
@@ -53,7 +64,7 @@ const FIELD = `uniform sampler2D uGrass, uStain; uniform vec4 uField; uniform ve
 const BLADES = `attribute vec4 iCell; ${FIELD}
   void grown(out vec3 at, out vec3 normalAt) {
     at = vec3(0., -900., 0.); normalAt = vec3(0., 1., 0.); float k = position.y + iCell.w, grow = clamp((iCell.z - k) / (iCell.z * .25 + 1.), 0., 1.); if (grow <= 0.) return;
-    vec4 r = chance(ivec4(ivec2(round(iCell.xy / ${CELL})) + 4096, int(k), 5)); vec2 p = iCell.xy + r.xy * ${CELL.toFixed(2)}; float lush = lushAt(p); if (lush < .5) return; float wild = smoothstep(.95, .6, lush), tall = heightAt(p), a = r.z * 6.283, own = fract(r.w * 17.), tip = step(1.5, position.x);
+    vec4 r = chance(ivec4(ivec2(round(iCell.xy / ${CELL})) + 4096, int(k), 5)); vec2 p = iCell.xy + r.xy * ${CELL.toFixed(2)}; float lush = lushAt(p, fract(r.w * 7.)); if (lush < .5) return; float wild = smoothstep(.95, .6, lush), tall = heightAt(p), a = r.z * 6.283, own = fract(r.w * 17.), tip = step(1.5, position.x);
     vec3 foot = vec3(p.x, ${CURB.toFixed(2)}, p.y), away = foot - cameraPosition, bend = vec3(sin(a), 0., cos(a)); float far = length(away), crisp = 1. - smoothstep(4., 13., far), high = grow * mix(.03 + .05 * tall, .07 + .1 * tall, wild) * (.5 + .9 * own); vec3 up = normalize(vec3(0., 1., 0.) + bend * (.2 + .9 * r.w) + gustAt(p));
     at = foot + (tip > .5 ? up * high : normalize(cross(up, away)) * (position.x * 2. - 1.) * (.0035 + .0035 * fract(r.z * 23.)) * (1. + .14 * far));
     light(at, normalize(vec3(0., 1., 0.) + bend * .35 * crisp), groundAt(p, .47 + (r.w - .5) * mix(.1, .4, crisp)) * mix(1., mix(.6, 1.5, tip), .35 + .65 * crisp) * (fract(r.w * 41.) > .94 ? vec3(1.25, 1.08, .8) : vec3(1.)), tip);
@@ -63,7 +74,7 @@ const CARDS = (side, reach) => `${FIELD} uniform vec2 uAhead; varying vec2 vLeaf
   void grown(out vec3 at, out vec3 normalAt) {
     at = vec3(0., -900., 0.); normalAt = vec3(0., 1., 0.); float card = floor(position.y); vec2 cell = floor((cameraPosition.xz + uAhead) / ${CELL}) + vec2(gl_InstanceID % ${side}, gl_InstanceID / ${side}) - ${side / 2}.; vec4 r = chance(ivec4(ivec2(cell) + 4096, int(card), 9));
     vec2 p = (cell + r.xy) * ${CELL.toFixed(2)}; vec3 foot = vec3(p.x, ${CURB.toFixed(2)}, p.y), away = foot - cameraPosition; float far = length(away), room = 1. - smoothstep(${(reach * 0.3).toFixed(1)}, ${reach.toFixed(1)}, far), grow = clamp((room - (card + r.z) / ${EACH}.) * 6., 0., 1.); if (grow <= 0.) return;
-    float lush = lushAt(p), wild = smoothstep(.95, .6, lush), tall = heightAt(p), clover = step(card, 2.) * step(.56 + .1 * r.w, vnoise(p * .37 + 31.) * .8 + .2 * vnoise(p * 1.9)) * (1. - wild); if (lush < .5 || (clover < .5 && wild < .3)) return;
+    float lush = lushAt(p, fract(r.z * 7.)), wild = smoothstep(.95, .6, lush), tall = heightAt(p), clover = step(card, 2.) * step(.56 + .1 * r.w, vnoise(p * .37 + 31.) * .8 + .2 * vnoise(p * 1.9)) * (1. - wild); if (lush < .5 || (clover < .5 && wild < .3)) return;
     vec3 E = away / far, eye = normalize(vec3(-E.x, 0., -E.z)); float a = r.w * 6.283, c, e; vec3 n = vec3(sin(a), 0., cos(a)); c = dot(n, eye); e = 1. - abs(c); n = normalize(n - eye * c + eye * (c < 0. ? -1. : 1.) * max(abs(c), .3 + .2 * e)); vec3 s = vec3(n.z, 0., -n.x); vec2 h = vec2(mod(position.x, 2.) * 2. - 1., step(1.5, position.x));
     // With a lean away from the eye, which shows more of a blade to somebody who looks down on it.
     float high = grow * (.14 + .2 * tall) * (.5 + .5 * wild) * (.7 + .6 * r.z), wide = (.14 + .09 * r.x) * (1. + .05 * far); vec3 up = normalize(vec3(0., 1., 0.) - eye * .35 + vec3(r.x - .5, 0., r.y - .5) * 1.2 + gustAt(p));
@@ -74,8 +85,8 @@ const CARD_LOOK = (size) => `vec2 dx = dFdx(vLeaf) * ${size}., dy = dFdy(vLeaf) 
 
 // foliage: the painted pictures; sun: a vector that somebody keeps pointing at the sun; stain: the picture the ground takes its patches from.
 export function lawn(city, claims, foliage, sun, stain, q) {
-  const reach = 16 * Math.min(1, q.detail * 1.1); const side = Math.ceil((reach * 1.75) / CELL / 2) * 2; const map = grassMap(city, claims); const kinds = kindUniforms(); const plain = new THREE.DataTexture(new Uint8Array([128, 128, 128, 128]), 1, 1); plain.needsUpdate = true;
-  const uniforms = { uGrass: { value: map }, uStain: { value: stain ?? plain }, uField: { value: new THREE.Vector4(WORLD.minX, WORLD.minZ, 1 / city.W, 1 / city.H) }, uLo: { value: kinds.uLo.value[KIND.grass] }, uHi: { value: kinds.uHi.value[KIND.grass] }, uSun: { value: sun }, uAhead: { value: new THREE.Vector2() }, uTime: U.time, uRain: U.rain, uLeaf: { value: foliage.leaf } };
+  const reach = 16 * Math.min(1, q.detail * 1.1); const side = Math.ceil((reach * 1.75) / CELL / 2) * 2; const [map, thin] = grassMaps(city, claims); const kinds = kindUniforms(); const plain = new THREE.DataTexture(new Uint8Array([128, 128, 128, 128]), 1, 1); plain.needsUpdate = true;
+  const uniforms = { uGrass: { value: map }, uThin: { value: thin }, uStain: { value: stain ?? plain }, uField: { value: new THREE.Vector4(WORLD.minX, WORLD.minZ, 1 / city.W, 1 / city.H) }, uLo: { value: kinds.uLo.value[KIND.grass] }, uHi: { value: kinds.uHi.value[KIND.grass] }, uSun: { value: sun }, uAhead: { value: new THREE.Vector2() }, uTime: U.time, uRain: U.rain, uLeaf: { value: foliage.leaf } };
   const mesh = (g, vertex, head, look, glow, extra) => {
     const m = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, fog: false, ...extra }); m.customProgramCacheKey = () => vertex; m.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, uniforms); s.vertexShader = s.vertexShader.replace('void main() {', `${vertex}\nvoid main() {`).replace('#include <beginnormal_vertex>', 'vec3 grownAt, objectNormal; grown(grownAt, objectNormal);').replace('#include <begin_vertex>', 'vec3 transformed = grownAt;');

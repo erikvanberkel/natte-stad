@@ -77,16 +77,17 @@ export class Smith {
     if (!this.fine) { seg = flat ? seg : Math.max(5, Math.ceil(seg * 0.4)); flutes = null; } const n = profile.length; const full = arc[1] - arc[0] > TAU - 0.01; const mean = profile.reduce((m, p) => m + p[0], 0) / n; const grain = s.kind % 32 === K.WOOD; // wood runs up a post, not round it
     const dir = []; for (let i = 0; i < n - 1; i++) { const dr = profile[i + 1][0] - profile[i][0]; const dy = profile[i + 1][1] - profile[i][1]; const l = Math.hypot(dr, dy) || 1; dir.push([dy / l, -dr / l, l]); }
     const soft = (i) => i > 0 && i < n - 1 && dir[i - 1][0] * dir[i][0] + dir[i - 1][1] * dir[i][1] > SMOOTH; const mid = (i) => { const a = dir[i - 1]; const b = dir[i]; const l = Math.hypot(a[0] + b[0], a[1] + b[1]); return [(a[0] + b[0]) / l, (a[1] + b[1]) / l]; };
+    const step = (arc[1] - arc[0]) / seg; const m = flat ? seg * 2 : seg + 1; const round = []; for (let k = 0; k < m; k++) { const t = arc[0] + twist + (flat ? (k + 1) >> 1 : k) * step; const a = flat ? arc[0] + twist + ((k >> 1) + 0.5) * step : t; round.push([t, Math.sin(t), Math.cos(t), Math.sin(a), Math.cos(a)]); } // where each corner is and which way it looks
     const ring = (i, nr, along) => {
       const [r, h] = profile[i]; const first = this.size; const deep = flutes && h >= flutes[2] && h <= flutes[3] ? flutes[1] : 0;
-      for (let k = 0; k < (flat ? seg * 2 : seg + 1); k++) {
-        const t = arc[0] + twist + ((flat ? (k + 1) >> 1 : k) / seg) * (arc[1] - arc[0]); let a = t; let R = r; let side = 0;
-        if (flat) a = arc[0] + twist + (((k >> 1) + 0.5) / seg) * (arc[1] - arc[0]); else if (deep) { const q = Math.cos(t * flutes[0]); R = r - deep * Math.max(0, q) ** 0.6; side = q > 0.02 ? 0.6 * deep * Math.max(q, 0.05) ** -0.4 * Math.sin(t * flutes[0]) * flutes[0] / R : 0; side = Math.max(-1.6, Math.min(1.6, side)); }
-        const c = Math.sin(a); const d = Math.cos(a); const l = Math.hypot(1, side); this.v(x + Math.sin(t) * R * sx, y + h, z + Math.cos(t) * R * sz, ((c - side * d) / l) * nr[0], nr[1], ((d + side * c) / l) * nr[0], grain ? along : t * mean, grain ? t * mean : along, s, typeof ao === 'function' ? ao(h) : ao);
+      for (const [t, sin, cos, c, d] of round) {
+        let R = r; let side = 0;
+        if (deep) { const q = Math.cos(t * flutes[0]); R = r - deep * Math.max(0, q) ** 0.6; side = q > 0.02 ? 0.6 * deep * Math.max(q, 0.05) ** -0.4 * Math.sin(t * flutes[0]) * flutes[0] / R : 0; side = Math.max(-1.6, Math.min(1.6, side)); }
+        const l = side ? Math.hypot(1, side) : 1; this.v(x + sin * R * sx, y + h, z + cos * R * sz, ((c - side * d) / l) * nr[0], nr[1], ((d + side * c) / l) * nr[0], grain ? along : t * mean, grain ? t * mean : along, s, typeof ao === 'function' ? ao(h) : ao);
       }
       return first;
     };
-    let along = 0; let last = -1; const m = flat ? seg * 2 : seg + 1;
+    let along = 0; let last = -1;
     for (let i = 0; i < n - 1; i++) {
       if (dir[i][2] < 1e-6) { last = -1; continue; } const a = last >= 0 ? last : ring(i, soft(i) ? mid(i) : dir[i], along); along += dir[i][2]; const keep = soft(i + 1); const b = ring(i + 1, keep ? mid(i + 1) : dir[i], along); last = keep ? b : -1;
       for (let k = 0; k < m - 1; k += flat ? 2 : 1) { this.tri(a + k, a + k + 1, b + k + 1); this.tri(a + k, b + k + 1, b + k); }
@@ -135,6 +136,8 @@ export class Smith {
       const q = j * (nu + 1) + i; const p = P[q]; const n = M[q]; const t = k < 0 ? thick : 0; const [u, v] = uv ? uv(i / nu, j / nv) : [i / nu, j / nv];
       this.v(p[0] - n[0] * t, p[1] - n[1] * t, p[2] - n[2] * t, n[0] * k, n[1] * k, n[2] * k, u, v, k > 0 ? s : back, typeof ao === 'function' ? ao(i / nu, j / nv) : ao); }
       for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = b + j * (nu + 1) + i; const c = a + nu + 1; if (k > 0) { this.tri(a, a + 1, c + 1); this.tri(a, c + 1, c); } else { this.tri(a, c + 1, a + 1); this.tri(a, c, c + 1); } } }
+    if (thick < 0.01 || !this.fine) return; const w = nu + 1; const under = (q) => P[q].map((c, k) => c - M[q][k] * thick); const edge = (a, b) => this.poly([under(a), under(b), P[b], P[a]], back); // or one looks in between the two sides
+    for (let i = 0; i < nu; i++) { edge(i, i + 1); edge(nv * w + i + 1, nv * w + i); } for (let j = 0; j < nv; j++) { edge((j + 1) * w, j * w); edge(j * w + nu, (j + 1) * w + nu); }
   }
   ball(x, y, z, r, s, { seg = 12, rows = 6, sy = 1, from = -1, to = 1, ao = 1 } = {}) { if (!this.fine) rows = Math.max(2, rows >> 1); this.turn(x, y, z, Array.from({ length: rows + 1 }, (_, k) => { const a = (from + ((to - from) * k) / rows) * Math.PI / 2; return [Math.max(0.0005, Math.cos(a) * r), Math.sin(a) * r * sy]; }), s, { seg, cap: false, ao }); }
   // A picture from the sheet of prints on a flat place facing +z, middle at x, y.

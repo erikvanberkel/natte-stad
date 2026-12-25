@@ -4,12 +4,14 @@ import * as THREE from 'three';
 
 const { PI, hypot, cos, sin, max, min, abs, round, sqrt } = Math; const TAU = PI * 2;
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const unit = (a) => { const l = hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; }; const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const norm = (a) => sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]); // much faster than Math.hypot
+const unit = (a) => { const l = norm(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; }; const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 export const mix = (a, b, t) => a + (b - a) * t; export const lerp = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 
-// Corners and triangles in typed arrays that grow.
+// Corners and triangles in typed arrays that grow. speck: for a heap that is only seen from afar, the size in metres that nobody notices from there;
+// what is smaller is left out, and round shapes get half as many sides.
 export class Heap {
-  constructor() { this.n = 0; this.m = 0; this.cap = 0; this.index = new Uint32Array(3072); this.grow(1024); }
+  constructor(speck = 0) { this.n = 0; this.m = 0; this.cap = 0; this.speck = speck; this.least = max(1e-9, speck * speck); this.index = new Uint32Array(3072); this.grow(1024); }
   grow(cap) {
     const old = this.cap ? this : null; this.cap = cap;
     for (const [k, size, Type] of [['position', 3, Float32Array], ['normal', 4, Int8Array], ['uv', 2, Float32Array], ['tint', 4, Uint8Array], ['skin', 4, Uint8Array]]) {
@@ -43,7 +45,7 @@ export function arched(x, w, y0, y1, sharp = 0, n = 6) {
 }
 // A line in space whose corners are rounded off, starting r before and ending r after each.
 export const softened = (P, r, n = 6) => P.flatMap((p, i) => {
-  if (!i || i === P.length - 1) return [p]; const [a, b] = [sub(P[i - 1], p), sub(P[i + 1], p)]; const [u, v] = [a, b].map((q) => unit(q).map((k) => k * min(r, hypot(...q) * 0.48)));
+  if (!i || i === P.length - 1) return [p]; const [a, b] = [sub(P[i - 1], p), sub(P[i + 1], p)]; const [u, v] = [a, b].map((q) => unit(q).map((k) => k * min(r, norm(q) * 0.48)));
   return Array.from({ length: n + 1 }, (_, j) => { const t = j / n; return p.map((c, k) => c + u[k] * (1 - t) * (1 - t) + v[k] * t * t); });
 });
 export const grown = (P, d) => P.map((p, i) => { // every side moved outwards by d
@@ -52,7 +54,7 @@ export const grown = (P, d) => P.map((p, i) => { // every side moved outwards by
 });
 
 const HOME = [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0];
-// Shapes are described in their own frame; at() gives a frame inside this one. wash: how strongly spotlights at the foot light it after dark, 0 to 1.
+// Shapes are described in their own frame; at() gives a frame inside this one. wash: how strongly floodlight falls on it after dark, 0 to 1, or a function that tells it by the height in the city.
 export class Craft {
   constructor(heap = new Heap(), m = HOME) {
     this.heap = heap; this.m = m; this.wash = 0; this.dim = 1; const X = [m[0], m[1], m[2]]; const Y = [m[3], m[4], m[5]]; const Z = [m[6], m[7], m[8]]; const a = cross(Y, Z);
@@ -74,11 +76,13 @@ export class Craft {
   put(x, y, z, nx, ny, nz, u, v, s, shade = 1) {
     const h = this.heap; const { m, k } = this; const i = h.n++; const p = i * 3; const q = i * 4; const { position: P, normal: N, tint: t, skin: e } = h;
     P[p] = m[0] * x + m[3] * y + m[6] * z + m[9]; P[p + 1] = m[1] * x + m[4] * y + m[7] * z + m[10]; P[p + 2] = m[2] * x + m[5] * y + m[8] * z + m[11];
-    const a = k[0] * nx + k[3] * ny + k[6] * nz; const b = k[1] * nx + k[4] * ny + k[7] * nz; const c = k[2] * nx + k[5] * ny + k[8] * nz; const l = 127 / (sqrt(a * a + b * b + c * c) || 1);
+    const a = k[0] * nx + k[3] * ny + k[6] * nz; const b = k[1] * nx + k[4] * ny + k[7] * nz; const c = k[2] * nx + k[5] * ny + k[8] * nz; const l = 127 / (sqrt(a * a + b * b + c * c) || 1); const w = this.wash;
     N[q] = a * l; N[q + 1] = b * l; N[q + 2] = c * l; h.uv[i * 2] = u; h.uv[i * 2 + 1] = v; const d = shade * this.dim * 255;
-    t[q] = s.r; t[q + 1] = s.g; t[q + 2] = s.b; t[q + 3] = d < 0 ? 0 : d > 255 ? 255 : d; e[q] = s.cloth + 32 * round(this.wash * 7); e[q + 1] = s.rough; e[q + 2] = s.metal; e[q + 3] = s.glow; return i;
+    t[q] = s.r; t[q + 1] = s.g; t[q + 2] = s.b; t[q + 3] = d < 0 ? 0 : d > 255 ? 255 : d; e[q] = s.cloth + 32 * round(7 * (typeof w === 'function' ? w(P[p + 1]) : w)); e[q + 1] = s.rough;
+    e[q + 2] = s.metal; e[q + 3] = s.glow; return i;
   }
   tri(a, b, c) { const h = this.heap; h.index[h.m++] = a; h.index[h.m++] = this.flip ? c : b; h.index[h.m++] = this.flip ? b : c; }
+  sides(n, least) { return this.heap.speck ? max(least, round(n / 2)) : n; }
   // A fan over the last n corners.
   close(n) { const a = this.heap.n - n; for (let k = 2; k < n; k++) this.tri(a, a + k - 1, a + k); }
 
@@ -86,7 +90,8 @@ export class Craft {
   flat(pts, s, shade = 1, uv = null) {
     let nx = 0; let ny = 0; let nz = 0; const n = pts.length;
     for (let i = 0; i < n; i++) { const p = pts[i]; const q = pts[(i + 1) % n]; nx += (p[1] - q[1]) * (p[2] + q[2]); ny += (p[2] - q[2]) * (p[0] + q[0]); nz += (p[0] - q[0]) * (p[1] + q[1]); }
-    const l = hypot(nx, ny, nz); if (l < 1e-9) return; nx /= l; ny /= l; nz /= l; const e = hypot(nx, nz); const ax = e < 0.01 ? 1 : nz / e; const az = e < 0.01 ? 0 : -nx / e; const ux = ny * az;
+    const l = sqrt(nx * nx + ny * ny + nz * nz); if (l < this.heap.least) return; nx /= l; ny /= l; nz /= l; const e = sqrt(nx * nx + nz * nz); const ax = e < 0.01 ? 1 : nz / e;
+    const az = e < 0.01 ? 0 : -nx / e; const ux = ny * az;
     const uy = nz * ax - nx * az; const uz = -ny * ax;
     this.heap.room(n, n * 3);
     for (let i = 0; i < n; i++) {
@@ -121,7 +126,7 @@ export class Craft {
   }
   // Bar with a square section from a to b, w wide and h high. grain: planks run along it; rivets: a row of them runs along the middle of every side.
   beam(a, b, w, h, s, { cap = true, up = [0, 1, 0], grain = false, rivets = false, shade = 1, w1 = w, h1 = h } = {}) {
-    const d = unit(sub(b, a)); let S = cross(d, up); if (hypot(...S) < 0.05) S = cross(d, [1, 0, 0]); S = unit(S); const V = cross(S, d); const L = hypot(...sub(b, a));
+    const d = unit(sub(b, a)); let S = cross(d, up); if (norm(S) < 0.05) S = cross(d, [1, 0, 0]); S = unit(S); const V = cross(S, d); const L = norm(sub(b, a));
     const P = (p, i, j, x, y) => [p[0] + (S[0] * i * x + V[0] * j * y) / 2, p[1] + (S[1] * i * x + V[1] * j * y) / 2, p[2] + (S[2] * i * x + V[2] * j * y) / 2];
     const ring = [[1, -1], [1, 1], [-1, 1], [-1, -1]]; let e = 0;
     for (let k = 0; k < 4; k++) {
@@ -133,13 +138,13 @@ export class Craft {
   }
   // A box section with its corners taken off along a line of points; size(t) gives width, height and chamfer for t from 0 to 1. Plates run along it.
   loft(pts, size, s, { up = [0, 0, 1], shade = 1, cap = true } = {}) {
-    const n = pts.length; const run = [0]; for (let i = 1; i < n; i++) run.push(run[i - 1] + hypot(...sub(pts[i], pts[i - 1])));
+    const n = pts.length; const run = [0]; for (let i = 1; i < n; i++) run.push(run[i - 1] + norm(sub(pts[i], pts[i - 1])));
     const ring = pts.map((p, i) => {
       const d = unit(sub(pts[min(n - 1, i + 1)], pts[max(0, i - 1)])); const S = unit(cross(d, up)); const V = cross(S, d); const [w, h, c] = size(run[i] / run[n - 1]);
       return [[-w / 2 + c, -h / 2], [w / 2 - c, -h / 2], [w / 2, -h / 2 + c], [w / 2, h / 2 - c], [w / 2 - c, h / 2], [-w / 2 + c, h / 2], [-w / 2, h / 2 - c], [-w / 2, -h / 2 + c]].map(([x, y]) => [0, 1, 2].map((k) => p[k] + S[k] * x + V[k] * y));
     });
     for (let k = 0; k < 8; k++) {
-      let e = 0; for (let j = 0; j < k; j++) e += hypot(...sub(ring[0][j + 1], ring[0][j])); const wide = hypot(...sub(ring[0][(k + 1) % 8], ring[0][k]));
+      let e = 0; for (let j = 0; j < k; j++) e += norm(sub(ring[0][j + 1], ring[0][j])); const wide = norm(sub(ring[0][(k + 1) % 8], ring[0][k]));
       for (let i = 0; i < n - 1; i++) {
         const m = (k + 1) % 8; this.flat([ring[i][k], ring[i + 1][k], ring[i + 1][m], ring[i][m]], s, shade, [[run[i], e], [run[i + 1], e], [run[i + 1], e + wide], [run[i], e + wide]]);
       }
@@ -148,12 +153,13 @@ export class Craft {
   }
   // Steel girder: two flanges and a web.
   girder(a, b, w, h, t, s, up = [0, 1, 0], shade = 1) {
-    const d = unit(sub(b, a)); let S = cross(d, up); if (hypot(...S) < 0.05) S = cross(d, [1, 0, 0]); S = unit(S); const V = cross(S, d); const M = (p, k) => [p[0] + V[0] * k, p[1] + V[1] * k, p[2] + V[2] * k];
+    const d = unit(sub(b, a)); let S = cross(d, up); if (norm(S) < 0.05) S = cross(d, [1, 0, 0]); S = unit(S); const V = cross(S, d); const M = (p, k) => [p[0] + V[0] * k, p[1] + V[1] * k, p[2] + V[2] * k];
     for (const k of [-1, 1]) this.beam(M(a, (k * (h - t)) / 2), M(b, (k * (h - t)) / 2), w, t, s, { up, shade }); this.beam(a, b, t, h - t * 2, s, { up, cap: false, shade: shade * 0.8 });
   }
   // Round bar from a to b.
   pipe(a, b, r, s, seg = 8, r1 = r, cap = false) {
-    const d = unit(sub(b, a)); let X = cross(d, [0, 1, 0]); if (hypot(...X) < 0.05) X = [1, 0, 0]; X = unit(X); const Z = cross(X, d); const L = hypot(...sub(b, a)); const q = (r - r1) / L;
+    if (norm(sub(b, a)) * max(r, r1) * 4 < this.heap.least) return; seg = this.sides(seg, 4); const d = unit(sub(b, a)); let X = cross(d, [0, 1, 0]); if (norm(X) < 0.05) X = [1, 0, 0]; X = unit(X);
+    const Z = cross(X, d); const L = norm(sub(b, a)); const q = (r - r1) / L;
     this.heap.room((seg + 1) * 4, seg * 12); const o = this.heap.n;
     for (let i = 0; i <= seg; i++) {
       const t = (i / seg) * TAU; const [x, y, z] = [0, 1, 2].map((j) => X[j] * cos(t) - Z[j] * sin(t)); const u = t * max(r, r1);
@@ -171,11 +177,12 @@ export class Craft {
   }
   // A round bar along any line. r may be a function of 0 to 1.
   tube(pts, r, s, seg = 6, closed = false) {
-    const n = pts.length; const R = typeof r === 'function' ? r : () => r; const rows = closed ? n + 1 : n; let N = null; let len = 0; this.heap.room(rows * (seg + 1), rows * seg * 6); const o = this.heap.n;
+    if (this.heap.speck && pts.length > 6) pts = pts.filter((_, i) => i % 2 === 0 || (!closed && i === pts.length - 1)); seg = this.sides(seg, 3); const n = pts.length;
+    const R = typeof r === 'function' ? r : () => r; const rows = closed ? n + 1 : n; let N = null; let len = 0; this.heap.room(rows * (seg + 1), rows * seg * 6); const o = this.heap.n;
     for (let i = 0; i < rows; i++) {
       const p = pts[i % n]; const d = unit(sub(closed || i < n - 1 ? pts[(i + 1) % n] : p, closed ? pts[(i + n - 1) % n] : i ? pts[i - 1] : p));
-      if (!N) { N = cross(d, [0, 1, 0]); if (hypot(...N) < 0.05) N = cross(d, [1, 0, 0]); } const k = dot(N, d); N = unit([N[0] - d[0] * k, N[1] - d[1] * k, N[2] - d[2] * k]); const B = cross(d, N);
-      if (i) len += hypot(...sub(p, pts[(i - 1) % n])); const q = R(rows > 1 ? i / (rows - 1) : 0);
+      if (!N) { N = cross(d, [0, 1, 0]); if (norm(N) < 0.05) N = cross(d, [1, 0, 0]); } const k = dot(N, d); N = unit([N[0] - d[0] * k, N[1] - d[1] * k, N[2] - d[2] * k]); const B = cross(d, N);
+      if (i) len += norm(sub(p, pts[(i - 1) % n])); const q = R(rows > 1 ? i / (rows - 1) : 0);
       for (let j = 0; j <= seg; j++) {
         const t = (j / seg) * TAU; const x = N[0] * cos(t) + B[0] * sin(t); const y = N[1] * cos(t) + B[1] * sin(t); const z = N[2] * cos(t) + B[2] * sin(t);
         this.put(p[0] + x * q, p[1] + y * q, p[2] + z * q, x, y, z, t * q, len, s);
@@ -185,7 +192,9 @@ export class Craft {
   }
   // Turned on a lathe round the upright axis: outline [radius, height] from the foot up. Corners sharper than about 35 degrees stay sharp.
   lathe(P, seg, s, { a0 = 0, a1 = TAU, flat = false, shade = null } = {}) {
-    let v = 0; const S = P.slice(1).map((p, i) => { const l = hypot(p[0] - P[i][0], p[1] - P[i][1]) || 1; return [(p[1] - P[i][1]) / l, (P[i][0] - p[0]) / l, l]; }); const big = P.reduce((m, p) => max(m, p[0]), 0);
+    if (!flat) seg = this.sides(seg, 6); let v = 0;
+    const S = P.slice(1).map((p, i) => { const l = hypot(p[0] - P[i][0], p[1] - P[i][1]) || 1; return [(p[1] - P[i][1]) / l, (P[i][0] - p[0]) / l, l]; });
+    const big = P.reduce((m, p) => max(m, p[0]), 0);
     for (let i = 0; i < S.length; i++) {
       const c = S[i]; const join = (o) => (o && o[0] * c[0] + o[1] * c[1] > 0.82 ? unit([o[0] + c[0], o[1] + c[1], 0]) : c); const n0 = join(S[i - 1]); const n1 = join(S[i + 1]);
       const [p, q] = [P[i], P[i + 1]]; this.heap.room(seg * 4 + 4, seg * 6); const o = this.heap.n; const d0 = shade ? shade[i] : 1; const d1 = shade ? shade[i + 1] : 1;
@@ -202,13 +211,13 @@ export class Craft {
   }
   // Curved surface: f(u, v) gives a point for u and v from 0 to 1, u to the right and v up as seen from outside. s, and shade, may depend on u and v; uv: place on the surface, else metres.
   sheet(nu, nv, f, s, { uv = null, shade = 1, ringU = false, inside = false } = {}) {
-    const G = []; for (let j = 0; j <= nv; j++) { const row = []; for (let i = 0; i <= nu; i++) row.push(f(i / nu, j / nv)); G.push(row); }
+    nu = this.sides(nu, ringU ? 6 : 1); nv = this.sides(nv, 1); const G = []; for (let j = 0; j <= nv; j++) { const row = []; for (let i = 0; i <= nu; i++) row.push(f(i / nu, j / nv)); G.push(row); }
     const far = (i, j) => G[min(nv, max(0, j))][ringU ? (i + nu) % nu : min(nu, max(0, i))]; const U = []; const V = Array(nu + 1).fill(0); this.heap.room((nu + 1) * (nv + 1), nu * nv * 6); const o = this.heap.n;
     for (let j = 0; j <= nv; j++) {
-      let a = 0; U.length = 0; for (let i = 0; i <= nu; i++) { if (i) a += hypot(...sub(G[j][i], G[j][i - 1])); U.push(a); if (j) V[i] += hypot(...sub(G[j][i], G[j - 1][i])); } const half = a / 2;
+      let a = 0; U.length = 0; for (let i = 0; i <= nu; i++) { if (i) a += norm(sub(G[j][i], G[j][i - 1])); U.push(a); if (j) V[i] += norm(sub(G[j][i], G[j - 1][i])); } const half = a / 2;
       for (let i = 0; i <= nu; i++) {
         const du = sub(far(i + 1, j), far(i - 1, j)); const dv = sub(far(i, j + 1), far(i, j - 1)); let n = cross(du, dv);
-        if (hypot(...n) < 1e-9) n = cross(sub(far(i + 1, j ? j - 1 : 1), far(i - 1, j ? j - 1 : 1)), dv); n = unit(n); const p = G[j][i]; const k = inside ? -1 : 1;
+        if (norm(n) < 1e-9) n = cross(sub(far(i + 1, j ? j - 1 : 1), far(i - 1, j ? j - 1 : 1)), dv); n = unit(n); const p = G[j][i]; const k = inside ? -1 : 1;
         const [a1, b1] = uv ? uv(i / nu, j / nv) : [U[i] - half, V[i]];
         this.put(p[0], p[1], p[2], n[0] * k, n[1] * k, n[2] * k, a1, b1, typeof s === 'function' ? s(i / nu, j / nv) : s, typeof shade === 'function' ? shade(i / nu, j / nv) : shade);
       }
@@ -228,7 +237,7 @@ export class Craft {
         else this.tri(o + a, o + c, o + b);
       }
     };
-    if (front) face(z1, 1); if (back) face(z0, -1); if (!sides) return;
+    if (front) face(z1, 1); if (back) face(z0, -1); if (!sides || abs(z1 - z0) < this.heap.speck) return;
     const wall = (Q, k, dark) => { // k: 1 outside, -1 the sides of a hole
       let u = 0; const n = Q.length;
       const N = Q.map((p, i) => { const q = Q[(i + 1) % n]; const l = hypot(q[0] - p[0], q[1] - p[1]) || 1; return [((q[1] - p[1]) / l) * k, ((p[0] - q[0]) / l) * k, l]; });
@@ -292,7 +301,7 @@ export class Craft {
   }
   // Ladder from a to b, rungs along the direction side.
   ladder(a, b, side, s, { w = 0.42, step = 0.3, t = 0.045, hoops = 0, out = null } = {}) {
-    const S = unit(side); const d = sub(b, a); const L = hypot(...d); const n = round(L / step); const P = (k, e, o = 0) => [0, 1, 2].map((i) => a[i] + d[i] * k + S[i] * e + (out ? out[i] * o : 0));
+    const S = unit(side); const d = sub(b, a); const L = norm(d); const n = round(L / step); const P = (k, e, o = 0) => [0, 1, 2].map((i) => a[i] + d[i] * k + S[i] * e + (out ? out[i] * o : 0));
     for (const e of [-w / 2, w / 2]) this.beam(P(0, e), P(1, e), t, t, s, { cap: false });
     for (let i = 1; i < n; i++) this.beam(P(i / n, -w / 2), P(i / n, w / 2), 0.025, 0.025, s, { cap: false });
     // The cage round a tall ladder.
@@ -308,14 +317,14 @@ export class Craft {
   // Handrail on posts along points [x, y, z]; rails: heights of the bars.
   railing(pts, h, s, { every = 1.8, rails = [0.5, 1], t = 0.045, seg = 5 } = {}) {
     for (let i = 0; i < pts.length - 1; i++) {
-      const [a, b] = [pts[i], pts[i + 1]]; const L = hypot(...sub(b, a)); if (L < 0.05) continue; const n = max(1, round(L / every));
+      const [a, b] = [pts[i], pts[i + 1]]; const L = norm(sub(b, a)); if (L < 0.05) continue; const n = max(1, round(L / every));
       const P = (k, e) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k + e, a[2] + (b[2] - a[2]) * k];
       for (let k = i ? 1 : 0; k <= n; k++) this.pipe(P(k / n, 0), P(k / n, h), t / 2, s, 5); for (const r of rails) this.pipe(P(0, h * r), P(1, h * r), (r === 1 ? t : t * 0.7) / 2, s, seg);
     }
   }
   // Four corner posts tied by diagonals, between a and b. w0, w1: width at either end; d0, d1: depth.
   lattice(a, b, w0, w1, n, s, { t = 0.12, thin = t * 0.6, d0 = w0, d1 = w1, up = [0, 1, 0], round = false, faces = 'abcd' } = {}) {
-    const d = unit(sub(b, a)); let S = cross(d, up); if (hypot(...S) < 0.05) S = cross(d, [1, 0, 0]); S = unit(S); const V = cross(S, d);
+    const d = unit(sub(b, a)); let S = cross(d, up); if (norm(S) < 0.05) S = cross(d, [1, 0, 0]); S = unit(S); const V = cross(S, d);
     const P = (k, i, j) => { const w = mix(w0, w1, k) / 2; const e = mix(d0, d1, k) / 2; return [0, 1, 2].map((q) => mix(a[q], b[q], k) + S[q] * i * w + V[q] * j * e); };
     const bar = (p, q, r) => (round ? this.pipe(p, q, r / 2, s, 6) : this.beam(p, q, r, r, s, { cap: false })); const C = [[-1, -1], [1, -1], [1, 1], [-1, 1]]; for (const c of C) bar(P(0, ...c), P(1, ...c), t);
     C.forEach((c, k) => {
@@ -334,4 +343,14 @@ export class Craft {
     }
     if (rail) for (const e of [-w / 2, w / 2]) this.railing([P(0, e), P(1, e)], rail, s);
   }
+}
+
+// Makes the same shapes in two frames at once: one to look at from nearby and one from afar.
+export class Twin {
+  constructor(near, far) { this.near = near; this.far = far; }
+  world(...p) { return this.near.world(...p); }
+}
+for (const k of ['frame', 'at', 'scaled', 'lit']) Twin.prototype[k] = function (...p) { return new Twin(this.near[k](...p), this.far[k](...p)); };
+for (const k of ['flat', 'box', 'block', 'dressed', 'beam', 'loft', 'girder', 'pipe', 'tube', 'lathe', 'sheet', 'plate', 'strip', 'course', 'walls', 'lid', 'ball', 'ladder', 'railing', 'lattice', 'steps']) {
+  Twin.prototype[k] = function (...p) { this.near[k](...p); this.far[k](...p); };
 }

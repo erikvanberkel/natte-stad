@@ -14,6 +14,8 @@ const legs = new Float64Array(LEG.length * 2 * 3); const bent = [0, 0];
 export class Skirt {
   constructor() { this.a = Float64Array.from({ length: PANELS * 2 }, (_, i) => FLARE[i >> 1][i & 1]); this.v = new Float64Array(PANELS * 2); this.free = new Float64Array(PANELS * 2); }
   reset() { for (let i = 0; i < PANELS * 2; i++) { this.a[i] = FLARE[i >> 1][i & 1]; this.v[i] = 0; } }
+  // How far the thighs are drawn up to the body, as on hands and knees: 0 to 1.
+  folded(q) { let least = 1; turned(W, q, HIPS * 4, 0, 1, 0); const x = W[0]; const y = W[1]; const z = W[2]; for (let l = 0; l < 2; l++) { turned(V, q, (THIGH + l * LEGS) * 4, 0, 1, 0); least = min(least, 1 - V[0] * x - V[1] * y - V[2] * z); } return smooth(0.1, 0.7, least); }
   // On a seat the cloth lies round the thighs, over and under them. how: how much of that, on top of how it hangs.
   // Pulled over a bent hip it lies closer to the leg, and what one sits on stays behind.
   sit(q, p, how = 1) {
@@ -73,7 +75,7 @@ function bound(x, y, z, dx, dz, long) {
 const G = 9.8; const LINK = BRAID_Y[0] - BRAID_Y[1]; const NODES = PLAITS + 1;
 export class Braid {
   // rest: { back(y), y, z }: how far behind the middle the clothes lie at that height, and where the top end is moved to. It may change.
-  constructor(rest) { this.rest = rest; this.n = new Float64Array(NODES * 3); this.old = new Float64Array(NODES * 3); this.fresh = true; }
+  constructor(rest) { this.rest = rest; this.n = new Float64Array(NODES * 3); this.old = new Float64Array(NODES * 3); this.root = [0, 0, 0]; this.fresh = true; }
   reset() { this.fresh = true; }
   // root: { x, y, z, q, s }, where the person stands in the world.
   update(q, p, dt, root) {
@@ -81,16 +83,20 @@ export class Braid {
     const world = (x, y, z) => { turned(W, root.q, 0, x * root.s, y * root.s, z * root.s); W[0] += root.x; W[1] += root.y; W[2] += root.z; };
     turned(V, q, NECK * 4, REST[a] - REST[NECK * 3], REST[a + 1] - REST[NECK * 3 + 1] + this.rest.y, REST[a + 2] - REST[NECK * 3 + 2] + this.rest.z); world(p[NECK * 3] + V[0], p[NECK * 3 + 1] + V[1], p[NECK * 3 + 2] + V[2]);
     const hx = W[0]; const hy = W[1]; const hz = W[2]; const link = LINK * root.s;
-    if (this.fresh) { this.fresh = false; for (let i = 0; i < NODES; i++) { n[i * 3] = old[i * 3] = hx; n[i * 3 + 1] = old[i * 3 + 1] = hy - i * link; n[i * 3 + 2] = old[i * 3 + 2] = hz; } }
-    const steps = max(1, min(5, Math.ceil(dt * 90))); const e = min(dt, 0.05) / steps; const keep = Math.exp(-4.4 * e); const c = CHEST * 4; const cx = p[CHEST * 3]; const cy = p[CHEST * 3 + 1]; const cz = p[CHEST * 3 + 2];
+    if (this.fresh) { this.fresh = false; this.root = [root.x, root.y, root.z]; for (let i = 0; i < NODES; i++) { n[i * 3] = old[i * 3] = hx; n[i * 3 + 1] = old[i * 3 + 1] = hy - i * link; n[i * 3 + 2] = old[i * 3 + 2] = hz; } }
+    const steps = max(1, min(5, Math.ceil(dt * 90))); const e = min(dt, 0.05) / steps; const keep = Math.exp(-7 * e); const c = CHEST * 4;
+    // It swings against the back, which moves along: the air only takes a small part of the speed out of it.
+    const drift = [root.x, root.y, root.z].map((v, k) => ((v - this.root[k]) / steps) * (1 - keep) * 0.88); this.root = [root.x, root.y, root.z]; const cx = p[CHEST * 3]; const cy = p[CHEST * 3 + 1]; const cz = p[CHEST * 3 + 2];
     Q[0] = -root.q[0]; Q[1] = -root.q[1]; Q[2] = -root.q[2]; Q[3] = root.q[3]; Q[4] = -q[c]; Q[5] = -q[c + 1]; Q[6] = -q[c + 2]; Q[7] = q[c + 3];
     const px = n[0]; const py = n[1]; const pz = n[2];
     for (let s = 1; s <= steps; s++) {
       n[0] = px + ((hx - px) * s) / steps; n[1] = py + ((hy - py) * s) / steps; n[2] = pz + ((hz - pz) * s) / steps;
-      for (let i = 3; i < NODES * 3; i += 3) for (let k = 0; k < 3; k++) { const x = n[i + k]; n[i + k] += (x - old[i + k]) * keep - (k === 1 ? G * e * e : 0); old[i + k] = x; }
+      for (let i = 3; i < NODES * 3; i += 3) for (let k = 0; k < 3; k++) { const x = n[i + k]; n[i + k] += (x - old[i + k]) * keep + drift[k] - (k === 1 ? G * e * e : 0); old[i + k] = x; }
       for (let r = 0; r < 3; r++) for (let i = 1; i < NODES; i++) {
         const j = i * 3; const dx = n[j] - n[j - 3]; const dy = n[j + 1] - n[j - 2]; const dz = n[j + 2] - n[j - 1]; const d = sqrt(dx * dx + dy * dy + dz * dz) || 1e-6; const k = (d - link) / d; const w = i === 1 ? 1 : 0.5;
         n[j] -= dx * k * w; n[j + 1] -= dy * k * w; n[j + 2] -= dz * k * w; if (i > 1) { n[j - 3] += dx * k * 0.5; n[j - 2] += dy * k * 0.5; n[j - 1] += dz * k * 0.5; }
+        // Plaited hair hardly bends: the knot before the last one keeps its distance as well.
+        if (i > 1) { const bx = n[j] - n[j - 6]; const by = n[j + 1] - n[j - 5]; const bz = n[j + 2] - n[j - 4]; const l = sqrt(bx * bx + by * by + bz * bz) || 1e-6; const f = l < link * 1.94 ? ((l - link * 1.94) / l) * 0.8 : 0; const o = i === 2 ? 1 : 0.5; n[j] -= bx * f * o; n[j + 1] -= by * f * o; n[j + 2] -= bz * f * o; if (i > 2) { n[j - 6] += bx * f * 0.5; n[j - 5] += by * f * 0.5; n[j - 4] += bz * f * 0.5; } }
         // Into the space of the standing body, out of the back, and out into the world again.
         turned(V, Q, 0, n[j] - root.x, n[j + 1] - root.y, n[j + 2] - root.z); turned(V, Q, 4, V[0] / root.s - cx, V[1] / root.s - cy, V[2] / root.s - cz);
         const y = V[1] + REST[CHEST * 3 + 1]; const z = V[2] + REST[CHEST * 3 + 2]; const far = -this.rest.back(y) - 0.011; const side = clamp(V[0], -0.09, 0.09); const top = REST[a + 1] + this.rest.y - 0.45 * i * LINK;

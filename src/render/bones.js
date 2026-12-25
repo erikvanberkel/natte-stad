@@ -70,14 +70,15 @@ export function armAt(s) {
   const [o, d, t] = s < UP[3] ? [S, UP, s] : [L, LOW, s - UP[3]]; for (let i = 0; i < 3; i++) AT[i] = o[i] + d[i] * t; AT[3] = x / l; AT[4] = y / l; AT[5] = z / l; return AT;
 }
 
-// Trunk and shoulders. `cloth`: below the hips the point hangs on the cloth strips instead of the pelvis.
+// Trunk and shoulders. `cloth`: below this height the point hangs on the cloth strips instead of the pelvis; coats and skirts come loose at LOOSE.
+export const LOOSE = 0.97;
 // `own`: 1 for what goes along with the arm all the way; the trunk under a raised arm only gets pulled a little.
 export function weighTrunk(w, x, y, z, cloth, own = 0) {
   const side = x < 0 ? 1 : 0; const ax = Math.abs(x);
   w.clear();
   const chest = smooth(1.1, 1.26, y); const hips = 1 - smooth(0.96, 1.1, y); const neck = smooth(1.45, 1.53, y) * (1 - smooth(0.06, 0.12, ax));
   w.add(HIPS, hips).add(SPINE, 1 - hips - chest).add(CHEST, chest * (1 - neck)).add(NECK, neck);
-  if (cloth && y < 0.97) hang(w, x, y, z, smooth(0.97, 0.87, y));
+  if (y < cloth) hang(w, x, y, z, smooth(cloth, cloth - 0.1, y));
   const top = smooth(1.28, 1.4, y) * smooth(0.05, 0.14, ax) * 0.75;
   if (top > 0) w.keep(1 - top).add(CLAV + side * ARMS, top);
   if (ax < 0.09 || y < 1.05) return w;
@@ -87,7 +88,7 @@ export function weighTrunk(w, x, y, z, cloth, own = 0) {
   return w.keep(1 - near * (1 - (1 - t) * (1 - t))).add(SHO + a, near * 2 * t * (1 - t)).add(ARM + a, near * t * t);
 }
 // Cloth below the hips: between two strips next to each other, and from the upper to the lower half.
-export function hang(w, x, y, z, k) {
+function hang(w, x, y, z, k) {
   const a = ((Math.atan2(x, z + 0.012) / (Math.PI * 2) + 1) % 1) * PANELS; const i = Math.floor(a); const f = smooth(0, 1, a - i); const low = smooth(0.79, 0.61, y);
   w.keep(1 - k);
   for (const [p, q] of [[i % PANELS, 1 - f], [(i + 1) % PANELS, f]]) w.add(SKIRT + p, k * q * (1 - low)).add(HEM + p, k * q * low);
@@ -95,19 +96,19 @@ export function hang(w, x, y, z, k) {
 }
 export function weighArm(w, x, y, z) {
   const side = x < 0 ? 1 : 0; const o = side * ARMS; const [s] = alongArm(Math.abs(x), y, z);
-  if (s < 0.09) return weighTrunk(w, x, y, z, false, 1);
+  if (s < 0.09) return weighTrunk(w, x, y, z, 0, 1);
   w.clear();
   if (s < UP[3] + LOW[3] - 0.03) return w.hinge(ARM + o, ELB + o, FORE + o, (s - UP[3] + 0.06) / 0.12);
   return w.hinge(FORE + o, FORE + o, HAND + o, (s - UP[3] - LOW[3] + 0.03) / 0.06);
 }
 // A sleeve: `own` runs from 0 at the seam, where it goes with the trunk, to 1 a little further down.
 export function weighSleeve(w, x, y, z, v, own) {
-  if (own >= 1) return weighArm(w, x, y, z); weighTrunk(w, x, y, z, false, 0); const o = x < 0 ? ARMS : 0; const [s] = alongArm(Math.abs(x), y, z);
-  return s < 0.09 ? weighTrunk(w, x, y, z, false, own) : own > 0 ? w.keep(1 - own).hinge(ARM + o, ELB + o, FORE + o, (s - UP[3] + 0.06) / 0.12, own) : w;
+  if (own >= 1) return weighArm(w, x, y, z); weighTrunk(w, x, y, z, 0, 0); const o = x < 0 ? ARMS : 0; const [s] = alongArm(Math.abs(x), y, z);
+  return s < 0.09 ? weighTrunk(w, x, y, z, 0, own) : own > 0 ? w.keep(1 - own).hinge(ARM + o, ELB + o, FORE + o, (s - UP[3] + 0.06) / 0.12, own) : w;
 }
 export function weighLeg(w, x, y, z) {
   const o = x < 0 ? LEGS : 0; w.clear();
-  if (y > 0.7) return w.hinge(THIGH + o, GROIN + o, HIPS, (y - 0.8 - Math.max(0, z) * 0.35) / 0.19);
+  if (y > 0.7) return w.hinge(THIGH + o, GROIN + o, HIPS, (y - 0.8 - Math.max(0, z) * 0.35 + 0.1 * smooth(0.045, 0.005, Math.abs(x))) / 0.19); // the crotch stays with the hips
   if (y > 0.3) return w.hinge(SHIN + o, KNEE + o, THIGH + o, (y - 0.425) / 0.14);
   if (z > 0.02 && y < 0.09) return w.hinge(FOOT + o, FOOT + o, TOE + o, (z - 0.07) / 0.075);
   return w.hinge(FOOT + o, FOOT + o, SHIN + o, (y - 0.06) / 0.09);

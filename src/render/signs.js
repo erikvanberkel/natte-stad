@@ -42,11 +42,10 @@ const EMBLEM = {
 };
 const css = (c) => `#${c.toString(16).padStart(6, '0')}`; const DARK = made(0x1b1d20, K.PAINT, 0.45); const GILT = made(GOLD, K.PAINT, 0.24, 0.92, -0.35); const FLAT = [500, 70];
 
-// What a sign stands on, its middle at 0, 0; its capitals are k metres high. bare: there is no fascia behind it.
-function backing(g, t, [kind, , board, ink], k, bare) {
+// What a sign stands on, its middle at 0, 0; its capitals are k metres high.
+function backing(g, t, [kind, , board, ink], k) {
   const [lw, lh] = [t.w * k, t.h * k]; const width = lw + 0.55; const plank = () => g.plate(rounded(width, 0.92, 0.03, 3), F, F + 0.035, made(board, K.PAINT, 0.42), { e: 0.01, back: null });
   const frame = (color, rough) => g.plate(rounded(width + 0.07, 0.99, 0.03, 3), F, F + 0.06, made(color, K.PAINT, rough), { e: 0.01, back: null, holes: [rounded(width - 0.03, 0.89, 0.02, 3).reverse()] });
-  if (bare) { if (!board && kind !== 'plank') g.plate(rounded(width + 0.1, 1.02, 0.04, 3), F - 0.05, F, DARK, { e: 0.012, back: null }); for (const x of [-0.4, 0, 0.4]) for (const y of [-0.25, 0.25]) g.board(x * width, y - 0.03, F - 0.12, 0.05, 0.06, 0.22, DARK, 0.004); }
   if (kind === 'gilt') { plank(); frame(board, 0.35); g.plate(rounded(width - 0.1, 0.8, 0.05, 4), F + 0.035, F + 0.038, GILT, { back: null, holes: [rounded(width - 0.125, 0.775, 0.045, 4).reverse()] }); }
   else if (kind === 'paint') { plank(); frame(ink, 0.4); }
   else if (kind === 'plank') {
@@ -68,14 +67,14 @@ function flat(g, t, [kind, , board, ink], k, q) {
   const width = t.w * k + 0.55; const e = k / t.scale; if (board || kind === 'plank') g.poly([[-width / 2, -0.46, F + 0.1], [width / 2, -0.46, F + 0.1], [width / 2, 0.46, F + 0.1], [-width / 2, 0.46, F + 0.1]], kind === 'light' ? made(board, K.PLASTIC, 0.25, 0, -0.75) : made(board ?? 0x86664a, K.PAINT, 0.5));
   const s = board || kind === 'plank' ? made(board ?? 0x86664a, K.PRINT, 0.4, 0, kind === 'light' ? -0.9 : -0.3) : own(made(0xffffff, K.INK, 0.35, 0, kind === 'neon' ? 1.75 : -2.4)); g.print(0, 0, F + 0.104, FLAT[0] * e, FLAT[1] * e, q, s);
 }
-// A round or square board on a wrought bracket, seen by who comes along the pavement; x is the middle of it, the wall lies behind.
+// A round or square board on a wrought bracket, seen by who comes along the pavement. It hangs before the fascia at the height of the name, so below bay windows and balconies.
 function hanging(g, q, round) {
-  const iron = made(0x1d2123, K.PAINT, 0.45); const y = 1.32; const z = 0.4; g.pipe([[0, y + 0.42, -0.36], [0, y + 0.42, z + 0.34]], 0.014, iron, { seg: 8 }); g.board(0, y + 0.2, -0.35, 0.05, 0.36, 0.016, iron, 0.003);
-  g.ball(0, y + 0.42, z + 0.36, 0.028, iron, { seg: 8, rows: 6 });
-  const curl = Array.from({ length: 22 }, (_, k) => { const a = k * 0.42; const r = 0.13 * (1 - k / 26); return [0, y + 0.27 + Math.sin(a - 1.2) * r, -0.17 + Math.cos(a - 1.2) * r]; });
-  g.pipe([[0, y + 0.06, -0.34], ...curl], 0.009, iron, { seg: 6 }); for (const d of [-0.16, 0.16]) g.pipe([[0, y + 0.42, z + d], [0, y + (round ? 0.24 : 0.29), z + d]], 0.006, iron, { seg: 5 });
+  const iron = made(0x1d2123, K.PAINT, 0.45); const z = 0.6; const w = F + 0.02; g.pipe([[0, 0.42, w], [0, 0.42, z + 0.34]], 0.014, iron, { seg: 8 }); g.board(0, 0.16, w, 0.05, 0.36, 0.016, iron, 0.003);
+  g.ball(0, 0.42, z + 0.36, 0.028, iron, { seg: 8, rows: 6 });
+  const curl = Array.from({ length: 22 }, (_, k) => { const a = k * 0.42; const r = 0.095 * (1 - k / 26); return [0, 0.3 + Math.sin(a - 1.2) * r, w + 0.14 + Math.cos(a - 1.2) * r]; });
+  g.pipe([[0, 0.2, w + 0.01], ...curl], 0.008, iron, { seg: 6 }); for (const d of [-0.16, 0.16]) g.pipe([[0, 0.42, z + d], [0, round ? 0.24 : 0.29, z + d]], 0.006, iron, { seg: 5 });
   const o = round ? disc(0.3, 32) : rounded(0.6, 0.6, 0.05); const s = made(0xffffff, K.PRINT, 0.35, 0, -0.9);
-  for (const a of [-1, 1]) g.at(0, y, z, () => { g.plate(o, 0, 0.022, iron, { e: 0.006, back: null }); g.plate(round ? disc(0.275, 32) : rounded(0.55, 0.55, 0.04), 0.022, 0.0235, s, { back: null, uv: (u, v) => [q.u0 + (q.u1 - q.u0) * (u / 0.56 + 0.5), q.v0 + (q.v1 - q.v0) * (v / 0.56 + 0.5)] }); }, (a * PI) / 2);
+  for (const a of [-1, 1]) g.at(0, 0, z, () => { g.plate(o, 0, 0.022, iron, { e: 0.006, back: null }); g.plate(round ? disc(0.275, 32) : rounded(0.55, 0.55, 0.04), 0.022, 0.0235, s, { back: null, uv: (u, v) => [q.u0 + (q.u1 - q.u0) * (u / 0.56 + 0.5), q.v0 + (q.v1 - q.v0) * (v / 0.56 + 0.5)] }); }, (a * PI) / 2);
 }
 // Gathers copies of made shapes in one mesh, each turned about the vertical, moved, k times as wide and high, and with the parts that ask for it in the colour of the sign.
 class Heap {
@@ -98,14 +97,11 @@ class Heap {
   }
 }
 
-const BARE = { glass: -0.06, plinth: 0.24 }; // fronts without a fascia, or with columns before it: how much farther out a sign hangs
-const onFront = (b, s) => { const p = b.poly[b.front]; const q = b.poly[(b.front + 1) % b.poly.length]; return Math.hypot((p[0] + q[0]) / 2 - s.x, (p[1] + q[1]) / 2 - s.z) < 0.5; };
-
 export function signs(city) {
   const sheet = new Sheet(2048, 1280); const [W, H] = FLAT; const { x } = sheet; const texts = new Map(); const shapes = new Map(); const chunks = new Map(); const root = new THREE.Group();
   const jobs = city.signs.map((s) => {
     const hands = handsOf(s.text); const n = Math.abs(Math.round(s.x * 3 + s.z * 7)); const i = n % hands.length;
-    return { s, n, id: `${s.text}:${i}`, hand: hands[i], bare: s.y < 4.2 ? BARE[city.buildings.find((b) => b.shop && Math.abs(b.x - s.x) < 40 && Math.abs(b.z - s.z) < 40 && onFront(b, s))?.style] ?? 0 : 0, emblem: n % 3 === 0 && s.y < 4.2 ? EMBLEMS.find(([re]) => re.test(s.text))?.[1] : null };
+    return { s, n, id: `${s.text}:${i}`, hand: hands[i], emblem: n % 3 === 0 && s.y < 4.2 ? EMBLEMS.find(([re]) => re.test(s.text))?.[1] : null };
   });
   for (const { s, id, hand } of jobs) {
     if (texts.has(id)) continue; const t = trace(s.text, hand[1]); texts.set(id, t); t.scale = Math.min((W - 10) / t.w, (H - 8) / t.h); const board = hand[2] ?? (hand[0] === 'plank' ? 0x86664a : null); const ink = hand[3] ?? (hand[0] === 'gilt' ? GOLD : CREAM);
@@ -113,12 +109,11 @@ export function signs(city) {
   }
   for (const k in EMBLEM) sheet.put(k, 128, 128, (w) => { flood(x, GROUND[k], w, w); EMBLEM[k](x, w); }); sheet.fill();
   const shapeOf = (key, fine, make) => { if (!shapes.has(key)) { const g = new Smith(fine); make(g); shapes.set(key, g.build()); } return shapes.get(key); };
-  for (const { s, n, id, hand, bare, emblem } of jobs) {
-    const [sx, sz] = [s.x + Math.sin(s.yaw) * bare, s.z + Math.cos(s.yaw) * bare];
-    const c = `${Math.floor(s.x / CHUNK)},${Math.floor(s.z / CHUNK)}`; if (!chunks.has(c)) chunks.set(c, [new Heap(), new Heap()]); const [near, far] = chunks.get(c); const t = texts.get(id);
-    const k = Math.min(hand[0] === 'neon' ? 0.62 : 0.54, 0.84 / t.h, Math.floor(((s.w - 0.35) / t.w) * 25) / 25); near.add(shapeOf(id, true, (g) => letters(g, t, hand)), sx, s.y, sz, s.yaw, s.color, k); near.add(shapeOf(`${id}:${k}:${bare}`, true, (g) => backing(g, t, hand, k, bare)), sx, s.y, sz, s.yaw);
-    far.add(shapeOf(`${id}:${k}`, false, (g) => flat(g, t, hand, k, sheet.at[id])), sx, s.y, sz, s.yaw, s.color);
-    if (emblem) { const u = (n % 2 ? 1 : -1) * s.w * 0.57; near.add(shapeOf(`${emblem}:${n % 4 < 2}`, true, (g) => hanging(g, sheet.at[emblem], n % 4 < 2)), s.x + Math.cos(s.yaw) * u, s.y, s.z - Math.sin(s.yaw) * u, s.yaw); }
+  for (const { s, n, id, hand, emblem } of jobs) {
+    const c = `${Math.floor(s.x / CHUNK)},${Math.floor(s.z / CHUNK)}`; if (!chunks.has(c)) chunks.set(c, [new Heap(), new Heap()]); const [near, far] = chunks.get(c); const t = texts.get(id); const y = s.y < 4.1 ? 3.7 : s.y; // the name of a shop goes in the middle of its fascia
+    const k = Math.min(hand[0] === 'neon' ? 0.62 : 0.54, 0.84 / t.h, Math.floor(((s.w - 0.35) / t.w) * 25) / 25); near.add(shapeOf(id, true, (g) => letters(g, t, hand)), s.x, y, s.z, s.yaw, s.color, k); near.add(shapeOf(`${id}:${k}:board`, true, (g) => backing(g, t, hand, k)), s.x, y, s.z, s.yaw);
+    far.add(shapeOf(`${id}:${k}`, false, (g) => flat(g, t, hand, k, sheet.at[id])), s.x, y, s.z, s.yaw, s.color);
+    if (emblem) { const u = (n % 2 ? 1 : -1) * s.w * 0.57; near.add(shapeOf(`${emblem}:${n % 4 < 2}`, true, (g) => hanging(g, sheet.at[emblem], n % 4 < 2)), s.x + Math.cos(s.yaw) * u, y, s.z - Math.sin(s.yaw) * u, s.yaw); }
   }
   const { solid } = finishes(sheet.texture); for (const pair of chunks.values()) pair.forEach((h, i) => { const m = new THREE.Mesh(h.build(), solid); m.receiveShadow = true; m.userData[i ? 'far' : 'near'] = NEAR; root.add(m); }); return root;
 }

@@ -97,6 +97,7 @@ export function gardens(tools) {
   for (const b of city.buildings) {
     const f = wallFrame(b, b.front); const m = f.at(f.W / 2, 1); if (city.surface(...m) !== S.GRASS || f.W < 3.5) continue; if (b.style === 'house') frontGarden(tools, b, f); else forecourt(tools, b, f);
   }
+  tools.sheds = city.props.filter((p) => p.kind === 'shed');
   for (const b of city.buildings) if (b.style === 'house') { const k = b.walls?.indexOf('back') ?? -1; if (k >= 0) backGarden(tools, b, wallFrame(b, k)); }
   for (const t of city.trees) treePit(tools, t);
 }
@@ -172,19 +173,27 @@ function forecourt({ city, yard, claims, thicket }, b, f) {
 }
 
 function backGarden(t, b, f) {
-  const { claims, yard, once } = t; const rng = seedOf(b, 7); const { W } = f; let deep = 0; for (let w = 0.7; w <= 7.5; w += 0.5) { let ok = true; for (let u = 0.25; u < W && ok; u += 0.6) ok = claims.free(...f.at(u, w)); if (!ok) break; deep = w; } deep -= 0.3; if (deep < 2.4) return; claims.take(f, 0.1, W - 0.1, 0, deep, 1);
+  const { claims, yard, once, sheds } = t; const rng = seedOf(b, 7); const { W } = f; let deep = 0; for (let w = 0.7; w <= 7.5; w += 0.5) { let ok = true; for (let u = 0.25; u < W && ok; u += 0.6) ok = claims.free(...f.at(u, w)); if (!ok) break; deep = w; } deep -= 0.3; if (deep < 2.4) return; claims.take(f, 0.1, W - 0.1, 0, deep, 1);
   const panel = rng.pick([LOOK.boards, LOOK.boards, LOOK.boardsGrey, LOOK.boardsDark]); const high = rng.range(1.55, 1.8); const fence = (a, e) => { const l = Math.hypot(e[0] - a[0], e[1] - a[1]); const n = Math.max(1, Math.round(l / 1.8)); for (let i = 0; i < n; i++) { const p = (s) => [lerp(a[0], e[0], s), lerp(a[1], e[1], s)]; yard.bar(p(i / n), p((i + 1) / n), 0.035, G + 0.03, G + high - 0.04 * (i % 2), panel, { ends: false, foot: 0.5, along: i * 1.9 }); const q = p(i / n); const d = 0.05 / l; yard.bar(q, [q[0] + (e[0] - a[0]) * d * 1.8, q[1] + (e[1] - a[1]) * d * 1.8], 0.09, G - 0.05, G + high + 0.05, LOOK.boardsDark, { foot: 0.6 }); } };
-  const floor = rng.pick([LOOK.tile, LOOK.tileDark, LOOK.clinker, LOOK.clinkerDark]); const terrace = Math.min(deep, rng.range(1.8, 2.8)); slab(t, f, 0.05, W - 0.05, 0, () => terrace, G + 0.016, floor); claims.take(f, 0, W, 0, terrace);
-  for (const u of [0, W]) { if (!once(f.at(u, deep * 0.5))) continue; if (rng.chance(0.68)) fence(f.at(u, 0.1), f.at(u, deep)); else hedge(t, [f.at(u, 0.3), f.at(u, deep)], rng.range(1.1, 1.5), 0.42, rng.chance(0.5) ? 'privet' : 'copper', rng); }
-  const gate = rng.range(0.6, W - 1.6); if (rng.chance(0.55)) { fence(f.at(0, deep), f.at(gate, deep)); fence(f.at(gate + 0.95, deep), f.at(W, deep)); } else { const kind = rng.chance(0.6) ? 'privet' : 'copper'; const h = rng.range(1, 1.5); hedge(t, [f.at(0.15, deep), f.at(gate, deep)], h, 0.45, kind, rng); hedge(t, [f.at(gate + 0.95, deep), f.at(W - 0.15, deep)], h, 0.45, kind, rng); }
+  const floor = rng.pick([LOOK.tile, LOOK.tileDark, LOOK.clinker, LOOK.clinkerDark]); const terrace = Math.min(deep, rng.range(1.8, 2.8)); slab(t, f, 0.05, W - 0.05, 0, () => terrace, G + 0.016, floor); claims.take(f, 0, W, 0, terrace + 0.3);
+  // Sheds at the far end, as [from the left, from the wall].
+  const huts = sheds.map(({ x, z }) => [(x - f.x) * f.tx + (z - f.z) * f.tz, (x - f.x) * f.nx + (z - f.z) * f.nz]).filter(([u, w]) => u > -2 && u < W + 2 && Math.abs(w - deep) < 2.6);
+  for (const u of [0, W]) { if (!once(f.at(u, deep * 0.5))) continue; const end = Math.min(deep, ...huts.filter((q) => Math.abs(q[0] - u) < 2.1).map((q) => q[1] - 1.6)); if (rng.chance(0.68)) fence(f.at(u, 0.1), f.at(u, end)); else hedge(t, [f.at(u, 0.3), f.at(u, end)], rng.range(1.1, 1.5), 0.42, rng.chance(0.5) ? 'privet' : 'copper', rng); }
+  // Along the back there is a gate, and a way past the shed.
+  const gate = rng.range(0.6, W - 1.6); const wood = rng.chance(0.55); const kind = rng.chance(0.6) ? 'privet' : 'copper'; const tall = rng.range(1, 1.5); let from = wood ? 0 : 0.15;
+  for (const [u0, u1] of [[gate, gate + 0.95], ...huts.map(([u]) => [u - 1.9, u + 1.9]), [W - (wood ? 0 : 0.15), W]].sort((p, q) => p[0] - q[0])) { if (u0 - from > 0.6) { if (wood) fence(f.at(from, deep), f.at(u0, deep)); else hedge(t, [f.at(from, deep), f.at(u0, deep)], tall, 0.45, kind, rng); } from = Math.max(from, u1); }
   if (deep > 3.6) { const side = rng.chance(0.5); const [u0, u1] = side ? [0.3, 1.1] : [W - 1.1, W - 0.3]; slab(t, f, u0, u1, terrace, () => deep - 0.3, G + 0.022, LOOK.soil); claims.take(f, u0, u1, terrace, deep - 0.3); for (let w = terrace + 0.5; w < deep - 0.6; w += rng.range(0.7, 1.2)) plant(t, f, rng, rng.pick(['shrub', 'laurel', 'hydrangea', 'rose', 'aster', 'plume', 'hosta']), (u0 + u1) / 2, w, rng.range(0.6, 1), { reach: 40 }); }
   if (rng.chance(0.5)) { const [x, z] = f.at(rng.range(0.6, W - 0.6), 0.7); yard.pot(x, z, G + 0.016, 0.22, 0.38, rng.pick([LOOK.clay, LOOK.zinc, LOOK.glaze])); t.thicket.add('hydrangea', x, G + 0.32, z, { size: 0.5, seed: rng.next(), bloom: rng.pick(FLOWERS.hydrangea), reach: 34 }); }
 }
 
 // The square of earth round a tree in the pavement: an iron grille, a few plants, or just earth.
 function treePit({ city, yard, thicket, claims }, tree) {
-  const kind = city.surface(tree.x, tree.z); if (kind !== S.WALK && kind !== S.PLAZA) return; const r = (tree.seed * 7919) % 1; const near = city.nearestEdge(tree.x, tree.z); const p = near.e.path.at(near.s); const f = { at: (u, w) => [tree.x + p.dx * u - p.dz * w, tree.z + p.dz * u + p.dx * w] }; const rng = makeRng(Math.floor(tree.seed * 1e6) + 3);
-  if (r < 0.42) { const h = 0.66; const y = G + 0.014; const c = (u, w) => { const [x, z] = f.at(u, w); return [x, y, z]; }; yard.face([c(-h, h), c(h, h), c(h, -h), c(-h, -h)], [[0, 1.32], [1.32, 1.32], [1.32, 0], [0, 0]], LOOK.grille, { n: [0, 1, 0], shade: [0.9, 0.9, 0.9, 0.9] }); } else if (r < 0.8) {
+  const kind = city.surface(tree.x, tree.z); if (kind !== S.WALK && kind !== S.PLAZA) return; const r = (tree.seed * 7919) % 1; const near = city.nearestEdge(tree.x, tree.z); const p = near.e.path.at(near.s); const f = { at: (u, w) => [tree.x + p.dx * u - p.dz * w, tree.z + p.dz * u + p.dx * w] };
+  // Along the open country the pavement is drawn as grass, and there is nothing to keep out.
+  if ([-5, 5].some((w) => { const [x, z] = f.at(0, w); return city.surface(x, z) === S.GRASS && !city.plot[(Math.floor(z) + 530) * city.W + Math.floor(x) + 500]; })) return; const rng = makeRng(Math.floor(tree.seed * 1e6) + 3);
+  // Where the square reaches over a cycle path or a road, only what lies flat will do.
+  const tight = [[-1, -1], [1, -1], [1, 1], [-1, 1]].some(([u, w]) => { const s = city.surface(...f.at(u * 0.66, w * 0.66)); return s !== S.WALK && s !== S.PLAZA; });
+  if (tight || r < 0.42) { const h = 0.66; const y = G + 0.014; const c = (u, w) => { const [x, z] = f.at(u, w); return [x, y, z]; }; yard.face([c(-h, h), c(h, h), c(h, -h), c(-h, -h)], [[0, 1.32], [1.32, 1.32], [1.32, 0], [0, 0]], LOOK.grille, { n: [0, 1, 0], shade: [0.9, 0.9, 0.9, 0.9] }); } else if (r < 0.8) {
     const what = rng.pick(['hosta', 'aster', 'meadow', 'box', 'iris']); for (let k = 0; k < 6; k++) { const a = k * 1.05 + rng.range(0, 0.4); const d = rng.range(0.36, 0.5); const [x, z] = f.at(Math.cos(a) * d * 1.1, Math.sin(a) * d * 1.1); thicket.add(rng.chance(0.7) ? what : 'meadow', x, G, z, { size: rng.range(0.4, 0.62), seed: rng.next(), bloom: rng.pick(FLOWERS.aster), reach: 42 }); }
     for (const [u0, w0, u1, w1] of [[-1, -1, 1, -1], [1, -1, 1, 1], [1, 1, -1, 1], [-1, 1, -1, -1]]) yard.bar(f.at(u0 * 0.64, w0 * 0.64), f.at(u1 * 0.64, w1 * 0.64), 0.07, G - 0.04, G + 0.07, LOOK.stone, { foot: 0.8 });
   }

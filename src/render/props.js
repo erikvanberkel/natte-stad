@@ -3,8 +3,9 @@ import { Stock } from './stock.js';
 import { Prints } from './prints.js';
 import { finishes } from './finish.js';
 import { LAMPS, SIGNALS } from './lamps.js';
-import { Room, lampKind, squareLamps } from './places.js';
+import { Room, doorstep, hallLamps, lampKind, shops, squareLamps } from './places.js';
 import { FURNITURE } from './furniture.js';
+import { GOODS } from './goods.js';
 import { dress } from './dressing.js';
 import { TRAM, tramway } from './tramway.js';
 import { SIGNS, trafficSigns } from './trafficsigns.js';
@@ -27,11 +28,13 @@ function settle(o) {
 
 export class PropsView {
   constructor(scene, city, solid, q = { detail: 1 }) {
-    const prints = new Prints(city.streets.map((s) => s.name)); this.stock = new Stock({ ...LAMPS, ...SIGNALS, ...FURNITURE, ...TRAM, ...SIGNS, ...ODDMENTS }, prints, q); this.city = city; this.grid = new Map(); this.flying = [];
+    const prints = new Prints(city.streets.map((s) => s.name)); this.stock = new Stock({ ...LAMPS, ...SIGNALS, ...FURNITURE, ...GOODS, ...TRAM, ...SIGNS, ...ODDMENTS }, prints, q); this.city = city; this.grid = new Map(); this.flying = [];
     this.lamps = city.lamps.map((l) => { const kind = lampKind(city, l); return this.add(kind, l.x, l.fixed ? l.y : CURB, l.z, l.yaw, { loose: !l.fixed, tall: true, dim: PAVEMENT[kind] }); });
-    const room = new Room(city.lamps, city.trees, city.props, city.signals); for (const l of squareLamps(city, room)) this.lamps.push(this.add(l.kind, l.x, CURB, l.z, l.yaw, { tall: true }));
+    const room = new Room(city.lamps, city.trees, city.props, city.signals); for (const { kind, x, z, yaw } of city.props) if (kind === 'table') room.take(x, z, 2); else if (kind === 'rack') for (const k of [-1.8, 1.8]) room.take(x + Math.cos(yaw) * k, z - Math.sin(yaw) * k, 0.6); // a table has its parasol, and a row of hoops is long
+    const trade = shops(city); for (const q of trade) if (q.door !== null) room.take(...doorstep(q, 0.8), 0.7); // nothing stands before the door of a shop
+    for (const l of squareLamps(city, room)) this.lamps.push(this.add(l.kind, l.x, CURB, l.z, l.yaw, { tall: true })); this.lamps.push(...hallLamps(city));
     this.signals = city.signals.map((s) => this.add(s.e.street.kind === 'tram' ? 'gantry' : 'signal', s.x, CURB, s.z, s.yaw, { tall: true, light: s }));
-    const put = (...a) => this.add(...a); const fix = (...a) => this.stock.fix(...a); scene.add(tramway(city, put, fix, this.lamps, room)); trafficSigns(city, put, fix, room); dress(city, put, fix, room);
+    const put = (...a) => this.add(...a); const fix = (...a) => this.stock.fix(...a); scene.add(tramway(city, put, fix, this.lamps, room, trade)); trafficSigns(city, put, fix, room); dress(city, put, fix, room, trade);
     this.stock.build(scene, finishes(prints.texture));
   }
   // Puts a thing in the street. loose: a car can knock it over; size: how far it reaches from its middle; reach: how far it stretches to its left and right.

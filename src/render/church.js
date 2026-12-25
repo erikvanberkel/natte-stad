@@ -1,6 +1,6 @@
 // The Oude Kerk, brick gothic of around 1400: a tower that leans, a nave with a transept and a choir, traceried windows with leaded glass.
 import { arc, arched, circle, grown, mix, rect } from './craft.js';
-import { OWN, cloth, coat } from './stonework.js';
+import { OWN, cloth, uplight } from './stonework.js';
 import { skin } from './mason.js';
 
 const BRICK = cloth(0x774a3a, 'OLD'); const DARK = cloth(0x5f3b31, 'OLD'); const STONE = cloth(0x9d9585, 'STONE'); const PLAIN = cloth(0x9c9281, 'PLASTER', 0.85); const SLATE = cloth(0x4b535c, 'SLATE', 0.62);
@@ -18,7 +18,7 @@ function tracery(f, x, w, y0, y1, z, t = 0.14) {
   }), t * 0.4, z - 0.14, z - 0.03, PLAIN, { closed: true });
 }
 // A window in a wall whose face is at z = 0 of f: splayed stone jambs, sloping sill, hood, glass and ribs. Gives the outline to be left open in the wall.
-export function lancet(f, fine, x, w, y0, y1, { sharp = 1, ribs = true, deep = 0.42, glass = GLASS, hood = true, n = 6 } = {}) {
+function lancet(f, fine, x, w, y0, y1, { sharp = 1, ribs = true, deep = 0.42, glass = GLASS, hood = true, n = 6 } = {}) {
   const I = arched(x, w, y0, y1, sharp, n); const O = arched(x, w + 0.44, y0 - 0.34, y1, sharp, n); const m = I.length;
   for (let i = 0; i < m; i++) {
     const j = (i + 1) % m; f.flat([[O[i][0], O[i][1], 0], [O[j][0], O[j][1], 0], [I[j][0], I[j][1], 0.12 - deep], [I[i][0], I[i][1], 0.12 - deep]], PLAIN, [1, 1, 0.6, 0.6]);
@@ -61,7 +61,8 @@ function dial(p, w) {
 }
 
 export function church(yard, l) {
-  const home = (o) => yard.pile(l.x, l.z, { cell: 400, key: 'kerk', ...o }).at(l.x, 0, l.z, l.yaw); const big = home().lit(0.3); const fine = home({ near: 150 }).lit(0.3); const close = home({ near: 60 }).lit(0.3);
+  const home = (o) => yard.pile(l.x, l.z, { cell: 400, key: 'kerk', ...o }).at(l.x, 0, l.z, l.yaw); const low = uplight(0.45, 9);
+  const big = home().lit(low); const fine = home({ near: 340 }).lit(low); const close = home({ near: 60 }).lit(low);
   // Plan of nave, transept, choir and apse, anticlockwise from the west: x across, z along.
   const W = 4.7; const T = 5.5; const half = [[1.95, 12.9], [W, 10.15], [W, 4.2], [T, 4.2], [T, -2.2], [W, -2.2], [W, -12.9]]; const plan = [...half, ...half.map(([x, z]) => [-x, z]).reverse()]; const TOP = 11;
   big.course(plan, 0, [[0.14, 0], [0.14, 0.75], [0.05, 0.9]], STONE); big.course(plan, 2.05, [[0, -0.02], [0.1, 0.04], [0.1, 0.12], [0, 0.26]], PLAIN);
@@ -148,7 +149,9 @@ export function church(yard, l) {
 }
 
 function tower(yard, big, fine, close) {
-  big.wash = 0.45; fine.wash = 0.45; const H = 3.2; const face = yard.prints.cell('kerk', 256, 256, dial); const plan = [[-H, H], [H, H], [H, -H], [-H, -H]]; const PRINT = skin(0xffffff, OWN.PRINT, 0.4, 0, -0.35);
+  // The tower is lit from the street, and once more from its balustrade.
+  const [foot, crown] = [uplight(0.5, 14, 0.1), uplight(0.55, 9, 0, 29.6)]; big.wash = fine.wash = (y) => foot(y) + (y > 29.5 ? crown(y) : 0); const H = 3.2;
+  const face = yard.prints.cell('kerk', 256, 256, dial); const plan = [[-H, H], [H, H], [H, -H], [-H, -H]]; const PRINT = skin(0xffffff, OWN.PRINT, 0.4, 0, -0.35);
   for (const [y, k] of [[9.5, 0.12], [18, 0.1]]) big.course(plan, y, [[0, -0.1], [k, 0], [k, 0.14], [0, 0.42]], PLAIN);
   big.course([[-1.98, -H], [-H, -H], [-H, H], [H, H], [H, -H], [1.98, -H]], 0, [[0.16, 0], [0.16, 0.95], [0.04, 1.15]], STONE, { closed: false });
   big.course(plan, 28.6, [[0, 0], [0.12, 0.12], [0.12, 0.3], [0.36, 0.55], [0.36, 0.95], [-0.5, 1]], PLAIN); big.course(plan, 26.0, [[0, 0], [0.09, 0.05], [0.09, 0.14], [0, 0.22]], PLAIN);
@@ -157,7 +160,12 @@ function tower(yard, big, fine, close) {
     // Foot: blank, or with the west door between the buttresses.
     if (door) {
       const W = [1.95, 1.6, 1.27]; const Z = [0, -0.28, -0.56, -0.84]; const O = W.map((w) => arched(0, w * 2, 0.1, 3.1, 0.9, 7)); f.plate(rect(-H, 0, H, 9.5), 0, 0, BRICK, { holes: [O[0]], sides: false });
-      W.forEach((w, k) => { const q = O[k]; const n = O[k + 1]; for (let j = 1; j < q.length; j++) { const a = q[j]; const b = q[(j + 1) % q.length]; f.flat([[a[0], a[1], Z[k]], [b[0], b[1], Z[k]], [b[0], b[1], Z[k + 1]], [a[0], a[1], Z[k + 1]]], PLAIN, 1 - k * 0.2); if (n) { const e = n[j]; const g = n[(j + 1) % n.length]; f.flat([[a[0], a[1], Z[k + 1]], [b[0], b[1], Z[k + 1]], [g[0], g[1], Z[k + 1]], [e[0], e[1], Z[k + 1]]], PLAIN, 0.85 - k * 0.2); } }
+      W.forEach((w, k) => {
+        const q = O[k]; const n = O[k + 1]; const [z0, z1] = [Z[k], Z[k + 1]];
+        for (let j = 1; j < q.length; j++) {
+          const i = (j + 1) % q.length; const [a, b] = [q[j], q[i]]; f.flat([[a[0], a[1], z0], [b[0], b[1], z0], [b[0], b[1], z1], [a[0], a[1], z1]], PLAIN, 1 - k * 0.2);
+          if (n) f.flat([[a[0], a[1], z1], [b[0], b[1], z1], [n[i][0], n[i][1], z1], [n[j][0], n[j][1], z1]], PLAIN, 0.85 - k * 0.2);
+        }
         // Slim shafts stand in the corners of the jambs and run on round the arch.
         const P = q.slice(1).concat([q[0]]); d.tube(P.map((p) => [p[0] * (1 - 0.055 / w), p[1] - (p[1] > 3.2 ? 0.05 : 0), Z[k] - 0.07]), 0.065, PLAIN, 7);
         for (const s of [-1, 1]) { d.block(s * (w - 0.055), 2.98, Z[k] - 0.07, 0.2, 0.2, 0.2, PLAIN, ''); d.block(s * (w - 0.055), 0.1, Z[k] - 0.07, 0.2, 0.26, 0.2, PLAIN, 'y'); }
@@ -171,7 +179,7 @@ function tower(yard, big, fine, close) {
           for (const k of [-1, 1]) c.tube(arc(s * 0.35, y + k * 0.1, 0.1, k > 0 ? -PI / 2 : PI / 2, k > 0 ? PI * 0.7 : -PI * 0.7, 7).map((p) => [p[0], p[1], Z[3] + 0.02]), 0.014, IRON, 4);
         }
         c.tube(circle(s * 0.22, 1.25, 0.09, 12).map((p) => [p[0], p[1], Z[3] + 0.06]), 0.014, IRON, 4, true);
-        for (let r = 0; r < 5; r++) for (let q = 0; q < 6; q++) c.ball(s * (0.18 + r * 0.24), 0.3 + q * 0.5, Z[3] + 0.005, 0.022, IRON, 5);
+        for (let r = 0; r < 5; r++) for (let q = 0; q < 6; q++) c.at(s * (0.18 + r * 0.24), 0.3 + q * 0.5, Z[3], 0, PI / 2).lathe([[0.024, 0], [0.001, 0.016]], 5, IRON);
       }
       // A bishop in stone stands over the door.
       d.box(-0.55, 6.15, 0, 0.55, 6.35, 0.5, PLAIN, 'z'); d.at(0, 6.35, 0.24).lathe([[0.27, 0], [0.24, 0.5], [0.19, 0.95], [0.24, 1.2], [0.12, 1.36], [0.075, 1.4]], 9, PLAIN);

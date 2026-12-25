@@ -6,7 +6,7 @@ import { makeRng } from '../core/util.js';
 const PI = Math.PI; const rng = makeRng(777); const PRINT = made(0xffffff, K.PRINT, 0.5); const ZINC = made(0xa3a9ab, K.ZINC, 0.42, 0.75); const DARK = made(0x17191b, K.PLASTIC, 0.6); const OAK = made(0x8a7a66, K.WOOD, 0.8); const DEAL = made(0xb79a6a, K.WOOD, 0.8); const CONCRETE = made(0xa3a19a, K.STONE, 0.9);
 const cone = (g) => {
   const o = made(0xe8571c, K.PLASTIC, 0.5); g.board(0, 0, 0, 0.4, 0.035, 0.4, made(0x24272a, K.PLASTIC, 0.7), 0.01); g.turn(0, 0.03, 0, [[0.15, 0], [0.14, 0.02], [0.03, 0.68], [0.02, 0.7], [0.001, 0.7]], o, { seg: 18 });
-  for (const [a, b] of [[0.22, 0.36], [0.46, 0.56]]) { const r = (h) => 0.142 - 0.166 * (h - 0.02) + 0.002; g.turn(0, 0.03, 0, [[r(a), a], [r(b), b]], made(0xe9e8e2, K.PLASTIC, 0.4), { seg: 18, cap: false }); }
+  for (const [a, b] of [[0.22, 0.36], [0.46, 0.56]]) { const r = (h) => 0.142 - 0.166 * (h - 0.02) + (g.fine ? 0.002 : 0.01); g.turn(0, 0.03, 0, [[r(a), a], [r(b), b]], made(0xe9e8e2, K.PLASTIC, 0.4), { seg: 18, cap: false }); }
 };
 // A board on edge in planks with gaps, for pallets and boxes.
 const planksOn = (g, y, n, w, d, s) => { for (let k = 0; k < n; k++) g.board(0, y, -d / 2 + 0.05 + (k * (d - 0.1)) / (n - 1), w, 0.02, 0.095, s, 0); };
@@ -19,7 +19,7 @@ export const ODDMENTS = {
     for (const x of [-0.21, 0.21]) {
       g.board(x, 1.06, 0.205, 0.34, 0.05, 0.02, made(0x0a0a0b, K.PLASTIC, 0.9), 0); g.board(x, 1.11, 0.215, 0.36, 0.016, 0.05, f, 0.003); g.print(x, 0.93, 0.2115, 0.3, 0.1, at.post, PRINT);
     }
-    if (g.fine) { g.print(0.21, 0.72, 0.2115, 0.2, 0.15, at['times:post'], PRINT); g.board(-0.21, 0.55, 0.205, 0.36, 0.3, 0.012, made(0xd05818, K.PAINT, 0.4), 0.004);
+    if (g.fine) { g.print(0.21, 0.72, 0.2115, 0.2, 0.15, at['times:post'], PRINT); g.board(-0.21, 0.55, 0.207, 0.36, 0.3, 0.012, made(0xd05818, K.PAINT, 0.4), 0.004);
       g.at(-0.06, 0.7, 0.215, () => g.turn(0, 0, 0, [[0.014, 0], [0.014, 0.006]], ZINC, { seg: 8 }), 0, PI / 2); } } },
   // Cabinet of the power company, with whatever people stick and spray on it.
   cabinet: { near: 36, far: 110, make(g, at) {
@@ -52,13 +52,15 @@ export const ODDMENTS = {
     g.board(0, 0, 0, 1.5, 0.03, 1.5, ZINC, 0.005, 0.7); const s = made(0x2f6b4a, K.PAINT, 0.45);
     g.turn(0, 0, 0, [[0.62, 0.03], [0.62, 0.98], [0.6, 1.02], [0.5, 1.2], [0.3, 1.32], [0.05, 1.36], [0.001, 1.36]], s, { seg: 28, ao: (h) => 0.6 + Math.min(0.4, h) });
     for (const y of [0.1, 0.92]) g.turn(0, 0, 0, [[0.625, y - 0.03], [0.632, y - 0.025], [0.632, y + 0.025], [0.625, y + 0.03]], ZINC, { seg: 28, cap: false });
-    for (const a of [-0.5, 0.5, PI]) g.at(Math.sin(a) * 0.53, 1.12, Math.cos(a) * 0.53, () => { g.turn(0, 0, 0, [[0.12, -0.02], [0.13, 0.05], [0.115, 0.06], [0.1, 0.05], [0.1, 0]], DARK, { seg: 18, cap: false }); g.turn(0, 0, 0, [[0.1, 0.01], [0.001, 0.012]], made(0x050506, K.PLASTIC, 0.9), { seg: 14, cap: false }); }, a, 1.05);
+    for (const a of [-0.5, 0.5, PI]) g.at(Math.sin(a) * 0.53, 1.12, Math.cos(a) * 0.53, () => { g.turn(0, 0, 0, [[0.12, -0.02], [0.13, 0.05], [0.115, 0.06], [0.1, 0.05], [0.1, 0]], DARK, { seg: 18, cap: false }); g.turn(0, 0, 0, [[0.1, 0.024], [0.001, 0.026]], made(0x050506, K.PLASTIC, 0.9), { seg: 14, cap: false }); }, a, 1.05);
     g.wrap(0, 0, 0.6235, 0.4, 0.68, 0, 0.8, at.glas, PRINT); if (g.fine) g.wrap(0, 0, 0.6238, 0.32, 0.7, 2.4, 0.72, at['tag:1'], PRINT);
   } },
   // ---- goods and work ----
   crates: { near: 30, far: 80, make(g) { const kinds = [0x2f5a8a, 0xb8322a, 0x3f6b3a]; for (let l = 0; l < 4; l++) {
     const s = made(kinds[l % 3], K.PLASTIC, 0.5);
-    g.at(rng.range(-0.02, 0.02), l * 0.255, rng.range(-0.02, 0.02), () => { if (!g.fine) { g.board(0, 0, 0, 0.6, 0.25, 0.4, s); return; } for (const k of [-1, 1]) { for (const h of [0.03, 0.1, 0.2]) { g.board(0, h, k * 0.19, 0.6, 0.05, 0.02, s, 0); g.board(k * 0.29, h, 0, 0.02, 0.05, 0.38, s, 0); } for (const q of [-1, 0, 1]) g.board(q * 0.28, 0, k * 0.19, 0.03, 0.25, 0.024, s, 0); } g.board(0, 0.02, 0, 0.55, 0.14, 0.35, made(0x3a2f24, K.STONE, 0.9), 0, 0.4); }, rng.range(-0.1, 0.1));
+    g.at(rng.range(-0.02, 0.02), l * 0.252, rng.range(-0.02, 0.02), () => { if (!g.fine) { g.board(0, 0, 0, 0.6, 0.25, 0.4, s); return; } for (const k of [-1, 1]) { for (const h of [0, 0.1, 0.2]) { g.board(0, h, k * 0.19, 0.6, 0.05, 0.02, s, 0); g.board(k * 0.29, h, 0, 0.02, 0.05, 0.38, s, 0); } for (const q of [-1, 0, 1]) g.board(q * 0.28, 0, k * 0.19, 0.03, 0.25, 0.024, s, 0); } g.board(0, 0.02, 0, 0.55, 0.14, 0.35, made(0x3a2f24, K.STONE, 0.9), 0, 0.4);
+      if (l === 3) for (let i = 0; i < 6; i++) for (let j = 0; j < 4; j++) g.ball(-0.225 + i * 0.09 + rng.range(-0.01, 0.01), 0.155 + rng.range(0, 0.02), -0.13 + j * 0.087, 0.045, made(rng.pick([0xa98a55, 0x96784a, 0xb89a66]), K.STONE, 0.8), { seg: 7, rows: 3, from: -0.2, sy: 0.85 }); // potatoes
+    }, rng.range(-0.1, 0.1));
   } } },
   pallets: { near: 34, far: 100, make(g) { for (let l = 0; l < 5; l++) g.at(rng.range(-0.04, 0.04), l * 0.145, rng.range(-0.04, 0.04), () => {
     if (!g.fine) { g.board(0, 0, 0, 1.2, 0.135, 0.8, DEAL, 0, 0.8); return; } planksOn(g, 0.12, 6, 1.2, 0.8, DEAL); planksOn(g, 0, 3, 1.2, 0.8, DEAL);
@@ -75,12 +77,12 @@ export const ODDMENTS = {
   }, r); } },
   cone: { near: 34, far: 100, make: cone },
   // Barrier in red and white bands on rubber feet, with a lamp that burns.
-  barrier: { near: 40, far: 130, make(g, at) { const white = made(0xe9e6dd, K.PLASTIC, 0.45); for (const x of [-0.85, 0.85]) { g.board(x, 0, 0, 0.18, 0.09, 0.62, DARK, 0.02); g.board(x, 0.08, 0, 0.045, 1.04, 0.045, white, 0.006); } for (const y of [0.78, 0.3]) { g.board(0, y, 0, 1.96, 0.26, 0.04, white, 0.012); const q = at.bands; for (const s of [0, PI]) g.at(0, 0, 0, () => { for (let k = 0; k < 8; k++) g.poly([[-0.96 + k * 0.24, y + 0.012, 0.0212], [-0.72 + k * 0.24, y + 0.012, 0.0212], [-0.72 + k * 0.24, y + 0.248, 0.0212], [-0.96 + k * 0.24, y + 0.248, 0.0212]], { ...PRINT, kind: K.SIGN }, [[q.u0, q.v0 + 0.004], [q.u1, q.v0 + 0.004], [q.u1, q.v0 + 0.033], [q.u0, q.v0 + 0.033]]); }, s); } if (g.fine) { g.board(-0.85, 1.12, 0, 0.12, 0.08, 0.09, DARK, 0.012); g.at(-0.85, 1.27, 0, () => g.turn(0, 0, 0, [[0.085, -0.035], [0.09, -0.02], [0.09, 0.02], [0.085, 0.035], [0.001, 0.04]], made(0xffa020, K.PLASTIC, 0.2, 0, 3), { seg: 14 }), 0, PI / 2); } } },
-  // An opened pavement: sand, a stack of slabs, a spade left standing.
+  barrier: { near: 40, far: 130, make(g, at) { const white = made(0xe9e6dd, K.PLASTIC, 0.45); for (const x of [-0.85, 0.85]) { g.board(x, 0, 0, 0.18, 0.09, 0.62, DARK, 0.02); g.board(x, 0.08, -0.014, 0.045, 1.04, 0.045, white, 0.006); } for (const y of [0.78, 0.3]) { g.board(0, y, 0, 1.96, 0.26, 0.04, white, 0.012); const q = at.bands; for (const s of [0, PI]) g.at(0, 0, 0, () => { for (let k = 0; k < 8; k++) g.poly([[-0.96 + k * 0.24, y + 0.012, 0.0212], [-0.72 + k * 0.24, y + 0.012, 0.0212], [-0.72 + k * 0.24, y + 0.248, 0.0212], [-0.96 + k * 0.24, y + 0.248, 0.0212]], { ...PRINT, kind: K.SIGN }, [[q.u0, q.v0 + 0.004], [q.u1, q.v0 + 0.004], [q.u1, q.v0 + 0.033], [q.u0, q.v0 + 0.033]]); }, s); } g.board(-0.85, 1.12, 0, 0.12, 0.08, 0.09, DARK, 0.012); g.at(-0.85, 1.27, 0, () => g.turn(0, 0, 0, [[0.001, -0.04], [0.085, -0.035], [0.09, -0.02], [0.09, 0.02], [0.085, 0.035], [0.001, 0.04]], made(0xffa020, K.PLASTIC, 0.2, 0, 3), { seg: 14 }), 0, PI / 2); } },
+  // Work on the pavement: a heap of sand, a stack of slabs, a spade left standing.
   dig: { near: 45, far: 120, shadow: true, make(g) {
     const sand = made(0xb89a66, K.STONE, 1);
-    g.sheet((u, v) => { const x = (u - 0.5) * 2.4; const z = (0.5 - v) * 1.0; const e = Math.max(0, 1 - Math.hypot((x + 0.35) / 0.95, z / 0.5) ** 2); return [x, 0.012 + 0.44 * e ** 1.3 + 0.02 * Math.sin(x * 9) * Math.cos(z * 11) * (e > 0 ? 1 : 0.2), z]; }, 26, 12, sand);
-    for (let l = 0; l < 5; l++) for (const x of [0.62, 0.95]) g.board(x + rng.range(-0.01, 0.01), 0.02 + l * 0.062, -0.18 + rng.range(-0.01, 0.01), 0.3, 0.058, 0.3, made([0x9a9c9a, 0x8c8e8d, 0xa6a7a3][(l + (x > 0.8 ? 1 : 0)) % 3], K.STONE, 0.9), 0.006);
+    g.sheet((u, v) => { const a = u * 2 * PI; const r = 1.004 - v; const w = r * (1 + r ** 3 * (0.1 * Math.sin(a * 2 + 0.6) + 0.06 * Math.sin(a * 5 + 1) + 0.03 * Math.sin(a * 9))); const x = -0.35 + 0.88 * w * Math.sin(a); const z = 0.47 * w * Math.cos(a); const e = Math.max(0, 1 - r * r); return [x, 0.002 + 0.46 * e ** 1.35 + 0.03 * Math.sin(x * 9) * Math.cos(z * 11) * e, z]; }, 32, 10, sand);
+    for (let l = 0; l < 5; l++) for (const x of [0.62, 0.95]) g.board(x + rng.range(-0.01, 0.01), l * 0.062, -0.18 + rng.range(-0.01, 0.01), 0.3, 0.058, 0.3, made([0x9a9c9a, 0x8c8e8d, 0xa6a7a3][(l + (x > 0.8 ? 1 : 0)) % 3], K.STONE, 0.9), 0.006);
     g.at(-0.5, 0.3, 0.05, () => { g.pipe([[0, 0, 0], [0, 0.95, 0]], 0.016, OAK, { seg: 7 }); g.pipe([[-0.07, 0.95, 0], [0.07, 0.95, 0]], 0.014, OAK, { seg: 6 }); g.plate([[-0.1, -0.22], [0, -0.28], [0.1, -0.22], [0.09, 0.04], [-0.09, 0.04]], -0.004, 0.004, ZINC); }, 0.4, 0.12, -0.16);
   } },
   // Steel tubes, planks and netting against a front; its back towards the wall.
@@ -91,25 +93,26 @@ export const ODDMENTS = {
       for (let i = 0; i < 4; i++) g.pipe([[(i - 1.5) * bay, y, -0.55], [(i - 1.5) * bay, y, 0.52]], 0.022, t, { seg: 6 }); for (let k = 0; k < 3; k++) g.board(0, y + 0.025, -0.26 + k * 0.26, 3 * bay + 0.3, 0.04, 0.24, DEAL, 0.004);
       g.board(0, y + 0.07, 0.4, 3 * bay + 0.2, 0.15, 0.025, made(0xc89a2c, K.PAINT, 0.6), 0.003);
     }
-    for (let i = 0; i < 3; i++) g.pipe([[(i - 1.5) * bay, 0.15, 0.44], [(i - 0.5) * bay, 2.05, 0.44]].map((p) => (i % 2 ? [-p[0], p[1], p[2]] : p)), 0.02, t, { seg: 6 });
+    g.pipe([[-1.5 * bay, 0.15, 0.44], [-0.5 * bay, 2.05, 0.44]], 0.02, t, { seg: 6 }); // only here, with the ladder behind it: people have to get at the front door
     // Netting that the wind pulls at, tied to the tubes; you can see the front through it.
     const net = { ...made(0x76877f, K.CLOTH, 0.95), ao: 1 };
     for (let i = 0; i < 3; i++) for (let l = 0; l < 2; l++) g.glass.sheet((u, v) => [(i - 1.5 + u) * bay, 4.15 + l * 2.15 + v * 2.15, 0.47 + 0.12 * Math.sin(u * PI) * Math.sin(v * PI) * (i % 2 ? 1 : 0.6) + 0.035 * Math.sin(u * 9 + v * 7 + i * 2) * Math.sin(v * PI) + 0.02 * Math.sin(u * 23 - v * 11 + l)], 14, 10, net, { uv: (u, v) => [u * 2.2, v * 2.1] });
-    if (g.fine) { g.at(-1.0, 0, 0.1, () => { for (const s of [-0.18, 0.18]) g.pipe([[s, 0, 0], [s, 2.5, 0]], 0.02, t, { seg: 6 }); for (let k = 1; k < 9; k++) g.pipe([[-0.18, k * 0.28, 0], [0.18, k * 0.28, 0]], 0.012, t, { seg: 5 }); }, PI / 2, 0.16); } } },
+    if (g.fine) { g.at(-1.6, 0, 0.1, () => { for (const s of [-0.18, 0.18]) g.pipe([[s, 0, 0], [s, 2.5, 0]], 0.02, t, { seg: 6 }); for (let k = 1; k < 9; k++) g.pipe([[-0.18, k * 0.28, 0], [0.18, k * 0.28, 0]], 0.012, t, { seg: 5 }); }, PI / 2, 0.16); } } },
   // ---- along the water ----
   buoy: { near: 34, far: 100, make(g) {
-    const w = made(0xe8e6de, K.PAINT, 0.45); g.board(0, 0, 0, 0.08, 1.55, 0.08, w, 0.008, [0.65, 1]); g.board(0, 0.72, 0.045, 0.62, 0.72, 0.02, made(0x2b5f96, K.PAINT, 0.45), 0.006); const o = made(0xd9481c, K.PLASTIC, 0.45);
+    const w = made(0xe8e6de, K.PAINT, 0.45); g.board(0, 0, 0, 0.08, 1.5, 0.08, w, 0.008, [0.65, 1]); g.board(0, 0.72, 0.045, 0.62, 0.72, 0.02, made(0x2b5f96, K.PAINT, 0.45), 0.006); const o = made(0xd9481c, K.PLASTIC, 0.45);
     g.at(0, 1.08, 0.105, () => {
       const n = 28;
       g.pipe(Array.from({ length: n + 1 }, (_, k) => { const t = (k / n) * 2 * PI; return [Math.sin(t) * 0.24, Math.cos(t) * 0.24, 0]; }), 0.062, o, { seg: 10, caps: false });
-      for (let q = 0; q < 4; q++) g.pipe(Array.from({ length: 5 }, (_, k) => { const t = (q / 4 + 0.125 + (k - 2) * 0.018) * 2 * PI; return [Math.sin(t) * 0.24, Math.cos(t) * 0.24, 0]; }), 0.065, w, { seg: 10 });
+      for (let q = 0; q < 4; q++) g.pipe(Array.from({ length: 5 }, (_, k) => { const t = (q / 4 + 0.125 + (k - 2) * 0.018) * 2 * PI; return [Math.sin(t) * 0.24, Math.cos(t) * 0.24, 0]; }), g.fine ? 0.065 : 0.072, w, { seg: 10 });
     });
     if (g.fine) g.board(0, 1.5, 0.03, 0.66, 0.03, 0.2, w, 0.005);
   } },
+  // Three posts that lean together, held by a band.
   dolphin: { near: 45, far: 170, make(g) {
     const s = made(0x4a3d30, K.WOOD, 0.85);
-    for (const [x, z, a] of [[0, 0.3, 0.09], [-0.28, -0.18, -0.05], [0.28, -0.18, -0.05]]) g.at(x, -2, z, () => { g.turn(0, 0, 0, [[0.17, 0], [0.16, 4.1], [0.12, 4.16], [0.001, 4.17]], s, { seg: 12, ao: (h) => (h < 2.3 ? 0.55 : 1) }); }, 0, -a, x * 0.12);
-    g.turn(0, 1.55, 0, [[0.47, 0], [0.48, 0.02], [0.48, 0.1], [0.47, 0.12]], made(0x5a4a44, K.RUST, 0.8, 0.4), { seg: 16, cap: false });
+    for (let k = 0; k < 3; k++) { const a = (k * 2 * PI) / 3; g.at(Math.sin(a) * 0.46, -2, Math.cos(a) * 0.46, () => { g.turn(0, 0, 0, [[0.17, 0], [0.16, 4.1 + k * 0.05], [0.12, 4.16 + k * 0.05], [0.001, 4.17 + k * 0.05]], s, { seg: 12, ao: (h) => (h < 2.3 ? 0.55 : 1) }); }, a, -0.07); }
+    g.turn(0, 1.55, 0, [[0.365, 0], [0.38, 0.02], [0.378, 0.1], [0.36, 0.12]], made(0x5a4a44, K.RUST, 0.8, 0.4), { seg: 16, cap: false });
   } },
   // A clinker-built rowing boat, its bow towards +z: with a tarpaulin over it, or open with the oars shipped.
   boat: { near: 48, far: 170, make(g) {
@@ -122,7 +125,7 @@ export const ODDMENTS = {
     hull(g, true); for (const z of [-0.95, 0.05, 0.95]) g.board(0, 0.27, z, half(z / 1.85) * 1.86, 0.03, 0.24, OAK, 0.006);
     for (const x of [-0.24, 0.28]) { g.pipe([[x, 0.33, -1.3], [x * 0.8, 0.36, 0.9]], 0.02, DEAL, { seg: 7 }); g.board(x * 0.8 - 0.005, 0.34, 1.15, 0.12, 0.016, 0.5, DEAL, 0.004); } if (g.fine) {
       for (const s of [-1, 1]) g.pipe(bend([[s * 0.66, 0.45, 0.1], [s * 0.66, 0.54, 0.1], [s * 0.66, 0.54, 0.18], [s * 0.66, 0.45, 0.18]], 0.03, 3), 0.008, ZINC, { seg: 5 });
-      g.turn(0.2, 0.08, -0.5, [[0.1, 0], [0.13, 0.2], [0.135, 0.21]], made(0xb8322a, K.PLASTIC, 0.5), { seg: 14, cap: false }); g.sheet((u, v) => [(u - 0.5) * 0.7, 0.1, 0.5 - v], 1, 1, made(0x2f4648, K.PLASTIC, 0.08));
+      g.turn(0.2, 0.08, -0.5, [[0.1, 0], [0.13, 0.2], [0.135, 0.21], [0.125, 0.2], [0.097, 0.01], [0.001, 0.01]], made(0xb8322a, K.PLASTIC, 0.5), { seg: 14, cap: false }); g.sheet((u, v) => [(u - 0.5) * 0.7, 0.1, 0.5 - v], 1, 1, made(0x2f4648, K.PLASTIC, 0.08));
     }
   } },
 };
@@ -130,7 +133,7 @@ const half = (t) => 0.68 * Math.max(0.02, 1 - Math.max(0, -t) ** 2.6) * (1 - 0.2
 const sheer = (t) => 0.16 * Math.max(0, -t) ** 2 + 0.05 * Math.max(0, t) ** 2;
 function hull(g, open = false) {
   const paint = own(made(0xffffff, K.PAINT, 0.45)); const wood = made(0x7d5a38, K.WOOD, 0.6); const n = 5; const row = (v) => [Math.sin(v * PI / 2) ** 0.75, 1 - Math.cos(v * PI / 2)]; // a cross-section, from the keel up
-  for (const s of [-1, 1]) for (let k = 0; k < n; k++) g.sheet((u, v) => { const t = (s > 0 ? 1 - u : u) * 2 - 1; const [w, h] = row((k + v) / n); return [s * (half(t) * w + (1 - v) * 0.012), -0.12 + h * (0.58 + sheer(t)) + (1 - h) * 0.1 * Math.max(0, -t) ** 3, -t * 1.85]; }, 20, 1, k === n - 1 ? wood : paint, { thick: open ? 0.02 : 0, back: wood, uv: (u, v) => [u * 3.7, v * 0.12], ao: 0.75 + 0.05 * k });
+  for (const s of [-1, 1]) for (let k = 0; k < n; k++) g.sheet((u, v) => { const t = (s > 0 ? u : 1 - u) * 2 - 1; const [w, h] = row((k + v) / n); return [s * (half(t) * w + (1 - v) * 0.012), -0.12 + h * (0.58 + sheer(t)) + (1 - h) * 0.1 * Math.max(0, -t) ** 3, -t * 1.85]; }, 20, 1, k === n - 1 ? wood : paint, { thick: open ? 0.02 : 0, back: wood, uv: (u, v) => [u * 3.7, v * 0.12], ao: 0.75 + 0.05 * k });
   const [a, b] = [half(1), 0.46 + sheer(1)]; const T = Array.from({ length: 9 }, (_, k) => { const v = k / 4 - 1; const [w, h] = row(Math.abs(v)); return [Math.sign(v) * a * w, -0.12 + h * (b + 0.12), -1.85]; }); g.poly([...T].reverse(), wood); if (open) g.poly(T.map(([x, y, z]) => [x, y, z + 0.03]), wood);
   for (const s of [-1, 1]) g.pipe(Array.from({ length: 17 }, (_, k) => { const t = (k / 16) * 2 - 1; return [s * half(t), 0.47 + sheer(t), -t * 1.85]; }), 0.026, wood, { seg: 6 }); g.pipe([[0, 0.66, 1.87], [0, 0.3, 1.82], [0, 0.0, 1.62]], 0.03, wood, { seg: 6 });
 }

@@ -19,7 +19,7 @@ const NAMES = ['De Kaaskoning', 'Haring Harry', 'Bakkerij Korst', 'Bloem & Blad'
 
 export function market(yard, l) {
   const { x: X, z: Z, d } = l; const D = d / 2; const rng = makeRng(811); const pile = (o) => yard.pile(X, Z, { cell: 400, key: 'markt', ...o }).at(X, 0, Z); const big = pile().lit(0.2);
-  const fine = pile({ near: 140 }); const far = pile({ near: 330, shadow: true, mirror: true }).lit(0.2); const c = yard.front(X, Z);
+  const fine = pile({ near: 140 }); const far = pile({ near: 800, shadow: true, mirror: true }).lit(0.2); const c = yard.front(X, Z);
   const levels = Array.from({ length: FLOORS + 1 }, (_, j) => (j ? SHOP + (j - 1) * H : 0)); const wide = levels.map((y, j) => (j ? OUT(y + H) : 28));
   yard.mural = harvest(); const base = { ...LOOK, cloth: CLOTH.STONE, color: 0xb3a893, frame: 0x26292b, trim: 0x3a3d3e, lintel: 0, sill: false, room: 1, transom: 0, wood: 0.055, bar: 0.035, up: 1, above: 1 };
   const loggia = { ...base, w: 2.9, h: 2.5, lift: -0.12, deep: 0.95, across: 3, shelter: 0.35, seed: 41 }; const window_ = { ...base, w: 1.7, h: 2.1, lift: 0.05, deep: 0.3, across: 2, seed: 43 };
@@ -78,7 +78,7 @@ export function market(yard, l) {
     // Small windows of the flats look down on the market.
     for (let j = 1; j < 7; j++) for (let q = 0; q < 8; q++) {
       if ((j + q * 2) % 5 === 0) continue; const y = levels[j] + 1.7; const w = IN(y); const t = Math.atan2(IN(y - 0.5) - IN(y + 0.5), 1);
-      const o = fine.at(s * w, y, -D + 4.2 + q * 7.1, (-s * PI) / 2, t); o.box(-0.85, -0.75, 0, 0.85, 0.75, 0.14, DARK, 'z');
+      const o = far.at(s * w, y, -D + 4.2 + q * 7.1, (-s * PI) / 2, t); o.box(-0.85, -0.75, 0, 0.85, 0.75, 0.14, DARK, 'z');
       o.flat([[-0.74, -0.64, 0.145], [0.74, -0.64, 0.145], [0.74, 0.64, 0.145], [-0.74, 0.64, 0.145]], skin(0xffd9a0, OWN.PANE, 0.08, 0, (j * 3 + q) % 4 ? -0.8 : -0.12));
       o.box(-0.03, -0.64, 0.14, 0.03, 0.64, 0.17, DARK, 'z');
     }
@@ -123,12 +123,12 @@ export function market(yard, l) {
     }
     m.box(-wide[FLOORS], levels[FLOORS] + H - 0.34, D - 0.1, wide[FLOORS], levels[FLOORS] + H + 0.25, D + 0.1, TRIM, 'z');
     // A net of cables carries the panes; people walk in underneath.
-    const Y0 = 6.4; const glass = yard.pile(X, Z, { cell: 400, kind: 'glass', key: 'markt', near: 400 }).at(X, 0, Z, s > 0 ? 0 : PI);
+    const Y0 = 6.4; const glass = yard.pile(X, Z, { cell: 400, kind: 'glass', key: 'markt', near: 800 }).at(X, 0, Z, s > 0 ? 0 : PI);
     const O = [[-IN(Y0), Y0], [IN(Y0), Y0], ...curve.filter((p) => p[1] > Y0).reverse()]; glass.plate(O, D - 0.9, D - 0.9, GLASS, { sides: false });
     e.pipe([-IN(Y0) - 0.2, Y0, D - 0.9], [IN(Y0) + 0.2, Y0, D - 0.9], 0.16, STEEL, 10); const roof = (x) => { let y = Y0; for (let t = Y0; t < 26.6; t += 0.05) if (IN(t) > abs(x)) y = t; return y; };
     for (let i = -7; i <= 7; i++) { const x = i * 2.6; m.beam([x, Y0, D - 0.9], [x, roof(x), D - 0.9], 0.05, 0.05, CABLE, { cap: false }); }
     for (let y = Y0 + 2.6; y < 26; y += 2.6) m.beam([-IN(y), y, D - 0.9], [IN(y), y, D - 0.9], 0.05, 0.05, CABLE, { cap: false });
-    for (let i = -7; i <= 7; i++) for (let y = Y0 + 2.6; y < roof(i * 2.6); y += 2.6) g.at(i * 2.6, y, D - 0.9, 0, PI / 2).lathe([[0.001, -0.07], [0.12, -0.05], [0.12, 0.05], [0.001, 0.07]], 7, STEEL);
+    for (let i = -7; i <= 7; i++) for (let y = Y0 + 2.6; y < roof(i * 2.6); y += 2.6) g.at(i * 2.6, y, D - 0.9, 0, PI / 2).lathe([[0.001, -0.07], [0.12, 0], [0.001, 0.07]], 7, STEEL);
     m.strip(curve.filter((p) => p[1] > SHOP), 0.5, D - 1.1, D + 0.14, TRIM);
     const uv = yard.prints.text('DE OOGST', { w: 640, h: 112, paper: '#16191b', ink: '#f6e7c2', font: '700 {h}px "Bahnschrift", "DIN Condensed", Arial, sans-serif' });
     m.box(-3.5, Y0 + 0.25, D - 0.82, 3.5, Y0 + 1.55, D - 0.6, coat(0x16191b, 0, 0.4), 'Z');
@@ -162,7 +162,7 @@ export function market(yard, l) {
 // A small table with chairs, now and then a parasol that is folded up for the rain.
 function seat(f, rng, cafe = false) {
   const wood = cloth(rng.pick([0x8a6a44, 0x6d4f34, 0xb0a48c]), 'PLAIN', 0.6);
-  f.lathe([[0.02, 0.02], [0.24, 0.02], [0.03, 0.06], [0.03, 0.72], [0.4, 0.73], [0.4, 0.76], [0, 0.76]], 10, cafe ? wood : DARK); const n = cafe ? 3 : 2;
+  f.lathe([[0.24, 0.02], [0.03, 0.06], [0.03, 0.73], [0.4, 0.73], [0.4, 0.76], [0, 0.76]], 9, cafe ? wood : DARK); const n = cafe ? 3 : 2;
   for (let i = 0; i < n; i++) {
     const c = f.at(0, 0, 0, (i / n) * PI * 2 + rng.range(-0.3, 0.3)).at(0, 0, 0.72); c.box(-0.2, 0.42, -0.2, 0.2, 0.46, 0.2, wood); c.box(-0.2, 0.46, 0.17, 0.2, 0.9, 0.2, wood);
     for (const a of [-0.18, 0.18]) for (const b of [-0.18, 0.18]) c.beam([a, 0, b], [a, 0.42, b], 0.03, 0.03, DARK, { cap: false });

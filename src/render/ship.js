@@ -1,7 +1,7 @@
 // The TEGENWIND, a feeder that never seems to leave. Everything is measured from the water line; z runs from the stern to the bow, x to port.
 // She lies far enough east for her stern to clear the piers of the arch bridge.
 import * as THREE from 'three';
-import { Craft, circle, mix } from './craft.js';
+import { Craft, mix } from './craft.js';
 import { OWN, cloth, coat } from './stonework.js';
 import { CLOTH } from './fabrics.js';
 import { Face, LOOK, skin } from './mason.js';
@@ -24,7 +24,7 @@ function breadth(z, y) {
 }
 
 export function ship(yard) {
-  const at = (o) => yard.pile(X, Z, { cell: 400, key: 'ship', ...o }).at(X, 0, Z, PI / 2).lit(0.3); const big = at(); const fine = at({ near: 200 }); const close = at({ near: 90 });
+  const at = (o) => yard.pile(X, Z, { cell: 400, key: 'ship', ...o }).at(X, 0, Z, PI / 2).lit(0.3); const big = at(); const fine = at({ near: 340 }); const close = at({ near: 90 });
   const c = yard.front(X, Z); const w = (x, y, z) => [X + z, y, Z - x]; const rng = makeRng(77); const lamp = (x, y, z, ...a) => yard.lamp([X + z, y, Z - x], ...a);
   const rail = (a, b, h = 1.05) => c.iron.sheet(...w(...a), ...w(...b), h, RAIL, 3);
   const fence = (P, h) => {

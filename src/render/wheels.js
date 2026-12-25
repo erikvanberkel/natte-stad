@@ -29,8 +29,8 @@ export function wheel(skin, { x, z, r = 0.33, w = 0.2, rim = 0.64, look = 'five'
   if (lod > 2) { plainWheel(skin, x + h + 0.015, r, z, w, r, R, { ...RUBBER, kind: K.PLAIN }, { color: color >> 1 & 0x7f7f7f, rough: 0.5, metal: 0.3 }); skin.mirror(from, start); return; } // half of a rim is holes
   skin.place(new THREE.Matrix4().makeTranslation(x, r, z), () => {
     const side = lod ? [[h, (R + r) / 2], [h - 0.02, r - 0.004]] : [[h - 0.002, R + 0.018], [h + 0.002, (R + r) / 2], [h - 0.004, r - 0.024], [h - 0.02, r - 0.005]];
-    if (lod < 2) skin.turn([[-h, R - 0.02], [h - 0.03, R - 0.02], [h - 0.006, R - 0.012, metalwork], [h - 0.004, R + 0.002, metalwork]], BARREL, seg);
-    skin.turn([[h - 0.012, R], ...side, [h * 0.6, r], [-h * 0.6, r], ...(lod ? [[-h, r - 0.05], [-h + 0.03, 0.001]] : [...side.slice().reverse().map(([a, b]) => [-a, b]), [-h + 0.012, R - 0.02]])], RUBBER, seg);
+    if (lod < 2) skin.turn(lod ? [[-h * 0.5, R - 0.02], [h - 0.006, R - 0.015], [h - 0.004, R + 0.002, metalwork]] : [[-h * 0.6, R - 0.02], [h - 0.03, R - 0.02], [h - 0.006, R - 0.012, metalwork], [h - 0.004, R + 0.002, metalwork]], BARREL, seg);
+    skin.turn([[h - 0.012, R], ...side, [h * 0.6, r], [-h * 0.6, r], ...(lod ? [[-h, r - 0.05], [-h + 0.03, 0.001]] : [[-h, r - 0.03], [-h, R]])], RUBBER, seg); // nobody looks at the inner side
     skin.turn([[-h * 0.55, 0.001], [-h * 0.55, R]], DARK, seg >> 1);
     if (lod === 2) { // spokes as light and dark wedges, less far apart than they are close by
       const n = Math.min(10, d.n) * 2; const pale = { ...metalwork, ao: 0.85 }; const deep = d.cap || d.nuts ? pale : { ...DARK, color: 0x1a1c1e, ao: 0.5 }; const c = skin.vert([h - 0.03, 0, 0], [1, 0, 0], pale); for (let k = 0; k < n; k++) { const f = k % 2 ? deep : pale; const e = [k, k + 1].map((q) => { const a = (q / n) * 2 * Math.PI; return skin.vert([h - 0.015, Math.cos(a) * R, Math.sin(a) * R], [1, 0, 0], f); }); skin.tri(k % 2 ? skin.vert([h - 0.03, 0, 0], [1, 0, 0], f) : c, e[0], e[1]); }

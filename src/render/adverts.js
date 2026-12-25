@@ -66,6 +66,6 @@ export const name = (f, k, u, v, h, cloth, color) => daub(f, (k % 2) * 1024, 102
 export function number(f, n, u, v, h, cloth, color) { [...String(n)].forEach((d, i) => daub(f, Number(d) * 128 + 16, 1408, 96, 128, u + i * h * 0.62, v, h, cloth, color)); }
 // What a shop sells, on a board from u0 to u1 that is out metres in front of the wall; v is the middle of the board.
 export function words(f, trade, u0, u1, v, out, color) {
-  const s = WORDS[trade]; if (!s) return; const k = Object.keys(WORDS).indexOf(trade); const n = Math.max(1, Math.round((u1 - u0) / 9)); const room = (u1 - u0) / n; const h = Math.min(0.66, ((room - 0.6) * 64) / long(s));
+  const s = WORDS[trade]; if (!s) return; const k = Object.keys(WORDS).indexOf(trade); const n = Math.max(1, Math.round((u1 - u0) / 13)); const room = (u1 - u0) / n; const h = Math.min(0.66, ((room - 0.6) * 64) / long(s));
   for (let i = 0; i < n; i++) daub(f, (k % 3) * 680, 1536 + Math.floor(k / 3) * 64, long(s), 64, u0 + (i + 0.5) * room - (h * long(s)) / 128, v - h / 2, h, CLOTH.PLAIN, color, out, 0.3);
 }

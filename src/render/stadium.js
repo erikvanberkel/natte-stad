@@ -1,7 +1,7 @@
 // De Teil: a football ground in the shape of a bath. Outside white enamel on four claw feet with a mixer tap over the edge, inside a real
 // ground with two tiers, a roof on trusses and a pitch. Everything stays within the ring that the game treats as solid.
 import * as THREE from 'three';
-import { Craft, circle, mix, rect } from './craft.js';
+import { Craft, circle, mix } from './craft.js';
 import { OWN, cloth, coat } from './stonework.js';
 import { CLOTH } from './fabrics.js';
 import { Face, LOOK, skin } from './mason.js';
@@ -56,8 +56,8 @@ const poster = (title, line, paper, ink) => (p, w, h) => {
 const BOARDS = [['NATLIJN  ALTIJD OP WEG', '#0f3f63', '#ffffff'], ['DRUPPEL LIMONADE', '#c22b22', '#ffffff'], ['KRAKEN CONTAINERS', '#101418', '#37d6c0'], ['DE VETTE MEEUW', '#f0bd2a', '#2a1c10'], ['FENNA FIXT FIETSEN', '#12633f', '#ffffff'], ['PARAPLUIE & ZN', '#5a2460', '#ffe9c8'], ['POLDER & ZN  BAGGER', '#e8e4d6', '#25425c'], ['ZEEP VAN OMA', '#ffffff', '#d2417a']];
 
 export function stadium(yard, l) {
-  const { x, z, rx, rz } = l; const at = (o) => yard.pile(x, z, { cell: 400, key: 'teil', ...o }); const big = at(); const inside = at({ shadow: false, key: 'teil in' });
-  const mid = at({ near: 520 }); const sheet = at({ kind: 'sheet' }); const c = yard.front(x, z); const local = (px, pz, o) => yard.pile(px, pz, { cell: 60, key: 'teil', ...o });
+  const { x, z, rx, rz } = l; const at = (o) => yard.pile(x, z, { cell: 400, key: 'teil', ...o }); const big = at({ rough: 200 }); const inside = at({ shadow: false, mirror: false, key: 'teil in' });
+  const mid = at({ near: 800 }); const sheet = at({ kind: 'sheet' }); const c = yard.front(x, z); const local = (px, pz, o) => yard.pile(px, pz, { cell: 60, key: 'teil', ...o });
   // Bays of equal length: the angle at t bays from the east end.
   const M = 1440; const run = [0];
   for (let i = 1; i <= M; i++) { const [a, b] = [((i - 1) / M) * TAU, (i / M) * TAU]; run.push(run[i - 1] + hypot((cos(b) - cos(a)) * (rx + EDGE), (sin(b) - sin(a)) * (rz + EDGE))); }
@@ -70,7 +70,8 @@ export function stadium(yard, l) {
   const band = (f, t0, t1, n, shape, s, o = {}) => {
     const m = shape.length - 1; const L = [0]; for (let i = 0; i < m; i++) L.push(L[i] + hypot(shape[i + 1][0] - shape[i][0], shape[i + 1][1] - shape[i][1])); const { size = 1, flat, ...rest } = o;
     const wide = ((t1 - t0) * LONG) / N;
-    f.sheet(n, m, (u, v) => P(mix(t1, t0, u), ...shape[round(v * m)]), s, { uv: flat ?? ((u, v) => [(u * wide) / size, L[round(v * m)] / size]), ringU: t1 - t0 === N, ...rest });
+    const lay = (g, n) => g.sheet(n, m, (u, v) => P(mix(t1, t0, u), ...shape[round(v * m)]), s, { uv: flat ?? ((u, v) => [(u * wide) / size, L[round(v * m)] / size]), ringU: t1 - t0 === N, ...rest });
+    if (f.far) { lay(f.near, n); lay(f.far, n * 2); } else lay(f, n); // from afar with every bay too, or what is flatter would cut through what lies on it
   };
   const bay = (f, t, r = EDGE, w = 1) => { const a = P(t + w, r, 0); const b = P(t, r, 0); return f.at((a[0] + b[0]) / 2, 0, (a[2] + b[2]) / 2, Math.atan2(-(b[2] - a[2]), b[0] - a[0])); }; const W = LONG / N;
 
@@ -96,7 +97,7 @@ export function stadium(yard, l) {
   band(big, 0, N, N * 2, [[1.5, 1.3], [1.5, DECK]], cloth(0xb9b7ad, 'PLASTER', 0.8, 0, -0.45), { shade: 0.65 });
   const feet = [0.6, 2.5, 3.75, 5.7].map(near); const doors = [near(PI), near(0), near(1.05), near(4.5)]; const LETTER = 'ABCDEFGHJKLMNPRSTUVWXYZ'; let gate = 0;
   for (let k = 0; k < N; k++) {
-    const p = P(k + 0.5, EDGE, 0); const f = bay(local(p[0], p[2], { near: 0, cell: 400, key: 'teil' }), k); const g = bay(local(p[0], p[2], { near: 150 }), k);
+    const p = P(k + 0.5, EDGE, 0); const f = bay(local(p[0], p[2], { near: 0, cell: 400, key: 'teil' }), k); const g = bay(local(p[0], p[2], { near: 260 }), k);
     const n = bay(local(p[0], p[2], { near: 75 }), k); const pier = P(k, EDGE - 0.45, 0);
     big.at(pier[0], 0, pier[2], Math.atan2(pier[0] - x, pier[2] - z)).box(-0.36, 0, -0.55, 0.36, DECK, 0.42, CONCRETE, 'yY', 0.7);
     g.box(-1.3, DECK - 0.1, -3.2, 1.3, DECK - 0.02, -2.95, TUBE, 'Y'); { const q = g.world(0, DECK - 0.2, -3.1); if (k % 2) yard.lamp(q, 1.2, 0xffe2b8, 0, 0.7); }
@@ -112,7 +113,7 @@ export function stadium(yard, l) {
     };
     const kind = feet.includes(k) ? 'foot' : doors.some((d) => abs(((k - d + N * 1.5) % N) - N / 2) <= 1) ? 'gate' : k % 6 === 4 ? 'gate' : k % 12 === 1 ? 'tickets' : k % 12 === 7 ? 'shop' : k % 4 === 2 ? 'posters' : 'fence';
     if (kind === 'foot') {
-      claw(f); { const [a, b] = [P(k + 0.045, EDGE - 3.4, 0), P(k + 0.955, EDGE - 3.4, 0)]; c.iron.sheet(b[0], 0.12, b[2], a[0], 0.12, a[2], 2.6, BARS, 0); }
+      claw(bay(local(p[0], p[2], { rough: 150 }), k)); { const [a, b] = [P(k + 0.045, EDGE - 3.4, 0), P(k + 0.955, EDGE - 3.4, 0)]; c.iron.sheet(b[0], 0.12, b[2], a[0], 0.12, a[2], 2.6, BARS, 0); }
       f.dressed(0, 0, -1.55, W - 0.9, 0.42, 2.6, cloth(0x7c7a72, 'STONE'), 0.06, 0.7);
     } else if (kind === 'tickets') shop(SHOP.lobby, 3.3, 'KASSA', '#1d4a96', '#ffffff');
     else if (kind === 'shop') shop(SHOP.clothes, 3.3, 'DE EENDENWINKEL', '#f0bd2a', '#16305f');
@@ -120,10 +121,26 @@ export function stadium(yard, l) {
       f.box(-W / 2 + 0.36, 0, -0.42, W / 2 - 0.36, 2.9, -0.12, CONCRETE, 'yxX', 0.7); f.box(-W / 2 + 0.36, 2.9, -0.47, W / 2 - 0.36, 3, -0.07, DARK, 'xX');
       const A = [['VERS', poster('DE TEIL\nKRAKEN 04', 'ZONDAG 14.30 UUR', '#1d4a96', '#ffd23c')], ['LID', poster('WORD\nBADEEND', 'SEIZOENKAART VANAF 199,-', '#f0bd2a', '#16305f')], ['DUIK', poster('DUIK\nERIN!', 'OPEN DAG IN AUGUSTUS', '#c9372a', '#fff4e0')]];
       for (const i of [-1, 0, 1]) {
-        const [key, draw] = A[(i + 1 + k) % 3]; const uv = yard.prints.cell(`poster ${key}`, 160, 240, draw); n.box(i * 2.05 - 0.78, 0.5, -0.12, i * 2.05 + 0.78, 2.66, -0.07, DARK, 'z');
-        n.flat([[i * 2.05 - 0.7, 0.58, -0.065], [i * 2.05 + 0.7, 0.58, -0.065], [i * 2.05 + 0.7, 2.58, -0.065], [i * 2.05 - 0.7, 2.58, -0.065]], print(-0.5), 1, uv);
+        const [key, draw] = A[(i + 1 + k) % 3]; const uv = yard.prints.cell(`poster ${key}`, 160, 240, draw); g.box(i * 2.05 - 0.78, 0.5, -0.12, i * 2.05 + 0.78, 2.66, -0.07, DARK, 'z');
+        g.flat([[i * 2.05 - 0.7, 0.58, -0.065], [i * 2.05 + 0.7, 0.58, -0.065], [i * 2.05 + 0.7, 2.58, -0.065], [i * 2.05 - 0.7, 2.58, -0.065]], print(-0.5), 1, uv);
       }
-    } else { if (kind === 'gate') { const main = doors.includes(k); const no = gate++; turnstiles(n, g, f, W); const uv = yard.prints.text(main ? 'HOOFDINGANG' : `INGANG ${LETTER[no % 23]}`, { w: 512, h: 80, paper: main ? '#f0bd2a' : '#1d4a96', ink: main ? '#16305f' : '#ffffff' }); f.box(-W / 2 + 0.36, 3, -0.28, W / 2 - 0.36, 3.95, -0.1, main ? coat(YELLOW, 0.03, 0.4) : CLUB, 'xX'); f.flat([[-2.6, 3.06, -0.09], [2.6, 3.06, -0.09], [2.6, 3.88, -0.09], [-2.6, 3.88, -0.09]], print(-1.1), 1, uv); } else fence(); if (k % 3 === 0) n.steps([-3.1, 0.13, -3.9], [3.1, DECK - 0.2, -3.9], 1.7, coat(0x3c464b, 0.15), { rail: 1, plate: cloth(0x86847d, 'CONCRETE') }); else if (k % 3 === 1) { const w = new Face(c, [P(k + 0.1, 1.6, 0)[0], P(k + 0.1, 1.6, 0)[2]], [P(k + 0.9, 1.6, 0)[0], P(k + 0.9, 1.6, 0)[2]], 0.13, 3); w.patch(0, 0, w.len, 3, { ...LOOK, w: w.len - 0.4, h: 1.75, lift: 0.25, across: 1, up: 1, wood: 0.05, deep: 0.1, sill: true, lintel: 0, cloth: CLOTH.PLAIN, color: k % 2 ? 0xb5362a : 0x1f6f5a, frame: 0x2a3136, trim: 0xd8d8d2, room: 8 + (k % 2 ? SHOP.snacks : SHOP.cafe), shop: w.len, drape: 0 }); } }
+    } else {
+      if (kind === 'gate') {
+        const main = doors.includes(k); const no = gate++; turnstiles(n, g, f, W);
+        const uv = yard.prints.text(main ? 'HOOFDINGANG' : `INGANG ${LETTER[no % 23]}`, { w: 512, h: 80, paper: main ? '#f0bd2a' : '#1d4a96', ink: main ? '#16305f' : '#ffffff' });
+        f.box(-W / 2 + 0.36, 3, -0.28, W / 2 - 0.36, 3.95, -0.1, main ? coat(YELLOW, 0.03, 0.4) : CLUB, 'xX');
+        f.flat([[-2.6, 3.06, -0.09], [2.6, 3.06, -0.09], [2.6, 3.88, -0.09], [-2.6, 3.88, -0.09]], print(-1.1), 1, uv);
+      } else fence();
+      // In the hall behind it stairs go up to the stands, or there is something to eat.
+      if (k % 3 === 0) n.steps([-3.1, 0.13, -3.9], [3.1, DECK - 0.2, -3.9], 1.7, coat(0x3c464b, 0.15), { rail: 1, plate: cloth(0x86847d, 'CONCRETE') });
+      else if (k % 3 === 1) {
+        const [a, b] = [P(k + 0.1, 1.6, 0), P(k + 0.9, 1.6, 0)]; const w = new Face(c, [a[0], a[2]], [b[0], b[2]], 0.13, 3);
+        w.patch(0, 0, w.len, 3, {
+          ...LOOK, w: w.len - 0.4, h: 1.75, lift: 0.25, across: 1, up: 1, wood: 0.05, deep: 0.1, sill: true, lintel: 0, cloth: CLOTH.PLAIN, color: k % 2 ? 0xb5362a : 0x1f6f5a, frame: 0x2a3136, trim: 0xd8d8d2,
+          room: 8 + (k % 2 ? SHOP.snacks : SHOP.cafe), shop: w.len, drape: 0,
+        });
+      }
+    }
   }
 
   // Letters over the two main doors, and the crest beside them.
@@ -205,7 +222,7 @@ export function stadium(yard, l) {
   }
   for (let k = 1; k < N; k += 2) {
     const p = P(k, 11.2, RIM); mid.pipe(p, [p[0], RIM + 5, p[2]], 0.05, WHITE, 5); const col = k % 4 === 1 ? BLUE : YELLOW; const yaw = 0.7;
-    const f = at({ kind: 'sheet', near: 520 }).at(p[0], RIM + 3.4, p[2], yaw); f.sheet(6, 1, (u, v) => [u * 2.4, v * 1.5 - u * 0.25, 0.22 * sin(u * 5 + k) * u], cloth(col, 'PLAIN', 0.8));
+    const f = at({ kind: 'sheet', near: 800 }).at(p[0], RIM + 3.4, p[2], yaw); f.sheet(6, 1, (u, v) => [u * 2.4, v * 1.5 - u * 0.25, 0.22 * sin(u * 5 + k) * u], cloth(col, 'PLAIN', 0.8));
   }
 
   // Pitch, goals, benches and the screen.
@@ -243,9 +260,9 @@ function turnstiles(n, g, f, W) {
     n.pipe([x + 0.1, 0.12, -0.85], [x + 0.1, 2.5, -0.85], 0.055, STEEL, 6);
     for (let y = 0.35; y < 2.4; y += 0.24) {
       for (let a = 0; a < 3; a++) {
-        const t = a * (TAU / 3) + 0.5 + i; n.beam([x + 0.1, y, -0.85], [x + 0.1 + sin(t) * 0.68, y, -0.85 + cos(t) * 0.58], 0.04, 0.04, STEEL, { cap: false, w1: 0.016, h1: 0.016 });
+        const t = a * (TAU / 3) + 0.5 + i; n.pipe([x + 0.1, y, -0.85], [x + 0.1 + sin(t) * 0.68, y, -0.85 + cos(t) * 0.58], 0.022, STEEL, 3, 0.012);
       }
-      n.beam([x - 0.95, y, -1.45], [x - 0.6, y, -0.85], 0.035, 0.035, STEEL, { cap: false }); n.beam([x - 0.6, y, -0.85], [x - 0.95, y, -0.3], 0.035, 0.035, STEEL, { cap: false });
+      n.pipe([x - 0.95, y, -1.45], [x - 0.6, y, -0.85], 0.02, STEEL, 3); n.pipe([x - 0.6, y, -0.85], [x - 0.95, y, -0.3], 0.02, STEEL, 3);
     }
     n.box(x + 0.72, 0.9, -0.34, x + 0.92, 1.35, -0.14, coat(YELLOW, 0.05), 'z');
   }
@@ -263,25 +280,30 @@ function claw(f) {
       return 0.5 * (2 * v + (p2 - p0) * t + (2 * p0 - 5 * v + 4 * p2 - p3) * t * t + (3 * v - p0 - 3 * p2 + p3) * t * t * t);
     });
   };
-  f.sheet(30, 24, (u, v) => {
+  const leg = (u, v) => {
     const [y, z, w, d] = ring(1 - v); const a = u * TAU; const fur = 1 + (0.035 * cos(a * 10) + 0.03 * cos(a * 5 + v * 6)) * min(1, v * 3); const q = abs(sin(a)) ** 0.85 * Math.sign(sin(a));
-    return [q * w * fur, y, z + cos(a) * d * fur];
-  }, GOLD, { ringU: true, shade: (u, v) => 0.7 + 0.3 * min(1, v * 1.6) });
+    const up = 1.5 * (1 - q * q) * max(0, v * 5 - 4) ** 2; return [q * w * fur, y + up, z + cos(a) * d * fur + up * 0.14]; // it ends in an arch against the bath, with a rolled edge
+  };
+  f.sheet(30, 24, leg, GOLD, { ringU: true, shade: (u, v) => 0.7 + 0.3 * min(1, v * 1.6) });
+  f.tube(Array.from({ length: 17 }, (_, i) => leg(((i / 16 - 0.5) * 0.5 + 1) % 1, 1)), (t) => 0.02 + 0.13 * sqrt(sin(t * PI)), GOLD, 7);
   f.ball(0, 0.98, -1.4, 0.95, CHROME, 18);
   for (const s of [-1, -0.34, 0.34, 1]) {
     const T = (e, r) => [sin(s) * (1.35 + 0.25 * cos(e)) * r, 0.98 + sin(e) * r * 1.3, -1.4 + cos(s) * cos(e) * r * 1.02];
     f.tube([1.45, 1.15, 0.85, 0.5, 0.12, -0.2].map((e) => T(e, 1)), (e) => 0.36 + 0.2 * sin(e * PI * 0.9) ** 2 - 0.1 * e, GOLD, 12);
     f.tube([T(-0.1, 1.06), T(-0.4, 1.12), T(-0.72, 1.02)], (e) => 0.23 * (1 - e * 0.9), CLAW, 8);
   }
-  // Three leaves lie on it where it grows out of the bath, their tips curled away.
-  const front = (x, y) => { let e = 0; while (e < 1 && ring(e)[0] > y) e += 0.02; const [, z, w, d] = ring(e); return z + d * sqrt(max(0, 1 - (x / w) ** 2)); };
-  for (const [s, h, w, n] of [[-1, 10.4, 1, 0.02], [1, 10.4, 1, 0.02], [0, 11.5, 1.25, 0.1]]) {
+  // Three leaves grow from a ring round it, each with its lobes pulled tight round a rib and its tip rolled over.
+  f.tube(Array.from({ length: 21 }, (_, i) => leg((i / 20 + 0.5) % 1, 0.535)), 0.22, GOLD, 8);
+  const front = (x, y) => { let a = 0; let b = 1; for (let i = 0; i < 12; i++) { const m = (a + b) / 2; if (ring(m)[0] > y) a = m; else b = m; } const [, z, w, d] = ring(a); return z + d * sqrt(max(0, 1 - abs(x / w) ** 2.35)); };
+  for (const [s, h, w, n] of [[-1, 9.7, 0.8, 0.02], [1, 9.7, 0.8, 0.02], [0, 11.2, 1.1, 0.16]]) {
     const leaf = (u, v) => {
-      const e = (u - 0.5) * 2; const half = w * sin(min(1, v * 0.86 + 0.14) * PI) ** 0.6 * (1 - 0.13 * abs(sin(v * 13))); const y = mix(5.6, h, v) - abs(e) * 0.55;
-      const x = s * mix(0.25, 1.75, v ** 0.8) + e * half; return [x, y, front(x, y) + 0.13 + n - e * e * 0.1 + 0.75 * v ** 5];
+      const e = (u - 0.5) * 2; const lobe = abs(sin(v * 4 * PI)); const half = w * sin(mix(0.1, 0.86, v) * PI) ** 0.7 * (1 - 0.3 * (1 - lobe) ** 2);
+      const x = s * mix(0.3, 1.6, v ** 0.8) + e * half; const free = min(1, v * 4); const y = mix(5.5, h, v) - e * e * 0.6 * (1 - v * v) * free; return [x, y, front(x, y) + 0.03 + (n + (1 - e * e) * 0.2 + abs(e) * lobe * 0.08) * free];
     };
-    f.sheet(6, 16, leaf, GOLD, { shade: (u, v) => 0.7 + 0.3 * v - 0.2 * abs(sin(v * 13)) * abs(u - 0.5) });
-    f.tube(Array.from({ length: 10 }, (_, i) => { const p = leaf(0.5, i / 9.4); return [p[0], p[1], p[2] + 0.02]; }), (e) => 0.13 * (1 - e * 0.75), GOLD, 6);
+    f.sheet(8, 24, leaf, GOLD, { shade: (u, v) => 0.75 + 0.25 * v - 0.3 * abs(u - 0.5) * (1 - abs(sin(v * 4 * PI))) ** 2 });
+    f.tube(Array.from({ length: 10 }, (_, i) => { const p = leaf(0.5, i / 9); return [p[0], p[1], p[2] + 0.02]; }), (e) => 0.11 * (1 - e * 0.6), GOLD, 6);
+    const tip = (u, v) => { const e = (u - 0.5) * 2; const t = 1 - v; const [x, y, z] = leaf(0.5, 1); return [x + e * w * (t < 0.3 ? 0.4 + t * 0.5 : 0.55 * sqrt(1 - ((t - 0.3) / 0.7) ** 2)), y + 0.12 - t ** 1.4 * w, z + 0.04 + 0.4 * sin(t * 1.8) - e * e * 0.14 * t]; };
+    f.sheet(8, 6, tip, GOLD, { shade: (u, v) => 0.85 + 0.15 * v });
   }
 }
 
@@ -327,7 +349,7 @@ function tap(yard, big, P, yaw, x, z, rx) {
 // A mast for the four corners of the car park, with its lamps turned to the pitch.
 export function floodlight(yard, l, to) {
   const { x, z } = l; const yaw = Math.atan2(to.x - x, to.z - z); const at = (o) => yard.pile(x, z, { cell: 200, key: 'mast', ...o }).at(x, 0, z, yaw); const big = at();
-  const fine = at({ near: 200 }); const close = at({ near: 60 }); const GREY = cloth(0x8d9599, 'PLAIN', 0.5, 0.55); const H = 33;
+  const fine = at({ near: 340 }); const close = at({ near: 60 }); const GREY = cloth(0x8d9599, 'PLAIN', 0.5, 0.55); const H = 33;
   big.lathe([[0.74, 0], [0.74, 0.5], [0.7, 0.56], [0.6, 0.6]], 12, CONCRETE); big.lathe([[0.56, 0.5], [0.5, 8], [0.4, 20], [0.3, H + 3.4]], 14, GREY);
   fine.lathe([[0.62, 0.58], [0.62, 0.66]], 14, GREY); for (const y of [11.5, 22.5]) fine.lathe([[mix(0.56, 0.3, y / 36) + 0.03, y - 0.25], [mix(0.56, 0.3, y / 36) + 0.03, y + 0.25]], 14, STEEL);
   for (let i = 0; i < 10; i++) { const a = (i / 10) * TAU; close.pipe([sin(a) * 0.62, 0.6, cos(a) * 0.62], [sin(a) * 0.62, 0.76, cos(a) * 0.62], 0.03, STEEL, 6); }

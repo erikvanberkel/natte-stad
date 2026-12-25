@@ -15,7 +15,7 @@ const UP = [0, 1, 0];
 // d turned by angle a towards the side that lies at angle r around it.
 function turn(d, a, r) { const s = unit(cross(d, Math.abs(d[1]) < 0.95 ? UP : [1, 0, 0])); const t = cross(s, d); const side = add(add([0, 0, 0], s, Math.cos(r)), t, Math.sin(r)); return unit(add(add([0, 0, 0], d, Math.cos(a)), side, Math.sin(a))); }
 
-export class Plant {
+class Plant {
   constructor(rng, look) { this.rng = rng; this.look = look; this.wood = []; this.sprays = []; this.limb = 0; }
   // Wood from a to b that starts in direction d and arrives in direction e, in n pieces that get thinner from r0 to r1. flex: how much it gives in the wind at either end.
   branch(a, d, b, e, r0, r1, n, { crook = 0, flex = [0, 0], order = 1, steps } = {}) {

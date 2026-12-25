@@ -89,7 +89,7 @@ function crate(solid, s, W, back, lod, pair, box) {
   if (lod < 2) pair(() => { for (const x of [0.12, 0.62]) { solid.tube([[x, y0 + 0.06, z0 - 0.04], [x, y1 - 0.06, z0 - 0.04]], 0.014, CHROME, 6); box(x + 0.09, y0 + 0.42, z0 - 0.045, 0.2, 0.05, 0.025, CHROME, 0.006); } for (const y of [0.25, 0.75, 1.3, 1.85]) box(W - 0.1, y0 + y, z0 - 0.015, 0.22, 0.06, 0.03, ALU, 0.006); box(W - 0.09, y1 - 0.09, z0 - 0.02, 0.08, 0.05, 0.03, TAIL, 0.006); });
   // The fairing lifts the wind over the box.
   const fair = (u, v) => { const a = u * Math.PI / 2; const e = 0.45; const x = (W - 0.22) * Math.sin(a) ** e; const z = 3.02 - (1 - Math.cos(a) ** e) * 1.0; const k = Math.sin(v * Math.PI / 2); return [x * (1 - 0.08 * k), 2.6 + 0.46 * k, z - (1 - Math.cos(v * Math.PI / 2)) * 0.95 * Math.cos(a) ** 0.5]; };
-  pair(() => { solid.sheet(fair, steps(0, 1, lod ? 5 : 14), steps(0, 1, lod ? 4 : 8), PAINT); solid.sheet((u, v) => { const p = fair(u, 1); const q = [p[0] * v, p[1] + (1 - v) * 0.015, 2.06]; return u > 0.999 ? [p[0] * v, p[1], 2.05] : [p[0] * v, q[1], p[2] * v + 2.06 * (1 - v)]; }, steps(0, 1, 5), [1, 0], PAINT); });
+  pair(() => { solid.sheet(fair, steps(0, 1, lod ? 5 : 14), steps(0, 1, lod ? 4 : 8), PAINT); solid.sheet((u, v) => { const p = fair(1 - u, 1); return u < 0.001 ? [p[0] * v, p[1], 2.05] : [p[0] * v, p[1] + (1 - v) * 0.015, p[2] * v + 2.06 * (1 - v)]; }, steps(0, 1, 5), [0, 1], PAINT); solid.sheet((u, v) => { const p = fair(1, v); return [p[0] * (1 - u), p[1], p[2]]; }, [0, 1], steps(0, 1, 3), { ...PAINT, ao: 0.6 }); });
 }
 
 // The water cannon: lockers behind roller shutters, a turret on the roof, bars and wire in front.

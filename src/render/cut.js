@@ -39,7 +39,7 @@ function nearArm(x, y, z, sleeve) {
 // beyond(x, y): how far a point lies on the arm's side of it.
 function armhole(trunk, sleeve) {
   const x0 = 0.15; const y0 = 1.452; let x = 0; let y = 0; for (let s = 0.05; s < 0.3; s += 0.004) { const p = armAt(s); const r = sleeve(s); x = p[0] + p[4] * r; y = p[1] - p[3] * r; if (trunk(x, y, p[2]) > 0) break; }
-  const l = Math.hypot(x - x0, y - y0); const nx = (y0 - y) / l; const ny = (x - x0) / l; return { seam: [(x + x0) / 2, (y + y0) / 2, nx, ny], beyond: (px, py) => (Math.abs(px) - x0) * nx + (py - y0) * ny };
+  const l = Math.hypot(x - x0, y - y0); const nx = (y0 - y) / l; const ny = (x - x0) / l; return { seam: [(x + x0) / 2, (y + y0) / 2, nx, ny], pit: y, beyond: (px, py) => (Math.abs(px) - x0) * nx + (py - y0) * ny };
 }
 // Pushes a point outwards along n until it lies on trunk and arm flowing into each other, at most `most`.
 function join(p, o, nx, ny, nz, most) {
@@ -49,20 +49,26 @@ function slope(f, x, y, z, n) { const e = 0.002; const d = f(x, y, z); n[0] = f(
 
 const N = [0, 0, 0]; const OWN = 0.085; // over how many metres a sleeve goes over from the trunk to the arm
 // A point of the trunk: u runs round from the front to the left, v from the neck to the hem. fold(turn, y, o): how far the cloth stands off there.
-export function trunkPoint(p, u, v, o, fold, { low, split = 0.24, steep = 1.27, from = 1.27, sewn = 0.005 }) {
-  trunkAt(p, u * TAU, v < split ? steep * (1 - v / split) : 0, v < split ? from : from - ((v - split) / (1 - split)) * (from - low), o, fold, sewn);
+// cells: how far apart the lines of the grid are, round and along. On every line the point closest to the edge of an armhole goes onto it, or that edge would run in steps.
+export function trunkPoint(p, u, v, o, fold, { low, split = 0.24, steep = 1.27, from = 1.27, sewn = 0.005, cells }) {
+  const at = (x, y) => { trunkAt(p, x * TAU, y < split ? steep * (1 - y / split) : 0, y < split ? from : from - ((y - split) / (1 - split)) * (from - low), o, fold, sewn); return o.edge; };
+  const d = at(u, v); if (cells && Math.abs(d) < 0.02) {
+    const [cu, cv] = cells; const a = at(u + cu / 2, v) - at(u - cu / 2, v); const b = at(u, v + cv / 2) - at(u, v - cv / 2);
+    if (Math.abs(d) <= 0.5 * Math.max(Math.abs(a), Math.abs(b))) { let k = -d / (a * a + b * b); k *= clamp(d / (d - at(u + a * k * cu, v + b * k * cv)), 0.5, 1.6) || 1; u += a * k * cu; v += b * k * cv; } at(u, v);
+  } o.u = u; o.v = v;
 }
 // The same by turn and by how steeply up it lies as seen from the middle at height y.
-// sewn: how far beyond the seam of a sleeve the trunk ends, in a flat lid that the sleeve covers; 0 for no sleeves.
+// sewn: how far beyond the seam of a sleeve the trunk may reach. Past the seam it is the wall of the body, seen in the armpit when the arm goes up. 0 for no sleeves.
+// o.edge: how far beyond that it would have been. The wall keeps the slope that the body has there, as its own points lie too close together for one.
 export function trunkAt(p, a, e, y, o, fold, sewn) {
   const sx = Math.sin(a); const sz = Math.cos(a); const c = Math.cos(e); const t = reach(p.trunk, 0, y, p.middle, sx * c, Math.sin(e), sz * c, 0.45);
-  o.x = sx * c * t; o.y = y + Math.sin(e) * t; o.z = p.middle + sz * c * t; const n = slope(p.trunk, o.x, o.y, o.z, N); if (o.y > 1.1) join(p, o, n[0], n[1], n[2], 0.035);
-  const far = sewn && o.y > 1.1 ? p.beyond(o.x, o.y) : -1; const more = Math.max(0, far - sewn); o.fold = fold ? fold(a, o.y, o) : 0; const h = o.fold * (sewn && o.y > 1.1 ? smooth(0, -0.05, far) : 1) - 0.006 * smooth(0, 0.02, far); // flat along the seam, so that the sleeve lies close
+  const x = o.x = sx * c * t; const h0 = o.y = y + Math.sin(e) * t; const z = o.z = p.middle + sz * c * t; const n = slope(p.trunk, x, h0, z, N); if (h0 > 1.1) join(p, o, n[0], n[1], n[2], 0.035 * (sewn ? smooth(p.pit, p.pit + 0.07, h0) : 1)); // no rounding in the armpit: a raised arm would leave it behind as a bump
+  const far = sewn && o.y > 1.1 ? p.beyond(o.x, o.y) : -1; let more = 0; if (far > 0) { const k = smooth(0, 0.022, far); o.x += (x - o.x) * k; o.y += (h0 - o.y) * k; o.z += (z - o.z) * k; more = p.beyond(o.x, o.y) - sewn; } o.edge = far > 0 ? more : far - sewn; more = Math.max(0, more); o.lean = far > 0 ? smooth(-0.004, 0.002, o.edge) : 0; o.slope[0] = n[0]; o.slope[1] = n[1]; o.slope[2] = n[2]; o.fold = fold ? fold(a, o.y, o) : 0; const h = o.fold * (sewn && o.y > 1.1 ? smooth(0, -0.05, far) : 1) - 0.006 * smooth(0, 0.02, far); // flat along the seam, so that the sleeve lies close
   o.x += n[0] * h - Math.sign(sx) * p.seam[2] * more; o.y += n[1] * h - p.seam[3] * more; o.z += n[2] * h; o.own = 0; o.ao = 1 - 0.2 * smooth(-0.02, 0.004, far);
 }
 // A point of the left sleeve, from the seam to the cuff `end` metres down the arm. u runs round from the front to the outside; row 0 and 1 of nv lie tucked away under the seam.
 // The first rings lie in the plane of the seam, further on they turn square to the arm. Returns the distance from the shoulder.
-const LOFT = 0.17; const LOFTED = 0.13; const C = [0, 0, 0, 0, 0, 0];
+const LOFT = 0.17; const LOFTED = 0.13; const C = [0, 0, 0, 0, 0, 0]; const E = { x: 0, y: 0, z: 0 };
 export function sleevePoint(p, u, j, nv, o, fold, end, lift = 0.0028) {
   const q = (LOFTED + end - LOFT) * Math.max(0, (j - 2) / (nv - 2)); const a = u * TAU; const lofted = q < LOFTED;
   if (lofted) {
@@ -72,9 +78,10 @@ export function sleevePoint(p, u, j, nv, o, fold, end, lift = 0.0028) {
   const [cx, cy, cz, dx, dy, dz] = C; let fx = -dz * dx; let fy = -dz * dy; let fz = 1 - dz * dz; const fl = Math.hypot(fx, fy, fz); fx /= fl; fy /= fl; fz /= fl;
   const gx = dy * fz - dz * fy; const gy = dz * fx - dx * fz; const gz = dx * fy - dy * fx; const ca = Math.cos(a); const sa = Math.sin(a); // g points to the inside
   const nx = fx * ca - gx * sa; const ny = fy * ca - gy * sa; const nz = fz * ca - gz * sa; const r = lofted ? reach(p.arm, cx, cy, cz, nx, ny, nz, 0.16) : p.sleeve(LOFT + q - LOFTED);
-  o.x = cx + nx * r; o.y = cy + ny * r; o.z = cz + nz * r; if (q < 0.25) join(p, o, nx, ny, nz, 0.035);
+  o.x = cx + nx * r; o.y = cy + ny * r; o.z = cz + nz * r; const pit = smooth(p.pit + 0.085, p.pit + 0.015, o.y); if (q < 0.25) join(p, o, nx, ny, nz, 0.035 * (1 - pit * smooth(0.05, 0, q)));
+  if (pit > 0 && q < 0.02) { const k = pit * smooth(0.02, 0, q); E.x = o.x; E.y = o.y; E.z = o.z; lay(p.trunk, E, 0, 2); o.x += (E.x - o.x) * k; o.y += (E.y - o.y) * k; o.z += (E.z - o.z) * k; } // it comes out of the body there
   const s = lofted ? alongArm(o.x, o.y, o.z)[0] : LOFT + q - LOFTED; const far = Math.max(q, p.beyond(o.x, o.y)); const near = Math.exp(-((far / 0.02) ** 2)); o.own = j > 1 ? smooth(0, OWN, far) : 0; o.fold = fold ? fold(a, s) * smooth(0, 0.05, far) : 0;
-  const h = o.fold + (j > 1 ? lift * near : j ? -0.003 : -0.018); o.x += nx * h - (j ? 0 : dx * 0.01); o.y += ny * h - (j ? 0 : dy * 0.01); o.z += nz * h; o.ao = j > 1 ? 1 - 0.25 * near : 0.55; return s;
+  const h = o.fold + (j > 1 ? lift * near * (1 - 0.8 * pit) : j ? -0.003 : -0.018); o.x += nx * h - (j ? 0 : dx * 0.01); o.y += ny * h - (j ? 0 : dy * 0.01); o.z += nz * h; o.ao = j > 1 ? 1 - 0.25 * near : 0.55; return s;
 }
 
 // ---- legs ----

@@ -11,7 +11,7 @@ export { heliMesh } from './heli.js';
 
 const M = new THREE.Matrix4(); const Q = new THREE.Quaternion(); const E = new THREE.Euler(0, 0, 0, 'YXZ'); const P = new THREE.Vector3(); const ONE = new THREE.Vector3(1, 1, 1); const C = new THREE.Color(); const SLIM = slimMaterial(); const VIEW = new THREE.Frustum(); const BALL = new THREE.Sphere();
 const TYPES = { hatch: car, sedan: car, estate: car, suv: car, sport: car, taxi: car, limo: car, wacht: car, van: car, wachtbus: car, truck, spuit: truck, fiets: bike, bakfiets: bike };
-const LIMITS = [110, 45, 15]; // metres from which on a simpler model will do
+const LIMITS = [100, 32, 12]; // metres from which on a simpler model will do
 const SHADE = 110; // and how far away a vehicle out of sight can still throw a shadow into view
 // What the shaders know of a vehicle: name, how many numbers, and where they start (see paint.js).
 const STATE = [['instanceMatrix', 16, 0], ['iPaint', 4, 16], ['iLamp', 4, 20], ['iMove', 4, 24], ['iMore', 4, 28], ['iSize', 3, 32]]; const WIDE = 35;
@@ -23,16 +23,17 @@ class Level {
   show(list, from, to) { this.list = list; this.from = from; this.n = to - from; for (const o of this.meshes) { o.visible = this.n > 0; o.count = this.n; } }
 }
 // One shape and everything that has it. The simplest model also stands in for all the others in the shadow map and in the wet street, where nobody can tell.
+// Near ones are drawn first, before houses and streets get their colours: what they cover then costs nothing.
 class Fleet {
   constructor(view, scene, build, lods) {
     this.list = []; this.far = this.seen = 0; this.limits = LIMITS.slice(4 - lods); // levels: the simplest first
-    this.levels = Array.from({ length: lods }, (_, i) => { const s = build(lods - 1 - i); const parts = [[s.solid.build(), carMaterial(), 0, i ? 1 : 0]]; if (s.glass?.size) parts.push([s.glass.build(), glassMaterial(), 2, 1]); return new Level(scene, parts); });
+    this.levels = Array.from({ length: lods }, (_, i) => { const s = build(lods - 1 - i); const parts = [[s.solid.build(), carMaterial(), -0.3 - i / 100, i ? 1 : 0]]; if (s.glass?.size) parts.push([s.glass.build(), glassMaterial(), 2, 1]); return new Level(scene, parts); });
     const all = this.levels[0].meshes[0]; all.castShadow = true; all.customDepthMaterial = SLIM; all.onBeforeShadow = () => { all.count = this.list.length; };
     all.onBeforeRender = (r, s, camera) => { if (camera.layers.isEnabled(1)) { view.camera = camera; all.count = this.far; } else all.count = this.seen; };
   }
   sort() {
     const { list, limits, levels } = this; const most = limits.length; const ends = Array(most + 1).fill(0); for (const o of list) { o.step = o.seen ? limits.filter((m) => o.d < m).length : most + 1; if (o.seen) ends[o.step]++; }
-    list.sort((a, b) => a.step - b.step || b.d - a.d); for (let i = 1; i <= most; i++) ends[i] += ends[i - 1]; // the far ones first, so that glass in front covers glass behind; those out of sight last
+    list.sort((a, b) => a.step - b.step || (levels[a.step]?.meshes.length > 1 ? b.d - a.d : a.d - b.d)); for (let i = 1; i <= most; i++) ends[i] += ends[i - 1]; // where there is glass the far ones first, so that glass in front covers it; those out of sight last
     [this.far] = ends; this.seen = ends[most]; levels.forEach((l, i) => l.show(list, i ? ends[i - 1] : 0, i ? ends[i] : list.length));
   }
 }
@@ -87,8 +88,10 @@ export class VehicleView {
     for (const [o, fold, k] of parts) {
       const c = t.cars[k]; if (c.hidden) continue; const back = k === 2; const next = t.cars[k + 1]; C.set(0xe9e4d6).toArray(o.paint); o.lamp[0] = back ? 0 : 0.25 + 0.75 * night; o.lamp[1] = back ? 0.4 + 0.4 * night : 0;
       o.matrix.compose(P.set(c.x, c.y, c.z), Q.setFromEuler(E.set(back ? -c.pitch : c.pitch, c.yaw + (back ? Math.PI : 0), 0)), ONE); this.show(k === 1 ? 'middle' : 'end', o, Math.max(0, P.distanceTo(eye) - 5), [2.44, 10, 0.95]);
-      if (!next || next.hidden) continue; const bend = wrapAngle(c.yaw - next.yaw); const end = (q, s) => [q.x + s * Math.sin(q.yaw) * 5, q.y - s * Math.sin(q.pitch) * 5, q.z + s * Math.cos(q.yaw) * 5]; const [a, b] = [end(c, -1), end(next, 1)]; fold.move[3] = bend; // the folds stand halfway and share the bend
-      fold.matrix.compose(P.set((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2), Q.setFromEuler(E.set((c.pitch + next.pitch) / 2, next.yaw + bend / 2, 0)), ONE); this.show('bellows', fold, P.distanceTo(eye));
+      if (!next || next.hidden) continue; const bend = wrapAngle(c.yaw - next.yaw); const end = (q, s) => [q.x + s * Math.sin(q.yaw) * 5, q.y - s * Math.sin(q.pitch) * 5, q.z + s * Math.cos(q.yaw) * 5]; const [a, b] = [end(c, -1), end(next, 1)]; const yaw = next.yaw + bend / 2;
+      // The folds stand halfway, share the bend and reach from one end to the other: sections come closer and move apart in curves.
+      fold.move[3] = bend; fold.lamp[0] = Math.max(0.05, ((a[0] - b[0]) * Math.sin(yaw) + (a[2] - b[2]) * Math.cos(yaw)) / 2 + 0.02) / 0.3; fold.lamp[1] = c.pitch - next.pitch;
+      fold.matrix.compose(P.set((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2), Q.setFromEuler(E.set((c.pitch + next.pitch) / 2, yaw, 0)), ONE); this.show('bellows', fold, P.distanceTo(eye));
     }
   }
 }

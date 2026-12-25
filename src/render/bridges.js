@@ -1,12 +1,12 @@
 // The two bridges: De Reiger, a cable-stayed one whose pylon stands folded like a wading heron, and the old riveted arch bridge. Roadway and
 // footways are part of the ground; here is everything that carries them. What stands beside the deck stays outside the footway or within the railing.
 import { bridgeHeight } from '../world/layout.js';
-import { circle, lerp, mix, rect, softened } from './craft.js';
-import { OWN, cloth, coat } from './stonework.js';
+import { lerp, mix, softened } from './craft.js';
+import { OWN, cloth, coat, uplight } from './stonework.js';
 import { CLOTH } from './fabrics.js';
 import { skin } from './mason.js';
 
-const { PI, cos, sin, abs, min, max, floor, hypot, atan2 } = Math; const STEP = 4;
+const { PI, cos, sin, min, max, floor, hypot } = Math; const STEP = 4;
 const CONCRETE = cloth(0x8f8c83, 'CONCRETE', 0.88); const STONE = cloth(0x8c8576, 'STONE', 0.85); const COPING = cloth(0xa39c8b, 'PLASTER', 0.8); const TIMBER = cloth(0x54473a, 'BOARDS', 0.85);
 const STEEL = cloth(0x949c9f, 'PLAIN', 0.35, 0.75); const DARK = coat(0x2b3236, 0.15, 0.5); const LED = skin(0xf4e6cc, CLOTH.PLAIN, 0.5, 0, -2.4);
 // The deck is drawn straight from one step to the next, and so is all that is fixed to it.
@@ -54,7 +54,7 @@ function furniture(yard, l, fine, close) {
 }
 
 export function reiger(yard, l) {
-  const { x, z, deck, reach } = l; const at = (o) => yard.pile(x, z, { cell: 400, key: 'reiger', ...o }).at(x, 0, z); const big = at(); const fine = at({ near: 260 }); const c = yard.front(x, z);
+  const { x, z, deck, reach } = l; const at = (o) => yard.pile(x, z, { cell: 400, key: 'reiger', ...o }).at(x, 0, z); const big = at(); const fine = at({ near: 480 }); const c = yard.front(x, z);
   const near = (d, o) => yard.pile(x, z + d, { near: 70, cell: 50, key: 'reiger', ...o }).at(x, 0, z);
   const CORAL = { ...coat(0xc9463a, 0.24, 0.42), cloth: OWN.HULL }; const PAINT = coat(0xc9463a, 0.24, 0.42); const BOX = { ...coat(0x8b9599, 0.3, 0.5), cloth: OWN.HULL };
   const EDGE = coat(0xd3d5cf, 0.22, 0.42); const E = deck;
@@ -80,7 +80,7 @@ export function reiger(yard, l) {
 
   // Pylon: two legs that rise beside the deck, lean in to the knee and out over the river again.
   const KNEE = [4.2, 40, -51]; const TIP = [0.85, 76, -29]; const leg = softened([[14.95, -1, -38], [14.75, 8.4, -39.2], KNEE, TIP], 5.5, 7);
-  const size = (t) => [mix(2.35, 1.15, t), mix(3.4, 1.7, t ** 1.2), mix(0.42, 0.24, t)]; const wash = big.lit(0.7); const washed = fine.lit(0.7);
+  const size = (t) => [mix(2.35, 1.15, t), mix(3.4, 1.7, t ** 1.2), mix(0.42, 0.24, t)]; const glow = uplight(0.6, 26, 0.25); const wash = big.lit(glow); const washed = fine.lit(glow);
   for (const s of [-1, 1]) {
     wash.loft(leg.map(([a, b, e]) => [a * s, b, e]), size, CORAL, { shade: 1 }); const f = big.at(s * 14.95, 0, -38); f.dressed(0, 0.15, 0, 3.4, 0.75, 4.6, CONCRETE, 0.12);
     for (const [a, e] of [[-1.4, -1.9], [1.4, -1.9], [-1.4, 1.9], [1.4, 1.9], [-1.4, 0], [1.4, 0]]) fine.at(s * 14.95, 0.9, -38).pipe([a, 0, e], [a, 0.28, e], 0.09, STEEL, 6, 0.09, true);
@@ -142,7 +142,7 @@ export function reiger(yard, l) {
 }
 
 export function boog(yard, l) {
-  const { x, z, deck, reach } = l; const at = (o) => yard.pile(x, z, { cell: 400, key: 'boog', ...o }).at(x, 0, z).lit(0.5); const big = at(); const fine = at({ near: 260 });
+  const { x, z, deck, reach } = l; const at = (o) => yard.pile(x, z, { cell: 400, key: 'boog', ...o }).at(x, 0, z).lit(uplight(0.45, 14, 0.2)); const big = at(); const fine = at({ near: 480 });
   const close = at({ near: 110 }); const c = yard.front(x, z); const E = deck; const A = E + 0.98; const S = 6; const FOOT = 66;
   const GREEN = coat(0x33695a, 0.42, 0.5); const RIVET = { ...GREEN, cloth: OWN.RIVETS }; const bar = { rivets: true, cap: false };
   // Edge girders, cross girders at every hanger, stringers and the slab on top of them.
@@ -173,7 +173,11 @@ export function boog(yard, l) {
   }
   // Bracing over the road, where a tram could pass under it.
   const open = []; for (let k = 0; k <= n; k++) { const d = -FOOT + k * S; if (low(d) > deckAt(l, d) + 6.2) open.push(d); }
-  open.forEach((d, i) => { const y = high(d) - 0.35; const end = i === 0 || i === open.length - 1; const h = end ? 1.5 : 0.8; big.beam([-A, y, d], [A, y, d], 0.3, 0.2, RIVET, bar); big.beam([-A, y - h, d], [A, y - h, d], 0.3, 0.2, RIVET, bar); const m = 8; for (let q = 0; q < m; q++) { const [a, b] = [mix(-A, A, q / m), mix(-A, A, (q + 1) / m)]; fine.beam([a, q % 2 ? y : y - h, d], [b, q % 2 ? y - h : y, d], 0.12, 0.1, GREEN, { cap: false }); } if (i < open.length - 1) { const e = open[i + 1]; const v = high(e) - 0.35; for (const s of [-1, 1]) big.beam([-A * s, y, d], [A * s, v, e], 0.16, 0.14, GREEN, { cap: false }); }
+  open.forEach((d, i) => {
+    const y = high(d) - 0.35; const end = i === 0 || i === open.length - 1; const h = end ? 1.5 : 0.8; const m = 8;
+    big.beam([-A, y, d], [A, y, d], 0.3, 0.2, RIVET, bar); big.beam([-A, y - h, d], [A, y - h, d], 0.3, 0.2, RIVET, bar);
+    for (let q = 0; q < m; q++) { const [a, b] = [mix(-A, A, q / m), mix(-A, A, (q + 1) / m)]; fine.beam([a, q % 2 ? y : y - h, d], [b, q % 2 ? y - h : y, d], 0.12, 0.1, GREEN, { cap: false }); }
+    if (i < open.length - 1) { const e = open[i + 1]; const v = high(e) - 0.35; for (const s of [-1, 1]) big.beam([-A * s, y, d], [A * s, v, e], 0.16, 0.14, GREEN, { cap: false }); }
     if (end) {
       const s = i ? 1 : -1; const f = big.at(0, y - h / 2, d + s * 0.19, s > 0 ? 0 : PI);
       const uv = yard.prints.text('OUDE BOOGBRUG  1931', { w: 640, h: 80, paper: '#1c3d34', ink: '#f1d9a0', font: '700 {h}px Georgia, serif' }); f.box(-3.6, -0.5, -0.02, 3.6, 0.5, 0.06, GREEN);
@@ -189,7 +193,7 @@ export function boog(yard, l) {
   for (const s of [-1, 1]) for (let d = -reach; d < reach; d += STEP) {
     const [a, b] = [deckAt(l, d), deckAt(l, d + STEP - 1e-6)]; c.iron.sheet(x + s * X, a + 0.34, z + d, x + s * X, b + 0.34, z + d + STEP, 0.9, RAIL, 1);
     fine.beam([s * X, a + 1.27, d], [s * X, b + 1.27, d + STEP], 0.12, 0.06, GREEN, { cap: false }); fine.block(s * X, a + 0.28, d, 0.16, 1.02, 0.16, GREEN);
-    fine.ball(s * X, a + 1.4, d, 0.1, GREEN, 8); if (Math.round((d + reach) / STEP) % 3 === 1) yard.lamp([x + s * X, a + 1.62, z + d], 0.7, 0xffc98a, 0, 1);
+    fine.ball(s * X, a + 1.4, d, 0.1, GREEN, 6); if (Math.round((d + reach) / STEP) % 3 === 1) yard.lamp([x + s * X, a + 1.62, z + d], 0.7, 0xffc98a, 0, 1);
   }
 
   // Stone piers in the river under the feet of the arches; pillars with lanterns stand on them beside the deck.

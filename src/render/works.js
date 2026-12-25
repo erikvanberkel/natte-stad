@@ -6,6 +6,7 @@ import { OWN, cloth, coat } from './stonework.js';
 import { CLOTH } from './fabrics.js';
 import { skin } from './mason.js';
 import { makeRng } from '../core/util.js';
+import { CURB } from '../world/layout.js';
 
 const { PI, cos, sin, max, min, abs, round, sqrt, ceil, hypot, atan2 } = Math;
 const CONCRETE = cloth(0x98958b, 'CONCRETE', 0.9); const STEEL = coat(0x868e91, 0.4, 0.45); const DARK = coat(0x23292b, 0.2, 0.5); const RAIL = skin(0x3a4244, CLOTH.PLAIN, 0.5, 0.3);
@@ -19,7 +20,7 @@ const HALL = `{
   float strip = side_ * smoothstep(.07 + w, .05, abs(y - 4.75)) * smoothstep(.85 + w, .75, q); vec3 lamp = vec3(1., .8, .52); gGlow = (base * lamp * (.1 + .9 * exp(-q * q * .14)) * .3 + lamp * 2.4 * strip) * exp(-z * .03) * (1. - .35 * (1. - uNight)); diffuseColor.rgb = vec3(0.); gN = vec3(0., 0., 1.); gRough = 1.; }`;
 
 export function portal(yard, l) {
-  const at = (o) => yard.pile(l.x, l.z, { cell: 60, key: 'portal', ...o }).at(l.x, 0, l.z, l.yaw); const big = at(); const fine = at({ near: 170 }); const close = at({ near: 70 });
+  const at = (o) => yard.pile(l.x, l.z, { cell: 60, key: 'portal', ...o }).at(l.x, 0, l.z, l.yaw); const big = at(); const fine = at({ near: 260 }); const close = at({ near: 70 });
   const c = yard.front(l.x, l.z); const front = (f) => f.at(0, 0, -8, PI); const F = front(big); const D = front(fine);
   for (const s of [-1, 1]) {
     const g = big.at(s * 6, 0, 0, (-s * PI) / 2); g.flat([[-8, 0, 0], [8, 0, 0], [8, 5.2, 0], [-8, 5.2, 0]], CONCRETE, [0.55, 0.55, 0.5, 0.5]);
@@ -97,13 +98,12 @@ export function fence(yard, { x0, z0, x1, z1 }) {
     const [a, b] = [P(i / parts), P((i + 1) / parts)]; yard.front(a[0], a[1]).iron.sheet(a[0], 0.08, a[1], b[0], 0.08, b[1], 2.1, skin(0x7d8688, CLOTH.PLAIN, 0.45, 0.5), 4);
   }
   for (let i = 0; i <= n; i++) {
-    const [x, z] = P(i / n); const f = post(x, z); const end = !i || i === n; f.pipe([0, 0, 0], [0, 2.6, 0], end ? 0.042 : 0.03, ZINC, 7);
-    f.lathe([[end ? 0.055 : 0.042, 2.58], [end ? 0.055 : 0.042, 2.62], [0.001, 2.66]], 7, ZINC); f.block(0, 0, 0, 0.26, 0.1, 0.26, CONCRETE); if (i === n) break; const s = L / n;
-    f.pipe([0, 2.18, 0], [s, 2.18, 0], 0.02, ZINC, 6); f.pipe([0, 0.1, 0], [s, 0.1, 0], 0.012, ZINC, 5); if (!i) f.pipe([0, 1.9, 0], [min(1.4, s * 0.8), 0.1, 0], 0.022, ZINC, 6);
+    const [x, z] = P(i / n); const f = post(x, z); const r = !i || i === n ? 0.045 : 0.032; f.pipe([0, 0, 0], [0, 2.62, 0], r, ZINC, 6, r, true); if (i === n) break; const s = L / n;
+    f.pipe([0, 2.18, 0], [s, 2.18, 0], 0.02, ZINC, 4); f.pipe([0, 0.16, 0], [s, 0.16, 0], 0.012, ZINC, 4); if (!i) f.pipe([0, 1.9, 0], [min(1.4, s * 0.8), 0.1, 0], 0.022, ZINC, 5);
     const g = wire(x, z);
     for (const y of [2.3, 2.42, 2.54]) {
-      g.beam([0, y, 0], [s, y, 0], 0.007, 0.007, ZINC, { cap: false });
-      for (let q = 0.1; q < s; q += 0.27) for (const e of [-1, 1]) g.flat([[q - 0.022, y - 0.02 * e, -0.012 * e], [q + 0.022, y + 0.02 * e, 0.012 * e], [q + 0.016, y + 0.026 * e, 0.012 * e]], ZINC);
+      g.flat([[0, y - 0.004, 0], [s, y - 0.004, 0.002], [s, y + 0.004, 0.002], [0, y + 0.004, 0]], ZINC);
+      for (let q = 0.1; q < s; q += 0.45) for (const e of [-1, 1]) g.flat([[q - 0.022, y - 0.02 * e, -0.012 * e], [q + 0.022, y + 0.02 * e, 0.012 * e], [q + 0.016, y + 0.026 * e, 0.012 * e]], ZINC);
     }
     if (seed.chance(0.16)) for (const s2 of [-1, 1]) {
       const uv = yard.prints.cell('verboden toegang', 256, 192, (p) => {
@@ -119,23 +119,40 @@ export function fence(yard, { x0, z0, x1, z1 }) {
 
 // ---- Ramps ----
 export function ramp(yard, r) {
-  const at = (o) => yard.pile(r.x, r.z, { cell: 60, key: 'ramp', ...o }).at(r.x, 0, r.z, r.yaw); const big = at(); const fine = at({ near: 140 }); const rng = makeRng(round(abs(r.x * 5 + r.z)));
+  const at = (o) => yard.pile(r.x, r.z, { cell: 60, key: 'ramp', ...o }).at(r.x, 0, r.z, r.yaw); const big = at(); const fine = at({ near: 200 }); const rng = makeRng(round(abs(r.x * 5 + r.z)));
   const X = r.wid / 2; const Z = r.len / 2; const Y = (z) => ((z + Z) / r.len) * r.h; const e = 0.012;
+  const foot = (CURB / r.h) * r.len - Z; // the slope begins at the height of the road, below the pavement: this is where it comes out
   // A deck of planks from a building site, none of them quite the same.
-  const n = round(r.len / 0.245); const PLANK = [0xa98a5e, 0x9a7c54, 0xb2946a, 0x8c7150, 0xa3855c].map((q) => cloth(q, 'WOOD', 0.85));
+  const n = round((Z - foot) / 0.245); const PLANK = [0xa98a5e, 0x9a7c54, 0xb2946a, 0x8c7150, 0xa3855c].map((q) => cloth(q, 'WOOD', 0.85));
   const [YELLOW, BLACK, WHITE] = [cloth(0xd9a51e, 'WOOD', 0.6), cloth(0x1f2122, 'WOOD', 0.6), cloth(0xdedacb, 'WOOD', 0.6)];
   const slab = (x0, z0, x1, z1, s, up = e, o = 0) => big.flat([[x0, Y(z1) + up, z1], [x1, Y(z1) + up, z1], [x1, Y(z0) + up, z0], [x0, Y(z0) + up, z0]], s, 1, [[z1 - z0, x0 + o], [z1 - z0, x1 + o], [0, x1 + o], [0, x0 + o]]);
-  slab(-X, -Z, X, Z, cloth(0x2a241c, 'PLAIN', 0.95), -0.01);
+  slab(-X, foot, X, Z, cloth(0x2a241c, 'PLAIN', 0.95), -0.01);
   for (let i = 0; i < n; i++) {
-    const [a, b] = [mix(-Z, Z, i / n) + 0.006, mix(-Z, Z, (i + 1) / n) - 0.006]; const o = i * 1.37; const s = rng.pick(PLANK); const j = rng.range(-0.05, 0.05); const m = X - 0.42;
+    const [a, b] = [mix(foot, Z, i / n) + 0.006, mix(foot, Z, (i + 1) / n) - 0.006]; const o = i * 1.37; const s = rng.pick(PLANK); const j = rng.range(-0.05, 0.05); const m = X - 0.42;
     slab(-m, a, m, b, s, e, o); for (const k of [-1, 1]) slab(k > 0 ? m : -X - max(0, j * k), a, k > 0 ? X + max(0, j) : -m, b, (i >> 1) % 2 ? YELLOW : BLACK, e, o);
-    if (i % 2 === 0) for (const x of [-X + 0.12, -0.8, 0.8, X - 0.12]) for (const q of [0.25, 0.75]) fine.at(x, Y(mix(a, b, q)) + e + 0.001, mix(a, b, q)).lathe([[0.011, 0], [0.001, 0.003]], 6, DARK);
+    if (i % 2 === 0) for (const x of [-X + 0.12, -0.8, 0.8, X - 0.12]) for (const q of [0.25, 0.75]) fine.at(x, Y(mix(a, b, q)) + e + 0.001, mix(a, b, q)).flat([[-0.011, 0.002, 0], [0, 0.002, 0.011], [0.011, 0.002, 0], [0, 0.002, -0.011]], DARK);
   }
   for (let i = 0; i < 3; i++) {
     const z = -Z + r.len * (0.2 + i * 0.27);
     for (const s of [-1, 1]) { const P = [[0, 1.05], [0, 0.55], [1.25, -0.35], [1.25, 0.15]].map(([x, q]) => [x * s, Y(z + q) + 0.02, z + q]); fine.flat(s > 0 ? P.reverse() : P, WHITE, 1); }
   }
-  slab(-X, -Z - 0.12, X, -Z + 0.3, coat(0x6d7274, 0.5, 0.5), 0.022); big.pipe([-X - 0.05, r.h - 0.05, Z + 0.02], [X + 0.05, r.h - 0.05, Z + 0.02], 0.06, STEEL, 10, 0.06, true);
+  slab(-X, foot - 0.14, X, foot + 0.3, coat(0x6d7274, 0.5, 0.5), 0.032); big.pipe([-X - 0.05, r.h - 0.05, Z + 0.02], [X + 0.05, r.h - 0.05, Z + 0.02], 0.06, STEEL, 10, 0.06, true);
+  // A string of bulbs along either edge shows the way up in the dark, and lights the planks beside it and the paving round the foot.
+  const glow = yard.pile(r.x, r.z, { near: 200, cell: 60, kind: 'pool', key: 'ramp' }).at(r.x, 0, r.z, r.yaw); const bulb = skin(0xffd9a0, CLOTH.PLAIN, 0.4, 0, -2.4);
+  for (const s of [-1, 1]) {
+    for (const [z0, z1, t0] of [[foot, foot + 1.6, 1], [foot + 1.6, Z, 0]]) {
+      const P = [[X, z0, 0, t0], [X, z1, 0, 0], [X - 2, z1, 1, 0], [X - 2, z0, 1, t0]].map(([x, z, ...t]) => [x * s, z, t]); if (s > 0) P.reverse();
+      glow.flat(P.map(([x, z]) => [x, Y(z) + 0.05, z]), skin(0xffc98a, 0, 0, 0, 1.4), 1, P.map((q) => q[2]));
+    }
+    const m = max(0, X - 2); for (const [x1, z1, u] of [[X + 1.7, Z * 0.7, 1], [X + 1.7, foot - 1.3, 1], [m, foot - 1.3, (X - m) / 2]]) {
+      const P = [[X, foot, 0, 0], [x1, foot, u, 0], [x1, z1, u, 1], [X, z1, 0, 1]].map(([x, z, ...t]) => [x * s, z, t]); if ((x1 > X) === (z1 > foot) === s > 0) P.reverse();
+      glow.flat(P.map(([x, z]) => [x, CURB + 0.02, z]), skin(0xffc98a, 0, 0, 0, 1.1), 1, P.map((q) => q[2]));
+    }
+    const edge = (z, up) => [s * (X + 0.07), Y(z) + up, z]; fine.beam(edge(foot + 0.4, -0.03), edge(Z - 0.1, -0.03), 0.02, 0.02, DARK, { cap: false });
+    for (let z = foot + 0.6; z < Z; z += 1.25) {
+      fine.at(...edge(z, -0.03)).lathe([[0.02, 0], [0.035, 0.05], [0.001, 0.09]], 5, bulb); yard.lamp(big.world(...edge(z, 0.03)), 0.42, 0xffcf94, 0, 0.9);
+    }
+  }
   // Beams and posts of scaffolding, open where the ramp is low, boarded up where it is high.
   const TUBE = coat(0x7f878a, 0.45, 0.45); const start = -0.075 * r.len;
   for (const s of [-1, 1]) {

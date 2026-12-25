@@ -13,8 +13,9 @@ export function noise(x, y, wrap = 512) {
   return (h(a, j) * (1 - f) + h(b, j) * f) * (1 - g) + (h(a, j + 1) * (1 - f) + h(b, j + 1) * f) * g;
 }
 
-// A crease from one end to the other, and from its middle outwards to three times its width.
-const ALONG = Float32Array.from({ length: 257 }, (_, i) => Math.sin((Math.PI * i) / 256) ** 0.8); const ACROSS = Float32Array.from({ length: 256 }, (_, i) => { const q = i / 85; return Math.exp(-(q ** 1.4)) - 0.42 * Math.exp(-1.5 * (q - 1.6) ** 2); });
+// A crease from one end to the other, and from its middle outwards to three times its width: sharp as in rubber, or round as in soft cloth.
+const ALONG = Float32Array.from({ length: 257 }, (_, i) => Math.sin((Math.PI * i) / 256) ** 0.8); const across = (fn) => Float32Array.from({ length: 256 }, (_, i) => fn(i / 85));
+const SHARP = across((q) => Math.exp(-(q ** 1.4)) - 0.42 * Math.exp(-1.5 * (q - 1.6) ** 2)); const SOFT = across((q) => Math.exp(-0.9 * q * q) - 0.3 * Math.exp(-1.6 * (q - 1.8) ** 2));
 
 // A piece of cloth on the map. Everything is drawn in metres, heights in millimetres; it runs round sideways.
 class Part {
@@ -67,25 +68,28 @@ class Part {
       return d < 1 ? lift * Math.sqrt(1 - d * d * 0.8) - 0.5 * Math.exp(-(((d - 0.6) / 0.12) ** 2)) : -0.7 * Math.exp(-(((d - 1.1) / 0.25) ** 2));
     });
   }
-  // Printed words, `size` metres high, around (x, y). deep: pressed in, which gives them a dark edge.
-  text(words, x, y, size, deep = 0) {
+  // Printed words, `size` metres high, around (x, y).
+  text(words, x, y, size) {
     const w = Math.ceil(this.wide / this.sx); const c = document.createElement('canvas'); const h = Math.ceil((size * 1.3) / this.sy); c.width = w; c.height = h; const g = c.getContext('2d', { willReadFrequently: true }); g.font = `900 ${Math.round(size / this.sy)}px Arial, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.translate(w / 2, h / 2); g.scale(this.sy / this.sx, 1); g.fillText(words, 0, 0); const d = g.getImageData(0, 0, w, h).data; const i0 = Math.round(x / this.sx - w / 2); const j0 = Math.round(y / this.sy - h / 2);
-    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const a = d[(j * w + i) * 4 + 3]; if (a) { const k = (j0 + j) * this.map.n + this.x0 + mod(i0 + i, this.w); this.map.ink[k] = Math.max(this.map.ink[k], a); this.map.h[k] -= (deep * a) / 255; } }
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const a = d[(j * w + i) * 4 + 3]; if (a) { const k = (j0 + j) * this.map.n + this.x0 + mod(i0 + i, this.w); this.map.ink[k] = Math.max(this.map.ink[k], a); } }
     return this;
   }
-  ink(x0, y0, x1, y1, a) { return this.each(x0, y0, x1, y1, (x, y, k) => { this.map.ink[k] = a; }); }
-  // A crease: sharp along its middle, with a hollow on either side, running out at both ends.
-  crease(pts, wide, high) {
-    let long = 0; for (let q = 1; q < pts.length; q++) long += Math.hypot(pts[q][0] - pts[q - 1][0], pts[q][1] - pts[q - 1][1]);
-    return this.line(pts, wide * 3, (d, t) => high * ALONG[Math.min(256, (t / long) * 256) | 0] * ACROSS[(d / wide) * 85 | 0]);
+  // A crease: a ridge with a hollow on either side, running out at both ends. (x, y) is its middle, `long` half its length, `bend` how far the middle lies beside the straight line.
+  crease(x, y, long, turn, bend, wide, high, shape = SHARP) {
+    const { map: { n, h }, sx, sy } = this; const c = Math.cos(turn); const s = Math.sin(turn); const reach = wide * 3; const side = reach + Math.abs(bend); const tall = Math.abs(s) * long + side; const half = Math.abs(c) * long + side; const j1 = Math.min(n - 1, Math.ceil((y + tall) / sy));
+    for (let j = Math.max(0, Math.floor((y - tall) / sy)); j <= j1; j++) {
+      const py = (j + 0.5) * sy - y; const slant = Math.abs(s) > 0.05; const mid = slant ? (py * c) / s : 0; const band = slant ? side / Math.abs(s) : half; const i0 = Math.floor((x + Math.max(-half, mid - band)) / sx); const i1 = Math.min(Math.ceil((x + Math.min(half, mid + band)) / sx), i0 + this.w - 1);
+      for (let i = i0; i <= i1; i++) { const px = (i + 0.5) * sx - x; const t = (px * c + py * s) / long; if (t <= -1 || t >= 1) continue; const d = Math.abs(py * c - px * s - bend * (1 - t * t)); if (d < reach) h[j * n + this.x0 + mod(i, this.w)] += high * ALONG[((t + 1) * 128) | 0] * shape[((d / wide) * 85) | 0]; }
+    }
+    return this;
   }
   // Many of them: n creases inside a field, about `turn` radians from level, give or take `play`.
-  creases(n, x0, y0, x1, y1, { turn = 0, play = 0.5, long = [0.08, 0.2], wide = [0.005, 0.011], high = [1, 2.4], seed = 1 }) {
+  creases(n, x0, y0, x1, y1, { turn = 0, play = 0.5, long = [0.08, 0.2], wide = [0.005, 0.011], high = [1, 2.4], seed = 1, soft = false }) {
     const r = makeRng(seed);
     for (let k = 0; k < n; k++) {
-      const x = r.range(x0, x1); const y = r.range(y0, y1); const a = turn + r.range(-play, play); const l = r.range(...long) / 2; const bend = r.range(-0.2, 0.2) * l; const c = Math.cos(a); const s = Math.sin(a);
-      this.crease([-1, -0.5, 0, 0.5, 1].map((t) => [x + c * l * t - s * bend * (1 - t * t), y + s * l * t + c * bend * (1 - t * t)]), r.range(...wide), r.range(...high));
+      const x = r.range(x0, x1); const y = r.range(y0, y1); const a = turn + r.range(-play, play); const l = r.range(...long) / 2;
+      this.crease(x, y, l, a, r.range(-0.2, 0.2) * l, r.range(...wide), r.range(...high), soft ? SOFT : SHARP);
     }
     return this;
   }

@@ -16,6 +16,21 @@ export class Room {
   free(x, z, r) { const c = cell(x, z); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const q of this.cells.get(c + i * 1000 + j) ?? []) if ((q[0] - x) ** 2 + (q[1] - z) ** 2 < (r + q[2]) ** 2) return false; return true; }
 }
 
+// The front of a building: its middle and how long it is.
+export const front = (b) => { const p = b.poly[b.front]; const q = b.poly[(b.front + 1) % b.poly.length]; return { x: (p[0] + q[0]) / 2, z: (p[1] + q[1]) / 2, l: Math.hypot(q[0] - p[0], q[1] - p[1]) }; };
+// The shops: s is the sign, l the length of the front, door how far to the right of the sign the door is. As shopfronts.js has it that is the middle of a wide front, or half a window
+// to the left when their number is odd; a narrow front has it at either end, and then this is null.
+export const shops = (city) => city.signs.flatMap((s) => {
+  const b = s.y < 4.2 && city.buildings.find((q) => q.shop && Math.abs(q.x - s.x) < 40 && Math.abs(q.z - s.z) < 40 && Math.hypot(front(q).x - s.x, front(q).z - s.z) < 0.5); if (!b) return []; const { l } = front(b); const n = Math.round((l - 1.7) / 3);
+  return [{ s, l, door: l <= 7 ? null : n % 2 ? (1.7 - l) / n / 2 : 0 }];
+});
+export const doorstep = ({ s, door }, out) => [s.x + Math.cos(s.yaw) * door + Math.sin(s.yaw) * out, s.z - Math.sin(s.yaw) * door + Math.cos(s.yaw) * out];
+// Where people come out. Exactly known of a shop, and of a terraced house, which has its door at one side (see houses.js). Of others it is the middle of the front or a little to the
+// right, which is near enough: a house at the canal picks either end, and is out by some two metres.
+export const frontDoors = (city, trade) => [...trade.filter((q) => q.door !== null).map((q) => doorstep(q, 0)), ...city.buildings.filter((b) => !b.shop && b.y < 1).map((b) => {
+  const { x, z, l } = front(b); const [a, c] = b.poly[b.front]; const u = b.style === 'house' ? (b.seed % 2 ? 1 : -1) * (l - Math.min(1.9, l * 0.34)) : 1.4; return [x + ((a - x) / l) * u, z + ((c - z) / l) * u];
+})];
+
 // Every other point of a field is enough to follow its lines, and four times as quick.
 export function halve({ v, w, h, x0, z0 }) { const W = w >> 1; const H = h >> 1; const o = new Float32Array(W * H); for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) o[j * W + i] = v[j * 2 * w + i * 2]; return { v: o, w: W, h: H, x0: x0 / 2, z0: z0 / 2 }; }
 export const lines = (half, level) => contours(half, level).map(({ pts, closed }) => ({ path: new Path(even(pts.map(([x, z]) => [x * 2, z * 2]), 2, closed)), closed }));
@@ -32,17 +47,21 @@ export function lampKind(city, l) {
 
 // Squares, courts and car parks are too wide for the lamps along their kerbs, so they have some of their own. Per kind of block: how far from a lamp it gets too dark.
 const DARK = { station: 20, markt: 20, ster: 20, kerk: 20, dobbel: 20, kop: 20, centrum: 20, rondeel: 20, spriet: 20, teil: 27 }; const ROUND = [0, 1, 2, 3, 4, 5, 6, 7].map((k) => [Math.cos(k * 0.785) * 2.2, Math.sin(k * 0.785) * 2.2]);
+// The lamps in the vault of the market hall, which market.js draws, light the floor below them.
+export const hallLamps = (city) => city.landmarks.filter((l) => l.kind === 'markt').flatMap((l) => [-2, -1, 0, 1, 2].flatMap((k) => [-9.5, 0, 9.5].map((u) => ({ kind: 'hall', x: l.x + u, y: u ? 11.4 : 13.9, z: l.z + k * 11, yaw: 0 }))));
 // What hangs over the ground or shuts it in: how far from its middle a lamp has to stay, from west to east and from north to south.
-const BULK = { die: [7, 7], muziektent: [7, 7], teil: [73, 59] };
+const BULK = { die: [7, 7], muziektent: [7, 7], paraplu: [9, 9], spriet: [8, 8], teil: [78, 64], markt: [24, 40] };
 export function squareLamps(city, room) {
   const out = []; const solid = city.colliders.filter((c) => c.kind !== 'building' && c.kind !== 'tree'); const bulky = city.landmarks.filter((l) => BULK[l.kind]);
-  // Kept clear: the crowns of trees, and parking bays with the lane before them and where that comes out.
+  // Kept clear: the crowns of trees, the footbridges between the dice, and parking bays with the lane before them and where that comes out.
   const clear = new Room(); for (const t of city.trees) clear.take(t.x, t.z, 4.5); for (const q of city.parking) { clear.take(q.x, q.z, 3.2); clear.take(q.x + Math.sin(q.yaw) * 5, q.z + Math.cos(q.yaw) * 5, 6); }
+  const dice = city.landmarks.filter((l) => l.kind === 'die'); for (const a of dice) for (const b of dice) if (a !== b && Math.hypot(a.x - b.x, a.z - b.z) < 18) clear.take((a.x + b.x) / 2, (a.z + b.z) / 2, 4.5);
   const paved = (x, z) => { const s = city.surface(x, z); return s === S.PLAZA || s === S.PARKING; };
   const fits = (x, z, things = solid) => room.free(x, z, 2.5) && clear.free(x, z, 0) && !bulky.some((l) => ((x - l.x) / BULK[l.kind][0]) ** 2 + ((z - l.z) / BULK[l.kind][1]) ** 2 < 1) && ROUND.every(([a, b]) => paved(x + a, z + b) && city.surface(x + a * 1.7, z + b * 1.7) !== S.BUILDING) && city.groundHeight(x, z) === 0
     && !things.some((c) => { const r = (c.r ?? c.hx + c.hz) + 1; return Math.abs(c.x - x) < r && Math.abs(c.z - z) < r && circleVs(x, z, 1, c); });
   const put = (b, x, z) => { const m = city.nearestEdge(x, z); room.take(x, z); out.push({ kind: QUAINT.has(b.kind) ? 'lantern' : 'mast', x, z, yaw: Math.atan2(x - m.x, z - m.z) }); };
-  // First a row along the streets, some way in.
+  // Four round the fountain, then a row along the streets, some way in.
+  for (const l of city.landmarks) if (l.kind === 'paraplu') for (const [a, b] of [[1, 1], [1, -1], [-1, -1], [-1, 1]]) { const x = l.x + a * 7.5; const z = l.z + b * 7.5; if (fits(x, z)) put(blockAt(city, x, z), x, z); }
   for (const { path } of lines(halve(city.kerb), 16)) {
     const n = Math.floor(path.len / 22);
     for (let i = 0; i < n; i++) for (let k = 0; k < 9; k++) {

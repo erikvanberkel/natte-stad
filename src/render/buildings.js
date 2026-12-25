@@ -56,10 +56,10 @@ export function pictures(renderer, q) {
 
 // art: what the function above gives.
 export function buildingMeshes(city, solid, q, art) {
-  const town = new Town(); const signs = city.signs.map((s) => ({ s, used: false })); const all = city.buildings.map((r) => outline(r, city)); stack(all); overlook(all);
+  const town = new Town(); const signs = city.signs.map((s) => ({ s, used: false })); const all = city.buildings.map((r) => outline(r, city)); stack(all); overlook(all); let beside = []; // the trades in the building before: often the neighbour
   for (const b of all) {
     const [x, z] = centre(b.poly); const [x0, z0] = centre(b.root.poly); const rng = makeRng(b.root.seed * 7919 + Math.round(x0 * 13 + z0 * 7)); const c = town.at(x, z); const hung = signsOn(b, signs); const name = hung.find((h) => h.s.y < 4.1); if (name) { b.front = name.side; b.shop = true; }
-    b.kind = { ...shopOf((name ?? hung[0])?.s, rng), named: name ? Math.min(name.s.w, name.s.text.length * 0.46 + 0.6) : 0 }; (STYLE[b.style] ?? block)(c, b, rng);
+    b.kind = { ...shopOf((name ?? hung[0])?.s, rng), named: name ? Math.min(name.s.w, name.s.text.length * (/[a-z]/.test(name.s.text) ? 0.46 : 0.52) + 0.6) : 0, beside }; (STYLE[b.style] ?? block)(c, b, rng); beside = [...(b.kind.seen ?? [b.kind.trade])];
     // Names that hang higher than a shop board get one of their own.
     for (const h of hung) if (h !== name) h.f(c).box(c.big, h.u - h.s.w / 2 - 0.15, h.s.y - b.y - 0.68, 0, h.u + h.s.w / 2 + 0.15, h.s.y - b.y + 0.68, 0.42, wood(0x101214));
   }

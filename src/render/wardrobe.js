@@ -1,13 +1,13 @@
 // Everything that passers-by, officers and guards can wear, in one mesh. A person puts on parts of it by number;
 // the rest shrinks to nothing. Colours, cloth and build differ per person, so few of them look alike.
-import { armAt, ARMS, CHEST, FOOT, HAND, LEGS, rest, smooth, TOE, weighLeg, weighOne, weighSleeve, weighTrunk } from './bones.js';
+import { armAt, ARMS, CHEST, FOOT, HAND, LEGS, LOOSE, rest, smooth, TOE, weighLeg, weighOne, weighSleeve, weighTrunk } from './bones.js';
 import { curve, HAND_AXES, hands, heightOf, lay, pattern, shoePoint, sleevePoint, solePoint, TAU, trousers, trunkAt, trunkPoint, tube } from './cut.js';
 import { LOW, NECKLINE, QUILT, SPLIT } from './fabric.js';
 import { gear } from './gear.js';
 import { beanie, cap, ear, glasses, hairStyles, head, headField, helmet, morphs, onHead, plainHair, skull } from './head.js';
 import { bump, drape, foldedHood, hoodPoint, onCoat, sleeveFold, turnTo } from './raincoat.js';
 import { noise } from './relief.js';
-import { Field, reach, Sheets } from './sheets.js';
+import { FACE, Field, reach, Sheets } from './sheets.js';
 
 // ---- which part is which ----
 // Option 8 stands for anything from 1 up, 9 for anything from 2 up and 10 for anything from 3 up; 9 of the parts that everybody has is for far away.
@@ -15,7 +15,7 @@ export const G = { top: 1, sleeves: 2, legs: 3, shoes: 4, tail: 5, hair: 6, hat:
 export const TOP = { jacket: 1, parka: 2, coat: 3, hoodie: 4, suit: 5, puffer: 6, vested: 7 }; export const LEGWEAR = { trousers: 1, skirt: 2, wide: 3 }; export const SHOES = { trainers: 1, boots: 2, shoes: 3 };
 export const HAT = { hoodUp: 1, hoodDown: 2, beanie: 3, cap: 4, helmet: 5 }; export const BAG = { pack: 1, tote: 2 }; export const NECK = { shirt: 1, open: 2, collar: 3, scarf: 4 };
 // Colour slots. The one after it is the second colour of a map.
-export const S = { skin: 0, hair: 1, top: 2, trim: 3, legs: 4, fade: 5, sole: 6, metal: 7, brolly: 8, dark: 9, bag: 10, neck: 11, hat: 12, vest: 13, silver: 14, sleeve: 15, band: 16, shoes: 17, skirt: 18, inner: 19 };
+export const S = { skin: 0, hair: 1, top: 2, trim: 3, legs: 4, fade: 5, sole: 6, metal: 7, brolly: 8, dark: 9, bag: 10, neck: 11, hat: 12, vest: 13, silver: 14, sleeve: 15, band: 16, shoes: 17, laces: 18, skirt: 19, inner: 20 };
 // Cloth that differs per person: numbers from 64 on are looked up in the row.
 const CLOTH = { top: 64, sleeves: 65, legs: 66, plain: 67 };
 // Every head is a mix of these: a man's, an old one, a round one and one with a nose.
@@ -38,20 +38,20 @@ const SLEEVES = { normal: at([[0, 0.044], [0.035, 0.0495], [0.09, 0.0545], [0.2,
 const quilt = (d) => Math.sqrt(abs(sin((d / QUILT) * Math.PI))) - 0.6;
 
 export function wardrobe(L) {
-  const s = new Sheets(); const upper = (long) => (w, x, y, z) => weighTrunk(w, x, y, z, long);
+  const s = new Sheets(); const upper = (loose) => (w, x, y, z) => weighTrunk(w, x, y, z, loose);
   // ---- tops ----
   const cutOut = (name) => { const thick = name === 'puffer'; return pattern({ rows: CUTS[name].rows, shoulder: thick ? ARMHOLE.thick : ARMHOLE.normal, sleeve: thick ? SLEEVES.thick : SLEEVES.normal, soft: 0.06 }); };
-  const hang = (name) => { const c = CUTS[name]; const low = LOW[name]; return (a, y) => drape(a, y, c.folds, c.pipes ?? 0) + (c.puff ? c.puff * quilt(y - low) * (0.75 + 0.25 * noise((a / TAU) * 14, y * 20, 14)) : 0) + 0.003 * smooth(0.05, 0.02, abs(turnTo(a, 0))) * smooth(1.45, 1.35, y); };
+  const hang = (name) => { const c = CUTS[name]; const low = LOW[name]; return (a, y) => drape(a, y, c.folds, c.pipes ?? 0, 1.6) + (c.puff ? c.puff * quilt(y - low) * (0.75 + 0.25 * noise((a / TAU) * 14, y * 20, 14)) : 0) + 0.003 * smooth(0.05, 0.02, abs(turnTo(a, 0))) * smooth(1.45, 1.35, y); };
   const armpit = (d, y) => 1 - 0.4 * Math.exp(-max(0, d) / 0.03) * smooth(1.42, 1.34, y);
   const SEWN = 0.009; // further in than for Sjaan: the lines of these grids lie further apart
   for (const name in CUTS) {
     const c = CUTS[name]; const low = LOW[name]; const p = cutOut(name); const fold = hang(name);
     s.add(56, 44, (u, v, o) => {
-      const q = min(1, v * 1.05); trunkPoint(p, u, q, o, fold, { low, split: SPLIT, sewn: SEWN }); o.ao *= armpit(p.arm(o.x, o.y, o.z), o.y) * (0.7 + 0.3 * smooth(0.02, 0.12, v)) * hollow(o.fold); o.v = q;
+      const q = min(1, v * 1.05); trunkPoint(p, u, q, o, fold, { low, split: SPLIT, sewn: SEWN, cells: [1 / 56, 1.05 / 44] }); o.ao *= armpit(p.arm(o.x, o.y, o.z), o.y) * (0.7 + 0.3 * smooth(0.02, 0.12, v)) * hollow(o.fold);
       if (v * 1.05 > 1) { o.x *= 0.86; o.z = (o.z + 0.02) * 0.86 - 0.02; o.y += 0.012; o.ao = 0.22; } // the hem turns in: nobody looks up into it
-    }, upper(c.long), { group: G.top, option: TOP[name], slot: S.top, layer: CLOTH.top, over: true }, { flip: true, steps: [1, 2, 0], hem: 2 });
+    }, upper(c.long ? LOOSE : 0), { group: G.top, option: TOP[name], slot: S.top, layer: CLOTH.top, over: c.long ? 1 : 2 }, { flip: true, steps: [1, 2, 0], hem: 2 });
   }
-  vested(s, L, cutOut('jacket'), hang('jacket'), upper(false), SEWN);
+  vested(s, L, cutOut('jacket'), hang('jacket'), upper(0), SEWN);
   // ---- sleeves ----
   const wrist = [...armAt(SLEEVE_END)];
   for (const [option, name, puff] of [[1, 'jacket', 0], [2, 'puffer', 0.01]]) {
@@ -63,25 +63,26 @@ export function wardrobe(L) {
   }
   // ---- legs ----
   const knee = (a, y) => 0.0045 * noise((a / TAU) * 6, y * 13, 6) * smooth(0.95, 0.75, y) + 0.005 * (bump((y - 0.5 - 0.02 * sin(a)) / 0.02) + bump((y - 0.45 + 0.015 * sin(a + 1)) / 0.018) - 0.5) * smooth(0.62, 0.55, y) * smooth(0.38, 0.44, y) + 0.006 * smooth(0.2, 0.1, y) * (bump((y - 0.13 - 0.01 * sin(a * 2)) / 0.013) + bump((y - 0.085 + 0.012 * sin(a)) / 0.012) - 0.4);
-  const hips = [[1.05, 0.11, 0.05, 0.055], [0.97, 0.125, 0.058, 0.07], [0.91, 0.145, 0.068, 0.092], [0.85, 0.16, 0.076, 0.108], [0.76, 0.166, 0.082, 0.105]];
+  const hips = [[1.05, 0.1, 0.03, 0.05], [0.97, 0.118, 0.042, 0.066], [0.91, 0.143, 0.063, 0.092], [0.85, 0.16, 0.076, 0.108], [0.76, 0.166, 0.082, 0.105]];
   for (const [option, leg, low, fold] of [
     [LEGWEAR.trousers, [[1.05, 0.06, -0.012, 0.05], [0.94, 0.074, -0.011, 0.064], [0.85, 0.084, -0.009, 0.082], [0.7, 0.089, -0.004, 0.079], [0.5, 0.092, 0.002, 0.064], [0.3, 0.093, -0.014, 0.058], [0.12, 0.093, -0.018, 0.0545], [0.04, 0.093, -0.014, 0.058]], 0.052, knee],
     [LEGWEAR.wide, [[1.05, 0.06, -0.012, 0.05], [0.94, 0.074, -0.011, 0.064], [0.85, 0.085, -0.009, 0.084], [0.7, 0.092, -0.004, 0.088], [0.5, 0.093, 0.002, 0.079], [0.3, 0.093, -0.012, 0.076], [0.12, 0.093, -0.012, 0.079], [0.04, 0.093, -0.01, 0.082]], 0.045, knee],
     [LEGWEAR.skirt, [[1.05, 0.06, -0.012, 0.05], [0.94, 0.074, -0.011, 0.062], [0.85, 0.083, -0.01, 0.075], [0.7, 0.088, -0.006, 0.067], [0.52, 0.092, 0.002, 0.052], [0.44, 0.093, -0.002, 0.049], [0.32, 0.093, -0.02, 0.0535], [0.2, 0.093, -0.022, 0.041], [0.12, 0.093, -0.018, 0.0355], [0.04, 0.093, -0.014, 0.037]], 0.05, null],
-  ]) { const f = trousers({ rows: hips, leg }); s.add(20, 40, (u, v, o) => { f(u, 1.01 - (1.01 - low) * v, o, fold); o.ao = 1 - 0.4 * smooth(0.93, 0.86, v) * smooth(0.6, 1, v) - 0.45 * smooth(0.72, 0.86, o.y); }, weighLeg, { group: G.legs, option, slot: S.legs, layer: CLOTH.legs }, { mirror: true, flip: true, steps: [1, 2, 0] }); }
-  const SKIRT = curve([[1.02, 0.142, 0.085, 0.09], [0.95, 0.162, 0.098, 0.116], [0.88, 0.176, 0.112, 0.13], [0.7, 0.194, 0.132, 0.146], [0.54, 0.21, 0.15, 0.164]]);
-  for (const [option, high] of [[1, 1.01], [2, 0.76]]) s.add(48, 20, (u, v, o) => { const q = min(1, v * 1.06); const y = high - (high - 0.54) * q; const a = u * TAU; const h = drape(a, y - 0.03, 0.3, 0.55) * smooth(1, 0.85, y); const r = SKIRT(y, 1) + h; const d = (cos(a) > 0 ? SKIRT(y, 2) : SKIRT(y, 3)) + h; o.x = sin(a) * r; o.z = -0.015 + cos(a) * d; o.y = y; o.ao = hollow(h); o.v = v; if (v * 1.06 > 1) { o.x *= 0.86; o.z *= 0.86; o.y += 0.01; o.ao = 0.2; } }, upper(true), { group: G.skirt, option, slot: S.skirt, layer: L.skirt, over: true }, { flip: true, steps: option === 1 ? [1, 2, 0] : [2, 4, 0] });
+  ]) { const f = trousers({ rows: option === LEGWEAR.skirt ? hips.map(([y, ...r]) => [y, ...r.map((q) => q * 0.86)]) : hips, leg }); s.add(20, 40, (u, v, o) => { f(u, 1.01 - (1.01 - low) * v, o, fold); o.ao = 1 - 0.4 * smooth(0.93, 0.86, v) * smooth(0.6, 1, v) - 0.45 * smooth(0.72, 0.86, o.y); }, weighLeg, { group: G.legs, option, slot: S.legs, layer: CLOTH.legs }, { mirror: true, flip: true, steps: [1, 2, 0] }); }
+  const BELOW = 0.89; // as far down as a short jacket reaches, the skirt under it stays with the hips as well
+  const SKIRT = curve([[1.02, 0.136, 0.078, 0.084], [0.95, 0.152, 0.088, 0.106], [0.88, 0.164, 0.1, 0.118], [0.82, 0.18, 0.117, 0.133], [0.7, 0.194, 0.132, 0.146], [0.54, 0.21, 0.15, 0.164]]);
+  for (const [option, high] of [[1, 1.01], [2, 0.76]]) s.add(48, 20, (u, v, o) => { const q = min(1, v * 1.06); const y = high - (high - 0.54) * q; const a = u * TAU; const h = drape(a, y - 0.03, 0.3, 0.55) * smooth(1, 0.85, y); const r = SKIRT(y, 1) + h; const d = (cos(a) > 0 ? SKIRT(y, 2) : SKIRT(y, 3)) + h; o.x = sin(a) * r; o.z = -0.015 + cos(a) * d; o.y = y; o.ao = hollow(h); o.v = v; if (v * 1.06 > 1) { o.x *= 0.86; o.z *= 0.86; o.y += 0.01; o.ao = 0.2; } }, upper(option === 1 ? BELOW : LOOSE), { group: G.skirt, option, slot: S.skirt, layer: L.skirt, over: option === 1 ? 2 : 1 }, { flip: true, steps: [option, 2, 0], rough: 2 });
 
   shoes(s, L); hands(s, { group: 0, option: 0, slot: S.skin, layer: L.skin }, { fine: 1 }); neck(s, L, cutOut('jacket'), cutOut('suit')); bags(s, L);
   lapels(s, cutOut('suit'), { group: G.top, option: TOP.suit, slot: S.top, layer: CLOTH.plain }, { low: 1.12, wide: 0.078, open: 0.042 }); lapels(s, cutOut('coat'), { group: G.top, option: TOP.coat, slot: S.top, layer: CLOTH.plain }, { low: 1.16, wide: 0.092, open: 0.044 });
 
   // ---- heads: one shape, bent into everybody's own by the shader ----
-  const base = headField({}); const grid = { nu: 56, nv: 44 }; const from = s.count; const part = { group: 0, option: 0, slot: S.skin }; head(s, base, { ...part, layer: L.face }, grid); const skin = skull(base);
+  const base = headField({}); const grid = { nu: 56, nv: 44 }; const from = s.count; const part = { group: 0, option: 0, slot: S.skin }; head(s, base, { ...part, option: FACE[1], layer: L.skin }, grid); const skin = skull(base);
   ear(s, { ...part, layer: L.skin }, { nu: 16, nv: 10, steps: [1, 2, 0] }); hairStyles(s, skin, { group: G.hair, option: 0, slot: S.hair, layer: L.hair }, { group: G.tail, option: 0, slot: S.hair, layer: L.hair }); glasses(s, skin, { group: G.eyes, option: 1, slot: S.dark, layer: L.shell });
   // The neck of a jumper or a shirt, which an open coat shows.
   s.add(24, 8, (u, v, o) => {
     const a = u * TAU; const inside = v < 0.2; const band = smooth(0.55, 0.2, v); const r = inside ? 0.058 + 0.04 * v : 0.0665 + 0.004 * bump((v - 0.38) / 0.16) + 0.03 * smooth(0.5, 1, v) * (0.55 + 0.45 * cos(a)); o.x = sin(a) * r * 1.04; o.z = -0.024 + cos(a) * r; o.y = 1.476 + 0.024 * band - (inside ? 0.004 : 0) - 0.05 * smooth(0.5, 1, v) - 0.016 * cos(a) * (0.6 + v); o.ao = (inside ? 0.5 : 0.95) - 0.35 * smooth(0.6, 1, v); o.u = u * 2; o.v = v * 0.3;
-  }, (w, x, y, z) => weighTrunk(w, x, y, z, false), { group: G.neck, option: 9, slot: S.inner, layer: L.knit }, { flip: true, steps: [1, 2, 0] });
+  }, (w, x, y, z) => weighTrunk(w, x, y, z, 0), { group: G.neck, option: 9, slot: S.inner, layer: L.knit }, { flip: true, steps: [1, 2, 0] });
   const hat = { group: G.hat, slot: S.hat, layer: L.plain }; beanie(s, skin, { ...hat, option: HAT.beanie, layer: L.knit }); cap(s, skin, { ...hat, option: HAT.cap }, { group: G.badge, option: 1, slot: S.silver, layer: L.metal, band: S.band }); helmet(s, skin, { ...hat, option: HAT.helmet, layer: L.shell }, { ...hat, option: HAT.helmet, slot: S.dark, layer: L.shell }, { ...hat, option: HAT.helmet, slot: S.silver, layer: L.shell });
   const hood = { group: G.hat, slot: S.top, layer: CLOTH.plain }; const jacket = cutOut('jacket'); const seat = heightOf(jacket.trunk); const rests = heightOf(jacket.both);
   s.add(64, 48, (u, v, o) => { const w = (v * 48 - 4) / 44; hoodPoint(u, abs(w) * (w < 0 ? 0.4 : 1), o, { inside: w < 0 ? 0.012 * min(1, -w * 22) : 0, seat }); o.u = 0.02 + u * 0.46; o.v = 0.04 + 0.34 * abs(w); o.ao = (0.62 + 0.38 * smooth(1.45, 1.56, o.y)) * (w < 0 ? 0.45 : 1); }, onHead, { ...hood, option: HAT.hoodUp, layer: CLOTH.sleeves }, { closed: false, flip: true, steps: [2, 4, 0] });
@@ -109,9 +110,9 @@ function vested(s, L, p, fold, weigh, sewn) {
     const edge = s0 !== s1 && j === j0 + 1; const hole = j > 14 && j < 22 && !open; const over = !edge && (j < j1 ? s0 : s1) === S.vest || hole; o.slot = edge || over ? S.vest : S.top; if (hole) o.slot = S.top;
     trunkAt(p, a, max(0, h), NECKLINE + min(0, h) * RISE, o, (t, y, q) => fold(t, y, q) + (over ? THICK : 0), sewn); const [layer, low] = cloth[o.slot]; o.layer = layer; o.u = a / TAU; o.v = h > 0 ? SPLIT * (1 - h / 1.27) : SPLIT + ((-h * RISE) / (NECKLINE - low)) * (1 - SPLIT); o.ao *= edge ? 0.45 : hollow(o.fold - (over ? THICK : 0)) * (0.7 + 0.3 * smooth(0, 6, j));
     if (j === 46) { o.x *= 0.86; o.z = (o.z - mid) * 0.86 + mid; o.y += 0.012; o.ao = 0.22; }
-  }, weigh, { group: G.top, option: TOP.vested, slot: S.top, layer: CLOTH.top, over: true }, { flip: true, steps: [1, 2, 0], rough: 2 });
+  }, weigh, { group: G.top, option: TOP.vested, slot: S.top, layer: CLOTH.top, over: 2 }, { flip: true, steps: [1, 2, 0], rough: 2 });
   // The words on the back stand on a panel of their own. It takes them from the map of the vest that it lies on.
-  s.add(16, 8, (u, v, o) => { const a = Math.PI + (u - 0.5) * 1.26; const y = 1.2735 - 0.133 * v; const edge = min(u, 1 - u, v, 1 - v) < 1e-6; trunkAt(p, a, 0, y, o, (t, q, k) => fold(t, q, k) + THICK + (edge ? 0.0035 : 0.006), sewn); o.u = a / TAU; o.v = SPLIT + ((NECKLINE - y) / (NECKLINE - LOW.vest)) * (1 - SPLIT); o.ao *= edge ? 0.7 : hollow(o.fold - THICK); }, weigh, { group: G.top, option: TOP.vested, slot: S.bag, layer: L.vest, over: true }, { closed: false, flip: true, steps: [1, 2, 0], rough: 2 });
+  s.add(16, 8, (u, v, o) => { const a = Math.PI + (u - 0.5) * 1.26; const y = 1.2735 - 0.133 * v; const edge = min(u, 1 - u, v, 1 - v) < 1e-6; trunkAt(p, a, 0, y, o, (t, q, k) => fold(t, q, k) + THICK + (edge ? 0.0035 : 0.006), sewn); o.u = a / TAU; o.v = SPLIT + ((NECKLINE - y) / (NECKLINE - LOW.vest)) * (1 - SPLIT); o.ao *= edge ? 0.7 : hollow(o.fold - THICK); }, weigh, { group: G.top, option: TOP.vested, slot: S.bag, layer: L.vest, over: 2 }, { closed: false, flip: true, steps: [1, 2, 0], rough: 2 });
 }
 
 // ---- shoes ----
@@ -121,8 +122,9 @@ function shoes(s, L) {
   const high = new Field().cone(0, 0.24, -0.02, 0.05, 0, 0.13, -0.022, 0.044, 0.02).cone(0, 0.13, -0.022, 0.044, 0, 0.09, -0.024, 0.042, 0.02).ball(0, 0.052, -0.05, 0.035, 0.044, 0.042, 0.03).cone(0, 0.09, 0, 0.038, 0.002, 0.052, 0.088, 0.037, 0.035).ball(0.003, 0.04, 0.115, 0.043, 0.031, 0.06, 0.035).ball(-0.004, 0.034, 0.128, 0.036, 0.027, 0.054, 0.03).ball(0, 0.036, 0.03, 0.034, 0.03, 0.082, 0.025);
   for (const [option, f, top, sole, slot] of [[SHOES.trainers, low, 0.115, 0.03, S.sole], [SHOES.boots, high, 0.225, 0.03, S.dark], [SHOES.shoes, low, 0.1, 0.016, S.dark]]) {
     const tag = { group: G.shoes, option, slot: S.shoes, layer: L.leather };
-    s.add(16, 24, (u, v, o) => { shoePoint((x, y, z) => f.at(x, y, z), u, v, o, { top, tip: 0.128 }); const l = abs(o.x); if (option !== SHOES.shoes && o.z > 0 && o.z < 0.09 && o.y > 0.06 && l < 0.022) { o.y += 0.0025 * max(0, sin(o.z * 380)); } o.x += X; o.ao = (0.65 + 0.35 * smooth(0.02, 0.06, o.y)) * (v < 0.04 ? 0.4 : 1); }, weigh, tag, { mirror: true, flip: true, steps: [1, 2, 0] });
-    s.add(20, 6, (u, v, o) => { solePoint((x, y, z) => f.at(x, y, z), u, v, o, { high: sole, rim: option === SHOES.shoes ? 0.001 : 0.0035 }); o.x += X; o.ao = v < 0.35 ? 0.4 : 0.92; }, weigh, { ...tag, slot, layer: L.plain }, { mirror: true, steps: [1, 2, 0] });
+    s.add(16, 24, (u, t, o) => { const v = o.v = t < 5 / 6 ? t * 1.104 : 0.92 + (t - 5 / 6) * 0.48; shoePoint((x, y, z) => f.at(x, y, z), u, v, o, { top, tip: 0.128 }); // the lines are chosen so that the toe stays round when most of them are left out
+      const l = abs(o.x); if (option !== SHOES.shoes && o.z > 0 && o.z < 0.09 && o.y > 0.06 && l < 0.022) { o.y += 0.0025 * max(0, sin(o.z * 380)); } o.x += X; o.ao = (0.65 + 0.35 * smooth(0.02, 0.06, o.y)) * (v < 0.04 ? 0.4 : 1); if (option !== SHOES.boots) o.v = max(v, 0.33); }, weigh, tag, { mirror: true, flip: true, steps: [1, 2, 0], rough: [2, 4] });
+    s.add(20, 6, (u, v, o) => { solePoint((x, y, z) => f.at(x, y, z), u, v, o, { high: sole, rim: option === SHOES.shoes ? 0.001 : 0.0035 }); o.x += X; o.ao = v < 0.35 ? 0.75 : 0.92; }, weigh, { ...tag, slot, layer: L.plain }, { mirror: true, steps: [1, 2, 0], rough: 2 });
   }
 }
 
@@ -156,7 +158,7 @@ function lapels(s, p, tag, { low, wide, open }) {
     const x0 = d > 0 ? 0.005 + open * (1 - d) ** 0.85 : n * r; const z0 = mid + c * r; o.x = x0; o.z = d > 0 ? mid + reach(p.trunk, x0, y, mid, 0, 0, 1, 0.3) : z0; o.y = d > 0 ? y : ground(x0, z0);
     const k = [0, 0.03, 0.2, 0.4, 0.6, 0.8, 1, 1][Math.round(u * 8) - 1] ?? -0.12; const w = width(v, 1) * k; let ex = n * (1 - way) + 0.96 * way; let ey = -0.35 * (1 - way) + 0.24 * way; const ez = c * (1 - way) - 0.12 * way; const l = Math.hypot(ex, ey, ez); ex /= l; ey /= l; o.x += ex * w; o.y += ey * w; o.z += (ez / l) * w;
     const stand = 0.011 * (1 - smooth(0.25, 0.5, v)); const i = Math.round(u * 8); lay(p.trunk, o, i === 0 ? -0.008 : i === 8 ? 0.002 : (i < 3 ? 0.012 : 0.0085) + stand * (1 - k) ** 1.5); o.x *= q; o.ao = i === 0 ? 0.35 : i === 8 ? 0.6 : 1; o.v = 0.02; o.u = u * 0.2;
-  }, (w, x, y, z) => weighTrunk(w, x, y, z, false), tag, { closed: false, flip: q > 0, steps: [1, 2, 0] });
+  }, (w, x, y, z) => weighTrunk(w, x, y, z, 0), tag, { closed: false, flip: q > 0, steps: [1, 2, 0] });
 }
 
 // ---- bags ----
@@ -169,33 +171,33 @@ function bags(s, L) {
   for (const q of [1, -1]) s.add(6, 32, (u, v, o) => {
     const top = u <= 0.5; const wide = (top ? u * 2 : 2 - u * 2) - 0.5; const at = (t) => [strap(t, 1), strap(t, 2), strap(t, 3)]; const p = at(v); const a = at(max(0, v - 0.01)); const b = at(min(1, v + 0.01)); const t = b.map((k, i) => k - a[i]); const out = [p[0] * 0.6, v > 0.1 && v < 0.35 ? 0.12 : 0, p[2] - mid];
     const w = [out[1] * t[2] - out[2] * t[1], out[2] * t[0] - out[0] * t[2], out[0] * t[1] - out[1] * t[0]]; const l = Math.hypot(...w) || 1; const half = 0.038 - 0.016 * smooth(0.5, 0.62, v); o.x = p[0] + (w[0] / l) * wide * half; o.y = p[1] + (w[1] / l) * wide * half; o.z = p[2] + (w[2] / l) * wide * half; lay(coat.trunk, o, top ? 0.011 : 0.001, 3); o.x *= q; o.ao = top ? 1 : 0.4;
-  }, (w, x, y, z) => weighTrunk(w, x, y, z, false), { ...pack, slot: S.dark, layer: L.plain }, { steps: [1, 2, 0], flip: q > 0 });
-  // A big canvas bag on the shoulder: thick at the bottom, pressed flat at the top, where it opens. Its handles run up the cloth, in front of the arm and behind it, and over the shoulder.
-  const tote = { group: G.bag, option: BAG.tote, slot: S.bag, layer: L.tote }; const X = 0.262;
+  }, (w, x, y, z) => weighTrunk(w, x, y, z, 0), { ...pack, slot: S.dark, layer: L.plain }, { steps: [1, 2, 0], flip: q > 0 });
+  // A big canvas bag on the shoulder: thick at the bottom, pressed flat at the top, where it opens. Its handles run up the cloth, in front of the armpit and behind it, and over the shoulder.
+  const tote = { group: G.bag, option: BAG.tote, slot: S.bag, layer: L.tote }; const X = 0.245;
   s.add(32, 24, (u, v, o) => {
     const a = -u * TAU; const y = min(1, v / 0.92); const end = v < 0.1 ? sqrt(1 - (1 - v / 0.1) ** 2) : 1; const into = max(0, (v - 0.92) / 0.08); const n = (0.005 * noise(u * 9, v * 2.4 + 3, 9) + 0.004 * noise(u * 21, v * 3, 21)) * smooth(0, 0.3, v);
     const z = sin(a) * square(a) * (0.93 + 0.07 * end); o.z = -0.02 + z * (0.15 + 0.03 * y); o.x = X + cos(a) * square(a) * ((0.05 - 0.036 * smooth(0.25, 1, y)) * end - 0.006 * into) + n + 0.012 * sin(y * 3) * (1 - z * z); o.y = 0.69 + 0.34 * y - 0.05 * into - 0.018 * y * (1 - z * z) + 0.02 * (1 - end);
     o.ao = into ? 0.25 : 0.72 + 0.28 * smooth(0.22, 0.27, o.x); o.u = u; o.v = 1 - y;
-  }, (w) => weighTrunk(w, 0, 1.0, 0, false), tote, { steps: [1, 2, 4] });
+  }, (w) => weighTrunk(w, 0, 1.0, 0, 0), tote, { steps: [1, 2, 4] });
   const over = heightOf(coat.trunk); for (const q of [1, -1]) {
-    const top = 0.122 + q * 0.008; const line = curve([[X + q * 0.018, 0.9, 0.06], [X + q * 0.015, 1.02, 0.062], [0.222 + q * 0.008, 1.2, 0.075], [top + 0.012, 1.38, on(top, 1.38, mid, 0, 0, 1)[2] + 0.004], [top, over(top, mid) + 0.004, mid], [top + 0.012, 1.38, on(top, 1.38, mid, 0, 0, -1)[2] - 0.004], [0.222 + q * 0.008, 1.2, -0.11], [X + q * 0.015, 1.02, -0.102], [X + q * 0.018, 0.9, -0.1]].map((p, i) => [i / 8, ...p]));
-    tube(s, 6, 32, (v) => [line(v, 1), line(v, 2), line(v, 3)], () => 0.0062, (w, x, y, z) => weighTrunk(w, min(x, 0.13), y, z, false), { ...tote, slot: S.dark, layer: L.plain }, { steps: [1, 2, 0] });
+    const top = 0.122 + q * 0.008; const line = curve([[X + q * 0.018, 0.9, 0.06], [X + q * 0.015, 1.02, 0.062], [0.222 + q * 0.008, 1.2, 0.075], [top + 0.012, 1.38, on(top, 1.38, mid, 0, 0, 1)[2] + 0.01], [top, over(top, mid) + 0.01, mid], [top + 0.012, 1.38, on(top, 1.38, mid, 0, 0, -1)[2] - 0.01], [0.222 + q * 0.008, 1.2, -0.11], [X + q * 0.015, 1.02, -0.102], [X + q * 0.018, 0.9, -0.1]].map((p, i) => [i / 8, ...p]));
+    tube(s, 6, 32, (v) => [line(v, 1), line(v, 2), line(v, 3)], () => 0.0062, (w, x, y, z) => weighTrunk(w, min(x, 0.13), y, z, 0), { ...tote, slot: S.dark, layer: L.plain }, { steps: [1, 2, 0] });
   }
 }
 
 // ---- far away, in mirrors and in shadows: a few plain shapes, each standing for several kinds ----
 function simple(s, L, base, skin, cutOut, hang, upper) {
   const far = { flip: true, steps: [0, 0, 1] }; const both = { ...far, mirror: true }; const all = { group: 0, option: 9 }; const jacket = cutOut('jacket');
-  head(s, base, { ...all, slot: S.skin, layer: L.face }, { nu: 14, nv: 12, steps: far.steps }); plainHair(s, skin, { group: G.hair, option: 8, slot: S.hair, layer: L.hair }, { group: G.tail, option: 8, slot: S.hair, layer: L.hair }, far.steps); beanie(s, skin, { group: G.hat, option: 10, slot: S.hat, layer: L.plain }, { nu: 12, nv: 6, steps: far.steps });
+  head(s, base, { ...all, option: 10, slot: S.skin, layer: L.skin }, { nu: 14, nv: 12, steps: far.steps }); plainHair(s, skin, { group: G.hair, option: 8, slot: S.hair, layer: L.hair }, { group: G.tail, option: 8, slot: S.hair, layer: L.hair }, far.steps); beanie(s, skin, { group: G.hat, option: 10, slot: S.hat, layer: L.plain }, { nu: 12, nv: 6, steps: far.steps });
   s.add(12, 8, (u, v, o) => { hoodPoint(u, v, o); o.ao = 0.8; }, onHead, { group: G.hat, option: HAT.hoodUp, slot: S.top, layer: CLOTH.plain }, { ...far, closed: false });
   for (const [option, name] of [[1, 'jacket'], [2, 'parka'], [3, 'coat']]) {
     const c = CUTS[name]; const p = cutOut(name); const fold = hang(name);
-    s.add(14, 10, (u, v, o) => { trunkPoint(p, u, min(1, v * 1.11), o, fold, { low: LOW[name], split: SPLIT, sewn: 0 }); o.v = min(1, v * 1.11); o.ao = 0.85 * hollow(o.fold); if (v > 0.99) { o.x *= 0.8; o.z *= 0.8; o.ao = 0.2; } }, upper(c.long), { group: G.far, option, slot: S.top, layer: CLOTH.top, over: true }, far);
+    s.add(14, 10, (u, v, o) => { trunkPoint(p, u, min(1, v * 1.11), o, fold, { low: LOW[name], split: SPLIT, sewn: 0 }); o.v = min(1, v * 1.11); o.ao = 0.85 * hollow(o.fold); if (v > 0.99) { o.x *= 0.8; o.z *= 0.8; o.ao = 0.2; } }, upper(c.long ? LOOSE : 0), { group: G.far, option, slot: S.top, layer: CLOTH.top, over: c.long ? 1 : 2 }, far);
   }
-  s.add(12, 6, (u, v, o) => { trunkPoint(jacket, u, 0.12 + 0.88 * v, o, () => 0.012, { low: LOW.vest, split: SPLIT, sewn: 0 }); o.v = 0.12 + 0.88 * v; }, upper(false), { group: G.vest, option: 1, slot: S.vest, layer: L.vest, over: true }, far);
+  s.add(12, 6, (u, v, o) => { trunkPoint(jacket, u, 0.12 + 0.88 * v, o, () => 0.012, { low: LOW.vest, split: SPLIT, sewn: 0 }); o.v = 0.12 + 0.88 * v; }, upper(0), { group: G.vest, option: 1, slot: S.vest, layer: L.vest, over: 2 }, far);
   s.add(6, 9, (u, v, o) => { const q = sleevePoint(jacket, u, Math.round(v * 9), 9, o, null, SLEEVE_END); o.u = u * 0.5; o.v = (q + CAP) / (SLEEVE_END + CAP); o.ao = 0.85; }, weighSleeve, { group: G.sleeves, option: 8, slot: S.sleeve, layer: CLOTH.sleeves }, both);
   const leg = trousers({ rows: [[1.0, 0.13, 0.07, 0.08], [0.85, 0.16, 0.08, 0.108], [0.76, 0.166, 0.082, 0.105]], leg: [[1.0, 0.07, -0.012, 0.06], [0.85, 0.085, -0.009, 0.084], [0.5, 0.092, 0.002, 0.066], [0.3, 0.093, -0.013, 0.06], [0.05, 0.093, -0.014, 0.058]] }); s.add(6, 8, (u, v, o) => { leg(u, 0.98 - 0.92 * v, o); o.ao = 0.9 - 0.4 * smooth(0.72, 0.86, o.y); }, weighLeg, { group: G.legs, option: 8, slot: S.legs, layer: CLOTH.legs }, both);
-  s.add(12, 2, (u, v, o) => { const a = u * TAU; o.x = sin(a) * (0.18 + 0.03 * v); o.z = -0.015 + cos(a) * (0.12 + 0.036 * v); o.y = 0.85 - 0.31 * v; o.ao = 0.85; }, upper(true), { group: G.skirt, option: 8, slot: S.skirt, layer: L.skirt, over: true }, far);
+  s.add(12, 2, (u, v, o) => { const a = u * TAU; o.x = sin(a) * (0.18 + 0.03 * v); o.z = -0.015 + cos(a) * (0.12 + 0.036 * v); o.y = 0.85 - 0.31 * v; o.ao = 0.85; }, upper(LOOSE), { group: G.skirt, option: 8, slot: S.skirt, layer: L.skirt, over: 1 }, far);
   const foot = new Field().cone(0, 0.13, -0.02, 0.045, 0, 0.06, -0.04, 0.045, 0.02).cone(0, 0.06, -0.03, 0.045, 0, 0.04, 0.11, 0.045, 0.04); s.add(6, 7, (u, v, o) => { shoePoint((x, y, z) => foot.at(x, y, z), u, v, o, { top: 0.12, tip: 0.128 }); o.x += 0.093; o.y = max(0, o.y - 0.008); o.ao = 0.8; }, (w, x, y, z) => weighOne(FOOT, FOOT + LEGS)(w, x, y, z), { ...all, slot: S.shoes, layer: L.leather }, both);
   const H = rest(HAND); const { down } = HAND_AXES; tube(s, 5, 3, (v) => H.map((q, i) => q + down[i] * (v * 0.17 - 0.02)), (v) => 0.03 * Math.sqrt(1 - 0.8 * (v - 0.4) ** 2) * (v > 0.99 ? 0.4 : 1), weighOne(HAND, HAND + ARMS), { ...all, slot: S.skin, layer: L.skin }, { mirror: true, steps: far.steps });
 }

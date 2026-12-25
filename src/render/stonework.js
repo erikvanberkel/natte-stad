@@ -5,7 +5,7 @@ import { Glow } from './buildings.js';
 import { NOISE, U } from './materials.js';
 import { CLOTH, SPANS } from './fabrics.js';
 import { Iron, Solid, Walls, skin } from './mason.js';
-import { Craft, Heap } from './craft.js';
+import { Craft, Heap, Twin, circle } from './craft.js';
 
 // Surfaces the houses do not have. For painted steel (COAT, RIVETS, HULL) the metal value says how rusty it is; STENCIL is lettering sprayed on such
 // steel, light or dark by its glow; PRINT is a full-colour picture of the sheet; LEADED and PANE are church and modern glass, their glow is the light behind it.
@@ -15,24 +15,37 @@ const K = { ...CLOTH, ...OWN };
 export const coat = (color, rust = 0.2, rough = 0.5, glow = 0) => skin(color, K.COAT, rough, rust, glow);
 export const cloth = (color, name, rough = 0.85, metal = 0, glow = 0) => skin(color, K[name], rough, metal, glow);
 
-const VERTEX = `attribute vec4 tint, skin; varying vec3 vW; varying vec2 vRun; varying vec4 vTint; flat varying vec4 vSkin; varying vec3 vFace;
+// Floodlight for Craft.lit(): a near the lamps at height y0, fading over some d metres to b.
+export const uplight = (a, d, b = 0.08, y0 = 0) => (y) => b + a * Math.exp(-Math.max(0, y - y0) / d);
+
+// What is the same all over a face is worked out per vertex. vSkin: kind, roughness, metal or rust, light; vLay: repeats of the cloth per metre, which
+// cloth, floodlight; vLie: how level it lies, how steep it stands, whether it faces east or west. None is declared flat: Direct3D would add a step to every triangle for that.
+const VERTEX = `attribute vec4 tint, skin; varying vec3 vW, vLie; varying vec2 vRun; varying vec4 vTint, vSkin, vLay; uniform float uNight; ${SPANS}
   vec3 linear(vec3 c) { return c * (c * (c * .305306011 + .682171111) + .012522878); }`;
 const PLACE = `mat4 whole = modelMatrix;
   #ifdef USE_INSTANCING
     whole = whole * instanceMatrix;
   #endif
-  vW = (whole * vec4(position, 1.)).xyz; vec3 out_ = normalize(mat3(whole) * normal); vRun = uv; vTint = vec4(linear(tint.rgb), tint.a); vSkin = skin; vFace = out_;`;
+  vW = (whole * vec4(position, 1.)).xyz; vec3 out_ = normalize(mat3(whole) * normal); vRun = uv; vTint = vec4(linear(tint.rgb), tint.a);
+  int code = int(skin.x + .5), k = code & 31, layer = k < 18 ? (k == ${K.PAINTED} ? ${K.OLD} : k == ${K.STRIPES} ? ${K.PLAIN} : k) : k == ${K.CANVAS} ? ${K.FELT} : ${K.PLASTER};
+  vSkin = vec4(k, skin.yz / 255., k == ${K.STENCIL} ? skin.w / 255. : skin.w < 127.5 ? skin.w / 32. : (skin.w - 128.) / 32. * uNight); vLay = vec4(1. / SPAN[layer], layer, float(code >> 5) / 7. * uNight);
+  vLie = vec3(smoothstep(.86, 1., out_.y), 1. - smoothstep(.55, .9, abs(out_.y)), step(abs(out_.z) + .001, abs(out_.x)));`;
 const HEAD = `uniform mat4 modelMatrix; uniform highp sampler2DArray uCloth; uniform sampler2D uPrint, uMural; uniform float uNight, uWet, uTime;
-  varying vec3 vW; varying vec2 vRun; varying vec4 vTint; flat varying vec4 vSkin; varying vec3 vFace; ${NOISE} ${SPANS}
-  float gRough = .9, gMetal = 0., gShade = 1., gWash = 0., gPane = 0.; vec3 gN = vec3(0., 0., 1.), gGlow = vec3(0.); vec2 gX, gY;
+  varying vec3 vW, vLie; varying vec2 vRun; varying vec4 vTint, vSkin, vLay; ${NOISE} ${SPANS}
+  float gRough = .9, gMetal = 0., gShade = 1., gPane = 0.; bool gInside = false; vec3 gN = vec3(0., 0., 1.), gGlow = vec3(0.); vec2 gX, gY;
   // How much of a pixel w wide lies nearer than r to a line at distance d.
-  float line(float d, float r, float w) { return clamp((r - d) / max(w, 1e-5) + .5, 0., 1.); }`;
+  float line(float d, float r, float w) { return clamp((r - d) / max(w, 1e-5) + .5, 0., 1.); }
+  // A cloth with one sample, as sharp as the average of both directions allows.
+  vec4 stain(vec2 at, vec2 a, vec2 b, float layer) { float s = float(textureSize(uCloth, 0).x); a *= s; b *= s; return textureLod(uCloth, vec3(at, layer), .25 * log2(max(dot(a, a) * dot(b, b), 1e-12))); }`;
 const LOOK = `
-  int code = int(vSkin.x + .5), k = code & 31; float own = vSkin.y / 255., extra = vSkin.z / 255., light = vSkin.w < 127.5 ? vSkin.w / 32. : (vSkin.w - 128.) / 32. * uNight; gWash = float(code >> 5) / 7.;
-  gX = dFdx(vRun); gY = dFdy(vRun); vec2 px = abs(gX) + abs(gY); bool flat_ = k >= ${K.STENCIL} && k <= ${K.MURAL}, steel = k >= ${K.COAT} && k <= ${K.STENCIL} || k == ${K.FLUTED}; vec3 here = vW - modelMatrix[3].xyz; vec2 rain = abs(vFace.x) > abs(vFace.z) + .001 ? here.zx : here.xz; if (abs(vFace.y) < .7) rain = vec2(rain.x * .8, here.y); vec2 at = flat_ ? rain : vRun;
-  int layer = k < 18 ? (k == ${K.PAINTED} ? ${K.OLD} : k == ${K.STRIPES} ? ${K.PLAIN} : k) : k == ${K.CANVAS} ? ${K.FELT} : ${K.PLASTER};
-  vec4 t = texture(uCloth, vec3(at / SPAN[layer], float(layer))), W = texture(uCloth, vec3((flat_ || steel ? rain : at) / SPAN[${K.WEATHER}] + vSkin.y * .031, ${K.WEATHER}.)); vec3 c = vTint.rgb;/*paint*/ float v = t.r - .5; gN = vec3((t.gb * 255. - 128.) / 127., 1.); gRough = own; gMetal = k < 18 ? extra : 0.; gGlow = vec3(0.);
-  float level = smoothstep(.86, 1., vFace.y), steep = 1. - smoothstep(.55, .9, abs(vFace.y)), wet = uWet * mix(mix(.35, 1., W.b), 1., level), foot = exp(-max(vW.y - .1, 0.) * 1.3), glaze = 0.;
+  int k = int(vSkin.x + .5); float own = vSkin.y, extra = vSkin.z, light = vSkin.w, level = vLie.x, steep = vLie.y; gX = dFdx(vRun); gY = dFdy(vRun); vec2 px = abs(gX) + abs(gY);
+  // Weather runs down whatever stands, whichever way it faces, and lies on what is level.
+  bool smooth_ = k == ${K.SEATS} || k >= ${K.PRINT} && k <= ${K.ROPE}, steel = k >= ${K.COAT} && k <= ${K.STENCIL} || k == ${K.FLUTED}; vec3 here = vW - modelMatrix[3].xyz; vec2 rain = vLie.z > .5 ? here.zx : here.xz; if (steep > .606) rain = vec2(rain.x * .8, here.y); vec2 at = k == ${K.STENCIL} ? rain : vRun;
+  // Masonry and wood are read with all the care that a slanting view takes, up to sixteen samples. For stains and for the grain of paint one will do; pictures, glass, rope and seats have neither.
+  vec2 weave = at * vLay.xy, drip = (steel ? rain : at) / SPAN[${K.WEATHER}] + own * 7.9, aX = dFdx(weave), aY = dFdy(weave), bX = dFdx(drip), bY = dFdy(drip); vec4 t = vec4(.5), W = vec4(.5, .4, .5, 0.); vec3 c = vTint.rgb;
+  if (k < 18) t = textureGrad(uCloth, vec3(weave, vLay.z), aX, aY); else if (!smooth_) t = stain(weave, aX, aY, vLay.z);
+  if (!smooth_) W = stain(drip, bX, bY, ${K.WEATHER}.);/*paint*/ float v = t.r - .5; gN = vec3((t.gb * 255. - 128.) / 127., 1.); gRough = own; gMetal = k < 18 ? extra : 0.; gGlow = vec3(0.);
+  float wet = uWet * mix(mix(.35, 1., W.b), 1., level), foot = exp(-max(vW.y - .1, 0.) * 1.3), glaze = 0.;
   if (k < 18) {
     bool masonry = k == ${K.OLD} || k == ${K.BRICK} || k == ${K.STONE} || k == ${K.CONCRETE};
     if (k == ${K.PAINTED}) c = c * (1. + v * .5) * (1. - t.a * .2);
@@ -44,15 +57,15 @@ const LOOK = `
     if (masonry) { c *= 1. - (k == ${K.CONCRETE} ? .05 : .24) * smoothstep(.42, .95, W.g) * steep; c = mix(c, c * vec3(.5, .62, .3) + vec3(.004, .008, .002), clamp(foot * (.15 + W.b) * .62 + level * smoothstep(.45, .8, W.r) * .5, 0., .6)); }
   } else if (steel) {
     // Paint that is no longer new: rust comes through where water stays, and runs down from there.
-    if (k == ${K.STENCIL}) { float m = textureGrad(uPrint, vRun, gX, gY).g; c = mix(c, vec3(vSkin.w / 255.), smoothstep(.3, .7, m) * (.96 - .8 * smoothstep(.62, .8, W.r * .6 + t.r * .4))); light = 0.; }
-    float q = W.r * .5 + W.g * .62 + v * 1.1 + (vnoise(vRun * 41.) - .5) * .1, bare = smoothstep(1.2 - extra * .75, 1.27 - extra * .75, q) * step(.01, extra), run = smoothstep(.75 - extra * .5, 1.35 - extra * .6, W.g + W.r * .3) * extra;
-    gN.xy *= .22 + bare * .6; float dents = 0.;
+    if (k == ${K.STENCIL}) { float m = textureGrad(uPrint, vRun, gX, gY).g; c = mix(c, vec3(vSkin.w), smoothstep(.3, .7, m) * (.96 - .8 * smoothstep(.62, .8, W.r * .6 + t.r * .4))); light = 0.; }
+    float q = W.r * .5 + W.g * .62 + v * 1.1 + (t.g + t.b - 1.) * .3, bare = smoothstep(1.2 - extra * .75, 1.27 - extra * .75, q) * step(.01, extra), run = smoothstep(.75 - extra * .5, 1.35 - extra * .6, W.g + W.r * .3) * extra;
+    gN.xy *= .22 + bare * .6;
     if (k == ${K.HULL}) { vec2 g = vRun * vec2(.75, .5), e = vec2(.12, 0.); float a = vnoise(g); gN.xy += vec2(a - vnoise(g + e), a - vnoise(g + e.yx)) * .55; vec2 s = vec2(vRun.x / 7.5 + floor(vRun.y / 2.05) * .37, vRun.y / 2.05), d = abs(fract(s) - .5); float seam = max(line(.5 - d.x, .0022, px.x / 7.5), line(.5 - d.y, .007, px.y / 2.05)); c *= 1. - .3 * seam; bare = max(bare, seam * step(.72, W.g + W.b * .5) * extra); }
     if (k == ${K.RIVETS}) { vec2 r = vec2((fract(vRun.x / .12) - .5) * .12, vRun.y); float d = length(r) / .021, clear = 1. - smoothstep(.25, .7, px.x / .12); if (d < 1.) gN.xy += r / .021 * 1.1 * clear; c *= 1. - .3 * line(abs(d - 1.1), .16, px.x / .021) * clear; }
     if (k == ${K.FLUTED}) { float w = px.x / .278, g = abs(fract(vRun.x / .278) - .5) * 2., fade = 1. - smoothstep(.25, .9, w), slope = smoothstep(.26, .32, g) * smoothstep(.78, .72, g); gN.x += slope * sign(fract(vRun.x / .278) - .5) * 1.1 * fade; c *= mix(.82, mix(.68, 1., smoothstep(.76, .26, g)), fade); }
     c *= 1. + v * .3; c = mix(c, c * vec3(.62, .4, .25), run * .75); c = mix(c, mix(vec3(.075, .03, .014), vec3(.21, .085, .032), t.r), bare); gRough = mix(own, .88, max(bare, run * .5));
   } else if (k == ${K.PRINT}) { c = textureGrad(uPrint, vRun, gX, gY).rgb * (.92 + .16 * W.r); gN = vec3(0., 0., 1.); }
-  else if (k == ${K.MURAL}) { vec2 g = vRun * 38., d = abs(fract(g) - .5), w = (abs(gX) + abs(gY)) * 38.; c = textureGrad(uMural, vRun, gX, gY).rgb; float joint = max(line(.5 - d.x, .008, w.x), line(.5 - d.y, .008, w.y)); c *= 1. - .45 * joint; gN = vec3((vec2(h12(floor(g)), h12(floor(g) + 3.7)) - .5) * .03, 1.); }
+  else if (k == ${K.MURAL}) { vec2 g = vRun * 38., d = abs(fract(g) - .5), w = (abs(gX) + abs(gY)) * 38.; gInside = true; c = textureGrad(uMural, vRun, gX, gY).rgb; float joint = max(line(.5 - d.x, .008, w.x), line(.5 - d.y, .008, w.y)); c *= 1. - .45 * joint; gN = vec3((vec2(h12(floor(g)), h12(floor(g) + 3.7)) - .5) * .03, 1.); }
   else if (k == ${K.LEADED}) {
     // Little panes in lead, each a bit crooked, so that they catch the sky one by one.
     vec2 g = vec2(vRun.x + vRun.y * .62, vRun.x - vRun.y * .62) / .13, i = floor(g), f = .5 - abs(fract(g) - .5); float w = max(fwidth(g.x), fwidth(g.y)), blur = smoothstep(.5, 1.5, w), h = h12(i), h2 = h12(i + 5.3), lead = mix(max(line(f.x, .045, w), line(f.y, .045, w)), .18, blur);
@@ -82,10 +95,30 @@ const LOOK = `
   else if (k == ${K.SEATS}) { float n = vRun.x / .5, q = fract(n) - .5, y = fract(vRun.y), row = floor(vRun.y), w = px.x / .5, near_ = 1. - smoothstep(.4, 1.2, w), seat = line(abs(q), .4 - .12 * smoothstep(.7, 1., y), w); c = mix(c, vec3(.78, .8, .78), step(.6, vnoise(vec2(floor(n) * .11, row * .42)))) * (.8 + .35 * h12(vec2(floor(n), row))); c = mix(c, vec3(.06), (1. - seat) * near_ + .16 * (1. - near_)) * (.45 + .55 * y); gN = vec3(q * 1.1 * near_, 0., 1.); }
   if ((k <= ${K.PANEL} || k == ${K.CANVAS}) && gMetal < .9) { c *= (.88 + .24 * W.r) * (1. - (k == ${K.CONCRETE} ? .07 : .16) * smoothstep(.55, 1., W.g) * steep); }
   c *= 1. - .3 * wet * (1. - glaze); if (glaze < .5) gRough = mix(gRough, min(gRough, mix(.56, .28, level)), wet * .75);
-  gPane = glaze; gShade = vTint.a * mix(.66, 1., smoothstep(-2., 12., vW.y)) * (1. - .25 * foot); gGlow += c * light; diffuseColor.rgb = c;`;
+  gPane = glaze; gShade = vTint.a * (1. - .25 * foot); gGlow += c * light; diffuseColor.rgb = c;`;
+// Glass, water and pictures that move do without all that: they only need to know where they are.
+const BARE = `gX = dFdx(vRun); gY = dFdy(vRun); vec2 px = abs(gX) + abs(gY); float own = vSkin.y; vec3 c = vTint.rgb; gShade = vTint.a;`;
 // The relief needs to know which way the surface runs, which the shader reads from how the place on it changes from pixel to pixel.
 const RELIEF = `{ vec3 e1 = -dFdx(vViewPosition), e2 = -dFdy(vViewPosition), p1 = cross(e2, normal), p2 = cross(normal, e1), T = p1 * gX.x + p2 * gY.x, B = p1 * gX.y + p2 * gY.y; float s = inversesqrt(max(max(dot(T, T), dot(B, B)), 1e-24)); normal = normalize((T * gN.x + B * gN.y) * s + normal * gN.z); }`;
-const NIGHT = `if (gWash > 0.) { vec3 from = normalize(nonPerturbedNormal * .62 - (viewMatrix * vec4(0., 1., 0., 0.)).xyz); gGlow += diffuseColor.rgb * vec3(1., .66, .38) * gWash * uNight * (.1 + max(dot(normal, from), 0.)) * vTint.a; } totalEmissiveRadiance += gGlow;`;
+// Floodlight comes from below, and so does a little of what the street throws back.
+const NIGHT = `float up = dot(normal, viewMatrix[1].xyz); if (vLay.w > 0.) gGlow += diffuseColor.rgb * vec3(1., .66, .38) * vLay.w * vTint.a * min(1.1, .1 + .85 * max(.62 - up, 0.));
+  totalEmissiveRadiance += gGlow + diffuseColor.rgb * hemisphereLights[0].skyColor * (.18 * max(-up, 0.) * vTint.a * (1. - gPane));`;
+// Sun and lamps are worked out for every pixel, but many lie in the shade, face the other way or are out of reach: those skip it. The picture stays the same.
+// (Read when a shader is made, because light.js adds its own lamps to this block.)
+const lights = () => {
+  const falls = 'directLight.visible && directLight.color.g > 0. && dot(geometryNormal, directLight.direction) > 0.';
+  return THREE.ShaderChunk.lights_fragment_begin.replace(/RE_Direct\( ?directLight,/g, `if (${falls}) $&`).replace(/directLight\.visible && receiveShadow/g, `${falls} && receiveShadow`);
+};
+
+// The painted vault hangs indoors and fills half the picture. Neither sun nor street lamps get there, and no sky is mirrored in it: it has the grey light of the day and its own.
+const INSIDE = `if (gInside) {
+    vec3 day = getHemisphereLightIrradiance(hemisphereLights[0], normal);
+    #ifdef USE_ENVMAP
+      day += getIBLIrradiance(normal);
+    #endif
+    reflectedLight.indirectDiffuse = day * RECIPROCAL_PI * diffuseColor.rgb * gShade;
+  } else {
+    #include <lights_physical_fragment>`;
 
 // The materials take the cloths, the lamp map and the walls themselves from the houses that stand in the same scene.
 function finishes(root, print, mural) {
@@ -97,16 +130,17 @@ function finishes(root, print, mural) {
     m.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, uniforms, more.uniforms);
       s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${VERTEX}\n${more.vertexHead ?? ''}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${PLACE}\n${more.vertex ?? ''}`);
-      s.fragmentShader = s.fragmentShader.replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>\n${HEAD}\n${more.head ?? ''}`).replace('#include <color_fragment>', `${LOOK.replace('/*paint*/', more.paint ?? '')}\n${more.look ?? ''}`)
+      s.fragmentShader = s.fragmentShader.replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>\n${HEAD}\n${more.head ?? ''}`).replace('#include <color_fragment>', more.look ? `${BARE}\n${more.look}` : LOOK.replace('/*paint*/', more.paint ?? ''))
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gRough;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = gMetal;').replace('#include <normal_fragment_maps>', RELIEF).replace('#include <emissivemap_fragment>', NIGHT)
-        .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor = mix(material.specularColor, vec3(.09), gPane); material.specularColorBlended = mix(material.specularColorBlended, vec3(.09), gPane);')
-        .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= gShade; reflectedLight.indirectSpecular *= gShade * mix(1., mix(.3, 1., smoothstep(-.3, .1, inverseTransformDirection(reflect(-geometryViewDir, geometryNormal), viewMatrix).y)), gMetal * (1. - gRough));'); // polished metal mirrors the dark town below the skyline
+        .replace('#include <lights_fragment_begin>', lights()).replace('#include <lights_physical_fragment>', `${INSIDE}\nmaterial.specularColor = mix(material.specularColor, vec3(.09), gPane); material.specularColorBlended = mix(material.specularColorBlended, vec3(.09), gPane);`)
+        .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= gShade; reflectedLight.indirectSpecular *= gShade * mix(1., mix(.3, 1., smoothstep(-.3, .1, dot(reflect(-geometryViewDir, geometryNormal), viewMatrix[1].xyz))), gMetal * (1. - gRough)); }'); // polished metal mirrors the dark town below the skyline
       if (more.end) s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', more.end);
     };
     m.customProgramCacheKey = () => `landmark ${more.key ?? ''}`; return m;
   };
   return {
-    make, uniforms, wall: walls.material, depth: root.children.find((o) => o.geometry === walls.geometry && o !== walls)?.material, iron: found((a) => a.run)?.material, glow: root.children.find((o) => o.material?.isShaderMaterial && o.geometry.attributes.run)?.material, part: found((a) => a.tint && !a.run && !a.uv)?.material, develop: walls.onBeforeRender, solid: make(),
+    make, uniforms, wall: walls.material, depth: root.children.find((o) => o.geometry === walls.geometry && o !== walls)?.material, iron: found((a) => a.run)?.material,
+    glow: root.children.find((o) => o.material?.isShaderMaterial && o.geometry.attributes.run)?.material, part: found((a) => a.tint && !a.run && !a.uv)?.material, develop: walls.onBeforeRender, solid: make(),
     // Floors and rails lie on paving that is itself pulled forward a little.
     floor: make({ depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -6 }),
     sheet: make({ side: THREE.DoubleSide }),
@@ -121,8 +155,8 @@ function finishes(root, print, mural) {
       vertexShader: 'attribute vec4 tint, skin; varying vec2 r; varying vec3 c; void main() { r = uv; c = tint.rgb * tint.rgb * skin.w / 8.; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
       fragmentShader: 'uniform float uNight; varying vec2 r; varying vec3 c; void main() { float a = max(0., 1. - dot(r, r)); gl_FragColor = vec4(c * a * a * uNight, 0.); }',
     }),
-    // Clear glass adds what it mirrors to what is behind it. metal value: how much it hides.
-    glass: make({ side: THREE.DoubleSide, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }, { key: 'glass', look: 'gMetal = 0.; gPane = 1.; gN = vec3((vec2(h12(floor(vRun / 1.4)), h12(floor(vRun / 1.4) + 7.)) - .5) * .018, 1.); gRough = own;', end: 'float veil = vSkin.z / 255.; gl_FragColor = vec4(totalDiffuse * veil + totalSpecular * 1.6 + totalEmissiveRadiance, veil + .5 * pow(1. - abs(dot(normal, normalize(vViewPosition))), 4.));' }),
+    // Clear glass adds what it mirrors to what is behind it, less and less through the haze. metal value: how much it hides.
+    glass: make({ side: THREE.DoubleSide, forceSinglePass: true, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }, { key: 'glass', look: 'diffuseColor.rgb = c; gGlow = c * vSkin.w; gPane = 1.; gN = vec3((vec2(h12(floor(vRun / 1.4)), h12(floor(vRun / 1.4) + 7.)) - .5) * .018, 1.); gRough = own;', end: 'float veil = vSkin.z; gl_FragColor = vec4((totalDiffuse * veil + totalSpecular * 1.6 + totalEmissiveRadiance) * exp(-.0012 * length(vViewPosition)), veil + .5 * pow(1. - abs(dot(normal, normalize(vViewPosition))), 4.));' }),
   };
 }
 
@@ -170,11 +204,17 @@ export class Prints {
 
 // The yard: every landmark asks for piles here and stacks its parts on them; build() turns the piles into meshes.
 export class Yard {
-  constructor() { this.piles = new Map(); this.fronts = new Map(); this.lamps = []; this.last = []; this.prints = new Prints(); this.mural = null; }
-  // A pile for parts around x, z. near: drawn only from within that many metres (and then not in the mirror of the street); far: only from farther away.
-  pile(x, z, { near = 0, far = 0, cell = near ? 60 : 400, kind = 'solid', shadow = !near, mirror = !near, key = '' } = {}) {
+  constructor(prints = new Prints()) { this.piles = new Map(); this.fronts = new Map(); this.lamps = []; this.last = []; this.prints = prints; this.mural = null; }
+  // A pile for parts around x, z. near: drawn only from within that many metres (and then not in the mirror of the street); far: only from farther away;
+  // rough: from that distance on a simpler version of the same shapes takes its place.
+  pile(x, z, o = {}) {
+    if (o.rough) {
+      const part = (more) => this.pile(x, z, { shadow: true, mirror: true, ...o, rough: 0, ...more }); const [a, b] = [part({ near: o.rough }), part({ far: o.rough, shadow: false })];
+      b.heap.twin = a.heap; return new Twin(a, b);
+    }
+    const { near = 0, far = 0, cell = near ? 60 : 400, kind = 'solid', shadow = !near && !far, mirror = !near, key = '' } = o;
     const id = [Math.floor(x / cell), Math.floor(z / cell), near, far, kind, shadow, mirror, cell, key].join(); let p = this.piles.get(id);
-    if (!p) this.piles.set(id, p = { heap: new Heap(), near, far, kind, shadow, mirror }); return new Craft(p.heap);
+    if (!p) this.piles.set(id, p = { heap: new Heap(far * 0.0018), near, far, kind, shadow, mirror }); return new Craft(p.heap);
   }
   // Walls with windows and rooms, drawn like those of the houses.
   front(x, z) {
@@ -187,9 +227,10 @@ export class Yard {
     const f = this.pile(x, z, { near: 260, cell: 400, kind: 'light', key: 'light' }).at(x, y, z, yaw); const s = skin(color, 0, 0, 0, strength * 2);
     f.flat([[-w / 2, 0, 0], [w / 2, 0, 0], [w / 2, h, 0], [-w / 2, h, 0]], s, 1, [[-1, 0], [1, 0], [1, 1], [-1, 1]]);
   }
-  // Light that falls on the ground from high above, in an oval of w by d metres.
+  // Light that falls on the ground from high above, in an oval of w by d metres. Its eight sides leave out what stays dark, because such a layer costs a lot.
   pool(x, z, w, d, strength = 4, color = 0xffd9a8) {
-    this.pile(x, z, { near: 420, cell: 400, kind: 'pool' }).at(x, 0.15, z).flat([[-w / 2, 0, d / 2], [w / 2, 0, d / 2], [w / 2, 0, -d / 2], [-w / 2, 0, -d / 2]], skin(color, 0, 0, 0, strength / 4), 1, [[-1, -1], [1, -1], [1, 1], [-1, 1]]);
+    const P = circle(0, 0, 1.05, 8, Math.PI / 8); const f = this.pile(x, z, { near: 420, cell: 400, kind: 'pool' }).at(x, 0.15, z);
+    f.flat(P.map(([u, v]) => [(u * w) / 2, 0, (-v * d) / 2]), skin(color, 0, 0, 0, strength / 4), 1, P);
   }
   // For what is more than a pile of triangles: called with the materials when everything else is there.
   then(f) { this.last.push(f); }
@@ -199,9 +240,17 @@ export class Yard {
     const add = (o, near, far, shadow, mirror) => {
       if (near) o.userData.near = near; if (far) o.userData.far = far; if (!mirror) o.layers.set(1); o.castShadow = shadow; o.receiveShadow = true; o.onBeforeRender = f.develop; out.push(o); return o;
     };
-    for (const p of this.piles.values()) if (p.heap.n) add(new THREE.Mesh(p.heap.geometry(), f[p.kind]), p.near, p.far, p.shadow && !/glass|light|pool|floor/.test(p.kind), p.mirror && !/glass|floor/.test(p.kind)).renderOrder = p.kind === 'floor' ? 2 : 0;
+    // Whatever stands large in view is first drawn as depth alone, so that neither it nor the city behind it is painted in vain.
+    const veil = (o) => { add(new THREE.Mesh(o.geometry, f.depth), Math.min(o.userData.near ?? 120, 120), 0, false, false).renderOrder = -1; };
+    for (const p of this.piles.values()) {
+      if (!p.heap.n) continue; const see = !/glass|light|pool|floor/.test(p.kind); const g = p.heap.shape = p.heap.geometry(); const { twin } = p.heap;
+      // Twins are measured from the same middle, or there would be a distance from which both are seen, or neither.
+      if (twin) g.computeBoundingSphere = () => { if (!twin.shape.boundingSphere) twin.shape.computeBoundingSphere(); g.boundingSphere = twin.shape.boundingSphere; };
+      const o = add(new THREE.Mesh(g, f[p.kind]), p.near, p.far, p.shadow && see, p.mirror && !/glass|floor/.test(p.kind));
+      if (p.kind === 'floor') o.renderOrder = 2; if (p.kind === 'solid' && p.shadow && p.mirror) veil(o);
+    }
     for (const c of this.fronts.values()) {
-      if (c.walls.n) { const o = add(c.walls.mesh(f.wall), 0, 0, true, true); const d = add(new THREE.Mesh(o.geometry, f.depth), 0, 0, false, false); d.renderOrder = -1; }
+      if (c.walls.n) veil(add(c.walls.mesh(f.wall), 0, 0, true, true));
       if (c.big.n) add(c.big.mesh(f.part), 0, 0, true, true); if (c.small.n) add(c.small.mesh(f.part), 120, 0, false, false); if (c.iron.n) add(c.iron.mesh(f.iron), 200, 0, false, false);
       if (c.paint.n) add(c.paint.mesh(f.iron), 450, 0, false, true); if (c.glow.n) add(c.glow.mesh(f.glow), 140, 0, false, false);
     }

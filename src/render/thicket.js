@@ -36,11 +36,13 @@ const COMMON = `uniform highp sampler2D uCards, uWood; uniform highp usampler2D 
     p += vec3(sin(uTime * 1.27 + a), .6 * sin(uTime * 1.9 + a * 1.3), cos(uTime * 1.13 + a)) * wind * flex * flex * min(.14, .05 * crownSize.y); return p + iPlace.xyz;
   }`;
 
-const LEAF_VERTEX = (deep, hulls) => `${COMMON} uniform vec4 uHull[${hulls}]; uniform vec2 uCard[${hulls / 6}]; varying vec2 vLeaf; varying vec4 vKind; ${deep ? '' : `varying vec4 vFront, vGlint; varying vec3 vLook, vSoft, vHaze; ${CORNER_LIGHT}`}
+const LEAF_VERTEX = (deep, hulls) => `${COMMON} uniform vec4 uHull[${hulls}]; uniform vec2 uCard[${hulls / 6}]; varying vec2 vLeaf; varying vec4 vKind; ${deep ? '' : `uniform float uSharp; varying vec4 vFront, vGlint; varying vec3 vLook, vSoft, vHaze; ${CORNER_LIGHT}`}
   void grown(out vec3 at, out vec3 normalAt) {
     begin(); int row_ = int(iRoom.w) + int(position.z), id = int(texelFetch(uOrder, ivec2(row_ & 1023, row_ >> 10), 0).r); at = vec3(0., -900., 0.); normalAt = vec3(0., 1., 0.);
     float shown = iWhat.y, grow = smoothstep(0., 1., (shown - float(id)) / (shown * .16 + 1.)); if (id > 60000 || grow <= 0.) return;
     int from = (int(iWhat.x) + id) * 4; vec4 A = row(uCards, from), B = row(uCards, from + 1), C = row(uCards, from + 2), D = row(uCards, from + 3); int leaf = int(B.w); float open = fract(B.w), limb = floor(C.w * .5), flex = C.w - limb * 2., more = iMore.x, size = A.w * iSize.w;
+    ${deep ? '' : `// Half of what grows on the far side of a tree does not show, and in a reflection none of it.
+    if (crownSize.w > 4.) { vec3 m = vec3(0., crownSize.x, 0.); float behind = -dot(turned((A.xyz - m) / crownSize.yzy), normalize(cameraPosition - iPlace.xyz - m * iSize.xyz)); grow *= 1. - smoothstep(.2, .6, behind) * (uSharp < .5 ? 1. : step(.5, fract(float(id) * .618))); if (grow <= 0.) return; }`}
     // What is drawn larger than it grows shows its picture two or three times side by side: leaves keep their size.
     float many = min(3., floor(more * .9 + .1 + .5 * fract(float(id) * .618))); int corner = many > 1. && position.x < 7.5 ? 8 + int(position.x) / 2 : int(position.x); vec4 pair = uHull[leaf * 6 + corner / 2]; vec2 h = (corner & 1) == 0 ? pair.xy : pair.zw, card = uCard[leaf]; vec3 middle = vec3(0., crownSize.x, 0.);
     // Larger sprays move inwards, so that the outline stays where it was.
@@ -118,8 +120,9 @@ export class Thicket {
     const h = Math.ceil(order.length / 1024); const ranks = new Uint16Array(h * 1024); ranks.set(order); const sorted = new THREE.DataTexture(ranks, 1024, h, THREE.RedIntegerFormat, THREE.UnsignedShortType); sorted.internalFormat = 'R16UI'; sorted.needsUpdate = true;
     const calm = 0.86; const ramp = this.ramp = new THREE.DataTexture(new Uint8Array(64 * 4 * (KINDS.length + 1)), 64, KINDS.length + 1); ramp.image.data.set(KINDS.flatMap((k) => { const C = LOOKS[k].turn[0].map((c) => { const v = [c >> 16, (c >> 8) & 255, c & 255]; const l = v[0] * 0.3 + v[1] * 0.59 + v[2] * 0.11; return v.map((e) => l + (e - l) * calm); }); return Array.from({ length: 64 }, (_, i) => { const t = (i / 63) * 3; const j = Math.min(2, Math.floor(t)); return [0, 1, 2].map((e) => C[j][e] + (C[j + 1][e] - C[j][e]) * (t - j)).concat(255); }).flat(); })); ramp.colorSpace = THREE.SRGBColorSpace; ramp.minFilter = ramp.magFilter = THREE.LinearFilter; ramp.needsUpdate = true;
     const hull = foliage.cards.flatMap((c) => { const P = [...c.hull, [-1, -1], [1, -1], [1, 1], [-1, 1]]; return Array.from({ length: 6 }, (_, i) => new THREE.Vector4(...P[i * 2], ...P[i * 2 + 1])); }); const size = foliage.leaf.image.width;
+    this.sharp = { value: 1 }; // 0 in a reflection
     this.sun = new THREE.Vector3(0.4, 0.8, 0.45); const crowns = KINDS.map((k) => plants[k][0]).map((P) => [P.middle[1], P.wide, P.deep, P.high]);
-    const shared = { uCards: { value: table(cards) }, uWood: { value: table(wood) }, uOrder: { value: sorted }, uCrown: { value: vec(crowns) }, uTime: U.time, uRain: U.rain, uWet: U.wet, uSharp: U.mirrorOn, uSun: { value: this.sun }, uHull: { value: hull }, uCard: { value: foliage.cards.map((c) => new THREE.Vector2(c.wide, c.tall)) }, uLeaf: { value: foliage.leaf }, uSlope: { value: foliage.slope }, uTurn: { value: ramp } };
+    const shared = { uCards: { value: table(cards) }, uWood: { value: table(wood) }, uOrder: { value: sorted }, uCrown: { value: vec(crowns) }, uTime: U.time, uRain: U.rain, uWet: U.wet, uSharp: this.sharp, uSun: { value: this.sun }, uHull: { value: hull }, uCard: { value: foliage.cards.map((c) => new THREE.Vector2(c.wide, c.tall)) }, uLeaf: { value: foliage.leaf }, uSlope: { value: foliage.slope }, uTurn: { value: ramp } };
     const barks = KINDS.flatMap((k) => { const s = LOOKS[k]; const skin = s.skin ?? 0; const [a, b] = s.bark ?? [0x5a5044, 0x59603f]; return [[...rgb(a), skin], [...rgb(b), Math.max(1, Math.round((6.283 * (s.girth ?? 0.03) * 1.1) / SPAN[skin][0]))]]; });
     const timber = { ...shared, uSkins: { value: skins.map }, uBark: { value: vec(barks) }, uBarkSpan: { value: KINDS.map((k) => SPAN[LOOKS[k].skin ?? 0][0]) } }; const leafHead = LEAF_FRAGMENT.replaceAll('${SIZE}', size);
     const standard = (o, compile) => { const m = new THREE.MeshStandardMaterial(o); m.onBeforeCompile = compile; return m; };
@@ -185,7 +188,7 @@ export class Thicket {
   putWood(t, count) { const { tubes } = this; let i = tubes.length - 1; while (i > 0 && tubes[i].userData.pieces < count) i--; for (; i < tubes.length; i++) if (this.put(tubes[i], t, t.P.woodBase, Math.min(count, tubes[i].userData.pieces), 0, t.P.wood.length)) return; }
   // Chooses what the next picture shows, and with how many sprays.
   select(camera) {
-    const { eye, frustum, q, sun } = this; const main = camera.layers.isEnabled(1); this.shading = false; eye.setFromMatrixPosition(camera.matrixWorld); frustum.setFromProjectionMatrix(this.matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    const { eye, frustum, q, sun } = this; const main = camera.layers.isEnabled(1); this.sharp.value = main ? 1 : 0; this.shading = false; eye.setFromMatrixPosition(camera.matrixWorld); frustum.setFromProjectionMatrix(this.matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     if (!this.light) this.group.parent.parent.traverse((o) => { if (o.isDirectionalLight) this.light ??= o; }); const aim = this.light.target.position; sun.copy(this.light.position).sub(aim).normalize();
     const drawn = [...this.hug, ...this.flat, ...this.tubes].filter(Boolean); for (const m of drawn) m.userData.n = 0;
     // A reflection makes do with much less.

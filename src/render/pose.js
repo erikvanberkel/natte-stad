@@ -9,11 +9,11 @@ const TAU = Math.PI * 2; const { sin, cos, sqrt, abs, min, max, PI } = Math;
 export const HX = 0; export const HY = 1; export const HZ = 2; export const HP = 3; export const HW = 4; export const HR = 5; // hips: shift, then pitch, yaw, roll
 export const SP = 6; export const SW = 7; export const SR = 8; export const CP = 9; export const CW = 10; export const CR = 11; // waist and chest, on top of what is below
 export const NP = 12; export const NW = 13; export const NR = 14; // head, as seen from the ground
-export const ARM_AT = 15; export const FLEX = 0; export const WIDE = 1; export const BEND = 2; export const TWIST = 3; export const SHRUG = 4; // an arm that hangs or swings
+const ARM_AT = 15; export const FLEX = 0; export const WIDE = 1; export const BEND = 2; export const TWIST = 3; export const SHRUG = 4; // an arm that hangs or swings
 export const IK = 5; export const TX = 6; export const TY = 7; export const TZ = 8; export const PX = 9; export const PY = 10; export const PZ = 11; // a hand that goes somewhere, and where the elbow points
 export const HOLD = 12; export const DX = 13; export const DY = 14; export const DZ = 15; export const AX = 16; export const AY = 17; export const AZ = 18; // how the hand is turned: along the fingers, towards the index finger
 export const CURL = 19; export const PINCH = 20; const ARM_SIZE = 21;
-export const LEG_AT = ARM_AT + ARM_SIZE * 2; export const LX = 0; export const LY = 1; export const LZ = 2; export const LP = 3; export const LW = 4; export const LB = 5; export const LK = 6; const LEG_SIZE = 7; // ankle, pitch and yaw of the foot, bend of the toes, knee outwards
+const LEG_AT = ARM_AT + ARM_SIZE * 2; export const LX = 0; export const LY = 1; export const LZ = 2; export const LP = 3; export const LW = 4; export const LB = 5; export const LK = 6; const LEG_SIZE = 7; // ankle, pitch and yaw of the foot, bend of the toes, knee outwards
 export const SIZE = LEG_AT + LEG_SIZE * 2;
 export const arm = (side, k) => ARM_AT + side * ARM_SIZE + k; export const leg = (side, k) => LEG_AT + side * LEG_SIZE + k;
 
@@ -68,14 +68,16 @@ function reachTo(q, p, upper, lower, tx, ty, tz, px, py, pz, a, b) {
 }
 function place(q, p, b, from) { const i = b * 3; const j = from * 3; turned(V, q, from * 4, REST[i] - REST[j], REST[i + 1] - REST[j + 1], REST[i + 2] - REST[j + 2]); p[i] = p[j] + V[0]; p[i + 1] = p[j + 1] + V[1]; p[i + 2] = p[j + 2] + V[2]; }
 
-// t: a posture. q, p: turns and places of all bones, filled in here.
-export function solve(t, q, p) {
+// How far something beside the hips has sunk into the clothes; room is half their width at 0.88 m. They widen downwards.
+function sunk(p, x, y, z, room) { const wide = room * (1 + 0.6 * (0.88 - y)); return (wide + 0.03) * (1 - min(1, abs(z - p[2] + 0.01) / (0.7 * wide + 0.02)) ** 2.3) ** 0.435 - x; }
+// t: a posture. q, p: turns and places of all bones, filled in here. room: how much of it the clothes round the hips take, 0 when they do not hang.
+export function solve(t, q, p, room = 0) {
   p[0] = REST[0] + t[HX]; p[1] = REST[1] + t[HY]; p[2] = REST[2] + t[HZ];
   euler(q, HIPS * 4, t[HP], t[HW], t[HR]); euler(T4, 0, t[SP], t[SW], t[SR]); mul(q, SPINE * 4, q, HIPS * 4, T4, 0); euler(T4, 0, t[CP], t[CW], t[CR]); mul(q, CHEST * 4, q, SPINE * 4, T4, 0);
   euler(q, HEAD * 4, t[NP], t[NW], t[NR]); middle(q, NECK * 4, q, CHEST * 4, q, HEAD * 4, 0.5);
   place(q, p, SPINE, HIPS); place(q, p, CHEST, SPINE); place(q, p, NECK, CHEST); place(q, p, HEAD, NECK);
-  for (let s = 0; s < 2; s++) {
-    const m = s ? -1 : 1; const o = s * ARMS; const at = ARM_AT + s * ARM_SIZE; const f = t[at + FLEX]; const w = t[at + WIDE]; const e = t[at + BEND];
+  for (let s = 0, out = 0; s < 2; s++) {
+    const m = s ? -1 : 1; const o = s * ARMS; const at = ARM_AT + s * ARM_SIZE; const f = t[at + FLEX]; const w = t[at + WIDE] + out; const e = t[at + BEND];
     // The way the upper arm would hang from the chest by itself.
     const cw = cos(w); turned(A, q, CHEST * 4, m * sin(w), -cw * cos(f), cw * sin(f)); const ux = A[0]; const uy = A[1]; const uz = A[2];
     const tw = t[at + TWIST] * m; turned(A, q, CHEST * 4, -cos(tw), 0, -sin(tw)); // a positive twist brings the forearm in front of the body
@@ -94,6 +96,8 @@ export function solve(t, q, p) {
     let cx = hy * lz - hz * ly; let cy = hz * lx - hx * lz; let cz = hx * ly - hy * lx; const hold = t[at + HOLD];
     if (hold > 0.001) { A[0] = lerp(lx, t[at + DX], hold); A[1] = lerp(ly, t[at + DY], hold); A[2] = lerp(lz, t[at + DZ], hold); unit(A); lx = A[0]; ly = A[1]; lz = A[2]; A[0] = lerp(cx, t[at + AX], hold); A[1] = lerp(cy, t[at + AY], hold); A[2] = lerp(cz, t[at + AZ], hold); const g = A[0] * lx + A[1] * ly + A[2] * lz; A[0] -= g * lx; A[1] -= g * ly; A[2] -= g * lz; unit(A); cx = A[0]; cy = A[1]; cz = A[2]; }
     point(q, HAND + o, lx, ly, lz, cx, cy, cz); place(q, p, FORE + o, ARM + o); place(q, p, HAND + o, FORE + o);
+    // A hand that hangs inside a wide coat: the same arm once more, further out.
+    if (room && !out && ik < 1) { const h = (HAND + o) * 3; out = clamp(1.7 * (1 - ik) * sunk(p, m * (p[h] + lx * 0.09 - p[0]), p[h + 1] + ly * 0.09, p[h + 2] + lz * 0.09, room), 0, 0.35); if (out > 0) { s--; continue; } } out = 0;
     const c = t[at + CURL]; const g = HAND_AXES.across; const d = HAND_AXES.down; axis(T4, 0, -g[0], -g[1] * m, -g[2] * m, c * 1.35); mul(q, (FING + o) * 4, q, (HAND + o) * 4, T4, 0); axis(T4, 0, -g[0], -g[1] * m, -g[2] * m, c * 1.5); mul(q, (TIPS + o) * 4, q, (FING + o) * 4, T4, 0);
     axis(T4, 0, d[0] * m * m, d[1] * m, d[2] * m, -t[at + PINCH] * 0.9); mul(q, (THUMB + o) * 4, q, (HAND + o) * 4, T4, 0); place(q, p, FING + o, HAND + o); place(q, p, TIPS + o, FING + o); place(q, p, THUMB + o, HAND + o);
   }
@@ -160,8 +164,8 @@ export function walk(t, v, phase, k, s) {
   set(NP, lerp(0.05, 0.04, run) - 0.012 * cos(2 * w)); set(NW, lerp(0.02, 0.03, run) * cos(w - 0.4)); set(NR, 0.012 * sin(w));
   for (let q = 0; q < 2; q++) {
     const m = q ? -1 : 1; const at = arm(q, 0); const a = w + (q ? PI : 0) + PI; // each arm goes with the other leg
-    const swing = cos(a - 0.22); const late = cos(a - 0.62);
-    set(at + FLEX, lerp(0.02 + 0.3 * power * s.arms * swing, -0.12 + (0.55 + 0.25 * fast) * swing, run)); set(at + WIDE, lerp(s.wide - 0.02, 0.2, run) + 0.02 * abs(swing)); set(at + BEND, lerp(0.24 + 0.22 * power * s.arms * (0.5 + 0.5 * late), 1.62 + 0.28 * late + 0.1 * fast, run)); set(at + TWIST, lerp(0.42, 0.62 + 0.1 * swing, run)); set(at + SHRUG, lerp(0, 0.06, run)); set(at + CURL, lerp(0.28, 0.62, run)); set(at + PINCH, lerp(0.2, 0.5, run));
+    const swing = cos(a - 0.22); const late = cos(a - 0.62); const behind = max(0, -swing); // a running arm stays clear of the coat
+    set(at + FLEX, lerp(0.02 + 0.3 * power * s.arms * swing, -0.12 + (0.55 + 0.25 * fast) * swing, run)); set(at + WIDE, lerp(s.wide - 0.02, 0.23 + 0.06 * behind, run) + 0.02 * abs(swing)); set(at + BEND, lerp(0.24 + 0.22 * power * s.arms * (0.5 + 0.5 * late), 1.62 + 0.28 * late + 0.1 * fast, run)); set(at + TWIST, lerp(0.42, 0.48 + 0.24 * swing - 0.12 * behind, run)); set(at + SHRUG, lerp(0, 0.06, run)); set(at + CURL, lerp(0.28, 0.62, run)); set(at + PINCH, lerp(0.2, 0.5, run));
     const l = leg(q, 0); step((phase + (q ? 0.5 : 0)) % 1, stride, duty, run, power);
     set(l + LX, m * lerp(0.068, 0.045, run) * s.feet); set(l + LY, STEP[1]); set(l + LZ, STEP[0] + lerp(-0.012, 0.02, run)); set(l + LP, STEP[2]); set(l + LB, STEP[3]); set(l + LW, lerp(0.13, 0.05, run)); set(l + LK, 0.02);
   }

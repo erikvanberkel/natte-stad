@@ -85,7 +85,8 @@ const LOOK = `
 
 const onto = (m, print, grain) => { const own = { uGrain: { value: grain }, uPrints: { value: print } }; m.userData.hook = (s) => {
   Object.assign(s.uniforms, own, { uNight: U.night, uWet: U.wet });
-  s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${VERTEX_HEAD}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${VERTEX_BODY}`);
+  s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${VERTEX_HEAD}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${VERTEX_BODY}`)
+    .replace('#include <project_vertex>', '#include <project_vertex>\n  if (vFinish.x > 11.5 && vFinish.x != 14.) gl_Position.z -= 8e-7 * gl_Position.w;'); // prints lie on something: a hair nearer, or the two flicker in the distance
   s.fragmentShader = s.fragmentShader
     .replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>\n${HEAD}
       // Cloth and leaves let light through; road signs throw headlights back at whoever drives behind them.

@@ -32,9 +32,11 @@ export const SIGNS = {
   town: { near: 60, far: 170, make(g, at) { for (const x of [-0.62, 0.62]) g.at(x, 0, -0.05, () => post(g, 2.2)); const blue = made(0x1b4f9c, K.PAINT, 0.35); const white = made(0xf1f0ea, K.PAINT, 0.35);
     // The skyline of the old town along the top: gables, the church and a tower block, in blue with a white edge.
     const roofs = [[0.8, 0.02], [0.8, 0.17], [0.62, 0.17], [0.62, 0.24], [0.42, 0.24], [0.42, 0.16], [0.36, 0.16], [0.27, 0.27], [0.18, 0.16], [0.1, 0.16], [0.06, 0.38], [0.02, 0.16], [-0.1, 0.16], [-0.1, 0.22], [-0.16, 0.22], [-0.16, 0.28], [-0.3, 0.28], [-0.3, 0.22], [-0.36, 0.22], [-0.36, 0.14], [-0.46, 0.25], [-0.56, 0.14], [-0.68, 0.24], [-0.8, 0.14]]; const wide = (e) => [[-0.8 - e, -0.42 - e], [0.8 + e, -0.42 - e], ...roofs.map(([x, y]) => [x + Math.sign(x) * (Math.abs(x) > 0.75 ? e : 0), y + e])];
-    g.at(0, 1.75, 0, () => { g.plate(wide(0.03), -0.012, -0.002, white, { back: BACK }); g.plate(wide(0), -0.002, 0.002, blue); g.print(0, -0.18, 0.0035, 1.5, 0.393, at.town, made(0x1b4f9c, K.SIGN, 0.35)); }); } },
+    g.at(0, 1.75, 0, () => { g.plate(wide(0.03), -0.012, -0.002, white, { back: BACK }); const e = g.fine ? 0.002 : 0.02; g.plate(wide(0), -0.002, e, blue); g.print(0, -0.18, e + 0.0015, 1.5, 0.393, at.town, made(0x1b4f9c, K.SIGN, 0.35)); }); } },
 };
 const KIND = {}; for (const [shape, names] of Object.entries(SHAPES)) for (const n of names) KIND[n] = [n === 'give' ? 'give' : shape === 'point' ? 'warn' : shape, shape === 'disc' ? 'noentry' : shape === 'square' ? 'zebra' : n === 'give' ? 'give' : 'tram'];
+// Where the front of a house is bare: how high, and from how far from its corner. Shops have none: a board, awnings, bay windows and glass leave no room for the name of the street.
+const BARE = { brick: [4.15, 0.9], canal: [4.6, 1.5] };
 
 export function trafficSigns(city, put, fix, room) {
   const rng = makeRng(5150);
@@ -74,21 +76,23 @@ export function trafficSigns(city, put, fix, room) {
 
   // ---- names of streets ----
   const plates = (o, y, yaw, print) => { for (const t of [0, PI]) fix(o, 'name', Math.sin(yaw - o.yaw + t) * 0.034, y, Math.cos(yaw - o.yaw + t) * 0.034, yaw - o.yaw + t, { print: ['name:Regenboulevard', `name:${print}`] }); };
-  const wall = (p, nx, nz) => {
+  // The front straight ahead of a spot on the kerb, and how far along it the nearest corner is.
+  const wall = (houses, p, nx, nz) => {
     let best = null;
-    for (const b of city.buildings) { if (Math.abs(b.x - p.x) > 45 || Math.abs(b.z - p.z) > 45) continue; for (let i = 0; i < b.poly.length; i++) {
+    for (const b of houses) { if (Math.abs(b.x - p.x) > 45 || Math.abs(b.z - p.z) > 45) continue; for (let i = 0; i < b.poly.length; i++) {
       const a = b.poly[i]; const c = b.poly[(i + 1) % b.poly.length]; const ex = c[0] - a[0]; const ez = c[1] - a[1]; const den = nx * ez - nz * ex; if (Math.abs(den) < 1e-6) continue;
       const t = ((a[0] - p.x) * ez - (a[1] - p.z) * ex) / den; const l = Math.hypot(ex, ez); const u = (((a[0] - p.x) * nz - (a[1] - p.z) * nx) / den) * l;
-      if (t > 1 && t < 8 && u > 0.62 && u < l - 0.62 && (!best || t < best.t)) best = { t, b, x: p.x + nx * t, z: p.z + nz * t, ex: ex / l, ez: ez / l };
+      if (t > 0 && t < 8 && u >= 0 && u <= l && (!best || t < best.t)) best = { t, b, u: Math.min(u, l - u), x: p.x + nx * t, z: p.z + nz * t, ex: ex / l, ez: ez / l };
     } } return best;
   };
   for (const n of city.nodes) {
     if (n.legs.length < 3) continue; const legs = n.legs.map((e) => { const k = e.a === n ? 0 : 1; const d = e.dir[k]; return { e, k, a: Math.atan2(d.x, d.z) }; }).sort((p, q) => p.a - q.a);
+    const houses = city.buildings.filter((b) => b.y < 1 && Math.abs(b.x - n.x) < 80 && Math.abs(b.z - n.z) < 80);
     legs.forEach(({ e, k }, i) => {
       if (e.street.kind === 'track') return; const old = OLD.has(blockAt(city, n.x + Math.sin(legs[i].a + 0.8) * (n.r + 12), n.z + Math.cos(legs[i].a + 0.8) * (n.r + 12))?.kind); let done = false;
-      for (const side of [1, -1]) for (let d = e.cut[k] + e.street.walk * 0.6; d < e.cut[k] + 12 && old && !done; d += 0.8) {
-        const p = e.path.at(k ? e.len - d : d, side * e.half); const w = wall(p, -p.dz * side, p.dx * side); if (!w || w.b.style === 'glass') continue; const out = Math.atan2(p.dz * side, -p.dx * side); const y = w.b.shop ? 5.02 : 3.72;
-        put('name', w.x + Math.sin(out) * 0.03, y, w.z + Math.cos(out) * 0.03, Math.atan2(w.ez, -w.ex) + (Math.cos(Math.atan2(w.ez, -w.ex) - out) < 0 ? PI : 0), { loose: false, print: ['name:Regenboulevard', `name:${e.street.name}`] });
+      for (const side of [1, -1]) for (let d = e.cut[k] + e.street.walk * 0.6; d < e.cut[k] + 12 && old && !done; d += 0.4) {
+        const p = e.path.at(k ? e.len - d : d, side * e.half); const w = wall(houses, p, -p.dz * side, p.dx * side); const bare = w && !w.b.shop && BARE[w.b.style]; if (!bare || w.u < bare[1] || w.u > 5) continue; const out = Math.atan2(p.dz * side, -p.dx * side);
+        put('name', w.x + Math.sin(out) * 0.03, bare[0], w.z + Math.cos(out) * 0.03, Math.atan2(w.ez, -w.ex) + (Math.cos(Math.atan2(w.ez, -w.ex) - out) < 0 ? PI : 0), { loose: false, scale: 0.72, print: ['name:Regenboulevard', `name:${e.street.name}`] });
         done = true;
       }
       if (done || i % 2) return; const other = legs.map((l) => l.e.street).find((s) => s !== e.street && s.kind !== 'track'); const o = stand(e, k, e.cut[k] + 5.4, true, [], { pole: 'high' }); if (!o) return;

@@ -64,7 +64,7 @@ const POSTERS = [
     text(x, 'nu 2 voor 1, u verliest er toch een', w / 2, h * 0.93, w * 0.062, { max: w * 0.9, weight: 400 });
   },
   (x, w, h) => {
-    flood(x, '#e8c23a', w, h); text(x, 'DE VETTE', w / 2, h * 0.11, w * 0.2, { color: '#a32318', weight: 900, max: w * 0.9 }); text(x, 'MEEUW', w / 2, h * 0.23, w * 0.27, { color: '#a32318', weight: 900, max: w * 0.9 });
+    flood(x, '#e8c23a', w, h); text(x, 'DE VETTE', w / 2, h * 0.11, w * 0.2, { color: '#a32318', max: w * 0.9 }); text(x, 'MEEUW', w / 2, h * 0.23, w * 0.27, { color: '#a32318', max: w * 0.9 });
     for (const k of [-1, 0, 1]) {
       x.save(); x.translate(w / 2 + k * w * 0.24, h * 0.52); x.rotate(k * 0.25); x.fillStyle = '#8a4a18'; x.beginPath(); x.roundRect(-w * 0.075, -h * 0.14, w * 0.15, h * 0.28, w * 0.07); x.fill(); x.fillStyle = 'rgba(255,220,150,.35)';
       for (let i = 0; i < 40; i++) x.fillRect(-w * 0.06 + ((i * 37) % 100) / 100 * w * 0.12, -h * 0.12 + ((i * 53) % 100) / 100 * h * 0.24, 3, 3); x.restore();
@@ -78,23 +78,23 @@ const POSTERS = [
   },
   (x, w, h) => {
     flood(x, '#efe7d6', w, h); x.fillStyle = '#7a2436'; x.fillRect(0, h * 0.58, w, h * 0.45); tram(x, '#1f6f6b', '#efe7d6', w / 2, h * 0.37, w * 0.62);
-    text(x, 'De Laatste Tram', w / 2, h * 0.68, w * 0.14, { font: SERIF, max: w * 0.9 }); text(x, 'een musical in elf vertragingen', w / 2, h * 0.77, w * 0.066, { font: SERIF, weight: 400, max: w * 0.88 });
-    text(x, 'THEATER DE REGENPIJP', w / 2, h * 0.9, w * 0.07, { max: w * 0.88 }); text(x, '"Ik zat droog", een bezoeker', w / 2, h * 0.07, w * 0.07, { color: '#7a2436', font: SERIF, weight: 400 });
+    text(x, 'De Laatste Tram', w / 2, h * 0.68, w * 0.14, { font: SERIF, max: w * 0.9 }); text(x, 'een musical in elf vertragingen', w / 2, h * 0.77, w * 0.066, { font: SERIF, max: w * 0.88 });
+    text(x, 'THEATER DE REGENPIJP', w / 2, h * 0.9, w * 0.07, { max: w * 0.88 }); text(x, '"Ik zat droog", een bezoeker', w / 2, h * 0.07, w * 0.07, { color: '#7a2436', font: SERIF });
   },
   (x, w, h) => {
     flood(x, '#d9e2df', w, h); x.fillStyle = '#e0702a'; x.beginPath(); x.arc(w * 0.5, h * 0.4, w * 0.32, 0, TAU); x.fill(); for (let k = 0; k < 7; k++) line(x, '#d9e2df', 6, [[0, h * (0.36 + k * 0.035)], [w, h * (0.3 + k * 0.035)]]);
-    text(x, 'MARATHON', w / 2, h * 0.67, w * 0.17, { color: '#1b3a4a', weight: 900, max: w * 0.9 }); text(x, 'NATTE STAD', w / 2, h * 0.76, w * 0.12, { color: '#1b3a4a', max: w * 0.9 });
+    text(x, 'MARATHON', w / 2, h * 0.67, w * 0.17, { color: '#1b3a4a', max: w * 0.9 }); text(x, 'NATTE STAD', w / 2, h * 0.76, w * 0.12, { color: '#1b3a4a', max: w * 0.9 });
     text(x, '42 kilometer tegenwind', w / 2, h * 0.85, w * 0.075, { color: '#1b3a4a', weight: 400, max: w * 0.88 }); text(x, 'ook de terugweg', w / 2, h * 0.92, w * 0.06, { color: '#1b3a4a', weight: 400 });
   },
   (x, w, h) => {
     flood(x, '#2c4a3a', w, h); circle(x, '#f3ead2', w / 2, h * 0.42, w * 0.3); circle(x, '#5a3420', w / 2, h * 0.42, w * 0.235); x.strokeStyle = '#d9b98a'; x.lineWidth = w * 0.03; x.beginPath();
     x.arc(w * 0.47, h * 0.42, w * 0.12, 0.4, 4.4); x.stroke(); text(x, 'Koffie Verkeerd', w / 2, h * 0.11, w * 0.13, { font: HAND, max: w * 0.92, color: '#f3ead2' });
-    text(x, 'Al dertig jaar', w / 2, h * 0.76, w * 0.1, { font: SERIF, color: '#f3ead2', max: w * 0.9 }); text(x, 'niet wat u besteld had.', w / 2, h * 0.85, w * 0.075, { font: SERIF, weight: 400, color: '#f3ead2', max: w * 0.9 });
+    text(x, 'Al dertig jaar', w / 2, h * 0.76, w * 0.1, { font: SERIF, color: '#f3ead2', max: w * 0.9 }); text(x, 'niet wat u besteld had.', w / 2, h * 0.85, w * 0.075, { font: SERIF, color: '#f3ead2', max: w * 0.9 });
   },
 ];
 const BILLS = [['LEKKAGE', 'live in De Regenpijp', '#d23b2a', '#f3ead2'], ['VLOOIENMARKT', 'zondag, als het droog is', '#f0b323', '#17181a'], ['GEZOCHT: KAT', 'luistert niet', '#f1f0ea', '#17181a'], ['OPEN DAG', 'Brandweer Natte Stad', '#1b4f9c', '#f1f0ea'], ['SJOUWERSBAL', 'Loods 12, 21 uur', '#17181a', '#ff4fa0'], ['REDT DE KRAAN', 'teken nu', '#2f7d5a', '#f1f0ea']];
 const CHALKED = [['Vandaag', 'Erwtensoep 7,50', 'Met roggebrood', 'Zonder regen +2'], ['Terras', 'open bij droog', 'Koffie 3,-', 'Appeltaart 4,-'], ['Happy hour', 'van 5 tot nat', 'Bitterballen', '8 voor 6,-']];
-const CARDS = ['Oude 14,95', 'Jong 9,95', 'Haring 3,-', 'Paling 8,-', 'Tulpen 5,-', 'Rozen 7,50', 'Appels 1,99', 'Aardbei 2,-'];
+const CARDS = ['Oude 14,95', 'Jong 9,95', 'Komijn 12,50', 'Haring 3,-', 'Zalm 24,-', 'Paling 8,-', 'Garnalen 6,95', 'Tulpen 5,-', 'Zonnebloem 1,25', 'Rozen 7,50', 'Elstar 1,99', 'Perziken 2,75', 'Granny 1,79', 'Abrikozen 3,-', 'Bananen 1,49', 'Tarwe 2,60', 'Volkoren 2,75', 'Rogge 2,40', 'Bolletjes 0,45'];
 // Where signposts point to, by name, and where that is.
 export const PLACES = [['Centraal', 40, -330], ['Markthal', 101, -246], ['Kop', 80, 104], ['Haven', -262, 97], ['Stadion', 300, 330], ['Sterplein', 216, -238], ['Park', -300, -260], ['Kabelbrug', 40, 0]];
 const STOPS = ['Centraal', 'Markthal', 'Natte Kade', 'Nieuwe Kop', 'Rondeel', 'Stadion'];
@@ -127,15 +127,15 @@ export class Prints extends Sheet {
     }); });
     POSTERS.forEach((f, i) => this.put(`ad:${i}`, 254, 372, (w, h) => f(x, w, h)));
     BILLS.forEach(([a, b, back, ink], i) => this.put(`bill:${i}`, 130, 182, (w, h) => {
-      flood(x, back, w, h); text(x, a, w / 2, h * 0.24, 34, { color: ink, weight: 900, max: w - 14 }); text(x, b, w / 2, h * 0.86, 16, { color: ink, max: w - 14, weight: 400 }); x.globalAlpha = 0.85;
+      flood(x, back, w, h); text(x, a, w / 2, h * 0.24, 34, { color: ink, max: w - 14 }); text(x, b, w / 2, h * 0.86, 16, { color: ink, max: w - 14, weight: 400 }); x.globalAlpha = 0.85;
       if (i === 2) { circle(x, ink, w / 2, h * 0.56, 26); shape(x, ink, [[w / 2 - 25, h * 0.52], [w / 2 - 22, h * 0.34], [w / 2 - 6, h * 0.46]]); shape(x, ink, [[w / 2 + 25, h * 0.52], [w / 2 + 22, h * 0.34], [w / 2 + 6, h * 0.46]]); } else if (i % 2) umbrella(x, ink, w / 2, h * 0.58, 74);
       else gull(x, ink, w / 2, h * 0.58, 92); x.globalAlpha = 1;
     }));
     CHALKED.forEach((l, i) => this.put(`chalk:${i}`, 150, 220, (w, h) => {
       flood(x, '#1b201e', w, h); x.fillStyle = 'rgba(255,255,255,.05)'; for (let k = 0; k < 24; k++) x.fillRect(rng.range(0, w), rng.range(0, h), rng.range(10, 60), rng.range(2, 9));
-      l.forEach((t, k) => text(x, t, w / 2, h * (0.17 + k * 0.22), k ? 23 : 34, { font: CHALK, weight: k ? 400 : 700, color: k ? '#d9d6cb' : ['#e8b84a', '#8fc7b0', '#e39a8a'][i], max: w - 16 }));
+      l.forEach((t, k) => text(x, t, w / 2, h * (0.17 + k * 0.22), k ? 23 : 34, { font: CHALK, weight: 400, color: k ? '#d9d6cb' : ['#e8b84a', '#8fc7b0', '#e39a8a'][i], max: w - 16 }));
     }));
-    CARDS.forEach((t, i) => this.put(`card:${i}`, 92, 56, (w, h) => { flood(x, i % 3 === 1 ? '#f3df8c' : '#f4f1e6', w, h); const [a, b] = t.split(' '); text(x, a, w / 2, h * 0.27, 19, { color: '#22262a', font: CHALK, max: w - 10 }); text(x, b, w / 2, h * 0.7, 27, { color: RED, font: CHALK, max: w - 10 }); }));
+    CARDS.forEach((t, i) => { const [a, b] = t.split(' '); this.put(`card:${a}`, 92, 56, (w, h) => { flood(x, i % 3 === 1 ? '#f3df8c' : '#f4f1e6', w, h); text(x, a, w / 2, h * 0.27, 19, { color: '#22262a', font: CHALK, weight: 400, max: w - 10 }); text(x, b, w / 2, h * 0.7, 27, { color: RED, font: CHALK, weight: 400, max: w - 10 }); }); });
     // At the tram stop: flag, timetable, and what the display promises.
     STOPS.forEach((n, i) => this.put(`stop:${i}`, 300, 90, (w, h) => {
       flood(x, '#1f6f6b', w, h); tram(x, WHITE, '#1f6f6b', 40, h * 0.52, 62); text(x, n, 82, h * 0.36, 40, { align: 'left', max: w - 92 }); x.fillStyle = YELLOW; x.beginPath(); x.roundRect(82, h * 0.62, 34, 26, 5); x.fill();
@@ -152,7 +152,7 @@ export class Prints extends Sheet {
     });
     // Small things that get stuck on posts and cabinets, and what is sprayed over them.
     const S = [(w) => { circle(x, '#e5532d', w / 2, w / 2, w * 0.47); umbrella(x, WHITE, w / 2, w * 0.55, w * 0.7); },
-      (w) => { x.fillStyle = '#f1f0ea'; x.fillRect(4, w * 0.25, w - 8, w * 0.5); text(x, 'NAT!', w / 2, w / 2, w * 0.36, { color: BLACK, weight: 900 }); },
+      (w) => { x.fillStyle = '#f1f0ea'; x.fillRect(4, w * 0.25, w - 8, w * 0.5); text(x, 'NAT!', w / 2, w / 2, w * 0.36, { color: BLACK }); },
       (w) => { circle(x, '#1b4f9c', w / 2, w / 2, w * 0.47); gull(x, WHITE, w / 2, w * 0.55, w * 0.7); },
       (w) => { shape(x, YELLOW, [[w / 2, 3], [w - 3, w - 6], [3, w - 6]]); shape(x, BLACK, [[w * 0.55, w * 0.32], [w * 0.36, w * 0.66], [w * 0.5, w * 0.64], [w * 0.43, w * 0.88], [w * 0.66, w * 0.54], [w * 0.52, w * 0.56]]); },
       (w) => { x.fillStyle = '#17181a'; x.beginPath(); x.roundRect(3, w * 0.2, w - 6, w * 0.6, 8); x.fill(); text(x, 'LEKKAGE', w / 2, w / 2, w * 0.24, { color: '#ff4fa0', max: w - 14 }); },

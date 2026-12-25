@@ -1,6 +1,6 @@
 // Street furniture: benches, bins, bollards, bicycle hoops, cafe terraces, market stalls and garden sheds.
 import { K } from './finish.js';
-import { made, own, bend, rounded } from './smith.js';
+import { made, own, bend } from './smith.js';
 import { makeRng } from '../core/util.js';
 
 const PI = Math.PI; const IRON = made(0x2a3532, K.PAINT, 0.45); const OAK = made(0x846a51, K.WOOD, 0.66); const GREY = made(0x97897a, K.WOOD, 0.8); const STEEL = made(0xb4babc, K.ZINC, 0.34, 0.85); const DARK = made(0x1a1c1e, K.PLASTIC, 0.55); const ANTHRACITE = made(0x3b4347, K.PAINT, 0.42);
@@ -8,21 +8,6 @@ const PRINT = made(0xffffff, K.PRINT, 0.5); const BLACK = made(0x101112, K.PLAST
 const along = (n, w, f) => { for (let k = 0; k < n; k++) f(-w / 2 + (k * w) / (n - 1), k); };
 // A slat with round edges from x0 to x1, its middle at y, z, leaning back by a.
 const slat = (g, y, z, w, t, l, s, a = 0) => g.at(0, y, z, () => g.board(0, -t / 2, 0, l, t, w, s, 0.007), 0, a);
-// Things for sale and to drink, in heaps.
-const APPLES = [0xb02a1c, 0xc4502a, 0x8aa32c, 0xd89a2a]; const FLOWERS = [0xd8365a, 0xe8b02a, 0xe86a28, 0xb64ac0, 0xf0e8dc, 0xd02a2a];
-function crate(g, x, y, z, w, h, d, s = GREY) {
-  if (!g.fine) { g.board(x, y, z, w, h * 0.7, d, s); return; } for (const k of [-1, 1]) { for (const j of [0.05, 0.56]) { g.board(x, y + h * j, z + k * (d / 2 - 0.006), w, h * 0.38, 0.011, s, 0.002); g.board(x + k * (w / 2 - 0.006), y + h * j, z, 0.011, h * 0.38, d - 0.02, s, 0.002); } for (const i of [-1, 1]) g.board(x + k * (w / 2 - 0.02), y, z + i * (d / 2 - 0.02), 0.02, h, 0.02, s, 0.002, 0.5); } g.board(x, y, z, w - 0.02, 0.012, d - 0.02, s, 0, 0.45);
-}
-// Fruit lies in rows, a few on top of the others.
-function fruit(g, x, y, z, w, d, r, color) {
-  const deep = made(shade(color, 0.7), K.PLASTIC, 0.5); if (!g.fine) { g.board(x, y, z, w, r * 2, d, made(color, K.PLASTIC, 0.5)); return; } g.board(x, y, z, w, r * 0.9, d, deep, 0, 0.4); const nx = Math.floor(w / (r * 2)); const nz = Math.floor(d / (r * 2));
-  const one = (a, b, h) => g.ball(a, h, b, r * rng.range(0.93, 1.05), made(shade(color, rng.chance(0.2) ? 1.3 : rng.range(0.8, 1.1)), K.PLASTIC, 0.35), { seg: 7, rows: 3, from: -0.35, ao: h > y + r * 1.4 ? 1 : 0.75 });
-  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) one(x - w / 2 + (i + 0.5) * (w / nx) + rng.range(-1, 1) * r * 0.15, z - d / 2 + (j + 0.5) * (d / nz) + rng.range(-1, 1) * r * 0.15, y + r * rng.range(0.95, 1.15)); for (let k = 0; k < (nx * nz) / 4; k++) one(x + rng.range(-0.36, 0.36) * w, z + rng.range(-0.34, 0.34) * d, y + r * 2.5);
-}
-const shade = (c, f) => [16, 8, 0].reduce((s, b) => s | (Math.min(255, Math.round(((c >> b) & 255) * f)) << b), 0);
-// A bunch of flowers: stems, leaves, and small round heads of petals.
-function bunch(g, x, y, z, r, h, color) { if (!g.fine) { g.ball(x, y + h * 0.8, z, r, made(color, K.LEAF, 0.6), { seg: 6, rows: 4 }); return; } g.leaves(x, y + h * 0.45, z, r * 0.8, h * 0.3, r * 0.8, 14, 0.12, [0x3a5c2a, 0x4c7034], rng); for (let k = 0; k < 13; k++) { const a = k * 2.4; const q = r * Math.sqrt((k + 0.4) / 13); const b = y + h * (0.95 - 0.25 * (q / r) ** 2) + rng.range(-0.015, 0.015); g.ball(x + Math.cos(a) * q, b, z + Math.sin(a) * q, 0.032, made(shade(color, rng.range(0.85, 1.2)), K.LEAF, 0.6), { seg: 7, rows: 3, sy: 0.75, from: -0.6 }); } }
-function price(g, at, i, x, y, z) { if (g.fine) g.at(x, y, z, () => { g.board(0, -0.04, -0.004, 0.012, 0.1, 0.006, GREY); g.plate(rounded(0.13, 0.082, 0.006, 1), -0.002, 0, made(0xf2efe4, K.PLASTIC, 0.6)); g.print(0, 0, 0.0008, 0.128, 0.078, at[`card:${i}`], PRINT); }, 0, -0.25); }
 
 export const FURNITURE = {
   // Two cast legs with a scroll, slats of varnished wood, and an iron arm at either end.
@@ -68,13 +53,14 @@ export const FURNITURE = {
   steel: { near: 34, far: 110, make(g) {
     const s = made(0x596065, K.PAINT, 0.42, 0.2); g.turn(0, 0, 0, [[0.09, 0], [0.09, 0.012], [0.062, 0.016]], STEEL, { seg: 16 });
     g.turn(0, 0, 0, [[0.057, 0.01], [0.057, 0.86], [0.05, 0.885], [0.03, 0.897], [0.001, 0.9]], s, { seg: 18, ao: (h) => 0.6 + Math.min(0.4, h * 1.6) });
-    g.turn(0, 0, 0, [[0.0585, 0.68], [0.0585, 0.78]], made(0xe8e6de, K.PAINT, 0.3), { seg: 18, cap: false });
+    const e = g.fine ? 0.0585 : 0.064; g.turn(0, 0, 0, [[e, 0.68], [e, 0.78]], made(0xe8e6de, K.PAINT, 0.3), { seg: 18, cap: false });
   } },
   mooring: { near: 40, far: 130, make(g) {
-    const s = made(0x34383a, K.CAST, 0.6);
+    const s = made(0x34383a, K.CAST, 0.6); const r = made(0xa89468, K.WICKER, 0.9);
     g.turn(0, 0, 0, [[0.24, 0], [0.24, 0.03], [0.17, 0.05], [0.13, 0.1], [0.12, 0.3], [0.14, 0.38], [0.2, 0.42], [0.215, 0.46], [0.19, 0.51], [0.1, 0.545], [0.001, 0.555]], s, { seg: 22, ao: (h) => 0.55 + Math.min(0.45, h * 2) });
-    if (g.fine) {
-      for (let k = 0; k < 6; k++) { const a = (k / 6) * 2 * PI + 0.3; g.turn(Math.sin(a) * 0.205, 0.03, Math.cos(a) * 0.205, [[0.022, 0], [0.02, 0.018]], s, { seg: 6, flat: true }); } const r = made(0xa89468, K.WICKER, 0.9);
+    if (!g.fine) g.turn(0, 0, 0, [[0.13, 0.14], [0.163, 0.15], [0.163, 0.25], [0.13, 0.26]], r, { seg: 20 });
+    else {
+      for (let k = 0; k < 6; k++) { const a = (k / 6) * 2 * PI + 0.3; g.turn(Math.sin(a) * 0.205, 0.03, Math.cos(a) * 0.205, [[0.022, 0], [0.02, 0.018]], s, { seg: 6, flat: true }); }
       for (let l = 0; l < 3; l++) g.pipe(Array.from({ length: 19 }, (_, k) => [Math.sin((k / 18) * 2 * PI) * 0.145, 0.15 + l * 0.034 + k * 0.0018, Math.cos((k / 18) * 2 * PI) * 0.145]), 0.018, r, { seg: 6, caps: false });
       g.pipe(bend([[0.145, 0.16, 0], [0.28, 0.05, 0.12], [0.36, 0.02, 0.4], [0.2, 0.018, 0.62]], 0.12, 4), 0.018, r, { seg: 6 });
     }
@@ -101,7 +87,7 @@ export const FURNITURE = {
   // Woven seat and back on a frame of bent cane.
   chair: { near: 30, far: 75, make(g) {
     g.lit = 0.12; const w = own(made(0xffffff, K.WICKER, 0.75)); const c = made(0x8a5f34, K.WOOD, 0.45);
-    g.sheet((u, v) => { const x = (u - 0.5) * (0.44 - 0.05 * (1 - v)); return [x, 0.455 - 0.018 * Math.sin(u * PI) * Math.sin(v * PI) + 0.012 * v, 0.2 - v * 0.42]; }, 6, 6, w, { thick: 0.018, uv: (u, v) => [u * 0.44, v * 0.42] });
+    g.sheet((u, v) => { const x = (u - 0.5) * (0.42 - 0.06 * v); return [x, 0.455 - 0.018 * Math.sin(u * PI) * Math.sin(v * PI) + 0.012 * v, 0.2 - v * 0.41]; }, 6, 6, w, { thick: 0.018, uv: (u, v) => [u * 0.44, v * 0.42] });
     g.sheet((u, v) => { const a = (u - 0.5) * 2.5; const r = 0.235 + 0.02 * v; return [Math.sin(a) * r, 0.5 + v * (0.36 - 0.08 * (2 * u - 1) ** 2), -0.02 - Math.cos(a) * r - 0.07 * v]; }, 10, 5, w, { thick: 0.014, uv: (u, v) => [u * 0.6, v * 0.36] });
     const back = Array.from({ length: 13 }, (_, k) => { const u = k / 12; const a = (u - 0.5) * 2.5; return [Math.sin(a) * 0.256, 0.86 - 0.08 * (2 * u - 1) ** 2, -0.09 - Math.cos(a) * 0.256]; });
     g.pipe([[-0.215, 0, 0.17], [-0.215, 0.44, 0.17], ...back.slice(1, -1), [0.215, 0.44, 0.17], [0.215, 0, 0.17]].map((p, i, all) => (i === 1 ? [-0.235, 0.62, 0.1] : i === all.length - 2 ? [0.235, 0.62, 0.1] : p)), 0.014, c, { seg: 7 });
@@ -109,16 +95,16 @@ export const FURNITURE = {
   } },
   // A square parasol: four sagging planes on ribs with a scalloped edge, on a pole in a heavy foot.
   parasol: { near: 40, far: 130, make(g) {
-    const cloth = own(made(0xffffff, K.CLOTH, 0.85)); const pole = made(0x8a6238, K.WOOD, 0.5); const R = 1.45; const top = 2.72; const low = 2.16; g.board(0, 0, 0, 0.5, 0.07, 0.5, made(0x8f8d86, K.STONE, 0.9), 0.012);
+    const cloth = own(made(0xffffff, K.CLOTH, 0.85, 0, -0.12)); const pole = made(0x8a6238, K.WOOD, 0.5); const R = 1.45; const edge = (v) => 2.72 - 0.56 * v ** 0.9; /* the height of the cloth along its four seams */ g.board(0, 0, 0, 0.5, 0.07, 0.5, made(0x8f8d86, K.STONE, 0.9), 0.012);
     g.turn(0, 0, 0, [[0.045, 0.07], [0.045, 0.24], [0.03, 0.25]], DARK, { seg: 12 }); g.turn(0, 0, 0, [[0.024, 0.2], [0.024, 2.7]], pole, { seg: 12 });
     g.turn(0, 0, 0, [[0.03, 2.74], [0.02, 2.78], [0.012, 2.8], [0.02, 2.82], [0.001, 2.84]], pole, { seg: 10 });
     for (let k = 0; k < 4; k++) g.at(0, 0, 0, () => {
-      const p = (u, v) => { const x = (u * 2 - 1) * R * v; return [x, top - (top - low) * v ** 0.9 - 0.05 * Math.sin(v * PI) * (1 - (2 * u - 1) ** 2) - 0.03 * v * (1 - (2 * u - 1) ** 2), R * v]; };
-      g.sheet((u, v) => p(u, 0.02 + v * 0.98), 8, 6, cloth, { thick: 0.004, uv: (u, v) => [u * 2.9, v * 1.6], ao: 1, back: { ...cloth, glow: -0.4 } }); const n = 7;
-      g.sheet((u, v) => { const [x, y, z] = p(u, 1); return [x, y - v * (0.17 + 0.06 * Math.abs(Math.sin(u * n * PI)) ** 0.7), z + 0.012 * Math.sin(u * n * 2 * PI) * v]; }, g.fine ? n * 4 : 3, 1, cloth, { thick: 0.004, uv: (u, v) => [u * 2.9, 1.6 + v * 0.2] });
-      if (g.fine) { g.pipe([[0, 2.05, 0], [R * 0.52, 2.47, R * 0.52]], 0.009, pole, { seg: 5 }); g.pipe([[R * 0.6, 2.42, R * 0.6], [R * 0.6, 2.33, R * 0.6]], 0.012, DARK, { seg: 6 }); g.ball(R * 0.6, 2.3, R * 0.6, 0.034, made(0xffd29a, K.PLASTIC, 0.3, 0, -6), { seg: 8, rows: 6 }); }
+      const p = (u, v) => { const x = (u * 2 - 1) * R * v; return [x, edge(v) - 0.05 * Math.sin(v * PI) * (1 - (2 * u - 1) ** 2) - 0.03 * v * (1 - (2 * u - 1) ** 2), R * v]; };
+      g.sheet((u, v) => p(u, 0.02 + v * 0.98), 8, 6, { ...cloth, glow: -0.4 }, { thick: 0.004, uv: (u, v) => [u * 2.9, v * 1.6], ao: 1, back: cloth }); const n = 7; // the first side is the one below; the edge hangs from just above it, or light shines through between them
+      g.sheet((u, v) => { const [x, y, z] = p(u, 1); return [x, y + 0.006 - v * (0.17 + 0.06 * Math.abs(Math.sin(u * n * PI)) ** 0.7), z + 0.012 * Math.sin(u * n * 2 * PI) * v]; }, g.fine ? n * 4 : 3, 1, cloth, { thick: 0.004, uv: (u, v) => [u * 2.9, 1.6 + v * 0.2] });
+      if (g.fine) { g.pipe([[0, 2.05, 0], [R * 0.52, edge(0.52) - 0.026, R * 0.52]], 0.009, pole, { seg: 5 }); g.pipe([[R * 0.6, edge(0.6) - 0.03, R * 0.6], [R * 0.6, 2.27, R * 0.6]], 0.012, DARK, { seg: 6 }); g.ball(R * 0.6, 2.24, R * 0.6, 0.034, made(0xffd29a, K.PLASTIC, 0.3, 0, -6), { seg: 8, rows: 6 }); }
     }, (k * PI) / 2);
-    if (g.fine) for (let k = 0; k < 4; k++) { const a = PI / 4 + (k * PI) / 2; g.pipe([[0, top - 0.03, 0], [Math.sin(a) * R * 1.4, low - 0.012, Math.cos(a) * R * 1.4]], 0.01, pole, { seg: 5 }); } g.turn(0, 0, 0, [[0.03, 2.0], [0.05, 2.02], [0.05, 2.08], [0.03, 2.1]], DARK, { seg: 10 });
+    if (g.fine) for (let k = 0; k < 4; k++) { const a = PI / 4 + (k * PI) / 2; g.pipe([0.02, 0.2, 0.4, 0.6, 0.8, 0.99].map((v) => [Math.sin(a) * R * Math.SQRT2 * v, edge(v) - 0.022, Math.cos(a) * R * Math.SQRT2 * v]), 0.01, pole, { seg: 5 }); } g.turn(0, 0, 0, [[0.03, 2.0], [0.05, 2.02], [0.05, 2.08], [0.03, 2.1]], DARK, { seg: 10 });
   } },
   // A chalk board that stands like an A.
   chalk: { near: 30, far: 70, make(g, at) { for (const s of [0, PI]) g.at(0, 0, 0, () => g.at(0, 0, 0.2, () => {
@@ -129,13 +115,19 @@ export const FURNITURE = {
   tub: { near: 34, far: 100, make(g) {
     const s = own(made(0xffffff, K.STONE, 0.8)); g.turn(0, 0, 0, [[0.2, 0], [0.215, 0.02], [0.27, 0.42], [0.29, 0.44], [0.29, 0.5], [0.255, 0.5], [0.25, 0.46]], s, { seg: 24, cap: false });
     g.turn(0, 0.46, 0, [[0.25, 0], [0.001, 0.02]], made(0x2a2019, K.STONE, 1), { seg: 12, cap: false }); g.turn(0, 0, 0, [[0.03, 0.46], [0.02, 0.8]], made(0x4a3a28, K.WOOD, 0.9), { seg: 7 });
-    g.ball(0, 0.98, 0, 0.26, made(0x22361c, K.LEAF, 0.7), { seg: 10, rows: 6, ao: 0.4 }); g.leaves(0, 0.92, 0, 0.36, 0.36, 0.36, 260, 0.085, [0x35522a, 0x446434, 0x2c4824, 0x55723a], rng);
+    // Clipped to a ball: leaves all round, over darker ones that keep the inside from showing.
+    const greens = [0x35522a, 0x446434, 0x2c4824, 0x55723a]; g.ball(0, 0.98, 0, 0.23, made(0x1a2a15, K.LEAF, 0.8), { seg: 10, rows: 6, ao: 0.35 }); for (const under of [0, PI]) g.at(0, 0.98, 0, () => { g.leaves(0, 0, 0, 0.25, 0.25, 0.25, 110, 0.085, [0x223a1b, 0x2c4824], rng); g.leaves(0, 0, 0, 0.31, 0.31, 0.31, under ? 130 : 230, 0.07, greens, rng); }, 0, under);
   } },
   trough: { near: 34, far: 100, make(g) {
     for (const z of [-0.16, 0.16]) g.board(0, 0.05, z, 1.4, 0.5, 0.03, { ...GREY, kind: K.BOARDS }, 0.005, [0.7, 1]); for (const x of [-0.69, 0.69]) g.board(x, 0.03, 0, 0.05, 0.55, 0.36, GREY, 0.006, [0.7, 1]);
-    g.board(0, 0.06, 0, 1.34, 0.44, 0.29, made(0x2a2019, K.STONE, 1), 0, 0.5); g.leaves(-0.33, 0.52, 0, 0.42, 0.26, 0.24, 130, 0.09, [0x3d5a2c, 0x4f6d36, 0x2f4a26], rng);
-    g.leaves(0.33, 0.52, 0, 0.42, 0.3, 0.24, 130, 0.09, [0x3d5a2c, 0x4f6d36, 0x2f4a26], rng);
-    if (g.fine) for (let k = 0; k < 26; k++) g.ball(rng.range(-0.62, 0.62), rng.range(0.62, 0.8), rng.range(-0.18, 0.18), 0.026, made(rng.pick([0xc83a30, 0xd8b23a, 0xe9e4d8]), K.LEAF, 0.6), { seg: 6, rows: 3, sy: 0.7 });
+    g.board(0, 0.06, 0, 1.34, 0.44, 0.29, made(0x1f2416, K.STONE, 1), 0, 0.5);
+    // Five plants in flower, a low one between them, and one that hangs over the edges.
+    g.leaves(0, 0.51, 0, 0.62, 0.07, 0.12, 60, 0.1, [0x2f4a26, 0x3a5a2c], rng); g.leaves(0, 0.52, 0, 0.4, 0.09, 0.06, 40, 0.1, [0x2f4a26, 0x3a5a2c], rng);
+    for (let i = 0; i < 5; i++) {
+      const x = -0.54 + i * 0.27; const z = i % 2 ? 0.03 : -0.03; const r = 0.19 + 0.02 * (i % 3); g.leaves(x, 0.52, z, r, r, 0.17, 70, 0.08, [0x3d5a2c, 0x4f6d36, 0x2f4a26], rng); g.leaves(x, 0.52, z, r * 0.6, r * 0.75, 0.1, 26, 0.09, [0x2f4a26, 0x3a5a2c], rng); if (!g.fine) continue;
+      for (let k = 0; k < 9; k++) { const a = k * 2.4 + i; const h = 0.3 + 0.08 * k; const q = Math.sqrt(1 - Math.min(1, h * h)) * 1.05; g.ball(x + Math.cos(a) * q * r, 0.53 + h * r * 1.05, z + Math.sin(a) * q * 0.17, 0.027, made([0xc83a30, 0xe2b83a, 0xc83a30, 0xe9e4d8, 0xd8577a][i], K.LEAF, 0.6), { seg: 6, rows: 3, sy: 0.7 }); }
+    }
+    for (const s of [-1, 1]) g.leaves(0, 0.5, s * 0.16, 0.66, 0.1, 0.07, 80, 0.075, [0x46632f, 0x5a7a3c], rng);
   } },
 
   // ---- the market ----
@@ -143,68 +135,18 @@ export const FURNITURE = {
   stall: {
     near: 40, far: 130,
     make(g) {
-      const wood = made(0xa9855a, K.WOOD, 0.7); const cloth = own(made(0xffffff, K.STRIPES, 0.85)); for (const x of [-1.32, 1.32]) { g.board(x, 0, 0.68, 0.06, 2.16, 0.06, wood, 0.006, [0.7, 1]); g.board(x, 0, -0.7, 0.06, 2.42, 0.06, wood, 0.006, [0.7, 1]); g.board(x, 0.72, 0, 0.045, 0.08, 1.4, wood, 0.005); g.at(x, 2.11, 0.0, () => g.board(0, 0, 0.18, 0.045, 0.06, 2.34, wood, 0.005), 0, 0.17); }
+      const wood = made(0xa9855a, K.WOOD, 0.7); const cloth = own(made(0xffffff, K.STRIPES, 0.85, 0, -0.12)); for (const x of [-1.32, 1.32]) { g.board(x, 0, 0.68, 0.06, 2.07, 0.06, wood, 0.006, [0.7, 1]); g.board(x, 0, -0.7, 0.06, 2.34, 0.06, wood, 0.006, [0.7, 1]); g.board(x, 0.72, 0, 0.045, 0.08, 1.4, wood, 0.005); g.at(x, 2.11, 0.0, () => g.board(0, 0, 0.18, 0.045, 0.06, 2.34, wood, 0.005), 0, 0.17); }
       for (const [y, z] of [[2.0, 0.68], [2.28, -0.7]]) g.board(0, y, z, 2.9, 0.055, 0.05, wood, 0.006); g.at(0, 0.8, 0.1, () => { for (let k = 0; k < 5; k++) g.board(0, 0, -0.42 + k * 0.21, 2.74, 0.03, 0.2, { ...wood, glow: -0.4 }, 0.004); }, 0, 0.1);
-      const roof = (u, v) => { const x = -1.5 + u * 3; const s = Math.sin(((u * 3) % 1) * PI) * 0.045 + Math.sin(v * PI) * 0.05; return [x, 2.46 - v * 0.42 - s, -0.98 + v * 2.32]; }; g.sheet(roof, 18, 8, cloth, { thick: 0.005, uv: (u, v) => [u * 3, v * 2.4], back: { ...cloth, glow: -0.5 } }); const n = 9;
-      for (const [v, d] of [[1, 1], [0, -1]]) g.sheet((u, w) => { const a = d > 0 ? u : 1 - u; const [x, y, z] = roof(a, v); return [x, y - w * (0.16 + 0.07 * Math.abs(Math.sin(a * n * PI)) ** 0.7), z + d * 0.015 * w * Math.sin(a * 40)]; }, n * 4, 1, cloth, { thick: 0.004, uv: (u) => [(d > 0 ? u : 1 - u) * 3, 0] });
-      g.sheet((u, v) => [-1.3 + u * 2.6, 0.1 + v * 0.62, 0.66 + 0.025 * Math.sin(u * 44) * (1 - v * 0.6)], 40, 2, own(made(0xffffff, K.CLOTH, 0.9)), { thick: 0.004, uv: (u, v) => [u * 2.6, v * 0.6], ao: (u, v) => 0.6 + 0.4 * v }); g.sheet((u, v) => [1.28 - u * 2.56, 0.75 + v * 1.45, -0.72 - 0.03 * Math.sin(u * 30) * (1 - v)], 26, 2, own(made(0xb8b4aa, K.CLOTH, 0.9)), { back: own(made(0xb8b4aa, K.CLOTH, 0.9, 0, -0.5)), thick: 0.004, uv: (u, v) => [u * 2.6, v * 1.4] });
+      const roof = (u, v) => { const x = -1.5 + u * 3; const s = Math.sin(((u * 3) % 1) * PI) * 0.045 + Math.sin(v * PI) * 0.05; return [x, 2.46 - v * 0.42 - s, -0.98 + v * 2.32]; }; g.sheet(roof, 18, 8, { ...cloth, glow: -0.5 }, { thick: 0.005, uv: (u, v) => [u * 3, v * 2.4], back: cloth }); const n = 9;
+      for (const [v, d] of [[1, 1], [0, -1]]) g.sheet((u, w) => { const a = d > 0 ? u : 1 - u; const [x, y, z] = roof(a, v); return [x, y + 0.009 - w * (0.16 + 0.07 * Math.abs(Math.sin(a * n * PI)) ** 0.7), z + d * 0.015 * w * Math.sin(a * 40)]; }, n * 4, 1, cloth, { thick: 0.004, uv: (u) => [(d > 0 ? u : 1 - u) * 3, 0] });
+      g.sheet((u, v) => [-1.3 + u * 2.6, 0.1 + v * 0.665, 0.66 + 0.025 * Math.sin(u * 44) * (1 - v * 0.6)], 40, 2, own(made(0xffffff, K.CLOTH, 0.9)), { thick: 0.004, uv: (u, v) => [u * 2.6, v * 0.6], ao: (u, v) => 0.6 + 0.4 * v }); g.sheet((u, v) => [1.28 - u * 2.56, 0.75 + v * 1.45, -0.72 - 0.03 * Math.sin(u * 30) * (1 - v)], 26, 2, own(made(0xb8b4aa, K.CLOTH, 0.9)), { back: own(made(0xb8b4aa, K.CLOTH, 0.9, 0, -0.5)), thick: 0.004, uv: (u, v) => [u * 2.6, v * 1.4] });
       if (g.fine) { g.pipe([[-1.3, 1.98, 0.1], [0, 1.94, 0.1], [1.3, 1.98, 0.1]], 0.004, BLACK, { seg: 4 }); for (const x of [-0.7, 0.7]) { g.pipe([[x, 1.95, 0.1], [x, 1.8, 0.1]], 0.004, BLACK, { seg: 4 }); g.turn(x, 1.7, 0.1, [[0.1, 0], [0.09, 0.03], [0.03, 0.09], [0.02, 0.11]], ANTHRACITE, { seg: 14 }); g.ball(x, 1.71, 0.1, 0.035, made(0xffd9a0, K.PLASTIC, 0.3, 0, -7), { seg: 8, rows: 5 }); } }
     },
   },
-  cheese: { near: 34, far: 60, shadow: false, make(g, at) {
-    g.lit = 0.45; const rind = [0xd99a26, 0xc9801c, 0x9c2a1c, 0x2a2622];
-    g.at(0, 0.83, 0.1, () => { for (let i = 0; i < 6; i++) for (let j = 0; j < 2; j++) {
-      const x = -1.12 + i * 0.45; const z = -0.3 + j * 0.42;
-      for (let l = 0; l < (j ? 1 : 2 + (i % 2)); l++) { const s = made(rind[(i * 2 + j + (l % 2)) % 7 > 4 ? 2 : (i + l) % 2], K.PLASTIC, 0.35); g.turn(x + rng.range(-0.015, 0.015), l * 0.115, z, [[0.17, 0], [0.19, 0.02], [0.196, 0.055], [0.19, 0.092], [0.17, 0.112]], s, { seg: 20, twist: rng.range(0, 3) }); } }
-      g.turn(0.9, 0.113, 0.12, [[0.17, 0], [0.19, 0.02], [0.196, 0.055], [0.19, 0.092], [0.17, 0.112]], made(rind[0], K.PLASTIC, 0.35), { seg: 16, arc: [0.6, 5.2] });
-      for (const a of [0.6, 5.2]) g.at(0.9, 0.113, 0.12, () => g.poly(a < 1 ? [[0, 0, 0], [0, 0, 0.18], [0, 0.112, 0.18], [0, 0.112, 0]] : [[0, 0, 0.18], [0, 0, 0], [0, 0.112, 0], [0, 0.112, 0.18]], made(0xe8c060, K.PLASTIC, 0.5)), a);
-      g.turn(0.9, 0.225, 0.12, [[0.17, 0], [0.001, 0.001]], made(rind[0], K.PLASTIC, 0.35), { seg: 14, cap: false, arc: [0.6, 5.2] }); for (let k = 0; k < 3; k++) price(g, at, k % 2, -0.9 + k * 0.85, 0.16, 0.36); }, 0, 0.1); } },
-  fish: { near: 34, far: 60, shadow: false, make(g, at) {
-    g.lit = 0.45;
-    g.at(0, 0.83, 0.1, () => { for (let k = 0; k < 4; k++) {
-      const x = -0.99 + k * 0.66; const tray = made(0xd6dadb, K.PLASTIC, 0.4); g.board(x, 0, 0, 0.62, 0.05, 0.86, tray, 0.01);
-      for (const s of [-1, 1]) { g.board(x + s * 0.3, 0.05, 0, 0.02, 0.05, 0.86, tray, 0.004); g.board(x, 0.05, s * 0.42, 0.6, 0.05, 0.02, tray, 0.004); } g.sheet((u, v) => [x - 0.29 + u * 0.58, 0.075 + 0.016 * Math.sin(u * 23 + k) * Math.sin(v * 31), 0.4 - v * 0.8], 14, 18, made(0xdde8ec, K.STONE, 0.15));
-      const c = [0x8d9aa2, 0xd97a55, 0x6f7f74, 0xb8b2a6][k]; for (let i = 0; i < 6; i++) g.at(x + (i % 2 ? 0.02 : -0.02), 0.105, -0.32 + i * 0.128, () => fish(g, c), 1.5 + rng.range(-0.14, 0.14));
-      price(g, at, 2 + (k % 2), x, 0.17, 0.38);
-    } }, 0, 0.1);
-  } },
-  flowers: { near: 34, far: 60, shadow: false, make(g, at) {
-    g.lit = 0.45; const zinc = made(0x9aa2a4, K.ZINC, 0.4, 0.8);
-    g.at(0, 0.8, 0.1, () => { for (let i = 0; i < 8; i++) for (let j = 0; j < 2; j++) {
-      const x = -1.16 + i * 0.33; const z = -0.26 + j * 0.42; const y = j ? 0 : 0.12; if (!j) g.board(x, 0, z, 0.32, 0.12, 0.3, GREY); g.turn(x, y, z, [[0.085, 0], [0.115, 0.22], [0.12, 0.225]], zinc, { seg: 14, cap: false });
-      bunch(g, x, y + 0.16, z, 0.15, 0.32, FLOWERS[(i * 5 + j * 2) % 6]);
-    }
-      for (let k = 0; k < 3; k++) price(g, at, 4 + (k % 2), -0.85 + k * 0.85, 0.2, 0.42); }, 0, 0.1);
-  } },
-  fruit: { near: 34, far: 60, shadow: false, make(g, at) {
-    g.lit = 0.45;
-    g.at(0, 0.83, 0.1, () => { for (let i = 0; i < 5; i++) for (let j = 0; j < 2; j++) {
-      const x = -1.08 + i * 0.54; const z = -0.26 + j * 0.44; const y = j ? 0 : 0.1; crate(g, x, y, z, 0.5, 0.16, 0.4); const e = (i * 3 + j * 2) % 5;
-      if (e === 4) { for (let k = 0; k < (g.fine ? 5 : 0); k++) g.at(x - 0.18 + k * 0.09, y + 0.1, z, () => g.pipe(bend([[0, 0, -0.14], [0, 0.08, 0], [0, 0, 0.14]], 0.12, 3), 0.018, made(0xe2b52a, K.PLASTIC, 0.5), { seg: 6 })); fruit(g, x, y + 0.03, z, 0.44, 0.34, 0.04, 0xd9a82a); } else fruit(g, x, y + 0.07, z, 0.45, 0.35, [0.037, 0.042, 0.036, 0.022][e], [...APPLES][e]);
-    }
-      for (let k = 0; k < 4; k++) price(g, at, 6 + (k % 2), -0.8 + k * 0.54, 0.2, 0.42); }, 0, 0.1);
-  } },
-  bread: { near: 34, far: 60, shadow: false, make(g, at) {
-    g.lit = 0.45;
-    g.at(0, 0.83, 0.1, () => {
-      for (let i = 0; i < 4; i++) {
-        const x = -1.0 + i * 0.67; g.turn(x, 0, 0, [[0.2, 0], [0.27, 0.1], [0.28, 0.12]], made(0xa57a44, K.WICKER, 0.8), { seg: 20, cap: false, sz: 1.35 });
-        g.turn(x, 0.03, 0, [[0.24, 0], [0.001, 0.01]], made(0xe4dccb, K.CLOTH, 0.9), { seg: 14, cap: false, sz: 1.3 });
-        for (let k = 0; k < 9; k++) {
-          const a = k * 2.4; const q = 0.17 * Math.sqrt(k / 9); const c = shade([0xb9762e, 0xc98a3c, 0x7a4a20, 0xd2a050][i], rng.range(0.85, 1.1));
-          if (i % 2) g.at(x + Math.cos(a) * q, 0.09 + (k % 3) * 0.03, Math.sin(a) * q * 1.3, () => g.ball(0, 0, 0, 1, made(c, K.STONE, 0.6), { seg: 10, rows: 5 }), a, 0, 0, [0.075, 0.05, 0.13]);
-          else g.at(x + Math.cos(a) * q, 0.09 + (k % 3) * 0.025, Math.sin(a) * q * 1.3, () => g.ball(0, 0, 0, 1, made(c, K.STONE, 0.6), { seg: 10, rows: 5 }), 0, 0, 0, [0.065, 0.045, 0.065]);
-        }
-      } price(g, at, 1, -0.66, 0.2, 0.36);
-      price(g, at, 0, 0.68, 0.2, 0.36);
-    }, 0, 0.1);
-  } },
-
   // ---- gardens ----
   shed: { near: 34, far: 230, make(g) { shed(g, 2.4, 2.0, 1.92, 0.62); } },
   lean: { near: 34, far: 230, make(g) { hut(g); } },
 };
-function fish(g, c) { const s = made(c, K.PLASTIC, 0.18, 0.35); g.at(0, 0, 0, () => g.ball(0, 0, 0, 1, s, { seg: 8, rows: 6 }), 0, 0, 0, [0.036, 0.024, 0.15]); if (g.fine) { g.poly([[0, 0.006, -0.13], [0.045, 0.008, -0.21], [0, 0.008, -0.185], [-0.045, 0.008, -0.21]].reverse(), s); g.ball(0.018, 0.012, 0.115, 0.006, BLACK, { seg: 5, rows: 3 }); } }
 
 // ---- garden sheds, the door towards +z ----
 const FELT = made(0x34383a, K.STONE, 0.95); const TRIM = made(0xd8d2c2, K.PAINT, 0.6);
@@ -217,8 +159,8 @@ function pane(g, x, y, z, w, h, n = 2) {
   if (g.fine) { for (let k = 1; k < n; k++) g.board(x - w / 2 + (k * w) / n, y, z + 0.01, 0.025, h, 0.02, TRIM, 0.003); g.sheet((u, v) => [x - w * 0.48 + u * w * 0.36, y + 0.03 + v * h * 0.9, z + 0.007 + 0.003 * Math.sin(u * 20)], 5, 1, made(0xb9a98c, K.CLOTH, 0.9), { ao: 0.6 }); }
 }
 function entry(g, x, z, w, h, color) {
-  const s = made(color, K.BOARDS, 0.6); g.board(x, 0.06, z, w, h, 0.035, TRIM, 0.004);
-  g.poly([[x - w / 2 + 0.05, 0.08, z + 0.02], [x + w / 2 - 0.05, 0.08, z + 0.02], [x + w / 2 - 0.05, h, z + 0.02], [x - w / 2 + 0.05, h, z + 0.02]], s, [[0, 0], [0, w], [h, w], [h, 0]]);
+  const s = made(color, K.BOARDS, 0.6); const e = z + (g.fine ? 0.02 : 0.04); g.board(x, 0.06, z, w, h, 0.035, TRIM, 0.004);
+  g.poly([[x - w / 2 + 0.05, 0.08, e], [x + w / 2 - 0.05, 0.08, e], [x + w / 2 - 0.05, h, e], [x - w / 2 + 0.05, h, e]], s, [[0, 0], [0, w], [h, w], [h, 0]]);
   if (g.fine) {
     for (const y of [0.35, h - 0.35]) { g.board(x, y, z + 0.024, w - 0.16, 0.07, 0.016, s, 0.003); g.board(x - w / 2 + 0.16, y + 0.018, z + 0.036, 0.24, 0.032, 0.006, BLACK, 0.002); } g.board(x + w / 2 - 0.12, h * 0.52, z + 0.03, 0.05, 0.13, 0.01, STEEL, 0.002);
     g.pipe([[x + w / 2 - 0.12, h * 0.56, z + 0.04], [x + w / 2 - 0.12, h * 0.56, z + 0.075], [x + w / 2 - 0.21, h * 0.56, z + 0.075]], 0.008, STEEL, { seg: 6 });
@@ -252,4 +194,3 @@ function hut(g) {
   const n = 16; g.sheet((u, v) => [-1.22 + u * 2.44, 2.19 - v * 0.34 + 0.018 * Math.sin(u * n * 2 * PI), 1.1 - v * 2.2], g.fine ? n * 6 : 6, 1, zinc, { thick: 0.004, uv: (u, v) => [u * 2.4, v * 2.2] }); g.board(0, 2.06, 1.0, 2.3, 0.09, 0.03, OAK, 0.004);
   entry(g, -0.42, Z, 0.8, 1.8, 0x7c3b2c); pane(g, 0.5, 1.05, Z + 0.01, 0.56, 0.5, 1); butt(g, -X - 0.3, -Z + 0.35); if (g.fine) { tool(g, X + 0.05, 0.3); for (let k = 0; k < 9; k++) g.board(X + 0.2, 0.02 + Math.floor(k / 3) * 0.13, -0.5 + (k % 3) * 0.14 + rng.range(-0.02, 0.02), 0.32, 0.12, 0.12, made(0x8a6a48, K.WOOD, 0.9), 0.012); } tufts(g, 2.1, 1.8);
 }
-export const GOODS = ['cheese', 'fish', 'flowers', 'fruit', 'bread'];

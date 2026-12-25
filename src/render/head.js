@@ -6,14 +6,14 @@ import { CHEST, HEAD, NECK, smooth, weighTrunk } from './bones.js';
 import { noise } from './relief.js';
 import { Field, reach, Sheets } from './sheets.js';
 
-export const EYES = [0, 1.64, 0.008]; // that point in a standing body
+const EYES = [0, 1.64, 0.008]; // that point in a standing body
 const DEG = Math.PI / 180; const bump = (x) => Math.exp(-x * x);
 // Directions from the middle of the head, in degrees from the front and up, and what lies between two of them.
 const way = (turn, up) => { const a = turn * DEG; const e = up * DEG; return [Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)]; };
 const slide = (a, b, t) => { const w = Math.acos(clamp(a[0] * b[0] + a[1] * b[1] + a[2] * b[2], -1, 1)); const s = Math.sin(w); if (s < 1e-4) return a; const p = Math.sin((1 - t) * w) / s; const q = Math.sin(t * w) / s; return [a[0] * p + b[0] * q, a[1] * p + b[1] * q, a[2] * p + b[2] * q]; };
 
 // What makes one face differ from another. 1 is average, `man` and `old` run from 0 to 1.
-export const FACE = { man: 0, old: 0, wide: 1, jaw: 1, chin: 1, cheeks: 1, nose: 1, hook: 0, lips: 1, brow: 1, neck: 1, full: 0 };
+const FACE = { man: 0, old: 0, wide: 1, jaw: 1, chin: 1, cheeks: 1, nose: 1, hook: 0, lips: 1, brow: 1, neck: 1, full: 0 };
 export function headField(face) {
   const f = { ...FACE, ...face }; const m = f.man; const o = f.old; const g = new Field(); const w = f.wide; const jx = (0.041 + 0.007 * m) * f.jaw * w;
   g.ball(0, 0.022, -0.003, 0.0745 * w, 0.088, 0.092).ball(0, 0.03, 0.03, 0.064 * w, 0.058, 0.058, 0.03);
@@ -45,14 +45,14 @@ const MID = [0, -0.012, -0.002];
 // u runs round from the front to the left, with more columns in the face; v from the crown to the neck.
 const faceTurn = (u) => { const t = u <= 0.5 ? u * 2 : u * 2 - 2; return Math.PI * (0.42 * t + 0.58 * t ** 3); };
 // Rings start from the middle of the head, for mouth and chin from lower down, so that they meet the skin squarely. o gets the start, the way out and how far it is.
-export function headRay(f, u, v, o) {
+function headRay(f, u, v, o) {
   const a = faceTurn(u); const q = Math.min(v / 0.8, 1); const n = Math.max(0, (v - 0.8) / 0.2); const y = MID[1] - 0.07 * smooth(0.38, 0.9, q) - 0.088 * n; const z = MID[2] - 0.03 * n;
   // On the face the rings lie at even heights, down to the chin; above it they close over the crown, below it they turn under the jaw.
   const face = Math.atan2(0.0404 - 0.1654 * ((q - 0.17) / 0.76) - y + MID[1], 0.1); const e = q < 0.17 ? (90 - 68 * (q / 0.17) ** 1.15) * DEG : lerp(lerp(face, -50 * DEG, smooth(0.88, 1, q)), -14 * DEG, smooth(0, 1, n));
   o.x = Math.sin(a) * Math.cos(e); o.y = Math.sin(e); o.z = Math.cos(a) * Math.cos(e); o.y0 = y; o.z0 = z; o.t = reach(f, 0, y, z, o.x, o.y, o.z, 0.24); return o;
 }
-export const onHead = (w, x, y, z) => { const k = smooth(1.485, 1.56, y); weighTrunk(w, x * 0.4, Math.min(y, 1.5), z, false); return w.keep(1 - k).add(NECK, k * (1 - smooth(1.535, 1.6, y - z * 0.25))).add(HEAD, k * smooth(1.535, 1.6, y - z * 0.25)); };
-export const stuckToHead = (w) => w.clear().add(HEAD, 1);
+export const onHead = (w, x, y, z) => { const k = smooth(1.485, 1.56, y); weighTrunk(w, x * 0.4, Math.min(y, 1.5), z, 0); return w.keep(1 - k).add(NECK, k * (1 - smooth(1.535, 1.6, y - z * 0.25))).add(HEAD, k * smooth(1.535, 1.6, y - z * 0.25)); };
+const stuckToHead = (w) => w.clear().add(HEAD, 1);
 
 export function head(s, field, tag, { nu = 144, nv = 96, steps = [1, 2, 4], shade = () => 1 } = {}) {
   const f = (x, y, z) => field.at(x, y, z); const w = nu + 1; const rays = []; for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) rays.push(headRay(f, (i % nu) / nu, j / nv, {}));
@@ -93,7 +93,7 @@ export function skull(field) {
 }
 // Many heads out of one: how every point of the plain head moves for each of these faces, two rows per face, places and normals.
 export function morphs(faces, grid) {
-  const make = (f) => { const s = new Sheets(); head(s, headField(f), { group: 0, option: 0, slot: 0, layer: 0 }, grid); return s; }; const base = make({}); const n = base.count; const data = new Float32Array(n * faces.length * 8);
+  const make = (f) => { const s = new Sheets(); head(s, headField(f), { group: 0, option: 0, slot: 0, layer: 0 }, grid); return s.made[0]; }; const base = make({}); const n = base.pos.length / 3; const data = new Float32Array(n * faces.length * 8);
   faces.forEach((f, k) => { const m = make(f); for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) { data[(k * 2 * n + i) * 4 + c] = m.pos[i * 3 + c] - base.pos[i * 3 + c]; data[((k * 2 + 1) * n + i) * 4 + c] = m.nor[i * 4 + c] - base.nor[i * 4 + c]; } });
   return { data, n, rows: faces.length * 2 };
 }
@@ -122,7 +122,7 @@ export function hairStyles(s, skin, cap, tail) {
   combedHair(s, skin, { ...cap, option: HAIR_CAP.combed }, { thick: 0.008, sunk: 0.01, nu: 48, nv: 24, steps: [1, 2, 4] });
   // Only a ring left, from ear to ear round the back.
   const upper = curve([[62, 12], [78, 38], [120, 47], [180, 38]]);
-  s.add(40, 10, (u, v, o) => { const deg = 64 + 232 * u; const q = aside(deg); const lo = HAIRLINE(q, 1) - 14 * bump((q - 97) / 9); const d = way(deg, upper(q, 1) + (lo - upper(q, 1)) * v); const edge = smooth(0, 0.25, v) * smooth(1, 0.82, v) * smooth(0, 0.06, Math.min(u, 1 - u)); put(o, d, skin(...d) + 0.0075 * edge + 0.0015 * strand(u, v) * edge - 0.009 * (1 - edge)); o.u = u * 1.2; o.v = Math.min(v, 1 - v, u * 2.5, (1 - u) * 2.5); o.ao = 0.7 + 0.3 * edge; }, stuckToHead, { ...cap, option: HAIR_CAP.ring }, { closed: false, flip: true, steps: [1, 2, 2] });
+  s.add(40, 10, (u, v, o) => { const deg = 64 + 232 * u; const q = aside(deg); const lo = HAIRLINE(q, 1) - 14 * bump((q - 97) / 9); const d = way(deg, upper(q, 1) + (lo - upper(q, 1)) * v); const edge = smooth(0, 0.25, v) * smooth(1, 0.72, v) * smooth(0, 0.1, Math.min(u, 1 - u)); const thick = 0.003 + 0.0045 * smooth(84, 112, q); put(o, d, skin(...d) + (thick + 0.001 * strand(u * 1.6, v)) * edge - 0.006 * (1 - edge)); o.u = u * 1.2; o.v = Math.min(v, 1 - v, u * 2.5, (1 - u) * 2.5); o.ao = 0.7 + 0.3 * edge; }, stuckToHead, { ...cap, option: HAIR_CAP.ring }, { closed: false, flip: true, steps: [1, 2, 2] });
   // Parted in the middle and falling over the ears. What hangs down further is a sheet of its own: it comes out from under the edge of this one, or from under a hat, and carries on the same strands.
   const puff = (turn) => 0.0145 + 0.009 * bump((aside(turn) - 92) / 26); const side = (u) => smooth(0, 0.09, u); const LAST = -10;
   s.add(28, 20, (u, v, o) => {
@@ -170,10 +170,10 @@ export function cap(s, skin, tag, badge) {
   const line = curve([[0, 34], [45, 30], [90, 18], [130, 2], [180, -8]]); const top = way(180, 84);
   const dome = (deg, w) => { const d = slide(top, way(deg, line(aside(deg), 1)), w); const panel = Math.abs((((deg + 30) % 60) + 60) % 60 - 30); return [d, skin(...d) + 0.0085 + 0.0075 * smooth(1, 0.35, w) + 0.011 * bump(aside(deg) / 44) * smooth(0.2, 0.6, w) * smooth(1.05, 0.7, w) - 0.0014 * bump((panel - 30) / 2.6)]; };
   s.add(48, 16, (u, v, o) => { const w = Math.min(1, v * 1.07); const [d, t] = dome(u * 360, w); put(o, d, v * 1.07 > 1 ? t - 0.012 : t); o.ao = v * 1.07 > 1 ? 0.25 : 1; o.v = w; }, stuckToHead, tag, { flip: true });
-  // The peak: curved, out over the eyes, with an underside.
+  // The peak: curved, out over the eyes, with an underside, and its ends run out along the edge of the cap.
   s.add(20, 8, (u, v, o) => {
-    const deg = (u * 2 - 1) * 56; const [d, t] = dome((deg + 360) % 360, 0.97); put(o, d, t - 0.004); const under = v > 0.5; const q = under ? (1 - v) * 2 : v * 2; const far = 0.072 * Math.max(0, Math.cos((deg / 56) * Math.PI * 0.5)) ** 0.75 * q;
-    o.z += far; o.y -= far * 0.36 + 0.016 * (deg / 56) ** 2 * q + (under ? 0.0035 : 0); o.ao = under ? 0.45 : 0.95;
+    const end = u * 2 - 1; const deg = end * 60; const [d, t] = dome((deg + 360) % 360, 0.97); put(o, d, t - 0.004); const under = v > 0.5; const q = under ? (1 - v) * 2 : v * 2; const slim = 1 - end ** 4; const far = 0.072 * Math.max(0, Math.cos(end * Math.PI * 0.5)) ** 0.75 * q;
+    o.z += far; o.y -= far * 0.36 + (0.017 * end ** 2 * q + (under ? 0.0035 : 0)) * slim; o.ao = under ? 0.45 : 0.95;
   }, stuckToHead, tag, { closed: false, flip: true, steps: [1, 2, 4] });
   // For the Stadswacht: a coloured band and a shield.
   s.add(48, 2, (u, v, o) => { const [d, t] = dome(u * 360, 0.8 + 0.17 * v); put(o, d, t + 0.0012); }, stuckToHead, { ...badge, slot: badge.band }, { flip: true, steps: [1, 2, 2] });

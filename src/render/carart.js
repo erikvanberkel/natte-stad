@@ -8,7 +8,7 @@ const SHEET = {
   plates: [0, 0, 256, 56], cabs: [512, 0, 256, 56], taxi: [512, 60, 256, 64], wacht: [512, 128, 512, 64],
   tuffer: [512, 196, 64, 64], baron: [576, 196, 64, 64], dijk: [640, 196, 64, 64], zoef: [704, 196, 64, 64], sjouwer: [768, 196, 64, 64], crest: [896, 196, 128, 128], dials: [832, 196, 64, 64],
   kleintje: [512, 264, 192, 32], baron300: [704, 264, 192, 32], combi: [512, 296, 192, 32], directie: [704, 296, 192, 32], dijkgraaf: [512, 328, 192, 32], zoefr: [704, 328, 192, 32], sjouwerxl: [512, 360, 192, 32], fietsmerk: [704, 360, 192, 32],
-  tram: [512, 396, 512, 52], firm: [0, 512, 512, 256],
+  tram: [512, 396, 512, 52], carrier: [0, 450, 512, 60], motto: [512, 450, 512, 60], firm: [0, 512, 512, 256],
 };
 // Texture coordinates of a drawing: left, bottom, right, top.
 export const art = (name) => { const [x, y, w, h] = SHEET[name]; return [x / SIZE, 1 - (y + h) / SIZE, (x + w) / SIZE, 1 - y / SIZE]; };
@@ -40,6 +40,7 @@ export function artTexture() {
   { const [a, b, w] = box('dials'); x.fillStyle = '#050607'; x.fillRect(a, b, w, w); for (const s of [18, 46]) { x.strokeStyle = '#cfe8ee'; x.lineWidth = 2; x.beginPath(); x.arc(a + s, b + 32, 12, 2.5, 7); x.stroke(); x.strokeStyle = '#ff5a30'; x.beginPath(); x.moveTo(a + s, b + 32); x.lineTo(a + s - 7, b + 26); x.stroke(); } }
   for (const [n, s, f] of [['kleintje', 'Kleintje', 'italic bold 28px Georgia'], ['baron300', 'BARON 300', 'bold 26px Arial'], ['combi', 'BARON COMBI', 'bold 25px Arial'], ['directie', 'Directie', 'italic bold 29px Georgia'], ['dijkgraaf', 'DIJKGRAAF', 'bold 27px Arial'], ['zoefr', 'ZOEF R', 'italic bold 31px Arial'], ['sjouwerxl', 'SJOUWER', 'bold 29px Arial'], ['fietsmerk', 'Tegenwind', 'italic bold 28px Georgia']]) text(s, box(n), f, '#dde2e4');
   { const b = box('tram'); x.fillStyle = '#070809'; x.fillRect(...b); text('5  Centraal Station', b, 'bold 41px Arial', '#ffab2e'); }
+  text('NATTE STAD VERVOER', box('carrier'), 'bold 46px Arial', '#efe8d6'); text('altijd onderweg, soms op tijd', box('motto'), 'italic 36px Georgia', '#efe8d6');
   // Firms that own a van or a truck. White on the paint of the vehicle.
   const firm = (i, name, line, font, mark) => { const b = box('firm', i % 2, i >> 1); x.save(); x.translate(b[0], b[1]); x.fillStyle = '#f3f1ea'; x.strokeStyle = '#f3f1ea'; x.lineWidth = 9; x.lineCap = 'round'; mark(); x.restore(); text(name, [b[0], b[1] + 118, 512, 70], font, '#f3f1ea'); text(line, [b[0], b[1] + 188, 512, 40], '27px Arial', '#f3f1ea'); };
   firm(0, 'Druppel & Zn.', 'loodgieters sinds het lekte', 'bold 62px Georgia', () => { x.beginPath(); x.moveTo(256, 14); x.bezierCurveTo(300, 66, 306, 108, 256, 110); x.bezierCurveTo(206, 108, 212, 66, 256, 14); x.fill(); });

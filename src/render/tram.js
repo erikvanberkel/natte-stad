@@ -1,13 +1,16 @@
 // The tram: a low-floor city tram of three sections. Both ends are the same shape; which lamps burn says which way it goes.
+import * as THREE from 'three';
 import { Skin, curve, steps } from './carskin.js';
 import { K } from './paint.js';
-import { body } from './carbody.js';
+import { SKIN, body } from './carbody.js';
+import { art } from './carart.js';
 import { PLASTIC, STEEL, crew, sticker } from './fittings.js';
 
 const W = 1.22; const TEAL = 0x1f6f6b; const u = (z) => (z < -4 ? 3 - Math.atan2(1, -4 - z) * 2 / Math.PI : z > 4 ? Math.atan2(1, z - 4) * 2 / Math.PI : 1 + (4 - z) / 8); // along the side, see plan() in carbody.js
-const pane = (z1, z0, y0, y1) => [[u(z1), y0], [u(z0), y0], [u(z0), y1], [u(z1), y1]];
-const door = (z) => [[pane(z + 0.62, z + 0.03, 0.44, 2.52), 0.05], [pane(z - 0.03, z - 0.62, 0.44, 2.52), 0.05]];
-const window = (a, b) => [pane(a, b, 1.2, 2.5), 0.06];
+const pane = (z1, z0, y0, y1, k) => [[[z1, y0], [z0, y0], [z0, y1], [z1, y1]], k, [u(z1) - 0.05, u(z0) + 0.05, -1, 9]];
+const door = (z) => [pane(z + 0.62, z + 0.03, 0.44, 2.52, 0.07), pane(z - 0.03, z - 0.62, 0.44, 2.52, 0.07)];
+const window = (a, b) => pane(a, b, 1.2, 2.5, 0.11);
+const joint = (z1, z0) => pane(z1, z0, 0.34, 1.05, 0.03); // round a panel of the skirt
 const inside = curve([0.2, 1.1, 2.5, 2.9], [W - 0.07, W - 0.03, W - 0.08, W - 0.22], false); // half the width inside, at a height
 const flat = 40; // how square an end is that joins another section
 const SEAL = [[[2.48, -1], [4, -1], [4, 4], [2.48, 4]], 0.02]; const FORE = [SEAL[0].map(([a, y]) => [3 - a, y]).reverse(), 0.02]; // and the rubber round it
@@ -15,21 +18,21 @@ const line = (nose, w, y, r, end = flat) => [[nose[0], nose[1], -4, -5], [w, w, 
 const PARTS = {
   end: {
     columns: [[16, 20, 8], [9, 16, 4], [6, 16, 4], [4, 4, 2]],
-    lines: [line([4.8, 4], W - 0.05, 0.2, 0.03, 2.7), line([4.92, 4], W - 0.015, 0.32, 0.04, 2.7), line([5, 4], W, 0.95, 0.1, 2.6), line([4.99, 4], W, 1.06, 0.03, 2.6), line([4.97, 4], W - 0.002, 1.12, 0.02, 2.6), line([4.95, 3.9], W - 0.004, 1.15, 0.01, 2.6), line([4.32, 3.5], W - 0.05, 2.6, 0.06, 2.7), line([3.8, 3.2], W - 0.22, 2.98, 0.2, 2.8), line([3, 2.6], 0, 3.12, 0, 3)],
+    lines: [line([4.8, 4], W - 0.05, 0.2, 0.03, 2.7), line([4.92, 4], W - 0.015, 0.32, 0.04, 2.7), line([5, 4], W, 0.95, 0.1, 2.6), line([4.99, 4], W, 1.06, 0.03, 2.6), line([4.97, 4], W - 0.002, 1.12, 0.02, 2.6), line([4.95, 3.9], W - 0.004, 1.15, 0.01, 2.6), line([4.32, 3.5], W - 0.05, 2.6, 0.06, 2.7), line([3.8, 3.2], W - 0.22, 2.98, 0.2, 2.8), line([3, 2.6], 0, 3.05, 0, 3)],
     parts: {
       posts: [0.7, 2.96], blind: true, bposts: [], win: { side: [6.1, 7.8, 9, 9], screen: [6.1, 7.86, 0.02] },
-      panes: [window(3.62, 3.35), ...door(2.5), window(1.72, 0.06), window(-0.06, -1.72), ...door(-2.5), window(-3.28, -4.72)], frames: [[[[0.92, 1.13], [2.93, 1.13], [2.93, 2.6], [0.92, 2.6]], 0.06], [pane(3.18, 1.82, 0.38, 2.6), 0.04], [pane(-1.82, -3.18, 0.38, 2.6), 0.04]], seals: [SEAL], cab: 3.3,
+      panes: [window(3.62, 3.35), ...door(2.5), window(1.72, 0.06), window(-0.06, -1.72), ...door(-2.5), window(-3.28, -4.72)], frames: [[[[0.92, 1.13], [2.93, 1.13], [2.93, 2.6], [0.92, 2.6]], 0.06], pane(3.18, 1.82, 0.38, 2.6, 0.06), pane(-1.82, -3.18, 0.38, 2.6, 0.06)], seals: [SEAL], cab: 3.3,
       bands: [[[[0.4, 0.1], [4, 0.1], [4, 0.98], [0.4, 0.98]], 0.02, TEAL], [[[0.98, 2.7], [4, 2.7], [4, 2.79], [0.98, 2.79]], 0.02, 0xf2b632], [[[-1, 0.1], [0.9, 0.1], [0.9, 0.97], [0.6, 1.07], [-1, 1.07]], 0.02, TEAL]], bogie: [-1.45, 1.45, 0.56],
-      face: { lamp: [[[0.4, 0.66], [0.66, 0.68], [0.72, 0.82], [0.44, 0.79]], 0.04], tail: [[[0.42, 0.52], [0.66, 0.54], [0.67, 0.61], [0.43, 0.59]], 0.02], skirt: [[[-1, 0.1], [0.9, 0.1], [0.9, 0.3], [-1, 0.3]], 0.03] }, doors: [], bumper: [[[-1, 0], [0.86, 0], [0.86, 0.44], [-1, 0.44]]],
+      doors: [joint(1.76, 0), joint(0, -1.76), joint(-3.24, -4.88)], face: { lamp: [[[0.4, 0.66], [0.66, 0.68], [0.72, 0.82], [0.44, 0.79]], 0.04], tail: [[[0.42, 0.52], [0.66, 0.54], [0.67, 0.61], [0.43, 0.59]], 0.02], skirt: [[[-1, 0.1], [0.9, 0.1], [0.9, 0.3], [-1, 0.3]], 0.03] }, bumper: [[[-1, 0], [0.86, 0], [0.86, 0.44], [-1, 0.44]]],
     },
   },
   middle: {
     columns: [[8, 20, 8], [4, 16, 4], [4, 16, 4], [2, 4, 2]],
-    lines: [[W - 0.05, 0.2, 0.03], [W - 0.015, 0.32, 0.04], [W, 0.95, 0.1], [W, 1.06, 0.03], [W - 0.002, 1.12, 0.02], [W - 0.004, 1.15, 0.01], [W - 0.05, 2.6, 0.06], [W - 0.22, 2.98, 0.2], [0, 3.12, 0]].map(([w, y, r]) => line([5, 4], w, y, r)),
+    lines: [[W - 0.05, 0.2, 0.03], [W - 0.015, 0.32, 0.04], [W, 0.95, 0.1], [W, 1.06, 0.03], [W - 0.002, 1.12, 0.02], [W - 0.004, 1.15, 0.01], [W - 0.05, 2.6, 0.06], [W - 0.22, 2.98, 0.2], [0, 3.05, 0]].map(([w, y, r]) => line([5, 4], w, y, r)),
     parts: {
       posts: [0.06, 2.96], blind: true, bposts: [], win: { side: [6.1, 7.8, 9, 9], screen: [6.1, 7.86, 9] },
-      panes: [window(4.72, 3.28), ...door(2.5), window(1.72, 0.06), window(-0.06, -1.72), ...door(-2.5), window(-3.28, -4.72)], frames: [[[[0.07, 1.13], [2.93, 1.13], [2.93, 2.6], [0.07, 2.6]], 0.06], [pane(3.18, 1.82, 0.38, 2.6), 0.04], [pane(-1.82, -3.18, 0.38, 2.6), 0.04]], seals: [SEAL, FORE],
-      bands: [[[[-1, 0.1], [4, 0.1], [4, 0.98], [-1, 0.98]], 0.05, TEAL], [[[-1, 2.7], [4, 2.7], [4, 2.79], [-1, 2.79]], 0.02, 0xf2b632]], bogie: [-1.45, 1.45, 0.56], face: {}, doors: [], bumper: [],
+      panes: [window(4.72, 3.28), ...door(2.5), window(1.72, 0.06), window(-0.06, -1.72), ...door(-2.5), window(-3.28, -4.72)], frames: [[[[0.07, 1.13], [2.93, 1.13], [2.93, 2.6], [0.07, 2.6]], 0.06], pane(3.18, 1.82, 0.38, 2.6, 0.06), pane(-1.82, -3.18, 0.38, 2.6, 0.06)], seals: [SEAL, FORE],
+      bands: [[[[-1, 0.1], [4, 0.1], [4, 0.98], [-1, 0.98]], 0.05, TEAL], [[[-1, 2.7], [4, 2.7], [4, 2.79], [-1, 2.79]], 0.02, 0xf2b632]], bogie: [-1.45, 1.45, 0.56], face: {}, doors: [joint(1.76, 0), joint(0, -1.76), joint(-3.24, -4.88), joint(4.88, 3.24)], bumper: [],
     },
   },
 };
@@ -45,7 +48,7 @@ export function tram(part, lod) {
   box(0, 0.3, end ? -0.3 : 0, W * 2 - 0.12, 0.05, 9.2, DARK, lod > 2 ? 0 : 0.01);
   if (lod > 2) { for (const [z, l] of end ? [[1.2, 2.2], [-2.4, 3]] : [[3, 2.6], [-2.6, 3.4]]) box(0, 3.24, z, 1.5, 0.3, l, ROOF, 0); return out; }
   box(0, 0.36, 0, 1.4, 0.3, 2.7, DARK);
-  pair(() => { solid.quad([W - 0.44, 0.2, 1.45], [W - 0.44, 0.2, -1.45], [W - 0.44, 0.58, -1.45], [W - 0.44, 0.58, 1.45], DARK); for (const z of [-0.88, 0.88]) solid.tube([[W - 0.42, 0.29, z], [W - 0.3, 0.29, z]], 0.29, { ...STEEL, ao: 0.6 }, [22, 16, 8][lod]); if (lod < 2) box(W - 0.24, 0.36, 0, 0.1, 0.18, 2.3, { ...DARK, ao: 0.8 }, 0.04); });
+  pair(() => { solid.quad([W - 0.44, 0.2, 1.45], [W - 0.44, 0.2, -1.45], [W - 0.44, 0.58, -1.45], [W - 0.44, 0.58, 1.45], DARK); for (const z of [-0.88, 0.88]) solid.place(new THREE.Matrix4().makeTranslation(W - 0.32, 0.29, z), () => { const n = [32, 16, 8][lod]; solid.turn([[0.03, 0.001], [0.03, 0.06], [0.005, 0.075], [-0.02, 0.1], [-0.02, 0.225], [0, 0.24]], { color: 0x34373a, rough: 0.7, metal: 0.3, ao: 0.6 }, n); solid.turn([[0, 0.24], [0, 0.28], [-0.012, 0.29], [-0.1, 0.29]], { ...STEEL, ao: 0.7 }, n); }); if (lod < 2) box(W - 0.24, 0.36, 0, 0.1, 0.18, 2.3, { ...DARK, ao: 0.8 }, 0.04); });
   // On the roof: boxes with grilles behind a low screen, and on the middle section the pantograph.
   for (const [z, l] of end ? [[1.2, 2.2], [-2.4, 3]] : [[3, 2.6], [-2.6, 3.4]]) { box(0, 3.24, z, 1.5, 0.3, l, ROOF, 0.05); if (near) for (let k = -4; k <= 4; k++) for (const x of [-0.76, 0.76]) box(x, 3.25, z + (k * l) / 10, 0.012, 0.18, l / 14, DARK, 0.002); }
   pair(() => solid.tube([[W - 0.33, 3.1, end ? 2.9 : 4.7], [W - 0.33, 3.1, -4.8]], 0.05, { color: 0xd9d5c8, rough: 0.5 }, lod ? 4 : 8));
@@ -57,20 +60,27 @@ export function tram(part, lod) {
     const rows = [1.35, 0.55, -0.3, -1.1, -3.6, -4.35, ...(end ? [] : [4.35, 3.6])]; for (const [i, z] of rows.entries()) for (const x of [0.86, 0.42, -0.86]) { const f = i % 2 ? -1 : 1; solid.box(x, 0.82, z, 0.42, 0.08, 0.42, 0.03, SEAT); solid.box(x, 1.16, z - f * 0.21, 0.42, 0.66, 0.07, 0.028, SEAT, 0, -0.12 * f); const on = Math.abs(z) < 1.4 && Math.abs(x) > 0.5 ? 0.69 : y0; if (near) box(x, (on + 0.79) / 2, z, 0.06, 0.79 - on, 0.3, { ...IN, color: 0x55585a }); }
     if (near) pair(() => { for (const z of [1.78, -1.78, -3.2, ...(end ? [] : [3.2])]) solid.tube([[W - 0.18, y0, z], [W - 0.18, y1, z]], 0.017, POLE, 6, true); solid.tube([[0.34, 2.2, front - 0.2], [0.34, 2.2, back + 0.2]], 0.014, POLE, 6); });
   }
+  if (lod < 2) { // lettering on the skirt and a sign in a window, on both sides
+    const side = (name, z, y, w, h, x, o) => { const [a, b, c, d] = art(name); for (const k of [1, -1]) solid.sheet((p, q) => [k * x(y + q * h), y + q * h, k * (z + (0.5 - p) * w)], [0, 1], [0, 1], o, (p, q) => [a + (c - a) * p, b + (d - b) * q]); };
+    const on = (y) => W - 0.0125 + ((y - 0.32) / 0.63) * 0.015; // just in front of the side
+    for (const [n, z] of [['carrier', 0.86], ['motto', -0.86]]) side(n, z, 0.63, 1.45, 0.17, on, { ...SKIN, kind: K.DECAL, paint: 0, color: TEAL });
+    side('tram', 0.89, 2.31, 1.3, 0.132, () => W - 0.11, { kind: K.SIGN, paint: 0, rough: 0.2 }); for (const k of [1, -1]) box(k * (W - 0.125), 2.376, k * 0.89, 0.026, 0.17, 1.36, DARK);
+    if (near) pair(() => { for (const z of [2.5, -2.5]) solid.place(s.spot(u(z), 1.24, 0.004), () => solid.pillow(0, 0, 0, 0.062, 0.062, 0.02, { color: 0x27a85a, rough: 0.4, kind: K.NIGHT }, { fine: 0.5 })); });
+  }
   if (!end || lod > 1) return out;
   const spot = (a, y, d) => s.spot(a, y, d);
   solid.place(spot(0, 2.5, -0.08), () => { box(0, 0, 0, 1.36, 0.2, 0.02, { color: 0x060708, rough: 0.15 }); sticker(solid, 'tram', 1.28, 0.13, { kind: K.SIGN, paint: 0, rough: 0.2 }, 0.0115); });
-  pair(() => { if (near) for (const [a, y, r] of [[0.5, 0.735, 0.055], [0.61, 0.75, 0.055]]) solid.place(spot(a, y, -0.045), () => solid.pillow(0, 0, 0, r * 2, r * 2, r * 1.3, { color: 0xfff1dc, rough: 0.12, kind: K.HEAD }, { e: 0.95, fine: 0.8 })); const e = spot(0.86, 2.3, 0).elements; solid.tube([[e[12] - 0.02, 2.42, e[14]], [e[12] + 0.16, 2.44, e[14] + 0.16]], 0.013, PLASTIC, 6); solid.pillow(e[12] + 0.17, 2.24, e[14] + 0.17, 0.1, 0.36, 0.09, PLASTIC, { e: 0.5, fine: 0.6 }); });
+  pair(() => { for (const [a, y, r] of [[0.5, 0.735, 0.055], [0.61, 0.75, 0.055]]) solid.place(spot(a, y, -0.045), () => solid.pillow(0, 0, 0, r * 2, r * 2, r * 1.3, { color: 0xfff1dc, rough: 0.12, kind: K.HEAD }, { e: 0.95, fine: near ? 0.8 : 0.5 })); const e = spot(0.86, 2.3, 0).elements; solid.tube([[e[12] - 0.02, 2.42, e[14]], [e[12] + 0.16, 2.44, e[14] + 0.16]], 0.013, PLASTIC, 6); solid.pillow(e[12] + 0.17, 2.24, e[14] + 0.17, 0.1, 0.36, 0.09, PLASTIC, { e: 0.5, fine: 0.6 }); });
   const at = (a, v) => { const p = s.at(Math.abs(a), v); return [Math.sign(a || 1) * p[0], p[1], p[2] + 0.02]; }; if (near) solid.tube(steps(-0.35, 0.3, 6).map((a, i) => at(a, 6.15 + i * 0.09)), 0.012, PLASTIC, 5);
   solid.box(0, 0.42, 4.92, 0.5, 0.16, 0.1, 0.03, PLASTIC); solid.place(spot(0, 0.88, 0.003), () => sticker(solid, 'sjouwer', 0.16, 0.16, { paint: 0, color: TEAL }));
   return out;
 }
 
-// The folds between two sections. The shader bends them (see BELLOWS in paint.js).
+// The folds between two sections. The shader stretches and bends them (see BELLOWS in paint.js).
 export function bellows(lod) {
   const solid = new Skin(); const n = [27, 11][lod]; const half = 0.3; const w = 1.1; const [y0, y1] = [0.42, 2.98]; const h = (y1 - y0) / 2;
   const ring = (a, r) => { const c = Math.cos(a); const s = Math.sin(a); const k = (Math.abs(c) ** 7 + Math.abs(s) ** 7) ** (-1 / 7); return [s * k * (w - r), y0 + h - c * k * (h - r)]; };
   const fold = (v) => 0.075 * Math.abs(((v / half) * 4.5 + 100.5) % 1 * 2 - 1); const a = solid.size; const b = solid.i.length;
-  solid.sheet((u, v) => { const [x, y] = ring(u, fold(-v)); return [x, y, -v]; }, steps(0, Math.PI, [28, 14][lod]), steps(-half, half, n * 2), (u, v) => ({ color: 0x17181a, rough: 0.85, kind: K.BELLOWS, ao: 0.35 + 0.65 * (1 - fold(-v) / 0.075) })); solid.mirror(a, b);
+  solid.sheet((u, v) => { const [x, y] = ring(u, fold(v)); return [x, y, v]; }, steps(0, Math.PI, [28, 14][lod]), steps(-half, half, n * 2), (u, v) => ({ color: 0x17181a, rough: 0.85, kind: K.BELLOWS, ao: 0.35 + 0.65 * (1 - fold(v) / 0.075) })); solid.mirror(a, b); solid.box(0, 0.3, 0, 1.3, 0.22, 1.3, 0.03, DARK); // and the joint below
   return { solid };
 }

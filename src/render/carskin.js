@@ -30,7 +30,7 @@ export function outline(pts, k = 0.03) {
   return (a, b) => { let m = -1e9; for (const [x, y, d] of e) m = smax(m, a * x + b * y - d, k); return m; };
 }
 
-// Finish of a surface: color, rough, metal, kind (see paint.js), paint (1: takes the colour of the vehicle), ao (0 to 1). Color and ao may be functions of the point.
+// Finish of a surface: color, rough, metal, kind (see paint.js), paint (1: takes the colour of the vehicle), ao (0 to 1).
 export class Skin {
   constructor() { this.size = 0; this.i = []; this.m = null; this.room(512); }
   room(n) { this.max = n; for (const [k, w, A] of [['p', 3, Float32Array], ['n', 3, Float32Array], ['u', 2, Float32Array], ['c', 4, Uint8Array], ['f', 4, Uint8Array]]) { const a = new A(n * w); if (this[k]) a.set(this[k]); this[k] = a; } }
@@ -38,11 +38,11 @@ export class Skin {
   place(m, fn) { const was = this.m; this.m = was ? was.clone().multiply(m) : m; fn(this); this.m = was; return this; }
   // u, v: texture coordinates, or on paint the distance to the nearest shut lines.
   vert(p, n, o, u = 9, v = 9) {
-    const ao = typeof o.ao === 'function' ? o.ao(p) : o.ao ?? 1; const c = typeof o.color === 'function' ? o.color(p) : o.color ?? 0xffffff;
+    const c = o.color ?? 0xffffff;
     if (this.m) { V.set(p[0], p[1], p[2]).applyMatrix4(this.m); p = [V.x, V.y, V.z]; V.set(n[0], n[1], n[2]).applyMatrix3(N3.getNormalMatrix(this.m)); n = [V.x, V.y, V.z]; }
     const i = this.size++; if (i >= this.max) this.room(this.max * 2); const a = i * 3; const b = i * 4; const l = 1 / (Math.sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]) || 1);
     this.p[a] = p[0]; this.p[a + 1] = p[1]; this.p[a + 2] = p[2]; this.n[a] = n[0] * l; this.n[a + 1] = n[1] * l; this.n[a + 2] = n[2] * l; this.u[i * 2] = u; this.u[i * 2 + 1] = v;
-    this.c[b] = c >> 16 & 255; this.c[b + 1] = c >> 8 & 255; this.c[b + 2] = c & 255; this.c[b + 3] = (o.paint ?? 0) * 255; this.f[b] = (o.rough ?? 0.7) * 255; this.f[b + 1] = (o.metal ?? 0) * 255; this.f[b + 2] = ao * 255; this.f[b + 3] = o.kind ?? 0;
+    this.c[b] = c >> 16 & 255; this.c[b + 1] = c >> 8 & 255; this.c[b + 2] = c & 255; this.c[b + 3] = (o.paint ?? 0) * 255; this.f[b] = (o.rough ?? 0.7) * 255; this.f[b + 1] = (o.metal ?? 0) * 255; this.f[b + 2] = (o.ao ?? 1) * 255; this.f[b + 3] = o.kind ?? 0;
     return i;
   }
   tri(a, b, c) { if (a !== b && b !== c && a !== c) this.i.push(a, b, c); }
@@ -52,11 +52,11 @@ export class Skin {
   }
   // Smooth sheet over at(u, v). It is seen from the side where v points up and u to the right.
   sheet(at, us, vs, o, uv = () => []) {
-    const base = this.size; const e = 1e-3; const n = vs.length; const U = [us[0], us[us.length - 1]]; const W = [vs[0], vs[n - 1]]; const hold = (x, [a, b]) => Math.min(Math.max(x, Math.min(a, b)), Math.max(a, b));
+    const base = this.size; const e = 1e-3; const n = vs.length; const U = [us[0], us[us.length - 1]]; const W = [vs[0], vs[n - 1]]; const side = (U[1] - U[0]) * (W[1] - W[0]) < 0 ? -1 : 1; const hold = (x, [a, b]) => Math.min(Math.max(x, Math.min(a, b)), Math.max(a, b));
     for (const u of us) for (const v of vs) {
       const q = (a, b) => at(hold(u + a, U), hold(v + b, W)); let t = cross(sub(q(e, 0), q(-e, 0)), sub(q(0, e), q(0, -e)));
       if (Math.hypot(...t) < 1e-10) { const w = v + (hold(v + 0.02, W) === v ? -0.02 : 0.02); t = cross(sub(at(hold(u + e, U), w), at(hold(u - e, U), w)), sub(at(u, w + e), at(u, w - e))); }
-      this.vert(at(u, v), t, typeof o === 'function' ? o(u, v) : o, ...uv(u, v));
+      this.vert(at(u, v), t.map((c) => c * side), typeof o === 'function' ? o(u, v) : o, ...uv(u, v)); // counting down turns it round
     }
     for (let i = 0; i < us.length - 1; i++) for (let j = 0; j < n - 1; j++) { const a = base + i * n + j; this.tri(a, a + n, a + n + 1); this.tri(a, a + n + 1, a + 1); }
   }
@@ -139,6 +139,8 @@ export class Patch {
   }
   gap(a, b) { const p = this.P[a]; const q = this.P[b]; const x = p[0] - q[0]; const y = p[1] - q[1]; const z = p[2] - q[2]; return Math.sqrt(x * x + y * y + z * z); }
   add(u, v, fixed, p = this.at(u, v)) { this.U.push(u); this.V.push(v); this.P.push(p); this.fixed.push(fixed); return this.P.length - 1; }
+  // On a coarse grid a new point between a and b is lit like the grid round it, or it would show as a bump.
+  blend(i, a, b, t) { if (this.fine > 0.004) { const [p, q] = [this.normal(a), this.normal(b)]; this.N[i] = unit(p.map((c, k) => c + (q[k] - c) * t)); } return i; }
   // Splits edges of these triangles at the point that make(a, b) gives, or not when it gives -1. Edges remembers them, so neighbours share their points.
   split(T, make) {
     const point = (a, b) => { if (a > b) { const c = a; a = b; b = c; } const i = edges.find(a, b); return i < 0 ? edges.add(a, b, make(a, b)) : edges.val[i]; };
@@ -168,7 +170,7 @@ export class Patch {
     for (const t of this.T) { const a = t[0]; const b = t[1]; const c = t[2]; if (!here[a] && !here[b] && !here[c]) far.push(t); else { const m = Math.min(at(a), at(b), at(c)); (meets(a, b) || meets(b, c) || meets(c, a) || (m < 0.2 && (close(a, b) || close(b, c) || close(c, a))) ? T : rest).push(t); } }
     const half = (a, b) => {
       if (!close(a, b)) return -1; const u = (U[a] + U[b]) / 2; const v = (V[a] + V[b]) / 2; const p = this.at(u, v); const q = f(p, u, v); if (Math.abs(q - (d[a] + d[b]) / 2) < fine) return -1;
-      const i = this.add(u, v, fixed[a] && fixed[b], p); d[i] = q; return i;
+      const i = this.add(u, v, fixed[a] && fixed[b], p); d[i] = q; return this.blend(i, a, b, 0.5);
     };
     for (let k = 0, n = 0; k < 6 && n !== T.length; k++) { n = T.length; T = this.split(T, half); }
     rest = this.follow(rest); far = this.follow(far, here); edges.clear();
@@ -177,12 +179,14 @@ export class Patch {
       for (let k = 0; k < 3; k++) { t = t0 + ((t1 - t0) * d0) / (d0 - d1); u = U[a] + (U[b] - U[a]) * t; v = V[a] + (V[b] - V[a]) * t; p = this.at(u, v); const q = f(p, u, v); if (Math.abs(q) < 1e-4) break; if (q < 0 === d0 < 0) { t0 = t; d0 = q; } else { t1 = t; d1 = q; } }
       return { t, u, v, p };
     };
-    // Grid points close to the line move onto it where that turns nothing over, which keeps the triangles well shaped.
+    // Grid points close to the line move onto it where that turns nothing over, which keeps the triangles well shaped. One inside something narrow
+    // stays, or an edge from there to the far side would pass over it unseen.
     const move = new Map(); for (const t of T) for (let e = 0; e < 3; e++) { const a = t[e]; const b = t[(e + 1) % 3]; if (!meets(a, b)) continue; const r = d[a] / (d[a] - d[b]); const i = r < 0.3 ? a : r > 0.7 ? b : -1; if (i >= 0 && !fixed[i] && !move.has(i)) move.set(i, [i === a ? b : a]); }
     for (const i of move.keys()) FLAG[i] = 1; for (const list of [T, rest, far]) for (const t of list) for (let e = 0; e < 3; e++) if (FLAG[t[e]]) move.get(t[e]).push(t); for (const i of move.keys()) FLAG[i] = 0;
     const face = ([a, b, c]) => cross(sub(P[b], P[a]), sub(P[c], P[a]));
-    for (const [i, [to, ...fan]] of move) { if (!meets(i, to)) continue; const was = fan.map(face); const p = P[i]; const m = meet(i, to); P[i] = m.p; if (fan.some((t, k) => dot(face(t), was[k]) < 0.2 * dot(was[k], was[k]))) { P[i] = p; continue; } U[i] = m.u; V[i] = m.v; d[i] = 0; fixed[i] = true; }
-    T = rest.concat(this.split(T, (a, b) => { if (!meets(a, b)) return -1; const m = meet(a, b); const i = this.add(m.u, m.v, true, m.p); d[i] = 0; return i; }));
+    for (const [i, [to, ...fan]] of move) { if (!meets(i, to)) continue; const was = fan.map(face); const p = P[i]; const m = meet(i, to); P[i] = m.p; const over = (j) => { if (j === i || d[j] <= 0) return false; const k = Math.min(0.5, 0.015 / this.gap(i, j)); const u = m.u + (U[j] - m.u) * k; const v = m.v + (V[j] - m.v) * k; return f(this.at(u, v), u, v) < -0.002; };
+      if (fan.some((t, k) => dot(face(t), was[k]) < 0.2 * dot(was[k], was[k]) || (d[i] < 0 && (over(t[0]) || over(t[1]) || over(t[2]))))) { P[i] = p; continue; } this.blend(i, i, to, m.t); U[i] = m.u; V[i] = m.v; d[i] = 0; fixed[i] = true; }
+    T = rest.concat(this.split(T, (a, b) => { if (!meets(a, b)) return -1; const m = meet(a, b); const i = this.add(m.u, m.v, true, m.p); d[i] = 0; return this.blend(i, a, b, m.t); }));
     this.T = this.follow(far, here).concat(T); edges.clear(); return this.mark((t) => { const s = d[t[0]] + d[t[1]] + d[t[2]]; if (s) return s; const u = (U[t[0]] + U[t[1]] + U[t[2]]) / 3; const v = (V[t[0]] + V[t[1]] + V[t[2]]) / 3; return f(this.at(u, v), u, v); }, T);
   }
   mark(f, T = this.T) { const bit = 1 << this.n++; for (const t of T) if (f(t) < 0) t[3] |= bit; return bit; }
@@ -190,15 +194,15 @@ export class Patch {
   band(f, w, near) { const a = this.cut((p, u, v) => f(p, u, v) - w, near); const b = this.cut((p, u, v) => -f(p, u, v) - w, near); return this.mark((t) => (t[3] & a && t[3] & b ? -1 : 1)); }
   // A shut line: cut here too, and every point remembers how far away the nearest one is. Lines that meet go on different channels.
   line(f, channel = 0, near = ALL) { this.cut(f, near); this.lines[channel].push([f, near]); }
-  // hold: glass has no part in the bends along its edges, so it takes its direction from between these two lines.
+  // hold: glass has no part in the bends along its edges, so it takes its direction from between these two lines. It hands on how far up from one to the other a point is.
   normal(i, hold) {
     if (this.N[i] && !hold) return this.N[i]; const [u0, u1, v0, v1] = this.lim; const e = 0.005; const u = this.U[i]; const v = hold ? Math.min(hold[1], Math.max(hold[0], this.V[i])) : this.V[i]; const at = this.at; const a = Math.max(u0, u - e); const b = Math.min(u1, u + e);
     let n = cross(sub(at(b, v), at(a, v)), sub(at(u, Math.min(v1, v + e)), at(u, Math.max(v0, v - e)))); if (Math.hypot(...n) < 3e-7) n = cross(sub(at(b, v - 0.05), at(a, v - 0.05)), sub(at(u, v), at(u, v - 0.05))); if (Math.abs(this.P[i][0]) < 1e-5) n[0] = 0; n = unit(n); return hold ? n : this.N[i] = n; // no crease where the two halves meet
   }
   // Turns edges between alike pieces round where that gets rid of slivers and folds.
-  tidy() {
+  tidy(rounds) {
     const { P, T, fixed } = this; const good = (a, b, c) => { const n = cross(sub(P[b], P[a]), sub(P[c], P[a])); const m = this.normal(a); const l = Math.sqrt(dot(n, n)); return (l && dot(n, m) > 0.3 * l ? l : -l - 1e-9) / (this.gap(a, b) ** 2 + this.gap(b, c) ** 2 + this.gap(c, a) ** 2); };
-    for (let k = 0; k < 2; k++) {
+    for (let k = 0; k < rounds; k++) {
       const done = new Uint8Array(T.length); T.forEach((t, i) => { for (let e = 0; e < 3; e++) edges.add(t[e], t[(e + 1) % 3], i * 4 + e); });
       T.forEach((t, i) => { if (done[i] || !(fixed[t[0]] || fixed[t[1]] || fixed[t[2]]) || good(t[0], t[1], t[2]) > 0.12) return; for (let e = 0; e < 3; e++) {
         const [a, b, c] = [t[e], t[(e + 1) % 3], t[(e + 2) % 3]]; const q = edges.find(b, a); if (q < 0) continue; const o = edges.val[q]; const j = o >> 2; const s = T[j]; if (done[j] || s[3] !== t[3]) continue;
@@ -209,12 +213,12 @@ export class Patch {
   }
   // The triangles whose bits pass. Call it only when all cuts are made.
   pieces(pass) { if (!this.by) { this.by = new Map(); for (const t of this.T) { const l = this.by.get(t[3]); if (l) l.push(t); else this.by.set(t[3], [t]); } } return [...this.by].filter(([m]) => pass(m)).flatMap(([, l]) => l); }
-  // Adds the pieces whose bits pass, and the same mirrored unless single. move shifts a point (it also gets the normal), flip turns the surface inside out, above: only what lies above this line.
-  emit(skin, pass, o, { move, flip = false, single = false, above = -1, hold } = {}) {
+  // Adds the pieces whose bits pass, and the same mirrored unless single. move shifts a point (it also gets the normal), flip turns the surface inside out.
+  emit(skin, pass, o, { move, flip = false, single = false, hold } = {}) {
     const from = skin.size; const start = skin.i.length; const k = new Int32Array(this.P.length).fill(-1); const f = flip ? -1 : 1;
     const far = (l, i) => { let m = 9; const u = this.U[i]; const v = this.V[i]; for (const [g, [u0, u1, v0, v1]] of l) if (u > u0 && u < u1 && v > v0 && v < v1) m = Math.min(m, Math.abs(g(this.P[i], u, v))); return m; };
-    const get = (i) => { if (k[i] < 0) { const n = this.normal(i, hold); const p = move ? move(this.P[i], n) : this.P[i]; k[i] = skin.vert(p, flip ? [-n[0], -n[1], -n[2]] : n, o, o.paint ? far(this.lines[0], i) : 9, o.paint ? far(this.lines[1], i) : 9); } return k[i]; };
-    const { V } = this; for (const t of this.pieces(pass)) { if (V[t[0]] < above || V[t[1]] < above || V[t[2]] < above) continue; if (flip) skin.tri(get(t[0]), get(t[2]), get(t[1])); else skin.tri(get(t[0]), get(t[1]), get(t[2])); }
+    const seams = o.paint !== undefined; const get = (i) => { if (k[i] < 0) { const n = this.normal(i, hold); const p = move ? move(this.P[i], n) : this.P[i]; k[i] = skin.vert(p, flip ? [-n[0], -n[1], -n[2]] : n, o, hold ? (this.V[i] - hold[0]) / (hold[1] - hold[0]) : seams ? far(this.lines[0], i) : 9, seams ? far(this.lines[1], i) : 9); } return k[i]; };
+    for (const t of this.pieces(pass)) if (flip) skin.tri(get(t[0]), get(t[2]), get(t[1])); else skin.tri(get(t[0]), get(t[1]), get(t[2]));
     if (!single) skin.mirror(from, start);
   }
   // Walls that run inward from the edge of the pieces that pass: panel thickness, lamp pockets, wheel wells. move: where the edge ends up.

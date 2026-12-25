@@ -68,7 +68,7 @@ export class Skins {
 }
 
 // What the fragment shader of every surface has in common. It wants vSkin (metres across and up), vTintA (first colour, picture) and vTintB (second colour, roughness when dry).
-export const SKIN_HEAD = `uniform highp sampler2DArray uSkins; uniform float uWet; varying vec2 vSkin; varying vec4 vTintA, vTintB; varying vec3 vPlace; ${NOISE}
+const SKIN_HEAD = `uniform highp sampler2DArray uSkins; uniform float uWet; varying vec2 vSkin; varying vec4 vTintA, vTintB; varying vec3 vPlace; ${NOISE}
   const vec2 SPAN[${SPAN.length}] = vec2[](${SPAN.map((s) => `vec2(${s.map((v) => v.toFixed(2)).join(', ')})`).join(', ')});`;
 const LOOK = `int layer = int(vTintA.a + .5); vec4 skin = texture(uSkins, vec3(vSkin / SPAN[layer], float(layer))); float damp = uWet * (.55 + .45 * smoothstep(-.3, .6, vPlace.y));
   vec3 tint = mix(vTintA.rgb, vTintB.rgb, skin.g) * max(.06, skin.r * 2.); diffuseColor.rgb = tint * mix(1., layer == ${SKIN.HEDGE} ? .82 : .62, damp);`;

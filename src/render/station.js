@@ -1,6 +1,6 @@
 // Natte Stad Centraal: a front of brick and stone with stepped gables, and behind it a train shed of steel and glass with trains that never leave.
 import { arc, arched, circle, grown, mix, plot, rect } from './craft.js';
-import { OWN, cloth, coat } from './stonework.js';
+import { OWN, cloth, coat, uplight } from './stonework.js';
 import { CLOTH } from './fabrics.js';
 import { Face, LOOK, skin } from './mason.js';
 import { SHOP } from './interiors.js';
@@ -8,7 +8,7 @@ import { SHOP } from './interiors.js';
 const { PI, cos, sin, abs, min, max } = Math;
 const BRICK = cloth(0x8a4a38, 'BRICK'); const STONE = cloth(0xb8ab91, 'STONE'); const TRIM = cloth(0xbcb097, 'PLASTER', 0.78); const SLATE = cloth(0x474d55, 'SLATE', 0.6);
 const LEAD = cloth(0x6a7073, 'PLASTER', 0.55, 0.25); const GREEN = coat(0x27453b, 0.12, 0.4); const GILT = skin(0xe0a53c, 0, 0.28, 1); const IRON = skin(0x15191b, CLOTH.PLAIN, 0.45, 0.4);
-const LAMP = skin(0xffd9a0, CLOTH.PLAIN, 0.5, 0, -2); const PANE = skin(0xffd6a0, OWN.PANE, 0.07, 0, -0.55); const GLASS = skin(0x9fb4b4, CLOTH.PLAIN, 0.05, 0.09);
+const LAMP = skin(0xffd9a0, CLOTH.PLAIN, 0.5, 0, -2); const PANE = skin(0xffd6a0, OWN.PANE, 0.07, 0, -0.55);
 
 function dial(p, w) {
   p.translate(w / 2, w / 2); p.fillStyle = '#efe9d8'; p.fillRect(-w / 2, -w / 2, w, w); p.fillStyle = p.strokeStyle = '#15181c'; p.lineWidth = w * 0.02; p.beginPath(); p.arc(0, 0, w * 0.475, 0, 7); p.stroke();
@@ -19,7 +19,7 @@ function dial(p, w) {
 export const isStation = (b, l) => abs(b.x - l.x) < 1 && abs(b.z - l.z) < 1;
 
 export function station(yard, l) {
-  const { x: X, z: Z } = l; const pile = (o) => yard.pile(X, Z, { cell: 400, key: 'station', ...o }).at(X, 0, Z); const big = pile().lit(0.28); const fine = pile({ near: 170 }).lit(0.28);
+  const { x: X, z: Z } = l; const pile = (o) => yard.pile(X, Z, { cell: 400, key: 'station', ...o }).at(X, 0, Z); const low = uplight(0.35, 9, 0.1); const big = pile().lit(low); const fine = pile({ near: 340 }).lit(low);
   const close = pile({ near: 70 }); const c = yard.front(X, Z); const front = big.at(0, 0, 15);
   const light = (x, y, z, yaw, h, w = 2.4, k = 1) => { const [a, b, e] = big.world(x, 0, z); yard.beam(a, y, e, yaw, w, h, k); }; const detail = fine.at(0, 0, 15);
   const face = (x0, z0, x1, z1, y, h) => new Face(c, [X + x1, Z + z1], [X + x0, Z + z0], y, h); // from the left-hand to the right-hand end
@@ -167,7 +167,7 @@ export function station(yard, l) {
       o.at(0, 0.28, 0.42).lathe([[0.2, -0.07], [0.21, -0.04], [0.06, 0.1], [0.02, 0.2]], 6, IRON); yard.lamp([X + s * x, 4.1, Z + 15.62], 0.9, 0xffc27a, 0, 0.8);
     }
   }
-  shed(yard, l, big, fine, pile({ near: 260, mirror: true }), c, face, look);
+  shed(yard, l, big, fine, pile({ near: 800, mirror: true }), c, face, look);
 }
 
 // Arches of riveted steel from wall to wall, glass between them, a raised ridge that lets the smoke of older days out.

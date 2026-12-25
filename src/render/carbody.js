@@ -17,7 +17,7 @@ function plan({ z, w, n }, u) {
 // The skin of a car as a function: at(u, v) gives a point on its left half. It is read from a table, 200 columns for each step of u,
 // with three points per line: where the bend round it begins, the line itself, and where the bend ends.
 const shapes = new WeakMap();
-export function shape(t) {
+function shape(t) {
   if (shapes.has(t)) return shapes.get(t); const zF = t.zF ?? 0.31 * t.l; const zR = t.zR ?? -0.3 * t.l; const W = t.w / 2; const wheel = t.wheel ?? 0.33; const arches = t.arches ?? [[zF, wheel, t.arch], [zR, wheel, t.arch]];
   const lines = t.lines.map(([z, w, n, y, r]) => ({ z: [z[0], z[1] ?? zF, z[2] ?? zR, z[3]], w, n, y: curve(US, y), r })); const g = curve(...t.g, false); const n = lines.length + 1;
   const column = (u) => {
@@ -50,23 +50,23 @@ export function shape(t) {
 // Grid rows, near to far. The last level is for the shadow map, for reflections in the street and for the far end of a street: no wheel arches, no trim.
 //  At the sides the deck between belt and glass is only a ledge, so its rows fall together there.
 const ROWS = [
-  [0, 0.25, 0.75, 1, 1.25, 1.75, 2, 2.25, 2.75, 2.9, 3.1, 3.25, 3.75, 4, 4.25, 4.5, 5, 5.5, 5.75, 6, 6.25, 6.75, 7, 7.25, 7.75, 7.9, 8.1, 8.25, 8.75, 9, 9.25, 9.75, 10],
-  [0, 0.75, 1.25, 2, 2.75, 3.25, 4, 4.5, 5, 6, 6.5, 7, 7.75, 8.25, 9, 9.5, 10], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], [0, 2, 3, 4, 6, 8, 9, 10],
+  [0, 0.25, 0.75, 1, 1.25, 1.75, 2, 2.25, 2.75, 2.9, 3.1, 3.25, 3.75, 4, 4.25, 4.5, 4.75, 4.87, 5, 5.13, 5.25, 5.5, 5.75, 6, 6.25, 6.75, 7, 7.25, 7.75, 7.9, 8.1, 8.25, 8.75, 9, 9.25, 9.75, 10],
+  [0, 0.75, 1.25, 2, 2.75, 3.25, 4, 4.5, 5, 6, 6.5, 7, 7.75, 8.25, 9, 9.5, 10], [0, 1, 1.25, 2, 3, 4, 5, 6, 7, 8, 9, 10], [0, 2, 3, 4, 6, 8, 9, 10],
 ];
 const COLUMNS = [[16, 14, 16], [9, 8, 9], [6, 5, 6], [4, 3, 4]]; // from the nose to the front wheel, between the wheels, behind them
-const ao = (p) => 0.55 + 0.45 * smooth(0.15, 0.6, p[1]); export const SKIN = { kind: K.PAINT, paint: 1, rough: 0.42, ao }; // darker near the road
-const PAINT = SKIN; const LOW = { ...PLASTIC, ao };
-const WELL = { color: 0x0a0a0b, rough: 0.95, ao: 0.3 }; const LINER = { color: 0x5b5a58, rough: 0.95, ao: 0.55 }; const DARK = { color: 0x1d2427, rough: 0.06 };
+export const SKIN = { kind: K.PAINT, paint: 1, rough: 0.42 };
+const PAINT = SKIN; const LOW = { ...PLASTIC, ao: 0.7 };
+const WELL = { color: 0x0a0a0b, rough: 0.95, ao: 0.3 }; const LINER = { color: 0x5b5a58, rough: 0.95, ao: 0.55 }; const DARK = { color: 0x1d2427, rough: 0.06 }; const FAR = { ...DARK, kind: K.PANE };
 const LIT = { color: 0xe8b878, rough: 0.06, kind: K.NIGHT, paint: 1 }; // dark by day, lit from inside at night
-export const GLASS = { color: 0x10171a, rough: 0.03, ao: 0.36 }; const COVER = { color: 0xffffff, rough: 0.03, ao: 0.03 };
-const CHROMED = { color: 0x5f6366, rough: 0.35, metal: 0.25, ao: 0.8 }; // a grille with bright slats, from too far off to see them
+const GLASS = { color: 0x10171a, rough: 0.03, ao: 0.36 }; const COVER = { color: 0xffffff, rough: 0.03, ao: 0.03 };
+const CHROMED = { color: 0x34383a, rough: 0.45, metal: 0.25, ao: 0.7 }; // a grille with bright slats, from too far off to see them
 const HEAD = { color: 0xfff1dc, rough: 0.15, kind: K.HEAD }; const TAIL = { color: 0xd01008, rough: 0.2, kind: K.TAIL }; const REVERSE = { color: 0xd9dcd8, rough: 0.25, metal: 0.4, ao: 0.8, kind: K.BACK };
 
 // out: { solid, glass }, two skins. lod: 0 near, 1 further off, 2 far away, where glass is opaque, 3 hardly more than the outline.
 export function body(out, t, lod = 0) {
   const s = shape(t); const f = t.parts; const { solid, glass } = out; const near = !lod; const rough = lod > 2;
-  const us = (t.columns ?? COLUMNS)[lod].flatMap((n, i) => steps(i, i + 1, n).slice(i ? 1 : 0));
-  const c = new Patch(s.at, us, (u) => ROWS[lod].map((v) => (v > 4.25 && v < 6 && u > 1.1 && u < t.deck ? (v < 5.1 ? 4.25 : 6) : v)), (t.fine ?? [0.002, 0.012, 0.03, 0.06])[lod]); const bit = {};
+  const us = (k) => (t.columns ?? COLUMNS)[k].flatMap((n, i) => steps(i, i + 1, n).slice(i ? 1 : 0));
+  const c = new Patch(s.at, us(lod), (u) => ROWS[lod].map((v) => (v > 4.25 && v < 6 && u > 1.1 && u < t.deck ? (v < 5.1 ? 4.25 : 6) : v)), (t.fine ?? [0.0012, 0.012, 0.02, 0.06])[lod]); const bit = {};
   // The pillars on either side of the windscreen and the rear window, as planes that cut the corner in half.
   const post = (u, dir) => { const { p } = s.column(u); const a = p[6]; const b = p[8]; const m = unit(cross([b[0] - a[0], b[1] - a[1], b[2] - a[2]], [1, 0, dir])); return (p) => ((p[0] - a[0]) * m[0] + (p[1] - a[1]) * m[1] + (p[2] - a[2]) * m[2]) * dir; };
   const front = post(f.posts[0], 1); const back = post(f.posts[1], -1); // positive towards the side of the car
@@ -80,29 +80,29 @@ export function body(out, t, lod = 0) {
   const S1 = [1, 2.7, 5.5, 8.6]; const S0 = [-1, 1.6, 5.5, 8.6]; const S2 = [2, 4, 5.5, 8.6]; const inner = (g, w) => (p, u, v) => g(p, u, v) + w;
   bit.side = c.cut(side, S1); bit.screen = c.cut(lod < 2 ? inner(screen, 0.03) : screen, S0); if (!f.blind) bit.rear = c.cut(lod < 2 ? inner(rear, 0.03) : rear, S2);
   if (lod < 2) { bit.sideRim = c.cut(inner(side, -0.014), S1); bit.screenRim = c.cut(screen, S0); if (!f.blind) bit.rearRim = c.cut(rear, S2); }
-  bit.post = rough ? 0 : f.bposts.reduce((m, [z, lean, w]) => m | c.band((p) => p[2] - z - (p[1] - 1) * lean, w ?? 0.03, S1), 0);
+  const posts = (q) => f.bposts.reduce((m, [z, lean, w]) => m | q.band((p) => p[2] - z - (p[1] - 1) * lean, w ?? 0.03, S1), 0); bit.post = rough ? 0 : posts(c);
   const S = 1.2; const face = (poly, k) => { const o = outline(poly.map(([u, y]) => [u * S, y]), k); return (p, u) => o(u * S, p[1]); }; const span = (poly) => { const x = poly.map((q) => q[0]); return [Math.min(...x) - 0.15, Math.max(...x) + 0.15, -1, 5]; };
   for (const [name, [poly, k]] of Object.entries(f.face).filter((e) => e[1])) if (near || (!rough && (lod < 2 || name !== 'recess'))) bit[name] = c.cut(face(poly, k), span(poly));
   if (f.clear && lod < 2) { const [a, b] = [face(...f.face.tail), face(...f.clear)]; bit.clear = c.cut((p, u) => Math.max(a(p, u), b(p, u)), span(f.face.tail[0])); } // part of the tail lamp: indicator and reversing light
   // For the tram: openings with glass in a black frame, rubber round the ends, a cab where the driver sits in the dark, bands in a colour of their own, and room for a bogie.
-  const all = (list, near) => list.reduce((m, [poly, k]) => m | c.cut(face(poly, k), [...span(poly).slice(0, 2), ...near]), 0); if (f.panes) { bit.pane = all(rough ? [f.frames[0]] : f.panes, [-1, 9]); bit.frame = rough ? 0 : all(f.frames, [-1, 9]); bit.seal = rough ? 0 : all(f.seals, [-1, 9]); if (f.cab && lod < 2) bit.cab = c.cut((p) => f.cab - p[2], [0, 1.3, 5.8, 9]); }
+  const flat = (a, b, poly, k = 0.05) => { const o = outline(poly, k); return (p) => o(p[a], p[b]); }; // those with bounds of their own are drawn in metres along the side
+  const all = (list, q = c) => list.reduce((m, [poly, k, near]) => m | q.cut(near ? flat(2, 1, poly, k) : face(poly, k), near ?? [...span(poly).slice(0, 2), -1, 9]), 0); if (f.panes) { bit.pane = all(rough ? [f.frames[0]] : f.panes); bit.frame = rough ? 0 : all(f.frames); bit.seal = rough ? 0 : all(f.seals); }
   f.bands?.forEach(([poly, k], i) => { bit['own' + i] = c.cut(face(poly, k), [...span(poly).slice(0, 2), -1, 9]); }); if (f.bogie && !rough) { const [z0, z1, y] = f.bogie; const o = outline([[z0, -1], [z1, -1], [z1, y], [z0, y]], 0.1); bit.bogie = c.cut((p) => o(p[2], p[1]), [1, 2, -1, 3]); }
   if (f.cowl && !rough) bit.cowl = c.cut((p, u, v) => smax((f.cowl - v) * 0.2, (u - 0.66) * 0.9, 0.04), [-1, 1.2, 4.2, 6.6]); // plastic between bonnet and windscreen
   if (t.livery) bit.livery = c.cut((p, u) => Math.max(Math.abs(p[1] - (t.livery[0] + t.livery[1]) / 2) - (t.livery[1] - t.livery[0]) / 2, (Math.abs(u - 1.52) - 0.86) * 1.2), [0.5, 2.6, 1, 5]);
-  const flat = (a, b, poly, k = 0.05) => { const o = outline(poly, k); return (p) => o(p[a], p[b]); };
   if (lod < 2) {
-    f.doors.forEach(([poly, k], i) => c.line(flat(2, 1, poly, k), i % 2, [0.9, 2.6, -1, 9]));
+    f.doors.forEach(([poly, k, near = [0.9, 2.6, -1, 9]], i) => c.line(flat(2, 1, poly, k), i % 2, near));
     if (f.bonnet) { const o = flat(0, 2, f.bonnet); c.line((p, u, v) => smax(o(p), (v - (f.cowl ?? 5.7)) * 0.25, 0.02), 0, [-1, 1.5, 2.6, 6]); }
     if (f.gate) { const o = flat(0, t.lid ? 2 : 1, f.gate); c.line(t.lid ? (p) => smax(o(p), t.lid - p[1], 0.03) : o, 0, t.lid ? [2, 4, 1, 6] : [2, 4, 1, t.cabover ? 9 : 8.3]); } // a spoiler hides its upper edge
     for (const poly of f.bumper) c.line(face(poly, 0.05), 1, span(poly));
   }
-  c.tidy();
+  c.tidy(near ? 2 : 1);
   // Which finish a piece gets: the first of these that it lies in.
   const order = ['arch', 'recess', 'bogie', 'clear', 'seal', 'pane', 'frame', 'post', 'side', 'sideRim', 'screen', 'screenRim', 'rear', 'rearRim', 'lamp', 'tail', 'clad', 'cowl', 'livery', 'band', 'grille', 'intake', 'fog', 'skirt', 'own0', 'own1', 'own2']; const memo = new Map(); const rank = (m) => { let k = memo.get(m); if (k === undefined) memo.set(m, k = order[order.findIndex((n) => m & bit[n])] ?? 'paint'); return k; }; const is = (...k) => (m) => k.includes(rank(m));
   const clear = lod < 2 ? glass : solid; const rim = bit.sideRim ?? bit.side;
   c.emit(solid, (m) => is('paint')(m) || (is('post')(m) && !(m & rim)), PAINT); c.emit(solid, (m) => is('post')(m) && m & rim, BLACK); c.emit(solid, is('skirt', 'band', 'clad', 'cowl', 'seal'), LOW);
   if (t.livery) c.emit(solid, is('livery'), { ...PAINT, kind: K.LIVERY, paint: 0, color: (Math.round(t.livery[0] / 4 * 255) << 16) | (Math.round(t.livery[1] / 4 * 255) << 8) | Math.round(t.livery[2] * 255) });
-  c.emit(solid, is('sideRim'), RUBBER); c.emit(solid, is('screenRim', 'rearRim', 'frame'), BLACK); c.emit(clear, is('side', 'screen', 'rear'), lod < 2 ? t.pane ?? GLASS : DARK, { hold: [6.3, 7.7] }); if (f.panes) c.emit(clear, is('pane'), lod < 2 ? t.pane : LIT);
+  c.emit(solid, is('sideRim'), RUBBER); c.emit(solid, is('screenRim', 'rearRim', 'frame'), BLACK); c.emit(clear, is('side', 'screen', 'rear'), lod < 2 ? t.pane ?? GLASS : t.pane ? DARK : FAR, { hold: [6.3, 7.7] }); if (f.panes) c.emit(clear, is('pane'), lod < 2 ? t.pane : LIT);
   f.bands?.forEach(([, , color], i) => c.emit(solid, is('own' + i), { ...PAINT, paint: 0, color })); if (f.bogie) c.wall(solid, is('bogie'), (p) => [p[0] - 0.45, p[1], p[2]], WELL);
   if (bit.arch) c.wall(solid, (m) => m & bit.arch, (p) => [Math.min(p[0] - 0.05, s.W - 0.3), p[1], p[2]], WELL);
   const sink = (d) => (p, n) => [p[0] - n[0] * d, p[1] - n[1] * d, p[2] - n[2] * d];
@@ -118,6 +118,10 @@ export function body(out, t, lod = 0) {
     if (bit.clear) { c.wall(solid, is('clear'), sink(0.03), { color: 0x59605f, rough: 0.3 }); c.emit(solid, is('clear'), REVERSE, { move: sink(0.03) }); c.emit(glass, is('clear'), COVER); }
     for (const k of ['grille', 'intake', 'fog']) if (bit[k]) { c.wall(solid, is(k), sink(0.05), { ...PLASTIC, ao: 0.3 }); c.emit(solid, is(k), WELL, { move: sink(0.05) }); }
   } else { c.emit(solid, is('tail'), { ...TAIL, color: 0x9c0c08 }); if (bit.clear) c.emit(solid, is('clear'), REVERSE); c.emit(solid, is('grille'), lod > 1 && t.trim?.chrome ? CHROMED : { ...WELL, ao: 0.5 }); c.emit(solid, is('intake', 'fog'), { ...WELL, ao: 0.5 }); }
-  if (lod < 2) for (const [o, cab] of [[t.lining ?? LINER, 0], ...(f.cab ? [[WELL, bit.cab]] : [])]) c.emit(solid, (m) => !(m & (bit.side | bit.screen | bit.rear | bit.pane)) && (m & bit.cab) === cab, o, { flip: true, move: sink(0.02), above: 5.9 }); // the inside of roof, pillars and doors, seen through the windows
+  if (lod < 2) { // the inside of roof, pillars and doors, seen through the windows: a copy with a coarser grid
+    const l = new Patch(s.at, us(lod + 1), () => (lod ? [5.9, 7, 8, 9, 10] : [5.9, 6.3, 7, 7.7, 8.3, 9, 10]), t.lining ? 0.004 : 0.008); const cab = f.cab ? l.cut((p) => f.cab - p[2], [0, 1.3, 5.8, 9]) : 0; const post = posts(l);
+    const open = f.panes ? all(f.panes, l) : l.cut(inner(side, -0.006), S1) | l.cut(inner(screen, 0.024), S0) | (f.blind ? 0 : l.cut(inner(rear, 0.024), S2)); l.tidy(1);
+    for (const [o, where] of [[t.lining ?? LINER, 0], ...(cab ? [[WELL, cab]] : [])]) l.emit(solid, (m) => (!(m & open) || m & post) && (m & cab) === where, o, { flip: true, move: sink(0.02) });
+  }
   return s;
 }

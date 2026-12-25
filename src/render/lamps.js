@@ -35,6 +35,7 @@ function lantern(g, y0) {
 
 // head: height of the light, how far out along the yaw, its colour, its strength (1 is a normal lamp) and how much of it goes sideways and up.
 export const LAMPS = {
+  hall: { head: { up: 0, out: 0, color: [1, 0.81, 0.59], power: 1, spill: 0.15 } }, // only the light: the lamp itself belongs to the building it hangs in
   lantern: {
     head: { up: 3.72, out: 0, color: [1, 0.7, 0.38], power: 0.8, spill: 0.5 }, near: 42, far: 210,
     make(g, at) {
@@ -72,7 +73,7 @@ export const LAMPS = {
     head: { up: 7.72, out: 2.0, color: [1, 0.6, 0.24], power: 1.3, spill: 0.2 }, near: 42, far: 240,
     make(g, at) {
       const block = made(0x9a9993, K.STONE, 0.9); g.board(0, 0, 0, 0.52, 0.38, 0.52, block, 0.02, [0.7, 1]); g.turn(0, 0, 0, [[0.13, 0.37], [0.125, 1.5], [0.06, 7.7], [0.05, 7.72]], ZINC, { seg: 8, flat: true });
-      for (let k = 0; k < 4; k++) g.turn(0, 0, 0, [[0.133, 0.55 + k * 0.2], [0.132, 0.75 + k * 0.2]], made(k % 2 ? 0x17181a : 0xe0a81c, K.PAINT, 0.55), { seg: 8, flat: true, cap: false });
+      const e = g.fine ? 0.133 : 0.148; for (let k = 0; k < 4; k++) g.turn(0, 0, 0, [[e, 0.55 + k * 0.2], [e - 0.001, 0.75 + k * 0.2]], made(k % 2 ? 0x17181a : 0xe0a81c, K.PAINT, 0.55), { seg: 8, flat: true, cap: false });
       if (g.fine) { g.board(0, 1.5, -0.17, 0.26, 0.42, 0.14, made(0x7d8a8c, K.PAINT, 0.5), 0.012); g.at(0, 1.74, -0.242, () => g.print(0, 0, 0, 0.13, 0.13, at.danger, PRINT), PI); g.pipe([[0.06, 0.38, -0.15], [0.06, 1.5, -0.17]], 0.014, ZINC, { seg: 6 }); }
       g.pipe(bend([[0, 7.5, 0], [0, 7.95, 0.02], [0, 8.05, 1.62]], 0.4, 6), 0.034, ZINC, { seg: 10 }); const cap = made(0x8f979a, K.PAINT, 0.45, 0.3);
       g.at(0, 7.98, 1.98, () => {

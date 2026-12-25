@@ -7,7 +7,6 @@ import { skin } from './mason.js';
 import { makeRng } from '../core/util.js';
 
 const { PI, sin, cos, abs, round, hypot, min, max } = Math; const L = 12.1; const W = 2.44; const H = 2.59;
-const fan = (p, x, y, r, n, f) => { for (let i = 0; i < n; i++) { const a = (i / n) * 2 * PI; p.beginPath(); f(x + cos(a) * r, y + sin(a) * r, a); p.fill(); } };
 // The shipping lines, one for every colour the city uses: name, code, mark, and where the name stands on the side (left, bottom, right, top in metres).
 const LINES = {
   0x2d6a8a: ['NATLIJN', 'NATU', 0.92, [1.1, 0.62, 10.6, 1.98], (p) => {
@@ -126,11 +125,12 @@ export class Stacks {
   add(c) { this.list.push(c); }
   meshes(f, prints) {
     shapes ??= { near: near(), far: far() }; const lines = cells(prints); const eye = { value: new THREE.Vector3() }; const reach = { value: 0 };
-    // Both kinds are painted alike. Which of the two is there depends on how far the eye is from the box.
+    // Both kinds are painted alike. Which of the two is there depends on how far the eye is from the box: the other one shrinks to nothing.
+    const gone = (test) => `length(max(abs(transpose(mat3(whole)) * (uEye - whole[3].xyz) - vec3(0., ${H / 2}, 0.)) - vec3(${W / 2}, ${H / 2}, ${L / 2}), 0.)) ${test} uReach`;
     const paint = (test) => f.make({}, {
-      key: `box ${test}`, uniforms: { uEye: eye, uReach: reach }, vertexHead: 'attribute vec4 aPaint, aName, aSpot, aCode; attribute vec2 aSeed; flat varying vec4 vName, vSpot, vCode; flat varying vec3 vMark; uniform vec3 uEye; uniform float uReach;',
-      vertex: `if (tint.r > .99) vTint.rgb = linear(aPaint.rgb); vName = aName; vSpot = aSpot; vCode = aCode; vMark = vec3(aSeed, aPaint.a); if (length(max(abs(transpose(mat3(whole)) * (uEye - whole[3].xyz) - vec3(0., ${H / 2}, 0.)) - vec3(${W / 2}, ${H / 2}, ${L / 2}), 0.)) ${test} uReach) transformed = vec3(0.);`,
-      head: `flat varying vec4 vName, vSpot, vCode; flat varying vec3 vMark;
+      key: `box ${test}`, uniforms: { uEye: eye, uReach: reach }, vertexHead: 'attribute vec4 aPaint, aName, aSpot, aCode; attribute vec2 aSeed; varying vec4 vName, vSpot, vCode; varying vec3 vMark; uniform vec3 uEye; uniform float uReach;',
+      vertex: `if (tint.r > .99) vTint.rgb = linear(aPaint.rgb); vName = aName; vSpot = aSpot; vCode = aCode; vMark = vec3(aSeed, aPaint.a); if (${gone(test)}) transformed = vec3(0.);`,
+      head: `varying vec4 vName, vSpot, vCode; varying vec3 vMark;
         float painted(vec4 cell, vec2 q, vec2 size) { vec2 k = (cell.zw - cell.xy) / size; return textureGrad(uPrint, mix(cell.xy, cell.zw, q), gX * k, gY * k).g; }
         float serial(vec2 q, vec2 size) { float n = floor(q.x * 12.), g = n < 4. ? 10. + n : floor(h12(vec2(vMark.x * 97., n)) * 10.); return n == 4. ? 0. : painted(vCode, vec2((g + fract(q.x * 12.)) / 14., q.y), size * vec2(14. / 12., 1.)); }`,
       paint: `if (steel) { extra = vMark.z; vec2 p = vec2(mod(vRun.x, 20.), vRun.y); int wall = int(vRun.x * .05 + 1e-3); float mark = 0.;
@@ -138,6 +138,14 @@ export class Stacks {
         if (wall == 2) { vec2 q = (p - vec2(1.4, 1.98)) / vec2(.86, .12); if (max(abs(q.x - .5), abs(q.y - .5)) < .5) mark = serial(q, vec2(.86, .12)); q = (p - vec2(.26, 1.95)) / vec2(.84, .17); if (max(abs(q.x - .5), abs(q.y - .5)) < .5) mark = painted(vName, q, vec2(.84, .17)); }
         c = mix(c, vec3(vMark.y), smoothstep(.3, .7, mark) * (.94 - .7 * smoothstep(.6, .8, W.r * .6 + t.r * .4))); }`,
     });
+    // First their depth alone, because in a stack most sides are hidden.
+    const veil = (o, test) => {
+      const m = new THREE.ShaderMaterial({
+        colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, uniforms: { uEye: eye, uReach: reach }, fragmentShader: 'void main() {}',
+        vertexShader: `uniform vec3 uEye; uniform float uReach; void main() { mat4 whole = modelMatrix * instanceMatrix; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(${gone(test)} ? vec3(0.) : position, 1.); }`,
+      });
+      const d = new THREE.InstancedMesh(o.geometry, m, o.instanceMatrix.count); d.instanceMatrix = o.instanceMatrix; d.count = o.count; d.renderOrder = -1; d.layers.set(1); return d;
+    };
     const at = new THREE.Object3D(); const all = this.list.map((c) => {
       const q = lines[c.color] ?? lines[0x8b8f93]; const r = makeRng(round(c.x * 7 + c.z * 131 + c.y * 977) >>> 0); const e = r.range(0.72, 0.98); at.position.set(c.x, c.y, c.z);
       at.rotation.y = c.yaw; at.updateMatrix();
@@ -155,9 +163,10 @@ export class Stacks {
     // The plain boxes, by neighbourhood; they cast all the shadows.
     const plain = paint('<'); const areas = new Map();
     for (const c of all) { const k = `${Math.floor(c.x / 110)},${Math.floor(c.z / 110)}`; if (!areas.has(k)) areas.set(k, []); areas.get(k).push(c); }
-    const out = [...areas.values()].map((list) => { const o = batch(shapes.far, plain, list.length); fill(o, list); o.castShadow = true; return o; });
+    const out = [...areas.values()].map((list) => { const o = batch(shapes.far, plain, list.length); fill(o, list); o.castShadow = true; return o; }); out.push(...out.map((o) => veil(o, '<')));
     // The detailed ones stand where the eye is near. They are dealt out after a picture is finished, so that the next one agrees on who is where.
-    const close = batch(shapes.near, paint('>='), POOL); close.count = 0; close.frustumCulled = false; close.renderOrder = 3; const from = new THREE.Vector3(Infinity, 0, 0); let limit = 0;
+    const close = batch(shapes.near, paint('>='), POOL); close.count = 0; close.frustumCulled = false; close.renderOrder = 3; const first = veil(close, '>='); first.frustumCulled = false;
+    const from = new THREE.Vector3(Infinity, 0, 0); let limit = 0;
     const gap = (c, p, y) => {
       const [dx, dz, s, k] = [p.x - c.x, p.z - c.z, sin(c.yaw), cos(c.yaw)];
       return hypot(max(0, abs(dx * k - dz * s) - W / 2), max(0, abs(p.y - y - c.y - H / 2) - H / 2), max(0, abs(dx * s + dz * k) - L / 2));
@@ -166,10 +175,10 @@ export class Stacks {
       if (!camera.layers.isEnabled(1)) return; const p = camera.position; // not the mirror of the street
       if (!(from.distanceTo(p) < 2)) {
         from.copy(p); const list = all.map((c) => [gap(c, p, close.matrixWorld.elements[13]), c]).filter(([d]) => d < NEAR + 3).sort((a, b) => a[0] - b[0]); limit = list[POOL]?.[0] ?? Infinity;
-        fill(close, list.slice(0, POOL).map(([, c]) => c));
+        fill(close, list.slice(0, POOL).map(([, c]) => c)); first.count = close.count;
       }
       eye.value.copy(p); reach.value = max(0, min(NEAR, limit - from.distanceTo(p)));
     };
-    return [...out, close];
+    return [...out, first, close];
   }
 }

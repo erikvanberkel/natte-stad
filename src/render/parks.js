@@ -40,7 +40,7 @@ function bank({ thicket, claims }, p, benches) {
 // A bench with gravel under it and a hedge round its back.
 function seat(t, p, kind) {
   const rng = makeRng(Math.round(p.x * 7 + p.z * 13)); const f = [Math.sin(p.yaw), Math.cos(p.yaw)]; const at = (u, w) => [p.x + f[1] * u + f[0] * w, p.z - f[0] * u + f[1] * w]; const pts = [[-1.5, 0.35], [-1.5, -0.8], [1.5, -0.8], [1.5, 0.35]].map((q) => at(...q)); if (!pts.every((q) => free(t, ...q))) return;
-  const high = rng.range(0.85, 1); hedge(t, pts, high, 0.44, kind, rng); const frame = { at: (u, w) => at(-u, w) }; slab(t, frame, -1.28, 1.28, -0.6, () => 1.05, G + 0.008, LOOK.gravel); t.claims.take({ at }, -1.8, 1.8, -1.1, 1);
+  const high = rng.range(0.85, 1); hedge(t, pts, high, 0.44, kind, rng); const frame = { at: (u, w) => at(-u, w) }; slab(t, frame, -1.28, 1.28, -0.6, () => 1.05, G + 0.008, LOOK.gravel); t.claims.take({ at }, -1.8, 1.8, -1.1, 1.35);
 }
 
 // A bed: a patch of earth with a clipped edge of box or none, and plants in drifts, the tall ones in the middle.

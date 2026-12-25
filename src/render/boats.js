@@ -7,7 +7,7 @@ import { Face, LOOK, skin } from './mason.js';
 import { bicycle, bush } from './parts.js';
 import { makeRng } from '../core/util.js';
 
-const { PI, cos, sin, min, max, abs, sqrt, sign, round } = Math; const WATER = -2.2; const QUAY = 0.12;
+const { PI, cos, sin, min, max, abs, sqrt, sign, round } = Math; const QUAY = 0.12;
 const TAR = coat(0x17191b, 0.3, 0.42); const BOOT = coat(0x6e2620, 0.35, 0.6); const WHITE = coat(0xe6e1d2, 0.12, 0.45); const STEEL = cloth(0x8e9699, 'PLAIN', 0.4, 0.7);
 const IRON = coat(0x23282b, 0.2, 0.5); const VARNISH = cloth(0x6c3a1c, 'WOOD', 0.32); const DECKING = cloth(0x7d6a50, 'BOARDS', 0.8); const CREAM = skin(0xe8e2d0, CLOTH.PLAIN, 0.45);
 const RUBBER = cloth(0x151718, 'PLAIN', 0.9);
@@ -23,9 +23,9 @@ export const hullOf = (l) => ({ x: l.x, z: l.z, yaw: l.yaw, side: l.color, ...(h
 
 export function houseboat(yard, l) {
   const o = home(l); const yaw = l.yaw + (l.side < 0 ? PI : 0); const at = (q) => yard.pile(l.x, l.z, { cell: 60, key: 'boat', ...q }).at(l.x, 0, l.z, yaw);
-  const big = at(); const c = yard.front(l.x, l.z); const P = (x, z) => { const p = big.world(x, 0, z); return [p[0], p[2]]; }; const dir = [cos(yaw), -sin(yaw)];
+  const big = at({ rough: 130 }); const c = yard.front(l.x, l.z); const P = (x, z) => { const p = big.world(x, 0, z); return [p[0], p[2]]; }; const dir = [cos(yaw), -sin(yaw)];
   const b = {
-    big, fine: at({ near: 170 }), close: at({ near: 65 }), glass: at({ near: 130, kind: 'glass' }), color: l.color, name: o.name, ark: o.ark, reach: abs(l.quay - l.z), rng: makeRng(round(abs(l.x) * 7 + l.side)), prints: yard.prints,
+    big, fine: at({ near: 260 }), close: at({ near: 65 }), glass: at({ near: 260, kind: 'glass' }), color: l.color, name: o.name, ark: o.ark, reach: abs(l.quay - l.z), rng: makeRng(round(abs(l.x) * 7 + l.side)), prints: yard.prints,
     // A wall with windows from one point to another, going to the right as seen from outside.
     wall(x0, z0, x1, z1, y, h, look, n) {
       const f = new Face(c, P(x1, z1), P(x0, z0), y, h); if (look) f.patch(0, 0, f.len, h, look.w ? { ...look, seed: awake(c.walls, n, round(n * 0.7), look.seed) } : look, n); return f;
@@ -49,7 +49,7 @@ function awake(walls, n, want, from) {
 
 // ---- What both kinds have ----
 function pot(b, x, y, z, r = 0.17, h = 0.5) {
-  b.close.at(x, y, z).lathe([[r * 0.7, 0], [r, r * 1.5], [r * 1.12, r * 1.5], [r * 1.12, r * 1.85], [r * 0.85, r * 1.85], [r * 0.8, r * 1.5]], 14, POT); b.leaves(x, y + r * 1.6, z, r * 2.2, h);
+  b.close.at(x, y, z).lathe([[r * 0.7, 0], [r, r * 1.5], [r * 1.12, r * 1.5], [r * 1.12, r * 1.85], [r * 0.85, r * 1.85], [r * 0.8, r * 1.5]], 11, POT); b.leaves(x, y + r * 1.6, z, r * 2.2, h);
 }
 function trough(b, x, y, z, len, across = false, s = DECKING) {
   const f = b.fine.at(x, y, z, across ? PI / 2 : 0); f.box(-len / 2, 0, -0.17, len / 2, 0.3, 0.17, s, 'y'); b.leaves(x, y + 0.26, z, len * 1.02, 0.42, across);
@@ -76,7 +76,7 @@ function table(b, x, y, z, s) {
 function sag(a, b, d, n = 12) { return Array.from({ length: n + 1 }, (_, i) => { const t = i / n; return [mix(a[0], b[0], t), mix(a[1], b[1], t) - d * 4 * t * (1 - t), mix(a[2], b[2], t)]; }); }
 // A line from the boat to a ring in the wall of the quay.
 function moor(b, from, x, d = 0.35) {
-  const z = b.reach - 0.1; const f = b.fine; f.tube(sag(from, [x, -0.42, z], d), 0.028, ROPE, 6); const g = b.close.at(x, -0.42, z + 0.06);
+  const z = b.reach - 0.1; const f = b.fine; f.tube(sag(from, [x, -0.42, z], d), 0.028, ROPE, 5); const g = b.close.at(x, -0.42, z + 0.06);
   g.tube(Array.from({ length: 12 }, (_, i) => [cos((i / 12) * PI * 2) * 0.1, sin((i / 12) * PI * 2) * 0.1 - 0.08, -0.03]), 0.016, IRON, 5, true); g.block(0, -0.06, 0, 0.12, 0.12, 0.06, IRON, '');
 }
 // The gangway: planks on two steel beams with a handrail that ends where the quay begins, a letterbox and a light on its last post.
@@ -98,7 +98,7 @@ function gangway(b, x, y) {
 // Glow worms: bulbs on a sagging wire.
 function bulbs(b, p, q, n, d = 0.25) {
   const L = sag(p, q, d, n); b.close.tube(L, 0.006, RUBBER, 4);
-  L.forEach((v, i) => { if (i && i < n) { b.close.ball(v[0], v[1] - 0.05, v[2], 0.035, LAMP, 6); b.lamp(v[0], v[1] - 0.05, v[2], 0.42, 1, [0xffd09a, 0xffb86a][i % 2]); } });
+  L.forEach((v, i) => { if (i && i < n) { b.close.at(v[0], v[1] - 0.05, v[2]).lathe([[0.001, -0.035], [0.034, 0.01], [0.001, 0.05]], 5, LAMP); b.lamp(v[0], v[1] - 0.05, v[2], 0.42, 1, [0xffd09a, 0xffb86a][i % 2]); } });
 }
 function panels(b, x, y, z, n, yaw = 0) {
   for (let i = 0; i < n; i++) {

@@ -1,6 +1,6 @@
 // The gull on the roof of the snack bar: painted fibreglass on a steel frame, with neon along its edges and a chip it did not pay for.
 import { circle, mix, softened } from './craft.js';
-import { OWN, cloth, coat } from './stonework.js';
+import { OWN, cloth, coat, uplight } from './stonework.js';
 import { CLOTH } from './fabrics.js';
 import { skin } from './mason.js';
 
@@ -35,7 +35,8 @@ function wing(a, b, d = 0) {
 }
 
 export function gull(yard, l) {
-  const at = (o) => yard.pile(l.x, l.z, { cell: 60, key: 'gull', ...o }).at(l.x, l.y + 0.02, l.z, PI); const big = at().lit(0.3); const fine = at({ near: 140 }).lit(0.3);
+  const at = (o) => yard.pile(l.x, l.z, { cell: 60, key: 'gull', ...o }).at(l.x, l.y + 0.02, l.z, PI); const glow = uplight(0.5, 4, 0.1, l.y); const big = at({ rough: 130 }).lit(glow);
+  const fine = at({ near: 140 }).lit(glow);
   // Skin, tail, and the two halves that mirror each other.
   {
     const [y0, y1] = [0.64, 5.33];
@@ -73,11 +74,11 @@ function half(f, g) {
   f.sheet(18, 8, (u, v) => { const e = min(u * 5, (1 - u) * 8, v * 5, (1 - v) * 5, 1); return wing(u * 0.985, 1 - v, -0.12 + 0.13 * sqrt(max(0, e))); }, GREY);
   f.sheet(12, 3, (u, v) => wing(u * 0.985, 1 - v, -0.12), GREY, { inside: true, shade: 0.5 });
   const feather = (a0, b0, a1, b1, w, d, colour, edge = PALE) => {
-    const leaf = (k, e, s1, n, v0) => f.sheet(4, n, (u, v) => {
+    const leaf = (to, k, e, s1, n, v0) => to.sheet(4, n, (u, v) => {
       const t = mix(v0, 1, v); const q = u * 2 - 1; const p = (0.72 + 0.28 * sin(t * PI)) * (t > 0.76 ? sqrt(max(0, 1 - ((t - 0.76) / 0.24) ** 2)) : 1);
       return wing(mix(a0, a1, t) + (k - 1) * 0.02 * t, mix(b0, b1, t) + q * w * k * p, d + 0.075 * t + 0.03 * (1 - q * q) + e);
     }, s1);
-    leaf(1.16, -0.012, edge, 4, 0.5); leaf(1, 0.012, colour, 6, 0);
+    leaf(f.near, 1.16, -0.012, edge, 4, 0.5); leaf(f, 1, 0.012, colour, 6, 0);
   };
   for (let i = 0; i < 5; i++) { const b = 0.2 + i * 0.13; feather(0.56 + i * 0.012, 0.42 + i * 0.1, 1.04 - i * 0.055, b + 0.08, 0.085, 0.02 + i * 0.012, BLACK, WHITE); }
   for (let i = 8; i >= 0; i--) feather(0.17 + i * 0.055, 0.6, 0.37 + i * 0.058, 1.03, 0.062, 0.03 + (i % 2) * 0.012, i % 2 ? GREY : gloss(0x77828a));
