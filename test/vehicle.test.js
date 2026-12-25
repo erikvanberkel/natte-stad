@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Vehicle, stepVehicle, collideStatic, collideVehicles, SPECS } from '../src/sim/vehicle.js';
 import { StaticWorld } from '../src/sim/collide.js';
+import { track } from './drive.js';
 
-const flat = { groundHeight: () => 0, isWater: () => false };
+const flat = track();
 const DT = 1 / 60;
 const run = (v, secs, fn) => { for (let t = 0; t < secs; t += DT) { fn?.(v, t); stepVehicle(v, DT, flat); } return v; };
 const make = (type) => { const v = new Vehicle(type, 0, 0, 0); v.driver = {}; return v; };

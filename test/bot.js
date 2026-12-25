@@ -10,7 +10,7 @@ const idle = () => ({ mx: 0, my: 0, yaw: 0 });
 
 // ---- a bot that plays the story ----
 function bot(g) {
-  let route = null, k = 0, timer = 0, back = 0, stuck = 0;
+  let route = null, k = 0, timer = 0, back = 0, stuck = 0, way = 1;
   return (inp) => {
     const p = g.player;
     if (g.cutscene) { inp.skip = true; return; }
@@ -68,10 +68,17 @@ function bot(g) {
     let want = w === goal ? Math.max(3, d * 0.8) : nx ? Math.min(20, 8 + wd * 0.4) : 18;
     if (foe && !g.targets.length) want = 40;
     if (Math.abs(err) > 0.7) want = Math.min(want, 6);
-    inp.my = v.vf < want ? 0.8 : v.vf > want + 2 ? -0.7 : 0;
+    // With something fragile on board, slow down for whoever is in front, to no more than a nudge.
+    if (g.meter) for (const o of g.vehicles) {
+      const f = (o.x - v.x) * v.sin + (o.z - v.z) * v.cos - v.hz - o.hz;
+      const side = Math.abs((o.z - v.z) * v.sin - (o.x - v.x) * v.cos) - v.hx - o.hx;
+      if (o !== v && f > -o.hz && f < 4 + v.speed * 1.2 && side < 0.4) want = Math.min(want, Math.max(3, o.vx * v.sin + o.vz * v.cos + (f - 2) * 0.5));
+    }
+    inp.my = v.vf < want ? 0.8 : v.vf > want + (g.meter ? 1 : 2) ? -0.7 : 0;
     if (v.speed < 0.7) stuck += DT; else stuck = 0;
-    if (stuck > 2) { back = 1.3; stuck = 0; }
-    if (back > 0) { back -= DT; inp.my = -1; inp.mx = -inp.mx; }
+    if (stuck > 2) { back = 1.3; stuck = 0; way = -way; }
+    // With the goal straight ahead, back away at an angle, or the same thing is in the way again.
+    if (back > 0) { back -= DT; inp.my = -1; inp.mx = Math.abs(inp.mx) > 0.3 ? -inp.mx : way; }
   };
 }
 

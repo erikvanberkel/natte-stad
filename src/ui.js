@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { S, WORLD } from './world/layout.js';
 import { ITEMS } from './sim/game.js';
 import { CHAPTERS } from './sim/missions.js';
-import { STATIONS } from './audio.js';
+import { STATIONS } from './audio/index.js';
 
 const $ = (id) => document.getElementById(id);
 const PAL = { [S.WATER]: [38, 74, 88], [S.ROAD]: [214, 209, 196], [S.BIKE]: [196, 128, 112], [S.WALK]: [92, 104, 108], [S.PLAZA]: [84, 95, 98], [S.GRASS]: [52, 78, 62], [S.YARD]: [74, 82, 84], [S.BUILDING]: [42, 52, 57], [S.BRIDGE]: [232, 226, 212], [S.TRAM]: [242, 200, 100], [S.PARKING]: [104, 112, 114] };

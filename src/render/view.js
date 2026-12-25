@@ -11,7 +11,8 @@ import { VehicleView, PeopleView, PropsView, heliMesh } from './actors.js';
 import { Rain, Particles, Lights, Skids, Markers } from './effects.js';
 import { circleVs } from '../sim/collide.js';
 import { clamp, damp, dampAngle, lerp, smooth, wrapAngle } from '../core/util.js';
-import { WATER_Y } from '../world/layout.js';
+import { S, WATER_Y } from '../world/layout.js';
+import { Chase, fovFor } from './chase.js';
 
 // hour, sky top, horizon, sun colour, sun power, sky light, ground light, ambient power, night, glow, haze
 const DAY = [
@@ -67,7 +68,7 @@ export class View {
     if (this.q.mirror) { this.mirror = new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType, generateMipmaps: false }); U.mirror.value = this.mirror.texture; }
     U.mirrorOn.value = this.q.mirror ? 1 : 0;
 
-    this.yaw = Math.PI * 0.75; this.pitch = 0.16; this.idle = 9; this.dist = 5; this.shake = 0; this.fov = 62; this.t = 0; this.mode = 'title';
+    this.yaw = Math.PI * 0.75; this.pitch = 0.16; this.idle = 9; this.dist = 5; this.shake = 0; this.fov = 62; this.t = 0; this.mode = 'title'; this.chase = new Chase();
     this.pos = new THREE.Vector3(); this.look = new THREE.Vector3(); this.rainNow = 0.8; this.hurt = 0;
     this.compose();
     this.resize();
@@ -147,15 +148,14 @@ export class View {
       this.cut = false;
       const aim = p.aiming && !v; let dist = 4.3; let h = 1.62; let side = 0.35;
       if (v) {
-        const s = v.spec; dist = s.bike ? 4.6 : 4.6 + s.l * 0.55 + v.speed * 0.035; h = s.bike ? 1.5 : s.h * 0.72 + 0.55; side = 0; fov = 62 + clamp(v.speed * 0.42, 0, 19);
-        // Swing in behind the car once the mouse has been still for a moment.
-        if (this.idle > 1.1 && v.speed > 2.5) { const a = v.vf < -2 ? v.yaw + Math.PI : Math.atan2(v.vx, v.vz); const m = v.vf < -2 ? v.yaw : a; this.yaw = dampAngle(this.yaw, m, 1.2 + Math.min(3, v.speed * 0.14), dt); this.pitch = damp(this.pitch, 0.17, 1.6, dt); }
+        const c = this.chase.update(dt, v, this.yaw, this.pitch, this.idle); this.yaw = c.yaw; this.pitch = c.pitch; h = c.high; fov = c.fov; side = 0;
+        dist = c.dist * (Math.tan(fov * Math.PI / 360) / Math.tan(fovFor(fov, cam.aspect) * Math.PI / 360)) ** 0.4; // a step back where the lens is narrower
       }
       if (aim) { dist = 1.75; side = 0.62; h = 1.66; fov = 50; }
       if (p.out) { dist = 5 + p.out.t; this.pitch = damp(this.pitch, 0.9, 1, dt); this.yaw += dt * 0.25; }
       const back = inp.behind ? Math.PI : 0; const y = this.yaw + back; const cp = Math.cos(this.pitch); const sp = Math.sin(this.pitch);
       const fx = Math.sin(y); const fz = Math.cos(y); const rise = p.y + (v && v.y < 0.02 ? 0.05 : 0);
-      this.eyeY = this.snap ? rise : damp(this.eyeY ?? rise, rise, 14, dt);
+      this.eyeY = this.snap ? rise : damp(this.eyeY ?? rise, rise, v ? 10 : 14, dt);
       this.side = damp(this.side ?? side, side, 10, dt); this.reach = this.snap ? dist : damp(this.reach ?? dist, dist, aim ? 12 : 5, dt); this.high = damp(this.high ?? h, h, 9, dt);
       at.set(p.x - fz * this.side, this.eyeY + this.high, p.z + fx * this.side);
       // Keep walls out of the shot.
@@ -170,9 +170,13 @@ export class View {
       at.set(at.x + fx * cp * 10, at.y - sp * 10, at.z + fz * cp * 10); this.snap = false;
     }
     this.was = p.state;
-    this.shake = Math.max(0, this.shake - dt * 1.8); const k = this.shake * this.shake * 0.5; const t = this.t * 33;
-    cam.position.set(pos.x + Math.sin(t * 1.1) * k, pos.y + Math.sin(t * 1.7) * k, pos.z + Math.cos(t * 1.3) * k); cam.up.set(0, 1, 0); cam.lookAt(at);
-    if (Math.abs(this.fov - fov) > 0.05) { this.fov = this.cut ? fov : damp(this.fov, fov, 6, dt); cam.fov = this.fov; cam.updateProjectionMatrix(); }
+    this.shake = Math.max(0, this.shake - dt * 1.8); let k = this.shake * this.shake * 0.5; const t = this.t * 33;
+    // Loose ground and high speed are felt a little all the time.
+    if (v?.grounded && this.mode !== 'title' && !g.cutscene) k += (v.surf === S.GRASS ? 0.022 : v.surf === S.ROAD || v.surf === S.BIKE || v.surf === S.BRIDGE || v.surf === S.TRAM ? 0 : 0.008) * Math.min(1, v.speed / 14) + smooth(26, 48, v.speed) * 0.01;
+    cam.position.set(pos.x + Math.sin(t * 1.1) * k, pos.y + Math.sin(t * 1.7) * k, pos.z + Math.cos(t * 1.3) * k); cam.up.set(0, 1, 0); cam.lookAt(at); this.facing = Math.atan2(at.x - pos.x, at.z - pos.z);
+    this.fov = this.cut ? fov : damp(this.fov, fov, 6, dt);
+    const lens = this.mode === 'title' || g.cutscene ? this.fov : fovFor(this.fov, cam.aspect);
+    if (Math.abs(cam.fov - lens) > 0.01) { cam.fov = lens; cam.updateProjectionMatrix(); }
     cam.updateMatrixWorld();
   }
   // Where the crosshair points, seen from Sjaan's hands.

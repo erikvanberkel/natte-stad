@@ -64,6 +64,88 @@ test('heat fades when nobody can see you, faster under an umbrella', () => {
   assert.ok(b < a && a < 40, `${a} vs ${b}`);
 });
 
+test('you get no blame for a wall that somebody else drives into', () => {
+  const seen = { crash: 0, shake: 0 };
+  const g = free({ fx: new Proxy({}, { get: (_, k) => (n) => { if (k === 'shake') seen.shake++; if (k === 'sound' && n === 'crash') seen.crash++; } }) });
+  g.vehicles = []; g.peds = []; g.trams = []; g.population.update = () => {}; g.teleport(52, -300);
+  const v = g.addVehicle('wacht', 60, -312, 0); v.driver = g.makeDriver(v); v.vz = 17;
+  for (let i = 0; i < 90; i++) g.step(DT, idle());
+  assert.ok(seen.crash > 0, 'the police car hit nothing');
+  assert.equal(g.heat.points, 0, 'wanted for it'); assert.equal(g.stats.crashes, 0, 'counted as yours'); assert.equal(seen.shake, 0, 'your screen shakes');
+});
+
+test('sirens and water jets stop when nobody is there to run them', () => {
+  // A roadblock: police cars parked across the road ahead, their crew standing beside them.
+  const g = free(); g.player.safe = 1e9; g.teleport(56, -262); g.vehicles = []; g.population.update = () => {}; g.police.spawnUnit = () => null;
+  const v = g.addVehicle('sport', 42, -330, 0); v.keep = true; g.board(v); g.heat.set(4, g); g.police.block = 0; v.vz = 20; v.speed = 20; g.police.update(DT);
+  const block = g.vehicles.filter((c) => c.barricade); assert.ok(block.length && block.every((c) => c.siren), 'no roadblock');
+  g.heat.clear(); v.vz = 0; for (let i = 0; i < 30; i++) g.step(DT, idle()); assert.ok(block.every((c) => !c.siren), 'the roadblock wails on after the chase');
+  // Your own, once you get out.
+  const cop = g.addVehicle('wacht', 70, -330, 0); g.leave(); g.board(cop); g.step(DT, { ...idle(), use: true }); assert.ok(cop.siren); g.leave(); assert.ok(!cop.siren, 'still on after you got out');
+  // And the water cannon, once its driver is pulled out.
+  const w = g.addVehicle('spuit', 90, -330, 0); w.driver = g.makeDriver(w); w.siren = true; w.jet = { x: 0, y: 0, z: 0 }; g.jack(w); assert.ok(!w.siren && !w.jet, 'still spraying');
+});
+
+test('a wreck burns out, and only then comes to rest', () => {
+  const g = free(); g.player.safe = 1e9; g.vehicles = []; g.population.update = () => {}; const v = g.addVehicle('sedan', g.player.x + 25, g.player.z, 0); v.keep = true;
+  g.blowUp(v); for (let i = 0; i < 120; i++) g.step(DT, idle()); assert.ok(v.burn > 0, 'no fire after an explosion');
+  for (let i = 0; i < 60 * 30; i++) g.step(DT, idle()); assert.equal(v.burn, 0, 'burns forever'); assert.ok(v.asleep);
+});
+
+test('a car you leave right after braking hard does not stay on its nose', () => {
+  for (const type of ['sedan', 'limo', 'van']) {
+    const g = free(); g.vehicles = []; g.population.update = () => {}; const v = g.addVehicle(type, 56.5, -330, 0); v.keep = true; g.board(v); v.vz = 16; v.vf = 16; v.speed = 16;
+    let i = 0; while (v.speed > 0.03 && i++ < 600) g.step(DT, { ...idle(), my: v.vf > 1 ? -1 : 0, hand: true }); g.leave();
+    for (i = 0; i < 180; i++) g.step(DT, idle()); assert.ok(v.asleep, `${type} never comes to rest`); assert.ok(Math.abs(v.dive) < 0.002 && Math.abs(v.roll) < 0.002, `${type} stays tilted by ${(v.dive * 57.3).toFixed(1)} deg`);
+  }
+});
+
+test('every ramp in the city launches every kind of vehicle, nose up', () => {
+  const g = free(); g.population.update = () => {}; g.police.update = () => {}; g.player.safe = 1e9; assert.ok(g.city.ramps.length > 3);
+  for (const [i, r] of g.city.ramps.entries()) for (const type of ['hatch', 'sport', 'limo', 'van', 'truck', 'fiets']) for (const speed of type === 'fiets' ? [7, 10] : [12, 17, 22]) {
+    g.vehicles = []; g.peds = []; g.player.vehicle = null; g.player.state = 'foot'; const v = g.addVehicle(type, r.x - r.s * 14, r.z - r.c * 14, Math.atan2(r.s, r.c)); v.keep = true; g.board(v); v.vx = r.s * speed; v.vz = r.c * speed; v.vf = v.speed = speed;
+    let left = null; let high = 0; for (let k = 0; k < 200 && left === null; k++) { g.step(DT, { ...idle(), my: v.vf < speed ? 0.6 : 0 }); if ((v.x - r.x) * r.s + (v.z - r.z) * r.c > r.len / 2 + v.hz + 0.5) left = v.speed; high = Math.max(high, v.y); }
+    const who = `${type} at ${speed} m/s on ramp ${i + 1}`; assert.ok(left > speed * 0.75, `${who}: ${left?.toFixed(1)} m/s left after it`); assert.ok(high > r.h * 0.9, `${who}: only ${high.toFixed(1)} m high`); assert.ok(v.pitch < 0.08, `${who}: takes off with its nose ${(v.pitch * 57.3).toFixed(0)} deg down`);
+  }
+  // From behind it is still a wall.
+  const r = g.city.ramps[3]; g.vehicles = []; g.player.vehicle = null; const v = g.addVehicle('hatch', r.x + r.s * 14, r.z + r.c * 14, Math.atan2(-r.s, -r.c)); v.keep = true; g.board(v); v.vx = -r.s * 15; v.vz = -r.c * 15; let near = 99;
+  for (let k = 0; k < 120; k++) { g.step(DT, idle()); near = Math.min(near, (v.x - r.x) * r.s + (v.z - r.z) * r.c); } assert.ok(near > r.len / 2, 'drives in through the back');
+});
+
+test('a police car eases off when you meet head-on, but still rams from behind', () => {
+  const meet = (gap, speed) => {
+    const g = free(); g.population.update = () => {}; g.police.spawnUnit = () => null; g.player.hurt = () => {}; g.teleport(56.5, -262); g.vehicles = []; g.peds = []; g.trams = [];
+    const v = g.addVehicle('sedan', 56.5, -262, 0); v.keep = true; g.board(v); v.vz = speed;
+    const c = g.addVehicle('wacht', 56.5, -262 + gap, gap > 0 ? Math.PI : 0); c.crew = 2; c.driver = g.makeDriver(c); c.vz = gap > 0 ? -10 : speed; c.vf = c.speed = Math.abs(c.vz); g.heat.set(2, g);
+    let power = 0; let was = 0; const hit = g.onHit; g.onHit = (a, b, ...rest) => { if (b && (a === v || b === v)) power ||= was; hit(a, b, ...rest); };
+    for (let i = 0; i < 60 * 8 && !power; i++) { was = Math.hypot(v.vx - c.vx, v.vz - c.vz); g.step(DT, { ...idle(), my: v.vf < speed ? 1 : 0 }); }
+    return power;
+  };
+  for (const gap of [55, 80]) for (const speed of [12, 18]) { const p = meet(gap, speed); assert.ok(p > 15 && p < 28, `from ${gap} m ahead at ${speed} m/s they meet at ${p.toFixed(0)} m/s`); }
+  for (const speed of [12, 18]) { const p = meet(-35, speed); assert.ok(p > 10, `from behind at ${speed} m/s: ${p.toFixed(0)} m/s`); }
+});
+
+test('crossing a ramp from the side does not throw a car into the air', () => {
+  const g = free(); g.population.update = () => {}; g.police.update = () => {}; g.player.safe = 1e9;
+  for (const [i, r] of g.city.ramps.entries()) for (const share of [0.02, 0.05, 0.08, 0.18, 0.28]) for (const speed of [6, 20, 38]) {
+    const f = (share - 0.5) * r.len; g.vehicles = []; g.peds = []; g.player.vehicle = null; g.player.state = 'foot'; const v = g.addVehicle('sedan', r.x + r.s * f + r.c * 9, r.z + r.c * f - r.s * 9, Math.atan2(-r.c, r.s)); v.keep = true; g.board(v); v.vx = -r.c * speed; v.vz = r.s * speed; v.vf = v.speed = speed;
+    let high = 0; let jump = 0; let ground = 0; let over = 0; for (let k = 0; k < 150; k++) { const y = v.y; g.step(DT, idle()); ground = Math.max(ground, g.city.groundHeight(v.x, v.z)); high = Math.max(high, v.y); over = Math.max(over, v.y - ground); jump = Math.max(jump, v.y - y); }
+    const who = `ramp ${i + 1}, ${(share * 100).toFixed(0)}% up at ${speed} m/s`; assert.ok(high > share * r.h * 0.8, `${who}: never got onto it`); assert.ok(over < 0.1, `${who}: thrown ${over.toFixed(1)} m above anything it drove over`); assert.ok(jump < 0.25, `${who}: pops up ${jump.toFixed(2)} m in one step`);
+  }
+});
+
+test('driving slowly off the end of a ramp does not shove a car along', () => {
+  const g = free(); g.population.update = () => {}; g.police.update = () => {}; g.player.safe = 1e9;
+  for (const [i, r] of g.city.ramps.entries()) for (const type of ['hatch', 'sedan', 'van', 'truck', 'fiets']) for (const speed of [2, 4, 7]) {
+    const from = r.len / 2 + 3; g.vehicles = []; g.peds = []; g.player.vehicle = null; g.player.state = 'foot'; const v = g.addVehicle(type, r.x - r.s * from, r.z - r.c * from, Math.atan2(r.s, r.c)); v.keep = true; g.board(v); v.vx = r.s * speed; v.vz = r.c * speed; v.vf = v.speed = speed;
+    const past = () => (v.x - r.x) * r.s + (v.z - r.z) * r.c - r.len / 2; const who = `ramp ${i + 1}, ${type} at ${speed} m/s`; const go = (my) => { const x = v.x; const z = v.z; g.step(DT, { ...idle(), my }); const d = Math.hypot(v.x - x, v.z - z); assert.ok(d < Math.max(v.speed, speed) * DT + 0.1, `${who}: moves ${d.toFixed(2)} m in one step, ${past().toFixed(1)} m past the end`); };
+    let k = 0; for (; k < 1200 && !(past() > 0.6 && v.y < 0.05); k++) go(v.vf < speed ? 0.7 : 0); assert.ok(past() > 0.6, `${who}: never came down behind it`);
+    // The tail still hangs over the wall. Reversing now does not take the car into the ramp.
+    if (past() < v.hz - 0.3) { for (k = 0; k < 120; k++) go(-1); assert.ok(past() > 0, `${who}: reverses ${(-past()).toFixed(1)} m into the ramp`); }
+    for (k = 0; k < 600 && past() < v.hz + 1; k++) go(1); assert.ok(past() > v.hz + 1, `${who}: never gets away from the ramp`);
+  }
+});
+
 test('driving off the quay sinks the car but not Sjaan', () => {
   const g = free();
   g.board(g.car);
@@ -73,6 +155,37 @@ test('driving off the quay sinks the car but not Sjaan', () => {
   assert.ok(g.player.swim, 'not swimming');
   for (let i = 0; i < 60 * 25 && g.player.swim; i++) g.step(DT, { ...idle(), my: 1 });
   assert.ok(!g.player.swim && g.player.hp > 0, 'could not climb out');
+});
+
+test('a new Tuffer takes the place of the old one', () => {
+  const g = free(); g.population.update = () => {}; g.police.update = () => {}; g.vehicles = [g.car]; const old = g.car; const there = () => g.vehicles.filter((v) => v.own);
+  g.blowUp(old); g.step(DT, idle()); assert.ok(old.wreck && old.burn > 0, 'not on fire');
+  Object.assign(old, { x: -92, z: 80 }); const car = g.ownCar(); g.step(DT, idle()); assert.deepEqual(there(), [car], `${there().length} of them`); assert.ok(car.alive && car.hp === car.spec.hp && !car.burn, 'not a whole car');
+  for (let k = 0; k < 60; k++) g.step(DT, idle()); assert.ok(Math.hypot(car.x + 92, car.z - 80) < 0.05, 'pushed off its parking place');
+});
+
+test('a parked car that is hit rolls on and comes to rest', () => {
+  const g = free(); g.population.update = () => {}; g.police.update = () => {}; g.player.safe = 1e9; const way = [];
+  for (const first of ['parked', 'mine']) {
+    g.vehicles = []; g.peds = []; g.player.vehicle = null; g.player.state = 'foot'; let parked; let mine;
+    const add = { parked: () => { parked = g.addVehicle('hatch', 45.45, -320, 0); parked.keep = true; }, mine: () => { mine = g.addVehicle('van', 45.45, -330, 0); mine.keep = true; } };
+    for (const who of first === 'parked' ? ['parked', 'mine'] : ['mine', 'parked']) add[who]();
+    for (let k = 0; k < 60; k++) g.step(DT, idle()); assert.ok(parked.asleep, 'the parked car is not asleep');
+    g.board(mine); mine.vz = 12; mine.vf = mine.speed = 12; for (let k = 0; k < 40; k++) g.step(DT, { ...idle(), my: -1 });
+    for (let k = 0; k < 600; k++) g.step(DT, { ...idle(), hand: true }); way.push(parked.z + 320); assert.ok(Math.hypot(parked.vx, parked.vz) < 0.05, `${first} first: standing still with ${Math.hypot(parked.vx, parked.vz).toFixed(1)} m/s saved up`);
+  }
+  assert.ok(way[0] > 1 && Math.abs(way[0] - way[1]) < way[1] * 0.25, `pushed ${way[0].toFixed(1)} m or ${way[1].toFixed(1)} m, depending on which car was there first`);
+});
+
+test('a car left against a wall falls asleep', () => {
+  const g = free(); g.population.update = () => {}; g.police.update = () => {}; g.player.safe = 1e9; g.trams = []; g.peds = []; const awake = [];
+  const wall = g.city.colliders.filter((c) => c.kind !== 'ramp' && c.r === undefined && c.top > 3 && Math.min(c.hx, c.hz) > 4 && !c.yaw);
+  for (let k = 0; k < 24; k++) {
+    const c = wall[(k * 37) % wall.length]; const type = ['hatch', 'van', 'wacht', 'truck'][k % 4]; const yaw = Math.PI / 2 + ((k % 5) - 2) * 0.12; g.vehicles = [];
+    const v = g.addVehicle(type, c.x - c.hx - 4.5, c.z, yaw); v.keep = true; v.immortal = true; v.vx = Math.sin(yaw) * 5; v.vz = Math.cos(yaw) * 5;
+    for (let t = 0; t < 60 * 14; t++) g.step(DT, idle()); if (!v.asleep) awake.push(`${type} at ${v.x.toFixed(0)}, ${v.z.toFixed(0)}, speed ${v.speed}`);
+  }
+  assert.deepEqual(awake, []);
 });
 
 test('running into a parked car does not hurt, being run over does', () => {

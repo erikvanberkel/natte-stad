@@ -1,7 +1,7 @@
 // The whole simulation, free of rendering so it also runs in Node tests.
 import { buildCity, POI, WATER_Y, CRANE, S } from '../world/layout.js';
 import { StaticWorld, circleVs } from './collide.js';
-import { Vehicle, stepVehicle, collideStatic, collideVehicles } from './vehicle.js';
+import { Vehicle, stepVehicle, steerInput, collideStatic, collideVehicles, atRest, hush } from './vehicle.js';
 import { LaneDriver, Tram, Population } from './traffic.js';
 import { Person, movePerson, knock, say, scare, updatePed, updateHunter, buildRings, populatePeds } from './people.js';
 import { Heat, Police } from './police.js';
@@ -80,7 +80,9 @@ export class Game {
     const p = this.player;
     return { v: 1, chapter: this.story.chapter, money: p.money, ammo: p.ammo, found: [...this.found], clock: this.clock };
   }
+  // Sjaan's yellow Tuffer, whole and where it belongs, in place of the one there was.
   ownCar() {
+    if (this.car) { this.car.gone = true; this.vehicles = this.vehicles.filter((v) => !v.gone); }
     const v = this.addVehicle('hatch', -92, 80, Math.PI / 2, 0xf2b632);
     v.own = true; v.keep = true; v.asleep = true;
     this.car = v;
@@ -122,12 +124,14 @@ export class Game {
       if (v.ai && v.driver && v.alive && v !== p.vehicle) v.ai.update(dt, this);
       if (v.asleep && !v.driver) { if (v.speed < 0.05 && !v.burn) continue; }
       stepVehicle(v, dt, this.city);
-      if (!v.driver && v.speed < 0.04 && Math.abs(v.w) < 0.02 && v.grounded && !v.sunk) v.asleep = true; else v.asleep = false;
+      v.asleep = !v.driver && atRest(v);
       if (v.sunk) { if (v.splash) this.splash(v); continue; }
       collideStatic(v, this.world, this.onHit);
-      if (v.landed) { if (v.landed > 9) this.damage(v, (v.landed - 8) * 2); this.fx.sound('land', v.x, v.z); if (v === p.vehicle) this.fx.shake(0.25); v.landed = 0; }
-      if (v.hp < v.spec.hp * 0.18 && !v.wreck && !v.spec.bike) { v.burn += dt; if (v.burn > 5) this.blowUp(v); }
+      if (v.landed) { if (v.landed > 9) this.damage(v, (v.landed - 8) * 2); this.fx.sound('land', v.x, v.z, clamp(v.landed / 12, 0.55, 1.1)); if (v === p.vehicle) this.fx.shake(0.25); v.landed = 0; }
+      if (v.bump) { if (v.bump > 0.25) this.fx.sound('kerb', v.x, v.z, v.bump); if (v === p.vehicle) this.fx.shake(v.bump * 0.16); v.bump = 0; }
+      if (v.wreck) v.burn = Math.max(0, v.burn - dt); else if (v.hp < v.spec.hp * 0.18 && !v.spec.bike) { v.burn += dt; if (v.burn > 5) this.blowUp(v); }
     }
+    if (p.vehicle) Object.assign(p, { x: p.vehicle.x, y: p.vehicle.y, z: p.vehicle.z, yaw: p.vehicle.yaw });
     const V = this.vehicles;
     for (let i = 0; i < V.length; i++) {
       const a = V[i];
@@ -245,7 +249,7 @@ export class Game {
     o.look = v.driver.look; o.y = v.y;
     if (v.spec.police) o.car = null;
     this.peds.push(o);
-    v.driver = null;
+    v.driver = null; v.running = true; hush(v);
     knock(o, -v.cos * 2.5, v.sin * 2.5, 1.5, 1.6, this);
     o.sayCool = 0;
     say(o, v.spec.bike ? 'bike' : 'jack', this);
@@ -258,7 +262,8 @@ export class Game {
     p.state = 'drive';
     v.driver = p; v.ai = null; v.asleep = false; v.siren = false; v.barricade = false;
     if (v.parkedAt) { v.parkedAt.taken = true; this.population.parked.delete(v.parkedAt); v.parkedAt = null; if (!v.own && !v.gift) this.heat.crime(v.spec.bike ? 0 : 0.3, v.x, v.z, this); }
-    this.fx.sound(v.spec.bike ? 'bell' : 'start', v.x, v.z);
+    if (v.spec.bike || !v.running) this.fx.sound(v.spec.bike ? 'bell' : 'start', v.x, v.z);
+    v.running = false;
     this.fx.toast(v.spec.name, 'car');
   }
   leave(thrown = null) {
@@ -266,7 +271,7 @@ export class Game {
     const v = p.vehicle;
     if (!v) return;
     p.vehicle = null; p.state = 'foot';
-    v.driver = null; v.throttle = 0; v.steer = 0; v.hand = false;
+    v.driver = null; v.throttle = 0; v.steer = 0; v.hand = false; hush(v);
     const spots = [[1, 0], [-1, 0], [0, -1], [0, 1]];
     let put = null;
     for (const [s, f] of spots) {
@@ -294,9 +299,10 @@ export class Game {
       v.brake = 0;
       if (f < 0) { if (v.vf > 1) v.brake = -f; else v.throttle = f; } else if (f > 0 && v.vf < -1) { v.throttle = 0; v.brake = f; }
       if (v.spec.bike && inp.run && f > 0 && v.vf < v.spec.top * 1.15) { v.vx += v.sin * 2.2 * dt; v.vz += v.cos * 2.2 * dt; }
-      v.steer = damp(v.steer, inp.mx, 9, dt);
+      steerInput(v, inp.mx, dt);
       v.hand = inp.hand;
-      if (inp.horn && v.horn <= 0) { v.horn = 0.35; this.fx.sound(v.spec.bike ? 'bell' : 'horn', v.x, v.z); for (const o of this.peds) if (dist(o.x, o.z, v.x, v.z) < 10) scare(o, v.x, v.z, 1.5, this); }
+      // Held down, the horn keeps going; every so often someone jumps aside.
+      if (inp.horn && v.horn < 0.1) { v.horn = 0.45; if (v.spec.bike) this.fx.sound('bell', v.x, v.z); for (const o of this.peds) if (dist(o.x, o.z, v.x, v.z) < 10) scare(o, v.x, v.z, 1.5, this); }
       if (v.spec.police && inp.use) v.siren = !v.siren;
       if (inp.attack && p.act <= 0 && this.has(2) && ITEMS[p.item].id === 'knaller') { p.act = 0.6; this.throwBanger(); }
       if (inp.item !== undefined && inp.item !== null) this.selectItem(inp.item);
@@ -424,7 +430,7 @@ export class Game {
   breakTarget(m) { m.hp = 0; m.fall = 0; this.fx.sound('crash', m.x, m.z); this.fx.burst('spark', m.x, m.h * 0.8, m.z, 2); }
   blowUp(v) {
     if (v.wreck) return;
-    v.wreck = true; v.hp = 0; v.siren = false; v.jet = null; v.color = 0x1a1918;
+    v.wreck = true; v.hp = 0; v.burn = v.spec.bike ? 0 : 20; v.color = 0x1a1918; hush(v);
     v.vy = 5; v.y += 0.2; v.grounded = false; v.w += (Math.random() - 0.5) * 4;
     const drv = v.driver;
     const p = this.player;
@@ -435,7 +441,7 @@ export class Game {
   unseat(v, vx, vz) {
     const o = new Person(v.x - v.cos * (v.spec.bike ? 0 : v.hx + 0.8), v.z + v.sin * (v.spec.bike ? 0 : v.hx + 0.8), v.spec.police ? 'officer' : 'ped');
     o.look = v.driver.look; o.y = v.y + 0.4;
-    v.driver = null; v.ai = null;
+    v.driver = null; v.ai = null; hush(v);
     this.peds.push(o);
     knock(o, clamp(vx, -12, 12), clamp(vz, -12, 12), 3.2, 3.5, this);
     say(o, 'hit', this, 0.7);
@@ -455,7 +461,7 @@ export class Game {
   onHit = (a, b, power, hit, c) => {
     const p = this.player;
     const me = p.vehicle;
-    const mine = a === me || b === me;
+    const mine = !!me && (a === me || b === me);
     if (power > 2) {
       const vol = clamp(power / 14, 0.1, 1);
       this.fx.sound(power > 8 ? 'crash' : 'dent', hit.px, hit.pz, vol);

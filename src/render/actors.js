@@ -113,7 +113,7 @@ function wheelGeo(r, w, bikeWheel) {
   return g.build();
 }
 
-const M = new THREE.Matrix4(); const M2 = new THREE.Matrix4(); const Q = new THREE.Quaternion(); const E = new THREE.Euler(); const V = new THREE.Vector3(); const ONE = new THREE.Vector3(1, 1, 1); const C = new THREE.Color();
+const M = new THREE.Matrix4(); const M2 = new THREE.Matrix4(); const GROUND = new THREE.Matrix4(); const Q = new THREE.Quaternion(); const E = new THREE.Euler(); const V = new THREE.Vector3(); const ONE = new THREE.Vector3(1, 1, 1); const C = new THREE.Color();
 
 export class VehicleView {
   constructor(scene, solid) {
@@ -175,8 +175,10 @@ export class VehicleView {
       o.lift += (want - o.lift) * Math.min(1, 16 * dt);
       const shake = v.driver && !v.spec.bike ? Math.sin(time * 40 + v.id) * 0.003 : 0;
       o.g.position.set(v.x, v.y + o.lift + shake, v.z);
-      const lean = v.spec.bike ? (v.driver ? v.lean : v.wreck ? 1.3 : v.asleep && !v.driver ? 0.16 : v.lean) : v.roll;
-      o.g.rotation.set(v.pitch + (v.spec.bike ? 0 : -v.throttle * 0.012 + (v.brake > 0.3 && v.speed > 2 ? 0.02 : 0)), v.yaw, lean);
+      const lean = v.driver || !(v.wreck || v.asleep) ? v.lean : v.wreck ? 1.3 : 0.16;
+      // Wheels stand on the ground; the body leans, dives and bounces above them.
+      o.g.rotation.set(v.pitch, v.yaw, v.spec.bike ? lean : 0); o.g.updateMatrix(); GROUND.copy(o.g.matrix);
+      if (!v.spec.bike) { o.g.position.y += v.heave; o.g.rotation.set(v.pitch + v.dive, v.yaw, v.roll); }
       if (o.stop) o.stop.visible = !!v.driver && (v.brake > 0.05 || (v.hand && v.driver !== null)) && !v.wreck;
       if (o.bars) { const f = Math.floor(time * 7) % 2; o.bars[0].material = this.blue[v.siren && f ? 0 : 1]; o.bars[1].material = this.blue[v.siren && !f ? 0 : 1]; }
       o.g.updateMatrix();
@@ -188,7 +190,7 @@ export class VehicleView {
         if ((s.bike ? r : w) >= mesh.instanceMatrix.count) break;
         E.set(v.wheelSpin / (s.bike ? 1 : big), front ? -v.steerAngle : 0, 0, 'YXZ');
         V.set(x * (s.w / 2 - 0.1), rad * (s.bike ? k : 1), s.bike ? z : z * s.l);
-        M.compose(V, Q.setFromEuler(E), ONE.clone().multiplyScalar(k)); M2.multiplyMatrices(o.g.matrix, M);
+        M.compose(V, Q.setFromEuler(E), ONE.clone().multiplyScalar(k)); M2.multiplyMatrices(GROUND, M);
         mesh.setMatrixAt(s.bike ? r++ : w++, M2);
       }
     }

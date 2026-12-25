@@ -1,6 +1,9 @@
 // Keyboard, mouse and gamepad folded into one input object per frame.
 import { clamp } from './core/util.js';
 
+// A stick outside its dead zone, starting from zero there and reaching 1 just before the rim.
+export const stick = (v) => Math.sign(v) * clamp((Math.abs(v) - 0.16) / 0.8, 0, 1) || 0;
+
 export class Input {
   constructor(canvas, opts) {
     this.canvas = canvas; this.opts = opts; this.keys = new Set(); this.hits = new Set(); this.dx = 0; this.dy = 0; this.buttons = 0; this.wheel = 0; this.pad = {}; this.active = false;
@@ -22,7 +25,7 @@ export class Input {
     ['Digit1', 'Digit2', 'Digit3', 'Digit4'].forEach((c, n) => { if (h(c)) i.item = n; }); if (this.wheel) i.item = this.wheel > 0 ? 'next' : 'prev';
     const p = navigator.getGamepads?.()[0];
     if (p) {
-      const b = (n) => !!p.buttons[n]?.pressed; const e = (n) => b(n) && !this.pad[n]; const ax = (n) => { const v = p.axes[n] ?? 0; return Math.abs(v) < 0.16 ? 0 : v; }; const car = this.driving; const rt = p.buttons[7]?.value ?? 0; const lt = p.buttons[6]?.value ?? 0;
+      const b = (n) => !!p.buttons[n]?.pressed; const e = (n) => b(n) && !this.pad[n]; const ax = (n) => stick(p.axes[n] ?? 0); const car = this.driving; const rt = p.buttons[7]?.value ?? 0; const lt = p.buttons[6]?.value ?? 0;
       if (ax(0)) i.mx = ax(0); if (car) { if (rt > 0.05 || lt > 0.05) i.my = rt - lt; } else { if (ax(1)) i.my = -ax(1); i.attack ||= rt > 0.5 && !this.pad.rt; i.aim ||= lt > 0.4; this.pad.rt = rt > 0.5; }
       i.lx += ax(2) * dt * 2.9 * o.sens; i.ly += ax(3) * dt * 1.9 * o.sens * (o.invert ? -1 : 1); i.run ||= car ? b(1) : b(10) || b(1); i.jump ||= e(0); i.hand ||= b(0) || b(5); i.enter ||= e(3); i.use ||= e(2); i.brolly ||= e(13); i.horn ||= b(11); i.radio ||= e(15); i.pause ||= e(9); i.skip ||= e(0) || e(2); if (e(4)) i.item = 'prev'; if (!car && e(5)) i.item = 'next';
       p.buttons.forEach((q, n) => { this.pad[n] = q.pressed; });

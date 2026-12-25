@@ -1,0 +1,506 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { ENGINES, REVS, TURNS, engineLoop, engineMix, engineRate, engineSpeed, rpmAt } from '../src/audio/engines.js';
+import { readFileSync, readdirSync } from 'node:fs';
+import { SOUNDS, LOOPS } from '../src/audio/samples.js';
+import { speech, utter, CAST } from '../src/audio/voice.js';
+import { hear, enclosure, waterside } from '../src/audio/space.js';
+import { BAND, reach } from '../src/audio/band.js';
+import { Radio, STATIONS, notes, score } from '../src/audio/radio.js';
+import { Audio } from '../src/audio/index.js';
+import { Game } from '../src/sim/game.js';
+import { DeafContext } from './deaf.js';
+import { SPECS } from '../src/sim/vehicle.js';
+import { buildCity } from '../src/world/layout.js';
+import { makeRng } from '../src/core/util.js';
+import { rms, peak, mean, tone, bright, loud, seam, channels, pitch } from './listen.js';
+
+const RATE = 32000;
+const KINDS = Object.keys(ENGINES);
+const loops = Object.fromEntries(KINDS.map((k) => [k, [0, 1].map((load) => REVS.map((_, i) => engineLoop(k, i, load, RATE)))]));
+const each = (fn) => { for (const k of KINDS) for (const load of [0, 1]) REVS.forEach((r, i) => fn(loops[k][load][i], `${k} at revs ${r}, load ${load}`, k, r, load)); };
+
+test('every motor vehicle has an engine sound of its own class', () => {
+  for (const [type, s] of Object.entries(SPECS)) assert.ok(s.bike ? !s.engine : s.engine in ENGINES, `${type}: ${s.engine}`);
+});
+
+test('engine loops are clean: in range, centred and without a click where they join', () => {
+  each((x, name) => {
+    assert.ok(x.every(Number.isFinite), name);
+    assert.ok(peak(x) <= 1 && rms(x) > 0.03, `${name}: peak ${peak(x).toFixed(2)}, level ${rms(x).toFixed(3)}`);
+    assert.ok(Math.abs(mean(x)) < 0.01, `${name}: off centre by ${mean(x).toFixed(3)}`);
+    assert.ok(seam(x) < 1, `${name}: the join is a click`);
+  });
+});
+
+test('an engine sounds at its firing frequency', () => {
+  each((x, name, k, r) => {
+    const wanted = (rpmAt(k, r) / 120) * ENGINES[k].cylinders; // each cylinder fires once every two turns of the crank
+    const i = REVS.indexOf(r); const firing = (RATE * TURNS[i] * ENGINES[k].cylinders) / x.length; assert.ok(Math.abs(firing / wanted - 1) < 0.03, `${name}: recorded at ${firing.toFixed(1)} Hz instead of ${wanted.toFixed(1)}`);
+    // Halfway between two firing harmonics there should be far less than on them.
+    const on = Math.max(...[1, 2, 3, 4].map((n) => tone(x, firing * n, RATE)));
+    const off = Math.max(...[1, 2, 3].map((n) => tone(x, firing * (n + 0.5) + 3, RATE)));
+    assert.ok(on > off * 3, `${name}: ${firing.toFixed(0)} Hz does not stand out (${(on / off).toFixed(1)}x)`);
+  });
+});
+
+test('pressing the pedal makes an engine louder and brighter', () => {
+  for (const k of KINDS) REVS.forEach((r, i) => {
+    const [off, on] = [loops[k][0][i], loops[k][1][i]];
+    assert.ok(loud(on, RATE) > loud(off, RATE) * 1.3, `${k} at ${r}: ${(loud(on, RATE) / loud(off, RATE)).toFixed(2)}x as loud`);
+    assert.ok(bright(on, RATE) > bright(off, RATE) * 1.1, `${k} at ${r}: ${bright(off, RATE).toFixed(0)} to ${bright(on, RATE).toFixed(0)} Hz`);
+  });
+});
+
+// How many times faster than recorded a loop plays at these revs.
+const stretch = (k, j, rev) => (engineRate(k, j, RATE) * engineSpeed(k, RATE) * rpmAt(k, rev)) / RATE;
+
+test('revving through the loops never dips or jumps in level', () => {
+  // Plays the loops the way the mixer does: each at its own rate, faded into the next.
+  const play = (k, rev) => { const n = 32768; const out = new Float32Array(n); engineMix(rev).forEach((g, j) => { if (!g) return; const x = loops[k][1][j]; for (let i = 0; i < n; i++) { const p = i * stretch(k, j, rev); const a = Math.floor(p); const f = p - a; out[i] += g * (x[a % x.length] * (1 - f) + x[(a + 1) % x.length] * f); } }); return loud(out, RATE, n); };
+  for (const k of KINDS) {
+    let was = play(k, REVS[0]);
+    for (let rev = REVS[0] + 0.03; rev <= 1; rev += 0.03) { const now = play(k, rev); assert.ok(now / was > 0.78 && now / was < 1.28, `${k}: level goes ${was.toFixed(3)} to ${now.toFixed(3)} at revs ${rev.toFixed(2)}`); was = now; }
+    assert.ok(play(k, 1) > play(k, REVS[0]), `${k} should be louder at the red line than at idle`);
+  }
+});
+
+test('the revs you hear are the revs the engine makes', () => {
+  for (const k of KINDS) for (const rev of [0.13, 0.4, 0.62, 0.9]) {
+    engineMix(rev).forEach((g, i) => {
+      const fast = stretch(k, i, rev); const turns = (fast * RATE * TURNS[i]) / loops[k][1][i].length;
+      assert.ok(Math.abs((turns * 120) / rpmAt(k, rev) - 1) < 1e-9, `${k} at ${rev}: loop ${i} turns at ${(turns * 120).toFixed(1)} rpm, not ${rpmAt(k, rev).toFixed(1)}`);
+      assert.ok(!g || (fast > 0.45 && fast < 2.2), `${k} at ${rev}: loop ${i} plays at ${fast.toFixed(2)}x`);
+    });
+  }
+});
+
+// Firefox plays a sound at a whole number of samples per second, and keeps its place in fractions of a sample, rounded down whenever the speed changes.
+const gcd = (a, b) => { while (b) [a, b] = [b, a % b]; return a; };
+class Firefox {
+  constructor(rate) { this.rate = rate; this.out = this.part = this.at = 0; this.of = 1; }
+  play(speed, n) {
+    const out = Math.trunc(48000 / speed); if (out !== this.out) { const of = out / gcd(this.rate, out); this.part = Math.min(of - 1, Math.floor((this.part * of) / this.of)); this.of = of; this.out = out; }
+    this.part += (n * this.rate * this.of) / out; this.at += Math.floor(this.part / this.of); this.part %= this.of;
+  }
+}
+test('the loops of an engine stay together for a whole drive, also in Firefox', () => {
+  for (const k of KINDS) {
+    const tapes = REVS.map((_, i) => new Firefox(engineRate(k, i, RATE))); const rng = makeRng(5); let rev = 0.13; let to = 1;
+    for (let b = 0; b < 300 * 375; b++) { if (b % 500 === 0) to = rng.range(0.13, 1); rev += (to - rev) * 0.004; const speed = Math.fround(rpmAt(k, rev) * engineSpeed(k, RATE)); for (const t of tapes) t.play(speed, 128); }
+    const bangs = tapes.map((t, i) => ((t.at + t.part / t.of) / (loops[k][1][i].length / TURNS[i])) * ENGINES[k].cylinders); const apart = Math.max(...bangs) - Math.min(...bangs);
+    assert.ok(apart < 0.15, `${k}: after five minutes the loops are ${apart.toFixed(2)} of a bang apart`);
+  }
+});
+
+test('engine recordings use sample rates that every browser takes', () => {
+  for (const k of KINDS) REVS.forEach((_, i) => { const r = engineRate(k, i, RATE); assert.ok(Number.isInteger(r) && r >= 8000 && r <= 96000, `${k} ${i}: ${r} Hz`); });
+});
+
+// ---------------------------------------------------------------- effects
+const shot = (name, seed = 1) => SOUNDS[name].make(RATE, makeRng(seed));
+const part = (x, from, to) => x.subarray(Math.round(from * RATE), Math.round(to * RATE));
+
+test('the game never asks for a sound that does not exist', () => {
+  const files = readdirSync(new URL('../src', import.meta.url), { recursive: true }).filter((f) => f.endsWith('.js'));
+  const asked = new Set();
+  for (const f of files) for (const m of readFileSync(new URL(`../src/${f.replaceAll('\\', '/')}`, import.meta.url), 'utf8').matchAll(/(?:fx\.sound|audio\.play|this\.play)\(([^,;]*)/g)) for (const q of m[1].matchAll(/'(\w+)'/g)) asked.add(q[1]);
+  assert.ok(asked.size > 20, `only found ${[...asked]}`);
+  assert.deepEqual([...asked].filter((n) => !(n in SOUNDS)), []);
+});
+
+test('effects start and end in silence, stay in range and carry no thump of their own', () => {
+  for (const [name, s] of Object.entries(SOUNDS)) for (let k = 0; k < (s.n ?? 1); k++) {
+    const x = shot(name, k + 1); const what = `${name} ${k}`;
+    assert.ok(x.every(Number.isFinite), what);
+    assert.ok(peak(x) <= 1 && peak(x) > 0.02, `${what}: peak ${peak(x).toFixed(2)}`);
+    assert.ok(Math.abs(x[0]) < 0.02 * peak(x) && rms(x.subarray(-32)) < 0.01 * peak(x), `${what} starts at ${x[0].toFixed(3)}, ends at ${rms(x.subarray(-32)).toFixed(3)}`);
+    assert.ok(Math.abs(mean(x)) < 0.004, `${what}: off centre by ${mean(x).toFixed(4)}`);
+  }
+});
+
+test('sounds you hear a lot come in several takes', () => {
+  for (const name of ['step', 'dent', 'crash', 'kerb', 'thud', 'hit', 'backfire']) {
+    assert.ok(SOUNDS[name].n >= 3, name);
+    const [a, b] = [shot(name, 1), shot(name, 2)]; let d = 0; const n = Math.min(a.length, b.length);
+    for (let i = 0; i < n; i++) d += (a[i] - b[i]) ** 2;
+    assert.ok(Math.sqrt(d / n) > 0.3 * rms(a), `${name}: the takes are the same`);
+  }
+});
+
+test('ambience loops are clean and join without a click', () => {
+  for (const [name, l] of Object.entries(LOOPS)) channels(l.make(RATE, makeRng(5))).forEach((x, c) => {
+    const what = `${name}, channel ${c}`;
+    assert.ok(x.every(Number.isFinite), what);
+    assert.ok(peak(x) <= 1 && rms(x) > 0.01, `${what}: peak ${peak(x).toFixed(2)}, level ${rms(x).toFixed(3)}`);
+    assert.ok(Math.abs(mean(x)) < 0.01, `${what}: off centre by ${mean(x).toFixed(3)}`);
+    assert.ok(seam(x) < 1, `${what}: the join is a click`);
+  });
+});
+
+test('rain, wind and the city hum are wide, not mono', () => {
+  for (const name of ['rain', 'wind', 'city']) {
+    const [l, r] = LOOPS[name].make(RATE, makeRng(5)); let s = 0; for (let i = 0; i < l.length; i++) s += l[i] * r[i];
+    assert.ok(Math.abs(s / l.length / (rms(l) * rms(r))) < 0.4, name);
+  }
+});
+
+test('the siren goes up and down between two clear notes', () => {
+  const x = LOOPS.siren.make(RATE, makeRng(5)); const t = x.length / RATE;
+  const [a, b] = [pitch(part(x, t * 0.12, t * 0.4), RATE), pitch(part(x, t * 0.62, t * 0.9), RATE)];
+  const step = 12 * Math.log2(Math.max(a, b) / Math.min(a, b));
+  assert.ok(step > 3.5 && step < 5.6, `${a.toFixed(0)} and ${b.toFixed(0)} Hz are ${step.toFixed(1)} semitones apart`);
+});
+
+// ---------------------------------------------------------------- voices
+const LINE = 'I only came out for milk!';
+
+test('everyone speaks at their own pitch', () => {
+  for (const [who, c] of Object.entries(CAST)) {
+    const f = pitch(speech(LINE, who, RATE), RATE, 60, 500);
+    assert.ok(f > c.pitch * 0.8 && f < c.pitch * 1.3, `${who} speaks at ${f.toFixed(0)} Hz, should be near ${c.pitch}`);
+  }
+});
+
+test('speech lasts as long as the words, within reason, and never clips', () => {
+  const short = speech('Oi.', 'S', RATE); const long = speech('That is a fine. That is also a fine! I have a form for this!', 'S', RATE);
+  assert.ok(short.length / RATE > 0.15 && short.length / RATE < 0.7, `${(short.length / RATE).toFixed(2)} s`);
+  assert.ok(long.length / RATE > 2 && long.length / RATE < 5, `${(long.length / RATE).toFixed(2)} s`);
+  for (const x of [short, long]) assert.ok(peak(x) <= 1 && x.every(Number.isFinite) && Math.abs(x[0]) < 0.01 && Math.abs(x.at(-1)) < 0.01);
+  for (const odd of ['', '...', '€20', '???', 'Ó, één ijsje']) assert.ok(speech(odd, 'S', RATE).every(Number.isFinite), odd);
+});
+
+test('working out a line can be spread over many frames', () => {
+  const text = 'This is going to take me quite a while to explain, so sit down and have some coffee.';
+  const work = utter(text, 'R', 24000); let at = 0; let most = 0; let r; while (!(r = work.next()).done) { most = Math.max(most, r.value - at); at = r.value; }
+  assert.ok(most < 0.3 * 24000, `${(most / 24000).toFixed(2)} s in one go`); assert.deepEqual(r.value, speech(text, 'R', 24000));
+});
+
+test('different words sound different, the same words the same', () => {
+  const [a, b, c] = ['Nice weather for ducks.', 'Nice weather for ducks.', 'Eight euros for a coffee.'].map((t) => speech(t, 'F', RATE));
+  assert.deepEqual(a, b);
+  assert.notEqual(a.length, c.length);
+});
+
+// ---------------------------------------------------------------- hearing
+const ear = (yaw = 0, o = {}) => ({ x: 100, y: 1.5, z: -50, vx: 0, vz: 0, yaw, ...o });
+// A source at so many metres in front and to the right of someone looking along yaw.
+const from = (e, ahead, right, o = {}) => ({ x: e.x + Math.sin(e.yaw) * ahead - Math.cos(e.yaw) * right, y: 1.5, z: e.z + Math.cos(e.yaw) * ahead + Math.sin(e.yaw) * right, vx: 0, vz: 0, ...o });
+
+test('right is right, whichever way the camera looks', () => {
+  for (const yaw of [0, 0.7, 1.57, 2.9, -2.2]) {
+    const e = ear(yaw);
+    assert.ok(hear(e, from(e, 0, 12)).pan > 0.6, `yaw ${yaw}`);
+    assert.ok(hear(e, from(e, 0, -12)).pan < -0.6, `yaw ${yaw}`);
+    assert.ok(Math.abs(hear(e, from(e, 12, 0)).pan) < 0.01, `yaw ${yaw}`);
+  }
+});
+
+test('distance makes a sound quieter and duller, until it is gone', () => {
+  const e = ear(); let was = hear(e, from(e, 2, 0));
+  for (const d of [5, 10, 20, 40, 80, 119]) { const h = hear(e, from(e, d, 0)); assert.ok(h.gain < was.gain && h.cut < was.cut, `${d} m`); was = h; }
+  assert.equal(hear(e, from(e, 121, 0)).gain, 0);
+  assert.ok(hear(e, from(e, 121, 0, { far: 300 })).gain > 0.01);
+  assert.ok(hear(e, from(e, -15, 0)).cut < hear(e, from(e, 15, 0)).cut, 'behind you is duller than in front');
+});
+
+test('a passing car drops in pitch, a car beside you does not', () => {
+  const e = ear(0, { vz: 10 });
+  assert.ok(hear(e, from(e, 40, 0, { vz: -20 })).rate > 1.07);
+  assert.ok(hear(e, from(e, -40, 0, { vz: -20 })).rate < 0.93);
+  assert.ok(Math.abs(hear(e, from(e, 5, 3, { vz: 10 })).rate - 1) < 1e-9);
+});
+
+test('a sound right on top of you is centred and steady', () => {
+  const h = hear(ear(), { ...ear(), vx: 60, vz: 60 });
+  assert.ok(Object.values(h).every(Number.isFinite), JSON.stringify(h));
+  assert.ok(Math.abs(h.pan) < 1e-6 && Math.abs(h.rate - 1) < 0.01 && h.gain <= 1);
+});
+
+test('a building in the way muffles', () => {
+  const e = ear(); const [open, shut] = [0, 1].map((hidden) => hear(e, from(e, 30, 0, { hidden })));
+  assert.ok(shut.gain < open.gain * 0.7 && shut.cut < open.cut * 0.4);
+});
+
+test('streets echo, the riverside does not, and only the riverside laps', () => {
+  const city = buildCity(); const avg = (f, list) => list.reduce((a, [x, z]) => a + f(city, x, z), 0) / list.length;
+  // Halfway between the junctions of a downtown street, and on the bridge in the middle of the river.
+  const street = [[150, -140], [150, -235], [265, -235], [205, -185], [205, -280]]; const bridge = [[40, -20], [40, 0], [40, 20]]; const quay = [[-20, -76], [-20, 76], [100, 76]];
+  assert.ok(avg(enclosure, street) > 0.5, `street ${avg(enclosure, street).toFixed(2)}`);
+  assert.ok(avg(enclosure, bridge) < 0.05, `bridge ${avg(enclosure, bridge).toFixed(2)}`);
+  assert.ok(avg(enclosure, quay) < avg(enclosure, street) * 0.7, `quay ${avg(enclosure, quay).toFixed(2)}`);
+  assert.ok(avg(waterside, bridge) > 0.4 && avg(waterside, quay) > 0.2 && avg(waterside, street) === 0);
+});
+
+// ---------------------------------------------------------------- music
+const ON = STATIONS.map((s, k) => k).filter((k) => STATIONS[k].bpm);
+const bar = (f, b) => Array.from({ length: 16 }, (_, k) => f(b * 16 + k).map((e) => ({ ...e, step: b * 16 + k }))).flat();
+const DRUMS = new Set(Object.keys(BAND).filter((n) => !BAND[n].notes));
+// Notes that rub: a melody one semitone above a chord note that is sounding, unless the chord has it as well.
+function clashes(f, bars) {
+  const all = []; for (let b = 0; b < bars; b++) all.push(...bar(f, b)); const chords = all.filter((e) => e.part === 'chord');
+  return all.filter((e) => e.part === 'tune').filter((t) => { const now = chords.filter((c) => c.step < t.step + t.len && c.step + c.len > t.step).map((c) => c.n % 12); return !now.includes(t.n % 12) && now.some((n) => (n + 1) % 12 === t.n % 12); });
+}
+
+test('every station has something to play in every bar, on instruments that exist', () => {
+  for (const st of ON) for (let b = 0; b < 64; b++) {
+    const all = bar((i) => notes(st, i), b);
+    assert.ok(all.length >= 3, `${STATIONS[st].name}, bar ${b}: ${all.length} notes`);
+    for (const e of all) { assert.ok(e.play in BAND, e.play); assert.ok(e.v > 0 && e.v <= 1.2 && (DRUMS.has(e.play) || (e.n >= 24 && e.n <= 96 && e.len > 0)), JSON.stringify(e)); }
+  }
+});
+
+test('the tunes never rub against their own chords', () => {
+  for (const st of ON) assert.deepEqual(clashes((i) => notes(st, i), 64).map((e) => `bar ${Math.floor(e.step / 16)} step ${e.step % 16}: ${e.n}`), [], STATIONS[st].name);
+  for (const level of [1, 3, 5]) assert.deepEqual(clashes((i) => score(level, true, i), 16).map((e) => `bar ${Math.floor(e.step / 16)}: ${e.n}`), [], `chase at ${level}`);
+});
+
+test('songs have parts: not every eight bars are the same', () => {
+  for (const st of ON) { const parts = new Set(Array.from({ length: 4 }, (_, k) => JSON.stringify(Array.from({ length: 128 }, (_, i) => notes(st, k * 128 + i).map((e) => [e.play, e.n]))))); assert.ok(parts.size >= 3, `${STATIONS[st].name}: ${parts.size}`); }
+});
+
+test('the chase music grows with the heat and goes quiet when nobody sees you', () => {
+  const count = (level, seen) => { let n = 0; for (let b = 0; b < 8; b++) n += bar((i) => score(level, seen, i), b).length; return n; };
+  assert.equal(count(0, true), 0);
+  for (let l = 1; l < 5; l++) assert.ok(count(l + 1, true) > count(l, true), `level ${l + 1}`);
+  for (let l = 2; l <= 5; l++) assert.ok(count(l, false) < count(l, true) * 0.7 && count(l, false) > 0, `level ${l}, unseen`);
+});
+
+test('every note of the band is clean and in tune', () => {
+  for (const [name, i] of Object.entries(BAND)) for (const n of i.notes ?? [null]) {
+    const x = i.make(RATE, makeRng(3), n); const what = `${name} ${n ?? ''}`;
+    assert.ok(x.every(Number.isFinite) && peak(x) <= 1 && peak(x) > 0.02 && Math.abs(x[0]) < 0.02 && rms(x.subarray(-32)) < 0.01, what);
+    if (n === null || i.loose) continue;
+    const want = 440 * 2 ** ((n - 69) / 12); const got = pitch(part(x, 0.02, 0.5), RATE, want * 0.7, want * 1.45);
+    assert.ok(Math.abs(12 * Math.log2(got / want)) < 0.35, `${what}: ${got.toFixed(1)} Hz instead of ${want.toFixed(1)}`);
+  }
+  // No note is stretched so far from its recording that it sounds like a toy.
+  for (const st of ON) for (let i = 0; i < 1024; i++) for (const e of notes(st, i)) if (e.n) assert.ok(Math.abs(reach(e.play, e.n).shift) <= 7, `${e.play} ${e.n}`);
+});
+
+const listen = () => { const ctx = new DeafContext(); const out = ctx.createGain(); out.connect(ctx.destination); const radio = new Radio(ctx, out, (key) => { const b = ctx.createBuffer(1, 16000, 32000); b.key = key; return b; }); return { ctx, radio, playing: () => [...ctx.sources] }; };
+test('the radio keeps time', () => {
+  const { ctx, radio, playing } = listen(); const at = new Set(); const st = STATIONS.findIndex((s) => s.bpm === 170);
+  for (let k = 0; k < 600; k++) { radio.update(st, 0.5); for (const s of playing()) if (s.buffer.key === 'gabber') at.add(s.started.toFixed(4)); ctx.tick(STEP * (k % 9 === 0 ? 2 : 0.9)); }
+  const t = [...at].map(Number).sort((a, b) => a - b); assert.ok(t.length > 20, `${t.length} beats`);
+  for (let i = 1; i < t.length; i++) assert.ok(Math.abs(t[i] - t[i - 1] - 60 / 170) < 0.001, `beat ${i} comes after ${(t[i] - t[i - 1]).toFixed(3)} s`);
+});
+
+test('switching stations or turning it off cuts the old song', () => {
+  const { ctx, radio, playing } = listen(); const run = (st, secs) => { for (let t = 0; t < secs; t += STEP) { radio.update(st, 0.5); ctx.tick(STEP); } };
+  run(0, 4); const old = playing(); assert.ok(old.length > 0);
+  run(2, 0.5); assert.ok(old.every((s) => ctx.level(s) < 1e-3), 'the old song plays on'); assert.ok(playing().some((s) => ctx.level(s) > 0.01));
+  run(null, 0.5); assert.ok(playing().every((s) => ctx.level(s) < 1e-3)); run(null, 5); assert.equal(playing().length, 0);
+});
+
+// ---------------------------------------------------------------- the mixer, driven by the real game
+const STEP = 1 / 60;
+const kit = new Audio(); while (kit.prepare(1e9)); // made once, shared by the tests below
+function city(setup) {
+  const ctx = new DeafContext(); const audio = new Audio(kit.kit); audio.start(ctx);
+  const game = new Game({ fx: new Proxy({}, { get: (_, k) => (k === 'sound' ? (n, x, z, v) => audio.play(n, x === undefined ? null : { x, z }, v) : k === 'say' ? (p, t) => audio.mumble(p, t) : k === 'moved' ? () => audio.moved() : () => {}) }) });
+  game.story.intro = false; game.story.chapter = 99; game.peace = true;
+  const view = { yaw: 0, rainNow: 0.8, cam: { position: { x: 0, y: 2, z: 0 } } };
+  const follow = () => { const p = game.player; Object.assign(view.cam.position, { x: p.x - Math.sin(view.yaw) * 5, y: p.y + 2, z: p.z - Math.cos(view.yaw) * 5 }); };
+  const run = (secs, keys = {}, playing = true) => { for (let t = 0; t < secs - 1e-9; t += STEP) { if (playing) game.step(STEP, { mx: 0, my: 0, yaw: view.yaw, ...(typeof keys === 'function' ? keys(t) : keys) }); follow(); audio.update(game, view, playing, STEP); ctx.tick(STEP); } };
+  setup?.(game);
+  const heard = (name) => ctx.loops().filter((s) => s.name === name);
+  return { ctx, audio, game, view, run, heard, engines: () => ctx.loops().filter((s) => /^engine/.test(s.name)) };
+}
+const inCar = (type = 'sedan', speed = 12) => (g) => { g.teleport(56.5, -262, 0); const v = g.addVehicle(type, 56.5, -262, 0); v.keep = true; v.immortal = true; g.board(v); v.vz = speed; };
+const alone = (g) => { g.vehicles = g.vehicles.filter((v) => v === g.player.vehicle); g.population.update = () => {}; g.police.update = () => {}; g.peds = []; g.trams = []; }; // and nobody who switches a siren off
+
+test('without a sound card, or with sound blocked, the game plays on in silence', () => {
+  const view = { yaw: 0, rainNow: 1, cam: { position: { x: 0, y: 2, z: 0 } } }; const game = new Game();
+  for (const Broken of [undefined, class { constructor() { throw new Error('no device'); } }, class extends DeafContext { constructor() { super(); this.state = 'suspended'; } resume() { return Promise.reject(new Error('not allowed')); } }]) {
+    const a = new Audio(kit.kit); a.Context = Broken;
+    a.start(); a.start(); a.play('boom', { x: 1, z: 1 }); a.play('nonsense'); a.setVolume(0.5, 0.5); a.mumble(game.player, 'Hello'); a.update(game, view, true, STEP); a.update(game, view, false, STEP);
+  }
+});
+
+test('pausing silences the city and carrying on brings it back', () => {
+  const c = city(inCar()); c.run(2, { my: 1 });
+  assert.ok(c.engines().length > 0 && c.heard('spray').length > 0);
+  c.run(0.5, {}, false);
+  assert.deepEqual(c.engines().map((s) => s.name), []); assert.deepEqual(c.heard('spray'), []);
+  c.run(0.5, { my: 1 });
+  assert.ok(c.engines().length > 0);
+});
+
+test('a tab you cannot see makes no sound, and wakes up again', () => {
+  const c = city(inCar()); c.run(1, { my: 1 });
+  c.audio.sleep(); assert.equal(c.ctx.state, 'suspended'); assert.deepEqual(c.engines(), [], 'the engine would come back with a jolt');
+  c.audio.wake(); assert.equal(c.ctx.state, 'running');
+  // Before the first click there is nothing to stop, and browsers do not allow anything to start.
+  let made = 0; const never = new Audio(kit.kit); never.Context = class extends DeafContext { constructor() { super(); made++; } }; never.sleep(); never.wake(); assert.equal(made, 0, 'sound without a click'); never.start(); assert.equal(made, 1);
+});
+
+// How loud the sources with these names are at your ears together, in dB: each recording times every knob on its way.
+const strength = new WeakMap();
+function dB(c, names) {
+  // As loud as it is at the speed it is played at.
+  const force = (s) => { const step = Math.round(Math.log2(s.buffer.sampleRate * c.ctx.at(s.playbackRate)) * 12); const known = strength.get(s.buffer) ?? strength.set(s.buffer, {}).get(s.buffer); return known[step] ??= loud(s.buffer.getChannelData(0), 2 ** (step / 12)); };
+  let sum = 0; for (const s of c.ctx.sources) if (names.test(s.name)) sum += (c.ctx.level(s) * force(s)) ** 2;
+  return 10 * Math.log10(sum + 1e-12);
+}
+test('the weather stays behind the things that happen in it', () => {
+  const street = (g) => { g.teleport(52, -250, 0); alone(g); g.clock = 14; }; const weather = /^(rain|roof|canopy|city|quay|wind)$/;
+  const calm = city(street); calm.run(1); const outside = dB(calm, weather);
+  // A car going by at 50 km/h, 4.5 metres away.
+  const by = city(street); const v = by.game.addVehicle('sedan', 56.5, -290, 0); v.driver = by.game.makeDriver(v); let loudest = -99;
+  for (let k = 0; k < 60; k++) { by.run(0.1, () => { v.vz = 14; v.vx = 0; v.x = 56.5; v.throttle = 0.4; return {}; }); loudest = Math.max(loudest, dB(by, /^(engine|spray)/)); }
+  assert.ok(loudest > outside + 5, `a passing car ${loudest.toFixed(1)}, the weather ${outside.toFixed(1)}`);
+  const car = city((g) => { inCar('sedan', 14)(g); alone(g); g.clock = 14; }); car.run(1.5, { my: 0.35 }); const inside = dB(car, weather); const cruise = dB(car, /^engine/);
+  assert.ok(cruise > inside + 2, /* and the closed window takes off more */ `your engine ${cruise.toFixed(1)}, the weather ${inside.toFixed(1)}`);
+  car.run(2, { my: 1 }); const flat = dB(car, /^engine/); assert.ok(flat > cruise + 3, `flat out ${flat.toFixed(1)}, cruising ${cruise.toFixed(1)}`);
+  const bang = city(street); bang.run(0.5); bang.audio.play('boom', { x: 60, z: -244 }); const boom = dB(bang, /^boom$/);
+  assert.ok(boom > flat + 6, `an explosion at 10 metres ${boom.toFixed(1)}, your engine flat out ${flat.toFixed(1)}`);
+});
+
+test('a car taken from its driver is still running, a parked one has to be started', () => {
+  const heardAfter = (taken) => {
+    const c = city((g) => { g.teleport(54.5, -262, 0); alone(g); const v = g.addVehicle('sedan', 56.5, -262, 0); v.keep = true; if (taken) v.driver = g.makeDriver(v); });
+    c.run(0.2); const v = c.game.vehicles[0]; const gaps = []; let started = false;
+    c.run(0.05, { enter: true }); assert.ok(c.game.player.entering, 'not getting in');
+    for (let k = 0; k < 60; k++) { c.run(STEP); if (c.game.player.vehicle === v) { gaps.push(c.engines().length === 0); started ||= [...c.ctx.sources].some((s) => s.name === 'start'); } }
+    assert.ok(gaps.length > 10, 'never got in'); return { silent: gaps.filter(Boolean).length * STEP, started };
+  };
+  const parked = heardAfter(false); assert.ok(parked.started && parked.silent > 0.3, JSON.stringify(parked));
+  const taken = heardAfter(true); assert.ok(!taken.started && taken.silent < 0.1, JSON.stringify(taken));
+});
+
+test('the crane hums while it works', () => {
+  const c = city((g) => { alone(g); g.enterCrane(); }); c.run(1); assert.equal(c.heard('winch').length, 0);
+  c.run(1.5, { my: 1 }); assert.equal(c.heard('winch').length, 1, 'trolley'); c.run(6); assert.equal(c.heard('winch').length, 0, 'at rest');
+  c.run(0.6, { run: true }); assert.equal(c.heard('winch').length, 1, 'hoist'); c.game.leaveCrane(); c.run(0.6); assert.equal(c.heard('winch').length, 0, 'on the ground');
+});
+
+test('in a car the weather is outside: duller, and drumming on the roof', () => {
+  const c = city((g) => { inCar('sedan', 0)(g); alone(g); }); c.run(1);
+  assert.equal(c.heard('roof').length, 1); assert.ok(c.audio.pane.frequency.value < 5000, `${c.audio.pane.frequency.value} Hz inside`);
+  c.game.leave(); c.run(1);
+  assert.equal(c.heard('roof').length, 0); assert.ok(c.audio.pane.frequency.value > 14000, `${c.audio.pane.frequency.value} Hz outside`);
+  // A bicycle has no windows.
+  const b = city((g) => { inCar('fiets', 4)(g); alone(g); }); b.run(1);
+  assert.equal(b.heard('roof').length, 0); assert.ok(b.audio.pane.frequency.value > 14000);
+});
+
+test('a ring of police cars does not drown out everything else', () => {
+  const ring = (n) => { const c = city((g) => { g.teleport(56, -230); alone(g); for (let k = 0; k < n; k++) { const v = g.addVehicle('wacht', 51 + (k % 2) * 10, -222 - Math.floor(k / 2) * 16, 0); v.keep = true; v.siren = true; } }); c.run(0.5); return dB(c, /^siren$/); };
+  const one = ring(1); const four = ring(4); assert.ok(four > one && four < one + 3, `one siren ${one.toFixed(1)}, four ${four.toFixed(1)}`);
+});
+
+test('people do not all talk at once', () => {
+  const c = city((g) => { g.teleport(56, -230); alone(g); }); c.run(0.2);
+  for (let k = 0; k < 6; k++) { c.audio.mumble({ id: k, x: 58 + k, y: 0, z: -228, role: 'officer' }, 'Stop! Stadswacht!'); c.run(0.1); }
+  const talking = [...c.ctx.sources].filter((s) => s.name === 'speech').length; assert.ok(talking > 0 && talking <= 2, `${talking} voices`);
+});
+
+test('getting out, sinking, blowing up or being arrested stops the engine', () => {
+  for (const [how, act] of [['getting out', (g) => g.leave()], ['arrest', (g) => g.arrested()], ['blowing up', (g) => { g.player.vehicle.immortal = false; g.blowUp(g.player.vehicle); }], ['sinking', (g) => { const v = g.player.vehicle; v.x = -60; v.z = 0; v.y = 0.2; v.grounded = false; }]]) {
+    const c = city((g) => { inCar()(g); alone(g); }); c.run(2, { my: 1 });
+    assert.ok(c.engines().length > 0, how);
+    act(c.game); alone(c.game); c.run(how === 'sinking' ? 5 : 1);
+    assert.deepEqual(c.engines().map((s) => s.name), [], how);
+  }
+});
+
+test('one speed drives all loops of an engine, from the first moment', () => {
+  const c = city((g) => { inCar('sport', 0)(g); alone(g); });
+  for (const secs of [STEP, 3, 0.5]) { // three seconds in, the blip after starting is over
+    c.run(secs, { my: 1 }); const { parts } = c.audio.own; const speeds = new Set(parts.map((p) => c.ctx.at(p.s.playbackRate)));
+    assert.equal(speeds.size, 1, `different speeds: ${[...speeds]}`); assert.ok([...speeds][0] > 0, 'standing still');
+    for (const { s, i } of parts) assert.equal(s.buffer.sampleRate, engineRate('sport', i, RATE));
+    const turns = [...speeds][0] * (parts[0].s.buffer.sampleRate / (parts[0].s.buffer.length / TURNS[0])); const rpm = rpmAt('sport', Math.min(1.02, c.game.player.vehicle.rpm));
+    if (secs > STEP) assert.ok(Math.abs((turns * 120) / rpm - 1) < 0.01, `${(turns * 120).toFixed(0)} heard, ${rpm.toFixed(0)} on the dial`);
+  }
+});
+
+test('switching cars switches engines', () => {
+  const c = city((g) => { inCar('sport', 0)(g); alone(g); }); c.run(2, { my: 1 });
+  const g = c.game; g.leave(); const v = g.addVehicle('truck', g.player.x, g.player.z, 0); v.keep = true; g.board(v); alone(g); c.run(2, { my: 1 });
+  assert.deepEqual([...new Set(c.engines().map((s) => s.name))], ['engine truck']);
+});
+
+test('a new game leaves nothing of the old one sounding', () => {
+  const c = city((g) => { inCar('sport', 0)(g); alone(g); });
+  const cop = c.game.addVehicle('wacht', c.game.player.x + 6, c.game.player.z, 0); cop.siren = true; cop.driver = c.game.makeDriver(cop); cop.horn = 9;
+  c.game.story.line = { who: 'Rinus', text: 'This is going to take me quite a while to explain, so sit down.', t: 9 };
+  c.run(2, { my: 1 }); const before = c.ctx.loops().map((s) => s.name); for (const name of ['engine sport', 'engine five', 'siren', 'horn']) assert.ok(before.includes(name), `${name} not heard before`);
+  // As main.js does it: the same object, filled with a new story.
+  const next = new Game(); next.story.intro = false; next.peace = true; for (const k of Object.keys(c.game)) delete c.game[k]; Object.assign(c.game, next); for (const o of [c.game.population, c.game.police, c.game.story]) o.game = c.game; alone(c.game);
+  c.run(1, {}); const after = c.ctx.loops().map((s) => s.name).filter((n) => /^(engine|siren|horn|skid|road|spray|roof)/.test(n) && c.ctx.loops().some((s) => s.name === n && c.ctx.level(s) > 0.001));
+  assert.deepEqual([...new Set(after)], []); assert.ok(![...c.ctx.sources].some((s) => s.name === 'speech'), 'still talking');
+});
+
+test('the engine you hear is the one you drive, and follows its revs', () => {
+  const c = city((g) => { inCar('sport', 0)(g); alone(g); }); c.run(1.5);
+  const revs = () => c.audio.own.revs.offset.value; const idle = revs();
+  assert.ok(c.engines().every((s) => s.name.startsWith('engine sport')), String(c.engines().map((s) => s.name)));
+  c.run(1.5, { my: 1 });
+  assert.ok(revs() > idle * 3, `${idle.toFixed(0)} to ${revs().toFixed(0)} rpm`);
+});
+
+test('traffic has engines too, but no more than a handful at a time', () => {
+  const engines = (c) => new Set(c.engines().map((s) => s.voice)).size;
+  const jam = city((g) => { g.teleport(52, -250, 0); alone(g); for (let k = 0; k < 9; k++) { const v = g.addVehicle('sedan', 56.5, -278 + k * 7, 0); v.keep = true; v.driver = g.makeDriver(v); } });
+  jam.run(1); assert.equal(engines(jam), 5, 'nine cars around you');
+  const c = city((g) => { g.teleport(56, -230); });
+  for (let k = 0; k < 40; k++) {
+    c.run(0.5); const { ear } = c.audio; assert.ok(engines(c) <= 5, `${engines(c)} at once`);
+    const near = c.game.vehicles.find((v) => v.driver && v.spec.engine && v.alive && Math.hypot(v.x - ear.x, v.z - ear.z) < 45); assert.ok(!near || engines(c), `a ${near?.type} drives by in silence`);
+  }
+});
+
+test('a siren sounds from every police car near you, and only while it is on', () => {
+  const c = city((g) => { g.teleport(56, -230); alone(g); for (const dx of [0, 9]) { const v = g.addVehicle('wacht', 56.5 + dx, -262, 0); v.keep = true; v.siren = true; } });
+  c.run(0.5); assert.equal(c.heard('siren').length, 2);
+  c.game.vehicles[0].siren = false; c.run(0.7); assert.equal(c.heard('siren').length, 1);
+});
+
+test('the horn sounds as long as you lean on it', () => {
+  const c = city((g) => { inCar()(g); alone(g); }); c.run(0.5); assert.equal(c.heard('horn').length, 0);
+  for (let k = 0; k < 6; k++) { c.run(0.25, { horn: true }); assert.equal(c.heard('horn').length, 1, `after ${(k + 1) / 4} s`); }
+  c.run(1); assert.equal(c.heard('horn').length, 0);
+});
+
+test('nothing piles up during a long drive', () => {
+  const c = city(inCar('sedan', 10)); c.game.peace = false; c.game.heat.set(5, c.game);
+  const count = []; for (let k = 0; k < 24; k++) { c.game.heat.points = 5; c.game.heat.unseen = 0; c.game.player.hp = 100; c.game.player.arrest = 0; if (!c.game.player.vehicle && !c.game.player.out) inCar('sedan', 10)(c.game); c.run(2.5, (t) => ({ my: 1, mx: Math.sin(t * 2 + k), horn: k % 5 === 0 })); count.push(c.ctx.sources.size); }
+  assert.ok(Math.max(...count) < 190, `up to ${Math.max(...count)} sources playing`);
+  assert.ok(Math.max(...count.slice(-6)) < Math.max(...count.slice(0, 12)) * 1.6 + 20, `grows: ${count}`);
+});
+
+test('a pause in the middle of a sentence does not swallow the rest of it', () => {
+  const c = city((g) => alone(g)); c.game.story.line = { who: 'Rinus', text: 'This is going to take me quite a while to explain, so sit down and have some coffee.', t: 9 };
+  const left = () => Math.max(0, ...[...c.ctx.sources].filter((s) => s.name === 'speech' && c.ctx.level(s) > 0.01).map((s) => s.ends - c.ctx.currentTime));
+  c.run(1); const rest = left(); assert.ok(rest > 1, `only ${rest.toFixed(1)} s to go`);
+  for (const secs of [0.3, 6]) { c.run(secs, {}, false); assert.equal(left(), 0, 'talks during the pause'); c.run(0.2); } // twice, once for longer than the sentence lasts
+  assert.ok(Math.abs(rest - 0.4 - left()) < 0.15, `${left().toFixed(1)} s left instead of ${(rest - 0.4).toFixed(1)}`);
+  c.run(rest); assert.equal(left(), 0); c.run(0.5, {}, false); c.run(0.5); assert.equal(left(), 0, 'says it again');
+});
+
+test('whoever shouts at you does not finish the sentence somewhere else', () => {
+  const c = city((g) => { g.teleport(56, -230); alone(g); }); c.run(0.2); const talking = () => [...c.ctx.sources].some((s) => s.name === 'speech' && c.ctx.level(s) > 0.001);
+  c.audio.mumble({ id: 1, x: 59, y: 0, z: -228, role: 'ped' }, 'Mind where you are going with that thing, will you, this is a pavement!'); c.run(0.7); assert.ok(talking(), 'nobody shouts');
+  c.game.story.line = { who: 'Rinus', text: 'This is going to take me quite a while to explain, so sit down.', t: 9 }; c.run(0.3); c.run(0.5, {}, false);
+  c.game.teleport(-88, 80); alone(c.game); c.run(0.3); assert.ok(talking(), 'the story stops too'); c.game.story.line = null; c.run(0.5); assert.ok(!talking(), 'still shouting');
+});
+
+test('a wreck crackles for a while after the bang, and no longer', () => {
+  const c = city((g) => { g.teleport(56, -230); alone(g); g.player.safe = 1e9; const v = g.addVehicle('sedan', 56, -205, 0); v.keep = true; });
+  c.run(0.5); assert.equal(c.heard('fire').length, 0); c.game.blowUp(c.game.vehicles[0]); c.run(2); assert.equal(c.heard('fire').length, 1, 'burns in silence'); c.run(25); assert.equal(c.heard('fire').length, 0, 'never goes out');
+});
+
+test('the picture never waits for a voice', (t) => {
+  let now = 0; t.mock.method(performance, 'now', () => (now += 0.5)); // each look at the clock takes half a millisecond
+  const c = city((g) => alone(g)); c.run(0.1); c.game.story.line = { who: 'Rinus', text: 'This is going to take me quite a while to explain, so sit down and have some coffee.', t: 9 };
+  let frames = 0; for (; frames < 200 && ![...c.ctx.sources].some((s) => s.name === 'speech'); frames++) { const was = now; c.run(STEP); assert.ok(now - was < 4, `${now - was} ms in one frame`); }
+  assert.ok(frames > 5 && frames < 60, `starts after ${frames} frames`);
+});
+
+test('every line on screen is spoken, and skipping it stops the voice', () => {
+  const c = city((g) => alone(g)); const voices = () => [...c.ctx.sources].filter((s) => s.name === 'speech' && s.ends > c.ctx.currentTime + 0.1).length;
+  c.game.story.line = { who: 'Kees', text: 'I appear to have something in my eye.', t: 4 }; c.run(0.3); assert.equal(voices(), 1);
+  c.game.story.line = null; c.run(0.1); assert.equal(voices(), 0);
+});

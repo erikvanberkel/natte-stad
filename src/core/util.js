@@ -10,6 +10,8 @@ export const smooth = (a, b, v) => {
   return t * t * (3 - 2 * t);
 };
 export const damp = (a, b, rate, dt) => lerp(a, b, 1 - Math.exp(-rate * dt));
+// Seconds from one frame to the next, times in ms. A frame can carry a time from before the click that started the game; that counts as no time at all.
+export const elapsed = (now, last) => clamp((now - last) / 1000, 0, 0.1);
 export const dist = (ax, az, bx, bz) => Math.hypot(ax - bx, az - bz);
 export const wrapAngle = (a) => {
   a = (a + Math.PI) % TAU;

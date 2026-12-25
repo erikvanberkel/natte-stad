@@ -21,6 +21,8 @@ Open `index.html` in Chrome, Edge or Firefox on a computer. There is nothing to 
 Progress is saved in the browser after each chapter and each umbrella you find.
 
 - **Being chased?** Break line of sight. Nobody notices a cyclist, and an open umbrella makes you hard to spot.
+- **Want to slide?** Steer, pull the handbrake, then hold the car sideways with the throttle. Rear-wheel drive does it best: the Baron 300, the Zoef R, the vans.
+- **Want to fly?** Take a run at one of the five ramps. Two of them are on the quays.
 - **Story:** six chapters, ending at the controls of Crane 12.
 - **On the side:** 20 lost umbrellas, and snack deliveries for Rinus after chapter 2.
 - **Runs slowly?** Choose a lighter picture under Settings, then reload.
@@ -37,7 +39,7 @@ npm test
 - `src/world`: the city as plain data (streets, blocks, routes)
 - `src/sim`: the game itself, with no graphics, so it runs in Node
 - `src/render`: Three.js meshes, materials, effects and camera
-- `src/audio.js`: every sound and the three radio stations, synthesised
+- `src/audio`: every engine, effect, voice and song is computed here, then placed around you by the mixer in `index.js`
 - `test`: includes a bot that plays all six chapters
 
 Add `?debug` to the address to get the running game as `window.NS` in the console.

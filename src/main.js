@@ -3,8 +3,10 @@ import { Game } from './sim/game.js';
 import { View } from './render/view.js';
 import { UI } from './ui.js';
 import { Input } from './input.js';
-import { Audio, STATIONS } from './audio.js';
+import { Audio, STATIONS } from './audio/index.js';
 import { CHAPTERS } from './sim/missions.js';
+import { Blend } from './core/blend.js';
+import { elapsed } from './core/util.js';
 
 const $ = (id) => document.getElementById(id);
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode: play on without saving */ } } };
@@ -18,8 +20,8 @@ let game; let view; let ui; let input;
 let state = 'title'; let from = 'title'; let last = 0; let acc = 0;
 
 const fx = {
-  sound: (n, x, z, v) => audio.play(n, x === undefined ? 0 : Math.hypot(x - game.player.x, z - game.player.z), v), burst: (...a) => view?.particles.burst(...a), shake: (n) => { if (view) view.shake = Math.min(1, view.shake + n); }, hurt: (n) => { if (view) view.hurt = Math.min(1, view.hurt + n / 30); audio.play('hit'); },
-  say: (p, t) => ui?.say(p, t), toast: (t, k) => ui?.toast(t, k), voice: (w, t) => audio.talk(w, t), title: (t, s) => ui?.chapter(t, s), moved: () => { if (view) { view.cut = true; } },
+  sound: (n, x, z, v) => audio.play(n, x === undefined ? null : { x, z }, v), burst: (...a) => view?.particles.burst(...a), shake: (n) => { if (view) view.shake = Math.min(1, view.shake + n); }, hurt: (n) => { if (view) view.hurt = Math.min(1, view.hurt + n / 30); if (n > 0.5) audio.play('hit'); }, // a jet of water wears you down without blows
+  say: (p, t) => { ui?.say(p, t); audio.mumble(p, t); }, toast: (t, k) => ui?.toast(t, k), title: (t, s) => ui?.chapter(t, s), moved: () => { audio.moved(); if (view) view.cut = true; },
   done: (t, pay) => { ui.banner('Job done', `${t} · €${pay}`, true); audio.play('win'); }, failed: (why) => { if (!game.player.out) ui.banner('Botched', why); audio.play('lose'); setTimeout(() => { if (state === 'play' && game.story.failed) ui.toast('Pause (P) to retry the chapter', 'long'); }, 3000); },
   out: (k) => { ui.banner(k === 'ko' ? 'Soaked' : 'Nicked', k === 'ko' ? 'Sjaan is taking a short lie-down' : 'You will need to fill in form 27b'); }, save: () => store.set('nattestad.save', game.save()), credits: () => setTimeout(() => { ui.section('credits'); state = 'pause'; input.active = false; document.exitPointerLock?.(); }, 3500),
 };
@@ -27,6 +29,7 @@ const fx = {
 function boot() {
   game = new Game({ fx, save: store.get('nattestad.save', null) });
   game.story.intro = false;
+  while (audio.prepare(50) && !audio.ready('rain')); // the slow ones, while the loading screen is up
   view = new View($('view'), game, opts.quality); ui = new UI(game); input = new Input($('view'), opts);
   $('bContinue').hidden = !store.get('nattestad.save', null); if (!$('bContinue').hidden) $('bNew').textContent = 'New game';
   addEventListener('resize', () => view.resize()); ui.section('title'); $('load').classList.add('gone'); requestAnimationFrame(frame);
@@ -37,7 +40,7 @@ function reset(save) {
   const next = new Game({ fx, save }); const keep = game.city; const world = game.world;
   for (const k of Object.keys(game)) delete game[k]; Object.assign(game, next); void keep; void world;
   for (const o of [game.population, game.police, game.story]) o.game = game;
-  game.onHit = next.onHit; view.props.flying.length = 0; view.lights.city = view.markers.city = game.city;
+  game.onHit = next.onHit; fx.moved(); view.props.flying.length = 0; view.lights.city = view.markers.city = game.city;
 }
 function play() { state = 'play'; view.mode = 'play'; view.cut = true; input.active = true; input.hits.clear(); ui.section(null); audio.start(); input.lock(); last = performance.now(); }
 function pause(id = 'pause') { state = 'pause'; input.active = false; input.keys.clear(); input.buttons = 0; ui.drawMap(); ui.section(id); document.exitPointerLock?.(); audio.play('ui'); }
@@ -45,21 +48,21 @@ function pause(id = 'pause') { state = 'pause'; input.active = false; input.keys
 function act(what) {
   audio.start(); audio.play('ui');
   if (what === 'new') { store.set('nattestad.save', null); reset(null); play(); } else if (what === 'continue') { reset(store.get('nattestad.save', null)); play(); } else if (what === 'resume') play();
-  else if (what === 'retry') { const ch = game.story.failed?.ch ?? game.story.active; if (ch) { game.story.abort('Taking it from the top.'); $('big').hidden = true; game.heat.clear(); game.police.heli = null; const p = game.player; p.out = null; p.down = 0; p.hp = 100; const at = game.city.poi[ch.at ?? 'snackbar']; game.teleport(at.x + 0.5, at.z, at.yaw); if (ch === CHAPTERS[0] && game.car.gone !== true) Object.assign(game.car, { x: -92, z: 80, y: 0, yaw: Math.PI / 2, vx: 0, vz: 0, w: 0, hp: 100, asleep: true }); game.story.start(ch); } play(); } else if (what === 'quit') { fx.save(); location.reload(); } else if (what === 'controls' || what === 'settings') { from = document.querySelector('#menu section:not([hidden])')?.id ?? 'title'; ui.section(what); } else if (what === 'back') ui.section(from);
+  else if (what === 'retry') { const ch = game.story.failed?.ch ?? game.story.active; if (ch) { game.story.abort('Taking it from the top.'); $('big').hidden = true; game.heat.clear(); game.police.heli = null; const p = game.player; p.out = null; p.down = 0; p.hp = 100; const at = game.city.poi[ch.at ?? 'snackbar']; game.teleport(at.x + 0.5, at.z, at.yaw); if (ch === CHAPTERS[0]) game.ownCar(); game.story.start(ch); } play(); } else if (what === 'quit') { fx.save(); location.reload(); } else if (what === 'controls' || what === 'settings') { from = document.querySelector('#menu section:not([hidden])')?.id ?? 'title'; ui.section(what); } else if (what === 'back') ui.section(from);
 }
 document.addEventListener('click', (e) => { const b = e.target.closest('[data-do]'); if (b) act(b.dataset.do); });
 document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && state === 'play' && !query.has('debug')) pause(); });
-document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') pause(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') pause(); if (document.hidden) audio.sleep(); else audio.wake(); });
 addEventListener('keydown', (e) => { if (state === 'pause' && (e.code === 'KeyP' || e.code === 'KeyM') && !$('pause').hidden) { e.stopPropagation(); play(); } else if (state !== 'play' && (e.code === 'ArrowDown' || e.code === 'ArrowUp')) { const b = [...document.querySelectorAll('#menu section:not([hidden]) button:not([hidden])')]; const i = b.indexOf(document.activeElement); b[(i + (e.code === 'ArrowDown' ? 1 : b.length - 1)) % b.length]?.focus(); } });
 function settings() {
   const bind = (id, k, prop = 'value', num = true) => { const e = $(id); e[prop] = opts[k]; e.addEventListener('input', () => { opts[k] = num ? Number(e.value) : e[prop]; store.set('nattestad.opts', opts); audio.setVolume(opts.vol, opts.music); if (k === 'quality') $('sNote').hidden = false; }); };
   bind('sVol', 'vol'); bind('sMus', 'music'); bind('sSens', 'sens'); bind('sInv', 'invert', 'checked', false); bind('sQ', 'quality', 'value', false);
 }
 
-const STEP = 1 / 60; let slow = 0; let warned = false;
+const STEP = 1 / 60; const blend = new Blend(); let slow = 0; let warned = false;
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = Math.min(0.1, (now - last) / 1000 || STEP); last = now;
+  const dt = elapsed(now, last); last = now;
   if (state === 'play') {
     input.driving = !!game.player.vehicle; const i = input.read(dt);
     if (i.pause) { pause(); return; }
@@ -69,12 +72,12 @@ function frame(now) {
     acc = Math.min(acc + dt, 0.1); let first = true;
     // One-shot presses go to the first step only; steps may be zero on fast displays.
     if (acc < STEP) { for (const k of ['jump', 'enter', 'use', 'attack', 'brolly', 'skip']) if (i[k]) (frame.held ??= {})[k] = true; if (i.item !== null) (frame.held ??= {}).item = i.item; } else if (frame.held) { Object.assign(i, frame.held); frame.held = null; }
-    while (acc >= STEP) { game.step(STEP, first ? i : { ...i, jump: false, enter: false, use: false, attack: false, brolly: false, skip: false, item: null }); first = false; acc -= STEP; }
-    view.update(dt, i);
+    while (acc >= STEP) { blend.capture(game); game.step(STEP, first ? i : { ...i, jump: false, enter: false, use: false, attack: false, brolly: false, skip: false, item: null }); first = false; acc -= STEP; }
+    blend.apply(game, acc / STEP); view.update(dt, i);
     // Offer a lighter picture instead of stuttering on quietly.
     slow = dt > 0.034 ? slow + dt : Math.max(0, slow - dt * 2); if (slow > 6 && !warned && opts.quality !== 'low') { warned = true; ui.toast('Running slowly? Settings has a lighter picture option.', 'long'); }
   } else if (state === 'title') { game.time += dt; for (const t of game.trams) t.update(dt, game); view.update(dt, {}); }
-  audio.update(game, view, state === 'play', dt); ui.update(dt, view, audio, state === 'play');
+  audio.update(game, view, state === 'play', dt); ui.update(dt, view, audio, state === 'play'); blend.restore();
   if (state !== 'pause') view.render();
 }
 settings();

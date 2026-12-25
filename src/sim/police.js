@@ -1,4 +1,5 @@
 // Heat (how badly the Stadswacht wants you) and the units that respond to it.
+import { hush } from './vehicle.js';
 import { Person } from './people.js';
 import { LaneDriver, colorFor } from './traffic.js';
 import { clamp, damp, dist, wrapAngle } from '../core/util.js';
@@ -93,6 +94,9 @@ export class PoliceDriver {
       if (!p.vehicle || p.vehicle.speed < 4) want = clamp((d - (p.vehicle ? 5 : 8)) * 1.1, 0, 30);
       else if (heat.level < 2) want = Math.min(want, t.speed + 4 + d * 0.3); // follow, do not ram yet
     }
+    // Coming towards you they ease off until you close at 26 m/s, or they are down to 8 themselves. They steer too well to miss, and head-on at full speed costs a third of your car or more.
+    const nearing = (t.vx * (v.x - t.x) + t.vz * (v.z - t.z)) / Math.max(d, 1);
+    if (known && nearing > 4) want = Math.min(want, Math.max(8, 26 - nearing));
     let err = wrapAngle(Math.atan2(gx - v.x, gz - v.z) - v.yaw);
     // Feel ahead for walls and water.
     const probe = (ang, len) => {
@@ -163,10 +167,12 @@ export class Police {
     const lvl = g.heat.level;
     this.timer -= dt;
     for (const v of g.vehicles) {
-      if (!v.spec.police || v === g.player.vehicle || !v.driver) continue;
+      if (!v.spec.police || v === g.player.vehicle) continue;
+      if (lvl === 0) hush(v); // the chase is over, for the cars of a roadblock too
+      if (!v.driver) continue;
       if (lvl > 0 && !(v.ai instanceof PoliceDriver)) { if (dist(v.x, v.z, g.player.x, g.player.z) < 140) v.ai = new PoliceDriver(v); }
       if (lvl === 0 && v.ai instanceof PoliceDriver) {
-        v.siren = false; v.jet = null; v.hand = false;
+        v.hand = false;
         const n = g.city.nearestEdge(v.x, v.z);
         const fwd = n.e.axis === 'z' ? v.cos > 0 : v.sin > 0;
         const from = fwd ? n.e.a : n.e.b;

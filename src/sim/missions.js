@@ -100,7 +100,6 @@ function* wait(s, secs) { let t = 0; while (t < secs) { t += s.dt; yield; } }
 function* speak(s, who, text) {
   const line = { who: NAMES[who] ?? who, text, t: 1.3 + text.length * 0.052 };
   s.line = line;
-  s.game.fx.voice(who, text);
   while (s.line === line) yield;
 }
 // Chat while playing: lines run on, the player keeps control.

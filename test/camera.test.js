@@ -1,0 +1,74 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Chase, fovFor } from '../src/render/chase.js';
+import { stick } from '../src/input.js';
+import { SPECS } from '../src/sim/vehicle.js';
+import { wrapAngle } from '../src/core/util.js';
+
+const DEG = 180 / Math.PI;
+// A car that has turned by yaw(t) while driving at 15 m/s, as the camera sees it.
+const at = (yaw, t, o = {}) => { const speed = o.speed ?? 15; const w = (yaw(t + 0.001) - yaw(t - 0.001)) / 0.002; return { spec: SPECS.sedan, yaw: yaw(t), w, vx: Math.sin(yaw(t)) * speed, vz: Math.cos(yaw(t)) * speed, vf: speed, speed, ax: 0, ay: -w * speed, grounded: true, ...o }; };
+const corner = (t) => { const k = Math.min(1, Math.max(0, (t - 0.5) / 1.6)); return (Math.PI / 2) * k * k * (3 - 2 * k); }; // a 90 degree left turn
+function film(fps, secs, car, idle = () => 9) {
+  const c = new Chase(); let yaw = 0; const out = [];
+  for (let i = 1; i <= Math.round(secs * fps); i++) { const t = i / fps; const s = c.update(1 / fps, car(t), yaw, 0.17, idle(t)); yaw = s.yaw; out.push({ t, ...s }); }
+  return out;
+}
+
+test('the driving camera moves the same at any frame rate', () => {
+  const see = (fps) => { const f = film(fps, 4, (t) => at(corner, t)); return [0.8, 1.2, 1.6, 2, 2.5, 3.5].map((t) => f.find((s) => s.t >= t - 1e-6).yaw * DEG); };
+  const ref = see(240);
+  for (const fps of [20, 30, 60, 144]) see(fps).forEach((y, i) => assert.ok(Math.abs(y - ref[i]) < (fps < 30 ? 2 : 1), `${fps} fps is ${Math.abs(y - ref[i]).toFixed(1)} deg off`));
+});
+
+test('it follows through a corner and settles behind the car without swinging past', () => {
+  const f = film(60, 5, (t) => at(corner, t));
+  const lag = Math.max(...f.map((s) => corner(s.t) - s.yaw)) * DEG;
+  assert.ok(lag > 3 && lag < 25, `trails by ${lag.toFixed(0)} deg`);
+  assert.ok(Math.max(...f.map((s) => s.yaw)) * DEG < 93, 'swings past');
+  assert.ok(Math.abs(f.find((s) => s.t > 3.3).yaw * DEG - 90) < 2, 'still catching up a second later');
+});
+
+test('your mouse always wins, and the camera eases back in afterwards', () => {
+  assert.ok(film(60, 2, (t) => at(corner, t), () => 0.3).every((s) => s.yaw === 0));
+  // Looking 90 degrees sideways, then letting go of the mouse.
+  const c = new Chase(); let yaw = 1.57; const seen = [];
+  for (let i = 0; i < 180; i++) { yaw = c.update(1 / 60, at(() => 0, 0), yaw, 0.17, 1 + i / 60).yaw; seen.push(yaw); }
+  assert.ok(Math.abs(seen[9] - 1.57) * DEG < 3, 'snaps back');
+  assert.ok(Math.abs(yaw) * DEG < 4, `still ${(yaw * DEG).toFixed(0)} deg off after three seconds`);
+});
+
+test('in a slide it looks where the car is going, not where it points', () => {
+  const sideways = () => at(() => 0.5, 0, { vx: 0, vz: 15 });
+  const end = film(60, 3, sideways).at(-1).yaw;
+  assert.ok(end < 0.25 && end > -0.05, `looks ${(end * DEG).toFixed(0)} deg off the road`);
+});
+
+test('it holds still for a parked car and does not flip round when reversing', () => {
+  assert.ok(film(60, 2, () => at(() => 1, 0, { speed: 0.5, vf: 0.5 })).every((s) => s.yaw === 0));
+  const back = film(60, 3, () => at(() => 0, 0, { vx: 0, vz: -5, vf: -5, speed: 5 })).at(-1).yaw;
+  assert.ok(Math.abs(wrapAngle(back)) < 0.05, `turned ${(back * DEG).toFixed(0)} deg`);
+});
+
+test('reversing round a bend it keeps up as well as going forwards', () => {
+  const trails = (dir) => { const yaw = (t) => 1.5 * t; const f = film(60, 4, (t) => at(yaw, t, { speed: 5, vf: 5 * dir, vx: Math.sin(yaw(t)) * 5 * dir, vz: Math.cos(yaw(t)) * 5 * dir, ay: -1.5 * 5 * dir })); return wrapAngle(yaw(4) - f.at(-1).yaw) * DEG; };
+  assert.ok(trails(1) > 10 && trails(1) < 40, `forwards it trails by ${trails(1).toFixed(0)} deg`); assert.ok(Math.abs(trails(-1) - trails(1)) < 2, `${trails(1).toFixed(0)} deg forwards, ${trails(-1).toFixed(0)} in reverse`);
+});
+
+test('it drops back under power and closes in under braking', () => {
+  const dist = (ax) => film(60, 1.5, () => at(() => 0, 0, { ax })).at(-1).dist;
+  assert.ok(dist(8) > dist(0) + 0.2 && dist(-12) < dist(0) - 0.2, `${dist(-12).toFixed(2)} / ${dist(0).toFixed(2)} / ${dist(8).toFixed(2)}`);
+});
+
+test('very wide screens do not stretch the edges, ordinary ones are left alone', () => {
+  const wide = (deg, aspect) => 2 * Math.atan(Math.tan(fovFor(deg, aspect) / 2 / DEG) * aspect) * DEG;
+  for (const deg of [50, 62, 78]) for (const aspect of [4 / 3, 16 / 10, 16 / 9]) assert.equal(fovFor(deg, aspect), deg);
+  for (const deg of [50, 62, 70, 78]) { assert.ok(wide(deg, 32 / 9) < 125, `${deg} deg shows ${wide(deg, 32 / 9).toFixed(0)}`); assert.ok(wide(deg, 32 / 9) > wide(deg, 16 / 9) + 10, 'a wide screen should still show more'); }
+});
+
+test('a gamepad stick starts from zero at the edge of its dead zone', () => {
+  assert.equal(stick(0.15), 0, 'a worn stick that does not quite come back would take over from the keyboard'); assert.equal(stick(-0.15), 0);
+  assert.ok(stick(0.18) > 0 && stick(0.18) < 0.05, `jumps to ${stick(0.18)}`);
+  assert.equal(stick(1), 1); assert.equal(stick(-1), -1);
+  assert.ok(stick(0.5) > 0.35 && stick(0.5) < 0.5);
+});
