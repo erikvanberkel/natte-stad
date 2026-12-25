@@ -5,6 +5,8 @@ import { U, solidMaterial } from './materials.js';
 import { Post } from './post.js';
 import { AIR, cloudTexture, skyMaterial } from './sky.js';
 import { buildCityMeshes } from './citymesh.js';
+import { paving } from './paving.js';
+import { waves } from './water.js';
 import { VehicleView, heliMesh } from './vehicles.js';
 import { PeopleView } from './people.js';
 import { PropsView } from './props.js';
@@ -49,8 +51,7 @@ function cutBelow(cam, y) {
 }
 
 export class View {
-  constructor(canvas, game, quality) {
-    this.game = game;
+  constructor(canvas, quality) {
     this.q = QUALITY[quality] ?? QUALITY.high;
     const r = this.r = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
@@ -63,9 +64,13 @@ export class View {
     this.mirrorCam = new THREE.PerspectiveCamera(); this.mirrorCam.layers.set(0);
 
     this.post = new Post(r, this.q.samples, this.q.glow);
-
+    this.art = { clouds: cloudTexture(r), paving: paving(r, this.q.detail > 0.8 ? 1024 : 512), waves: waves(r) }; // painted later
+  }
+  // Everything there is to see, in steps: each yields how far the start is, what comes next, and sometimes what to wait for.
+  *build(game) {
+    this.game = game; const { r, scene: s } = this;
     // Light and air first: every shader depends on them.
-    AIR.uClouds.value = cloudTexture(r); this.sky = new THREE.Mesh(new THREE.SphereGeometry(1500, 32, 20), skyMaterial()); this.sky.frustumCulled = false; this.sky.renderOrder = 9; s.add(this.sky); // after everything solid, so that only what shows of it costs anything
+    yield [0.12, 'Blowing up the clouds']; AIR.uClouds.value = this.art.clouds(); this.sky = new THREE.Mesh(new THREE.SphereGeometry(1500, 32, 20), skyMaterial()); this.sky.frustumCulled = false; this.sky.renderOrder = 9; s.add(this.sky); // after everything solid, so that only what shows of it costs anything
     this.envScene = new THREE.Scene(); this.envSky = new THREE.Mesh(new THREE.SphereGeometry(50, 24, 16), this.sky.material); this.around = surroundings(); this.envScene.add(this.envSky, this.around);
     this.pmrem = new THREE.PMREMGenerator(r); this.envAt = -9; this.envFoul = 0; s.environmentIntensity = 0.68;
     this.hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 1); s.add(this.hemi);
@@ -75,8 +80,10 @@ export class View {
     this.solid = solidMaterial(); this.props = new PropsView(s, game.city, this.solid); this.town = new TownLight(game.city, r, this.q, this.props.lamps);
     this.rainNow = 0.1; this.daylight(0); this.hand(s);
 
-    this.city = buildCityMeshes(game.city, this.solid, this.q, r, (o) => this.hand(o));
-    this.vehicles = new VehicleView(s, this.solid, this.q); this.hand(s); this.people = new PeopleView(s, this.q); this.hand(s); s.add(this.city.root);
+    this.city = yield* buildCityMeshes(game.city, this.solid, this.q, this.art, (o) => this.hand(o));
+    yield [0.58, 'Parking on the cycle path']; this.vehicles = new VehicleView(s, this.solid, this.q); this.hand(s);
+    yield [0.68, 'Handing out raincoats']; this.people = new PeopleView(s, this.q); this.hand(s); s.add(this.city.root);
+    yield [0.82, 'Opening the sluices'];
     this.rain = new Rain(s, this.q.rain, game.city); this.particles = new Particles(s); this.lights = new Lights(s, game.city, this.town.shine); this.skids = new Skids(s); this.markers = new Markers(s, game.city, this.town.shine);
     this.heli = heliMesh(this.solid); this.heli.visible = false; s.add(this.heli);
     this.cable = this.makeCrane();
@@ -86,7 +93,8 @@ export class View {
 
     this.yaw = Math.PI * 0.75; this.pitch = 0.16; this.idle = 9; this.dist = 5; this.shake = 0; this.fov = 62; this.t = 0; this.mode = 'title'; this.chase = new Chase();
     this.pos = new THREE.Vector3(); this.look = new THREE.Vector3(); this.hurt = 0;
-    this.resize(); this.update(0, {}); this.hand(s);
+    this.resize(); this.update(0, {}); r.setRenderTarget(this.post.scene); const ready = r.compileAsync(s, this.cam); r.setRenderTarget(null);
+    yield [0.9, 'Waiting for the rain', ready]; this.render();
   }
   // Hands over the shaders of o. The driver translates them side by side while we go on building; without this each has to wait until something
   // shows that needs it.

@@ -1,5 +1,6 @@
 // Paving patterns, drawn once by the graphics card: relief, brightness per stone and joints, for a square of 2.4 metres that repeats.
 import * as THREE from 'three';
+import { paint, painter } from './painter.js';
 
 // Layers of the pattern texture.
 const ASPHALT = 0; const TILES = 1; const KEPER = 2; const BRICK = 3; const SETTS = 4; const SLABS = 5; const GRASS = 6; const GRAVEL = 7; const STONE = 8; const LAYERS = 9;
@@ -91,15 +92,11 @@ const stoneShader = (k) => /* glsl */`${NOISE}
 const STAIN = /* glsl */`${NOISE}
   void main(){ vec2 p = vUv; gl_FragColor = vec4(fbm(p, vec2(4.)), fbm(p + .5, vec2(9.)), fbm(p + .21, vec2(23.)), noise(p, vec2(61.)) * .6 + noise(p + .4, vec2(127.)) * .4); }`;
 
-// Returns { stone: the patterns, stain: slow noise for dirt, wear and puddles }.
+// Returns the function that paints them and gives { stone: the patterns, stain: slow noise for dirt, wear and puddles }.
 export function paving(renderer, size = 1024) {
-  const paint = (fragmentShader) => new THREE.ShaderMaterial({ uniforms: { uOne: { value: 1 }, uSize: { value: 2.4 } }, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader, depthTest: false, depthWrite: false, toneMapped: false });
   const o = { minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, generateMipmaps: true, depthBuffer: false, anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()) };
-  const was = renderer.getRenderTarget(); const stone = new THREE.WebGLArrayRenderTarget(size, size, LAYERS, o); const stain = new THREE.WebGLRenderTarget(512, 512, { ...o, anisotropy: 1 });
-  // One small shader per pattern, all handed over at once: the driver translates them side by side.
-  const sheet = new THREE.PlaneGeometry(2, 2); const camera = new THREE.Camera(); const all = new THREE.Scene(); for (const f of [...Array.from({ length: LAYERS }, (_, k) => stoneShader(k)), STAIN]) all.add(new THREE.Mesh(sheet, paint(f)));
-  renderer.setRenderTarget(stone, 0); renderer.compile(all, camera);
-  all.children.forEach((o, k) => { o.frustumCulled = false; stone.texture.mipmapsAutoUpdate = k === LAYERS - 1; renderer.setRenderTarget(...(k < LAYERS ? [stone, k] : [stain])); renderer.render(o, camera); });
-  renderer.setRenderTarget(was); sheet.dispose(); for (const o of all.children) o.material.dispose();
-  return { stone: stone.texture, stain: stain.texture };
+  const stone = new THREE.WebGLArrayRenderTarget(size, size, LAYERS, o); const stain = new THREE.WebGLRenderTarget(512, 512, { ...o, anisotropy: 1 });
+  const own = () => ({ uOne: { value: 1 }, uSize: { value: 2.4 } }); // one small shader per pattern
+  const work = painter(renderer, [...Array.from({ length: LAYERS }, (_, k) => [paint(stoneShader(k), own()), stone, k]), [paint(STAIN, own()), stain]]);
+  return () => { work(); return { stone: stone.texture, stain: stain.texture }; };
 }

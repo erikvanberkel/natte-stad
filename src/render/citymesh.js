@@ -6,7 +6,6 @@ import { buildingMeshes } from './buildings.js';
 import { buildGround, quays } from './ground.js';
 import { LANDMARK, buildShip, container, fence, ramp, turbines } from './landmarks.js';
 import { treeMeshes } from './nature.js';
-import { paving } from './paving.js';
 import { signs } from './signs.js';
 import { WATER_Y, CURB } from '../world/layout.js';
 import { makeRng } from '../core/util.js';
@@ -14,14 +13,17 @@ import { makeRng } from '../core/util.js';
 // The part of town with canals.
 function reach(city) { const g = city.blocks.filter((b) => b.kind === 'gracht'); return [Math.min(...g.map((b) => b.x0)), Math.min(...g.map((b) => b.z0)), Math.max(...g.map((b) => b.x1)), Math.min(-140, Math.max(...g.map((b) => b.z1)))]; }
 // Meshes with userData.near are only drawn when the camera is that close to them, those with userData.far when it is farther away than that.
-// hand: called for everything that is ready, so that its shaders can be translated while the rest is being built.
-export function buildCityMeshes(city, solid, q, renderer, hand) {
+// art: the painters of the paving and the waves. hand: called for everything that is ready, so that its shaders can be translated while the rest is
+// being built. Goes in steps: each yields how far the start is and what comes next.
+export function* buildCityMeshes(city, solid, q, art, hand) {
   const root = new THREE.Group(); const add = (...list) => { for (const o of list) { root.add(o); hand(o); } };
   const rng = makeRng(77);
   const ch = new Chunks();
 
-  const ground = buildGround(city, paving(renderer, q.detail > 0.8 ? 1024 : 512)); add(ground);
-  add(...buildingMeshes(city, solid, q)); add(...treeMeshes(city, solid, q));
+  yield [0.2, 'Laying the streets, brick by brick']; const ground = buildGround(city, art.paving()); add(ground);
+  yield [0.28, 'Leaning the houses against each other']; add(...buildingMeshes(city, solid, q));
+  yield [0.42, 'Watering the trees']; add(...treeMeshes(city, solid, q));
+  yield [0.5, 'Mooring the boats'];
   for (const c of city.containers) container(ch.at(c.x, c.z), c);
   for (const f of city.fences) fence(ch.at((f.x0 + f.x1) / 2, (f.z0 + f.z1) / 2), f);
   for (const r of city.ramps) ramp(ch.at(r.x, r.z), r);
@@ -36,12 +38,13 @@ export function buildCityMeshes(city, solid, q, renderer, hand) {
 
   // One sheet for the river and one for the canals, drawn after the ground so that only what shows is worked out.
   const flat = (x0, z0, x1, z1) => new THREE.PlaneGeometry(x1 - x0, z1 - z0).rotateX(-Math.PI / 2).translate((x0 + x1) / 2, 0, (z0 + z1) / 2);
-  const water = new THREE.Mesh(flat(-1600, -140, 1600, 140), waterMaterial(renderer, ground.userData.map, 'RIVER', null, city)); const canals = new THREE.Mesh(flat(...reach(city)), waterMaterial(renderer, ground.userData.map, 'CANAL'));
+  const wave = art.waves(); const make = (kind, ...more) => waterMaterial(wave, ground.userData.map, kind, ...more);
+  const water = new THREE.Mesh(flat(-1600, -140, 1600, 140), make('RIVER', null, city)); const canals = new THREE.Mesh(flat(...reach(city)), make('CANAL'));
   for (const w of [water, canals]) { w.position.y = WATER_Y; w.layers.set(1); w.renderOrder = 2; add(w); }
   const ponds = city.landmarks.filter((l) => l.kind === 'pond');
   for (const p of ponds) {
     // The shore is worked out in the shader, somewhere inside this disc.
-    const m = new THREE.Mesh(new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2), waterMaterial(renderer, ground.userData.map, 'POND', p)); m.scale.set(p.rx, 1, p.rz); m.position.set(p.x, CURB + 0.03, p.z); m.layers.set(1); add(m);
+    const m = new THREE.Mesh(new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2), make('POND', p)); m.scale.set(p.rx, 1, p.rz); m.position.set(p.x, CURB + 0.03, p.z); m.layers.set(1); add(m);
   }
   add(signs(city));
   const ship = buildShip(solid, root, rng);

@@ -1,7 +1,7 @@
 // The sky: clouds on the wind with the sun or the moon behind them, and the haze in which everything far away dissolves.
 import * as THREE from 'three';
-import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { NOISE, U } from './materials.js';
+import { paint, painter } from './painter.js';
 
 // Colours are for dry weather; view.js turns them grey when it rains. at: towards the sun or the moon.
 export const AIR = {
@@ -48,11 +48,9 @@ export function skyMaterial() {
   });
 }
 
-// Noise for the clouds, drawn once and repeating. r: heaps, g: their ragged edges, b: veils drawn out by the wind, a: fair and foul parts.
+// Noise for the clouds, painted once and repeating; returns the function that does it. r: heaps, g: their ragged edges, b: veils drawn out by the wind, a: fair and foul parts.
 export function cloudTexture(renderer, size = 1024) {
-  const m = new THREE.ShaderMaterial({
-    depthTest: false, depthWrite: false, toneMapped: false, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
-    fragmentShader: /* glsl */`
+  const m = paint(/* glsl */`
       precision highp float; varying vec2 vUv;
       float h1(vec2 p, float n){ p = mod(p, n); vec3 q = fract(vec3(p.xyx) * vec3(.1031, .1030, .0973) + .23); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
       float value(vec2 u, float n){ vec2 p = u * n, i = floor(p), f = fract(p); f = f * f * f * (f * (f * 6. - 15.) + 10.); return mix(mix(h1(i, n), h1(i + vec2(1, 0), n), f.x), mix(h1(i + vec2(0, 1), n), h1(i + vec2(1, 1), n), f.x), f.y); }
@@ -63,8 +61,7 @@ export function cloudTexture(renderer, size = 1024) {
         float r = clamp((heap * .55 + soft * .6 - .22) * 1.35, 0., 1.), g = puffs(w, 24.) * .45 + puffs(w + .4, 53.) * .3 + fbm(u, 48.) * .25;
         vec2 q = u + vec2(.06 * fbm(u, 4.), .11 * fbm(u + .5, 3.)); float b = fbm(vec2(q.x, q.y * 1.), 4.) * .5 + fbm(vec2(q.x * 1., q.y * 5.), 6.) * .5;
         gl_FragColor = vec4(r, g, b, value(u, 3.) * .6 + value(u + .2, 6.) * .4);
-      }`,
-  });
+      }`);
   const t = new THREE.WebGLRenderTarget(size, size, { minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, generateMipmaps: true, depthBuffer: false });
-  const quad = new FullScreenQuad(m); const was = renderer.getRenderTarget(); renderer.setRenderTarget(t); quad.render(renderer); renderer.setRenderTarget(was); quad.dispose(); m.dispose(); return t.texture;
+  const work = painter(renderer, [[m, t]]); return () => { work(); return t.texture; };
 }

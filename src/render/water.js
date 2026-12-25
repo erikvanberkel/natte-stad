@@ -1,7 +1,7 @@
 // The river, the canals and the pond. Canals lie nearly still, the river is choppier the farther you get from the quay.
 import * as THREE from 'three';
-import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { NOISE, U } from './materials.js';
+import { paint, painter } from './painter.js';
 import { CURB, WATER_Y, WORLD } from '../world/surface.js';
 
 const TOP = (CURB - WATER_Y).toFixed(2); // from the water to the top of the quay
@@ -10,20 +10,17 @@ const TOP = (CURB - WATER_Y).toFixed(2); // from the water to the top of the qua
 // the colours of its foot and its side. The street mirror shows nothing below the street, so the water paints that part of them itself.
 const houseboats = (city) => city.landmarks.filter((l) => l.kind === 'houseboat').map((l) => ({ x: l.x, z: l.z, yaw: l.yaw, long: 9.9, wide: 2.6, top: 3.7, edge: 1.1, foot: 0x17191b, side: l.color }));
 
-// Slopes of small waves in all sorts of sizes, mostly running with the wind. Repeats without a seam.
-function waves(renderer, size = 512) {
-  const m = new THREE.ShaderMaterial({
-    depthTest: false, depthWrite: false, toneMapped: false, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
-    fragmentShader: /* glsl */`
+// Slopes of small waves in all sorts of sizes, mostly running with the wind. Repeats without a seam. Returns the function that paints them.
+export function waves(renderer, size = 512) {
+  const m = paint(/* glsl */`
       precision highp float; varying vec2 vUv; float h(float n) { return fract(sin(n * 91.7 + 3.1) * 43758.547); }
       void main() {
         vec2 s = vec2(0.); float high = 0.;
         for (int i = 0; i < 72; i++) { float n = float(i), k = 3. * pow(22., h(n)), a = .5 + (h(n + .3) + h(n + .7) - 1.) * 2.; vec2 d = floor(vec2(cos(a), sin(a)) * k + .5); if (dot(d, d) < 1.) d.x = 3.; float l = length(d), p = 6.2831853 * (dot(d, vUv) + h(n + .5)), c = cos(p); s += d / l * c * (c > 0. ? 1.25 : .8) * pow(l, -.18); high += sin(p) / l; }
         gl_FragColor = vec4(s * .17, high, 1.);
-      }`,
-  });
+      }`);
   const t = new THREE.WebGLRenderTarget(size, size, { type: THREE.HalfFloatType, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, generateMipmaps: true, depthBuffer: false, anisotropy: 4 });
-  const quad = new FullScreenQuad(m); const was = renderer.getRenderTarget(); renderer.setRenderTarget(t); quad.render(renderer); renderer.setRenderTarget(was); quad.dispose(); m.dispose(); return t.texture;
+  const work = painter(renderer, [[m, t]]); return () => { work(); return t.texture; };
 }
 
 const HEAD = /* glsl */`
@@ -79,9 +76,9 @@ const LOOK = /* glsl */`
   #endif
   diffuseColor.rgb = body;`;
 
-// kind: RIVER, CANAL or POND, the last with its landmark.
-export function waterMaterial(renderer, map, kind, pond, city) {
-  const m = new THREE.MeshStandardMaterial({ roughness: 0.1, metalness: 0 }); const own = { uWaves: { value: waterMaterial.waves ??= waves(renderer) }, uField: { value: map.field }, uMapAt: { value: new THREE.Vector4(WORLD.minX, WORLD.minZ, map.w, map.h) } };
+// kind: RIVER, CANAL or POND, the last with its landmark. wave: what waves() painted.
+export function waterMaterial(wave, map, kind, pond, city) {
+  const m = new THREE.MeshStandardMaterial({ roughness: 0.1, metalness: 0 }); const own = { uWaves: { value: wave }, uField: { value: map.field }, uMapAt: { value: new THREE.Vector4(WORLD.minX, WORLD.minZ, map.w, map.h) } };
   if (kind === 'RIVER') {
     const all = houseboats(city); m.defines.HULLS = all.length; const paint = (k) => ({ value: all.map((o) => new THREE.Color(o[k])) });
     Object.assign(own, { uHullAt: { value: all.map((o) => new THREE.Vector4(o.x, o.z, Math.cos(o.yaw), Math.sin(o.yaw))) }, uHull: { value: all.map((o) => new THREE.Vector4(o.long, o.wide, o.top, o.edge)) }, uFoot: paint('foot'), uSide: paint('side') });

@@ -26,10 +26,12 @@ const fx = {
   out: (k) => { ui.banner(k === 'ko' ? 'Soaked' : 'Nicked', k === 'ko' ? 'Sjaan is taking a short lie-down' : 'You will need to fill in form 27b'); }, save: () => store.set('nattestad.save', game.save()), credits: () => setTimeout(() => { ui.section('credits'); state = 'pause'; input.active = false; document.exitPointerLock?.(); }, 3500),
 };
 
-function boot() {
-  game = new Game({ fx, save: store.get('nattestad.save', null) });
+// The start, in steps: each yields how far it is, what comes next, and sometimes what to wait for.
+function* boot() {
+  const v = new View($('view'), opts.quality); // its first shaders are translated while the city is drawn up
+  yield [0.02, 'Filling the river']; game = new Game({ fx, save: store.get('nattestad.save', null) });
   game.story.intro = false;
-  view = new View($('view'), game, opts.quality); ui = new UI(game); input = new Input($('view'), opts);
+  yield* v.build(game); view = v; ui = new UI(game); input = new Input($('view'), opts);
   while (audio.prepare(50) && !audio.ready('rain')); // the slow ones, while the loading screen is up and the graphics card is busy
   $('bContinue').hidden = !store.get('nattestad.save', null); if (!$('bContinue').hidden) $('bNew').textContent = 'New game';
   addEventListener('resize', () => view.resize()); ui.section('title'); $('load').classList.add('gone'); requestAnimationFrame(frame);
@@ -81,4 +83,7 @@ function frame(now) {
   if (state !== 'pause') view.render();
 }
 settings();
-setTimeout(() => { try { boot(); } catch (e) { console.error(e); $('load').textContent = 'This browser could not start the 3D view. Try a recent Chrome, Edge or Firefox with hardware acceleration on.'; } }, 30);
+const shown = () => new Promise((ok) => { requestAnimationFrame(() => setTimeout(ok)); setTimeout(ok, 150); }); // on the screen, that is; a tab in the background never gets there
+(async () => {
+  try { for (const [at, line, wait] of boot()) { $('load').style.setProperty('--at', at); $('load').firstElementChild.textContent = line; await shown(); await wait; } } catch (e) { console.error(e); $('load').textContent = 'This browser could not start the 3D view. Try a recent Chrome, Edge or Firefox with hardware acceleration on.'; }
+})();
