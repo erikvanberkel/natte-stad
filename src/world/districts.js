@@ -163,7 +163,7 @@ export function terminal(c, edge) {
   const { city, rng } = c; const gates = [[[-290, 290], [-291, 276]], [[-161, 142], [-174, 142]]]; const zone = [...edge, [edge[edge.length - 1][0], 70.5], [edge[0][0], 70.5]];
   city.zones.push({ poly: zone, gates });
   for (const x of [-390, -330, CRANE.x, -210]) { city.landmarks.push({ kind: 'quayCrane', x, z: CRANE.z, twelve: x === CRANE.x }); for (const s of [-1, 1]) for (const q of [-1, 1]) c.box(x + s * 9, CRANE.z + q * 9, 1.6, 1.6, 40, { kind: 'leg' }); }
-  for (let row = 0; row < 5; row++) for (let col = 0; col < 7; col++) { const x = -400 + col * 36; const z = 128 + row * 28; if (Math.abs(x + 290) < 12 || rng.chance(0.12)) continue; const n = 4; const p = rect(x, z, n * 2.6 + 3, 15, Math.PI / 2); if (p.every(([a, d]) => c.f.front.at(a, d) > 5)) c.stack(x, z, 4, rng.int(1, 4), Math.PI / 2); }
+  for (let row = 0; row < 5; row++) for (let col = 0; col < 7; col++) { const x = -400 + col * 36; const z = 128 + row * 28; if (Math.abs(x + 290) < 12 || rng.chance(0.12)) continue; const n = rng.chance(0.6) ? 8 : 4; const p = rect(x, z, n * 2.6 + 3, 15, Math.PI / 2); if (p.every(([a, d]) => c.f.front.at(a, d) > 5)) c.stack(x, z, n, rng.int(1, 4), Math.PI / 2); }
   // Every piece of the fence, open for ten metres either side of a gate.
   for (let i = 0; i < edge.length - 1; i++) {
     const [a, b] = [edge[i], edge[i + 1]]; const s = side(a, b); let open = null;

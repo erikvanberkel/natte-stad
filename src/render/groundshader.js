@@ -97,6 +97,15 @@ const COLOR = /* glsl */`
   bool painted = kind == ${KIND.paint} || kind == ${KIND.yellow};
   if (kind != ${KIND.asphalt} && kind != ${KIND.cycle} && !painted && kind != ${KIND.rail}) a.color = mix(a.color, vec3(.045, .06, .02), a.gap * smoothstep(.45, .75, st2.z) * .55);
   if (kind == ${KIND.grass} || kind == ${KIND.polder}) a.color = mix(a.color, a.color * vec3(1.5, 1.25, .7), smoothstep(.48, .7, st2.x) * .5) * (.75 + .5 * st.z);
+  #ifndef OVER
+    vec2 span = abs(g / uMapAt.zw - .5);
+    if (kind == ${KIND.polder} && !road && w < -30. && (f > 30. || max(span.x, span.y) > .5)) { // beyond the dyke, away from the river
+      vec2 q = vec2(P.x * .94 + P.y * .34, P.y * .94 - P.x * .34); q.x += 9. * sin(q.y * .011); float row = floor(q.y / 210.); q.x += row * 17.; vec2 id = vec2(floor(q.x / 34.), row), in_ = vec2(fract(q.x / 34.) * 34., fract(q.y / 210.) * 210.); float r = h12(id + 3.); in_ = min(in_, vec2(34., 210.) - in_);
+      vec2 w = max(fwidth(q), vec2(.02)), over = (1. - smoothstep(vec2(1.1, 1.6) - w * .5, vec2(1.1, 1.6) + w * .5, in_)) * min(vec2(2.2, 3.2) / w, 1.); float rows = .5 + .5 * sin(q.x * 5.2 + st2.x * 1.5) * smoothstep(.9, .25, w.x) * (.5 + .5 * st2.y);
+      a.color *= mix(.86, 1.16, r); if (r > .72) a.color = mix(vec3(.105, .075, .045), vec3(.17, .13, .08), rows) * (.8 + .4 * st.x); else if (r > .56) a.color = mix(a.color, vec3(.21, .19, .055), .55) * (.85 + .25 * rows);
+      float wet_ = max(over.x, over.y); a.color = mix(a.color * mix(1., .72, smoothstep(3.6, 1.2, min(in_.x, in_.y))), vec3(.03, .045, .045), wet_); a.rough = mix(a.rough, .12, wet_); a.tilt *= 1. - wet_;
+    }
+  #endif
   if (painted) { float worn = smoothstep(.62, .3, st2.w + (a.gap - .15) * .6); a.color = mix(vec3(.1), a.color, .55 + .45 * worn); }
   // Leaves: a few in every handbreadth, wherever trees drop them.
   if (leaves > .02 && px < .09) {

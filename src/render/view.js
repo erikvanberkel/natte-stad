@@ -76,7 +76,7 @@ export class View {
     U.mirrorOn.value = this.q.mirror ? 1 : 0;
 
     this.yaw = Math.PI * 0.75; this.pitch = 0.16; this.idle = 9; this.dist = 5; this.shake = 0; this.fov = 62; this.t = 0; this.mode = 'title'; this.chase = new Chase();
-    this.pos = new THREE.Vector3(); this.look = new THREE.Vector3(); this.rainNow = 0.8; this.hurt = 0;
+    this.pos = new THREE.Vector3(); this.look = new THREE.Vector3(); this.rainNow = 0.1; this.hurt = 0;
     if (this.q.bloom) this.post = new Post(r, this.q.samples);
     this.resize();
   }
@@ -102,8 +102,8 @@ export class View {
     this.t0 = (this.t0 ?? 0) + dt; const h = this.game.clock; let i = 0; while (i < DAY.length - 2 && DAY[i + 1][0] < h) i++;
     const a = DAY[i]; const b = DAY[i + 1]; const t = clamp((h - a[0]) / (b[0] - a[0]), 0, 1);
     const c = (k, out) => out.setHex(a[k]).lerp(this._c.setHex(b[k]), t); this._c ??= new THREE.Color(); const n = (k) => lerp(a[k], b[k], t);
-    // Showers come and go; the ground stays wet for a while after. `weather` fixes both, for pictures.
-    const w = Math.sin(this.game.time * 0.021 + 1.1) * 0.5 + Math.sin(this.game.time * 0.0073) * 0.5; const want = smooth(-0.35, 0.6, w); const fixed = this.weather;
+    // Showers come and go; the ground stays wet for a while after. A game begins just after one. `weather` fixes both, for pictures.
+    const w = Math.sin(this.game.time * 0.021 + 3.5) * 0.5 + Math.sin(this.game.time * 0.0073) * 0.5; const want = smooth(-0.35, 0.6, w); const fixed = this.weather;
     this.rainNow = fixed ? fixed.rain : damp(this.rainNow, want, 0.2, dt); U.rain.value = this.rainNow; U.wet.value = fixed ? fixed.wet : damp(U.wet.value, 0.55 + 0.45 * smooth(0.05, 0.5, this.rainNow), 0.05, dt);
     const night = U.night.value = n(8); this.night = night; const foul = smooth(0.05, 0.7, this.rainNow);
     // Rain clouds take the colour out of the light and most of its direction.
