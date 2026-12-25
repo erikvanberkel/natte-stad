@@ -1,18 +1,66 @@
-// Trees.
-import { Chunks } from './geo.js';
+// Everything that grows: which plant stands where. How they look is up to grow.js, how they are drawn to thicket.js.
+import * as THREE from 'three';
+import { S } from '../world/surface.js';
+import { clamp, lerp } from '../core/util.js';
+import { Claims, Yard, gardens } from './gardens.js';
+import { Skins } from './bark.js';
+import { grow, SPECIES } from './grow.js';
+import { lawn } from './lawn.js';
+import { Foliage } from './leaves.js';
+import { parks } from './parks.js';
+import { Thicket } from './thicket.js';
 
-export function treeMeshes(city, solid) {
-  const ch = new Chunks();
-  for (const t of city.trees) tree(ch.at(t.x, t.z), t);
-  return ch.meshes(solid).map((m) => { m.castShadow = true; m.receiveShadow = true; return m; });
+// The pictures of leaves and bark: stacks of textures that are empty until the first plant is about to be drawn. Given a renderer, the driver gets what
+// paints them right away and translates it while the city is drawn up.
+export function pictures(q, renderer) {
+  const size = q.detail > 0.5 ? 512 : 256; const foliage = new Foliage(size); const skins = new Skins(size);
+  if (renderer) {
+    const flat = new THREE.PlaneGeometry().deleteAttribute('normal'); const all = new THREE.Group(); for (const m of [...foliage.painters, ...skins.painters]) all.add(new THREE.Mesh(flat, m));
+    const was = renderer.getRenderTarget(); renderer.setRenderTarget(foliage.leafTarget, 0); renderer.compile(all, new THREE.Camera()); renderer.setRenderTarget(was); flat.dispose();
+  }
+  let done = false; return { foliage, skins, paint: (r) => { if (done) return; done = true; foliage.paint(r); skins.paint(r); } };
 }
 
-const LEAVES = [0x4f6b34, 0x6b7a35, 0xa8752c, 0x8c4f28, 0x3f5c38, 0xb08a34];
-function tree(g, t) {
-  const s = t.s; const k = Math.floor(t.seed * 997);
-  const c = LEAVES[k % LEAVES.length];
-  g.cyl(t.x, 0, t.z, 0.2 * s + 0.06, 0.12 * s, 3 * s, 5, { color: 0x3f342b });
-  g.ball(t.x, 4.3 * s, t.z, 1.75 * s, { color: c }, 1.05, 1);
-  g.ball(t.x + Math.sin(k) * 0.9 * s, 5.5 * s, t.z + Math.cos(k) * 0.9 * s, 1.15 * s, { color: c, shade: 1.16 }, 1, 0);
-  g.ball(t.x - Math.sin(k) * 1 * s, 3.9 * s, t.z - Math.cos(k) * 0.8 * s, 1.05 * s, { color: c, shade: 0.84 }, 1, 0);
+// stain: the slow noise that colours the ground, so that the blades of grass on it can follow; without it the lawn has one colour.
+export function treeMeshes(city, solid, q, { green = pictures(q), stain } = {}) {
+  const { foliage, skins, paint } = green; const thicket = new Thicket(grow(), foliage, skins, q);
+  for (const t of city.trees) plantTree(city, thicket, t);
+  const tools = { city, thicket, yard: new Yard(skins), claims: new Claims(city) }; gardens(tools); parks(tools); const built = tools.yard.meshes(); thicket.settle();
+  for (const m of [...thicket.group.children, ...built]) m.onBeforeRender = paint;
+  const out = [thicket.group, ...built]; if (q.detail > 0.5) out.push(lawn(city, tools.claims, foliage, thicket.sun, stain, q)); return out;
+}
+
+export const plotAt = (city, x, z) => { const id = city.plot[(Math.floor(z) + 530) * city.W + Math.floor(x) + 500]; return id ? city.blocks[id - 1] : null; };
+// A number between 0 and 1 for a place, that changes gradually: trees of a kind stand together.
+const patch = (x, z, size, k) => 0.5 + 0.25 * (Math.sin(x / size + k * 7.1 + 1.3 * Math.sin(z / size + k * 3.3)) + Math.sin(z / size * 1.27 + k * 5.7 + 1.1 * Math.sin(x / size * 0.83 + k)));
+const pick = (list, r) => { let sum = 0; for (const v of Object.values(list)) sum += v; r *= sum; for (const [k, v] of Object.entries(list)) if ((r -= v) < 0) return k; return Object.keys(list)[0]; };
+
+// The species of a tree goes with its place: one kind per street, planes on squares, willows and alders at the water, the big ones in the park.
+function species(city, t, block, ground) {
+  const r = (t.seed * 9973) % 1; const kind = block?.kind; const shore = -city.wet.at(t.x, t.z); const by = (list, size = 26) => pick(list, clamp(patch(t.x, t.z, size, 1) * 0.6 + r * 0.4, 0, 0.999));
+  if (ground === S.WALK) { const { e } = city.nearestEdge(t.x, t.z); const s = e.street; if (shore < 5) return r < 0.88 ? 'elm' : 'lime'; if (s.kind === 'tram') return 'plane'; const k = city.streets.indexOf(s); return (s.kind === 'main' ? ['lime', 'elm', 'plane', 'lime'] : ['elm', 'lime', 'maple', 'elm', 'birch'])[(k * 7 + 3) % (s.kind === 'main' ? 4 : 5)]; }
+  const pond = city.landmarks.find((l) => l.kind === 'pond'); const bank = pond ? Math.hypot((t.x - pond.x) / pond.rx, (t.z - pond.z) / pond.rz) : 9;
+  if (kind === 'park') return bank < 1.55 ? pick({ willow: 0.6, alder: 0.3, birch: 0.1 }, r) : by({ chestnut: 0.24, oak: 0.28, beech: 0.26, birch: 0.1, lime: 0.12 }, 21);
+  if (kind === 'rondeel') return by({ chestnut: 0.4, lime: 0.35, beech: 0.25 }, 17);
+  if (kind === 'zuid') return pick({ birch: 0.3, cherry: 0.38, maple: 0.32 }, r);
+  if (kind === 'spriet') return by({ birch: 0.4, maple: 0.3, oak: 0.3 }, 14);
+  if (kind === 'oud') return t.s > 1 ? by({ lime: 0.4, chestnut: 0.25, maple: 0.35 }, 15) : pick({ birch: 0.3, cherry: 0.3, maple: 0.25, lime: 0.15 }, r);
+  if (kind === 'gracht' || kind === 'kerk') return shore < 5 ? (r < 0.9 ? 'elm' : 'willow') : by({ lime: 0.6, chestnut: 0.4 }, 12);
+  if (kind === 'teil') return pick({ alder: 0.6, maple: 0.4 }, r);
+  if (!block) return ground === S.GRASS ? pick({ alder: 0.45, poplar: 0.35, willow: 0.2 }, r) : 'elm';
+  return kind === 'kop' ? by({ plane: 0.6, lime: 0.4 }, 40) : 'plane';
+}
+
+// How close the nearest wall is, and in which direction.
+export function nearestWall(city, x, z, reach) {
+  let best = [0, 0, reach]; for (let k = 0; k < 20; k++) { const a = (k / 20) * 2 * Math.PI; const dx = Math.sin(a); const dz = Math.cos(a); for (let d = 0.5; d < best[2]; d += 0.5) if (city.surface(x + dx * d, z + dz * d) === S.BUILDING) { best = [dx, dz, d]; break; } } return best;
+}
+
+function plantTree(city, thicket, t) {
+  const block = plotAt(city, t.x, t.z); const ground = city.surface(t.x, t.z); let kind = species(city, t, block, ground); if (ground !== S.GRASS && SPECIES[kind].clear < 2.7) kind = 'lime'; const s = SPECIES[kind]; const r = (k) => (t.seed * 7717 * k + k * 0.317) % 1;
+  const wide = 2 + 1.55 * t.s; const size = clamp(wide / s.wide, 0.62, 1.3) * lerp(0.93, 1.07, r(1.3)); // Over paving the lowest twigs stay clear of heads and vans.
+  const tall = Math.max(size * lerp(0.92, 1.1, r(2.7)), ground === S.GRASS ? 0 : 3.55 / s.clear); const [dx, dz, room] = nearestWall(city, t.x, t.z, 8);
+  // Some are ahead of the others, and a few have lost half their leaves.
+  const stage = clamp(s.turn[1] + (r(3.1) - 0.5) * 0.56 + (patch(t.x, t.z, 60, 4) - 0.5) * 0.24, 0.05, 0.92); const bare = r(5.3) < 0.14 ? lerp(0.3, 0.6, r(6.7)) : 1;
+  thicket.add(kind, t.x, ground === S.ROAD || ground === S.PARKING ? 0 : 0.12, t.z, { size: [size, tall, size], leaf: size, yaw: r(4.9) * 6.283, seed: r(1.9), stage: bare < 1 ? Math.min(0.95, stage + 0.2) : stage, full: bare, wall: [dx, dz, clamp((room - 0.6) / (s.wide * size + 0.35), 0.34, 1)] });
 }

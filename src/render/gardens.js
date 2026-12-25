@@ -1,0 +1,191 @@
+// Gardens: every house gets its own strip of front garden with a path to the door, and a yard with fences or hedges behind it.
+import * as THREE from 'three';
+import { makeRng, clamp, lerp } from '../core/util.js';
+import { CURB, S } from '../world/surface.js';
+import { SKIN, skinShader } from './bark.js';
+
+// Surfaces: which picture, its two colours, how rough it is when dry.
+const look = (skin, a, b, rough = 0.92) => ({ skin, a, b, rough });
+export const LOOK = {
+  tile: look(SKIN.TILES, 0x8b8a83, 0x3f4636), tileDark: look(SKIN.TILES, 0x5d5e5c, 0x353b2f), clinker: look(SKIN.BRICK, 0x6d4436, 0x3c3a33), clinkerDark: look(SKIN.BRICK, 0x554b47, 0x34332f), gravel: look(SKIN.GRAVEL, 0x8c8478, 0xb7ae9d), gravelGrey: look(SKIN.GRAVEL, 0x6c6d6d, 0x97979a), soil: look(SKIN.SOIL, 0x3d3026, 0x86602f, 0.97),
+  brick: look(SKIN.BRICK, 0x7d4030, 0x8f877a), brickDark: look(SKIN.BRICK, 0x54372f, 0x7c766c), brickYellow: look(SKIN.BRICK, 0xa1814f, 0x9a9184), stone: look(SKIN.PLAIN, 0x9b978c, 0x5f6450), concrete: look(SKIN.PLAIN, 0x85847e, 0x5a6050), clay: look(SKIN.PLAIN, 0x9a5638, 0x7b7060, 0.85), glaze: look(SKIN.PLAIN, 0x31444f, 0x4d5a5a, 0.35), zinc: look(SKIN.PLAIN, 0x6f767a, 0x55594f, 0.5),
+  white: look(SKIN.PLAIN, 0xc9c8bf, 0x9da08e, 0.7), green: look(SKIN.PLAIN, 0x2d4a3a, 0x44564a, 0.6), black: look(SKIN.PLAIN, 0x1d2022, 0x33302b, 0.5), boards: look(SKIN.BOARDS, 0x7a6248, 0x5b6047), boardsGrey: look(SKIN.BOARDS, 0x77736a, 0x555d49), boardsDark: look(SKIN.BOARDS, 0x453b33, 0x42493a), privet: look(SKIN.HEDGE, 0x2c4420, 0x55702c), copper: look(SKIN.HEDGE, 0x555a2c, 0x7c5a33), grille: look(SKIN.GRILLE, 0x4a4541, 0x15110e, 0.6),
+};
+
+// Collects flat work, walls and fences, in squares of 64 m. The fine set is only drawn near the camera.
+const LIT = [1, 1, 1, 1];
+export class Yard {
+  constructor(skins) { this.cells = new Map(); this.uniforms = { uSkins: { value: skins.map } }; }
+  cell(x, z, fine) { const key = (Math.floor(x / 64) * 64 + Math.floor(z / 64)) * 2 + (fine ? 1 : 0); let c = this.cells.get(key); if (!c) this.cells.set(key, (c = { fine, p: [], n: [], uv: [], a: [], b: [], s: [], i: [] })); return c; }
+  corner(c, p, nx, ny, nz, uv, { a, b, skin, rough }, shade) { c.p.push(p[0], p[1], p[2]); c.n.push(Math.round(nx * 127), Math.round(ny * 127), Math.round(nz * 127), 0); c.uv.push(uv[0], uv[1]); c.a.push(a >> 16, (a >> 8) & 255, a & 255, skin); c.b.push(b >> 16, (b >> 8) & 255, b & 255, Math.round(rough * 255)); c.s.push(Math.round(shade * 255), 0, 0, 0); }
+  // A face, anticlockwise from outside; with a normal n given it turns itself the right way. uv: metres across and up for every corner; shade: how much of the sky each corner sees.
+  face(P, uv, how, { fine = false, shade = LIT, n } = {}) {
+    const c = this.cell(P[0][0], P[0][2], fine); const m = P.length; let back = false; let nx; let ny; let nz;
+    if (n) { [nx, ny, nz] = n; let area = 0; for (let i = 0; i < m; i++) { const p = P[i]; const q = P[(i + 1) % m]; area += p[2] * q[0] - p[0] * q[2]; } back = area < 0; } else {
+      const [a, b, d] = [P[0], P[1], P[m - 1]]; const u = b[0] - a[0]; const v = b[1] - a[1]; const w = b[2] - a[2]; const x = d[0] - a[0]; const y = d[1] - a[1]; const z = d[2] - a[2]; nx = v * z - w * y; ny = w * x - u * z; nz = u * y - v * x; const l = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1; nx /= l; ny /= l; nz /= l;
+    }
+    const o = c.p.length / 3; for (let k = 0; k < m; k++) { const i = back ? m - 1 - k : k; this.corner(c, P[i], nx, ny, nz, uv[i], how, shade[i]); }
+    for (let i = 2; i < m; i++) c.i.push(o, o + i - 1, o + i);
+  }
+  // A wall, hedge or rail along points ([x, z]), `thick` wide, from y0 to y1, with its corners joined, its top and, if asked, its ends.
+  band(pts, thick, y0, y1, how, { fine = false, ends = true, foot = 0.55, top = true, along = 0 } = {}) {
+    const h = thick / 2; const side = []; let run = along; let ax = 0; let az = 0; const last = pts.length - 1; const o = { fine, shade: [foot, foot, 1, 1] };
+    for (let i = 0; i <= last; i++) {
+      const p = pts[i]; let bx = ax; let bz = az; let l = 0; if (i < last) { bx = pts[i + 1][0] - p[0]; bz = pts[i + 1][1] - p[1]; l = Math.hypot(bx, bz) || 1e-3; bx /= l; bz /= l; } if (i === 0) { ax = bx; az = bz; }
+      let mx = -(az + bz); let mz = ax + bx; const q = Math.hypot(mx, mz) || 1; mx /= q; mz /= q; const wide = h / Math.max(0.45, mx * -bz + mz * bx); side.push([p[0] + mx * wide, p[1] + mz * wide, p[0] - mx * wide, p[1] - mz * wide, run]); run += l; ax = bx; az = bz;
+    }
+    for (let i = 0; i < last; i++) {
+      const [a, b, c, d, s] = side[i]; const [e, f, g, j, t] = side[i + 1]; this.face([[a, y0, b], [e, y0, f], [e, y1, f], [a, y1, b]], [[s, y0], [t, y0], [t, y1], [s, y1]], how, o); this.face([[g, y0, j], [c, y0, d], [c, y1, d], [g, y1, j]], [[t, y0], [s, y0], [s, y1], [t, y1]], how, o);
+      if (top) this.face([[a, y1, b], [e, y1, f], [g, y1, j], [c, y1, d]], [[s, 0], [t, 0], [t, thick], [s, thick]], how, { fine });
+    }
+    if (!ends) return; const flat = [[0, y0], [thick, y0], [thick, y1], [0, y1]]; const [a, b, c, d] = side[0]; const [e, f, g, j] = side[last]; this.face([[e, y0, f], [g, y0, j], [g, y1, j], [e, y1, f]], flat, how, o); this.face([[c, y0, d], [a, y0, b], [a, y1, b], [c, y1, d]], flat, how, o);
+  }
+  bar(a, b, thick, y0, y1, how, o) { this.band([a, b], thick, y0, y1, how, o); }
+  // A clipped hedge along points: round at the shoulders and the ends, and never quite straight.
+  clipped(pts, thick, y0, y1, how) {
+    const c = this.cell(...pts[0], false); const at = []; const last = pts.length - 1; let run = 0;
+    for (let i = 0; i < last; i++) { const [a, b] = [pts[i], pts[i + 1]]; const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1e-3; const d = [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; const n = Math.max(1, Math.round(l / 0.9)); for (let k = i ? 1 : 0; k <= n; k++) at.push({ x: lerp(a[0], b[0], k / n), z: lerp(a[1], b[1], k / n), d, e: d, run: run + (l * k) / n }); run += l; if (i < last - 1) { const q = pts[i + 2]; const m = Math.hypot(q[0] - b[0], q[1] - b[1]) || 1e-3; at.at(-1).e = [(q[0] - b[0]) / m, (q[1] - b[1]) / m]; } }
+    // The ends: a little shorter, narrower and lower than the rest.
+    const round = 0.07; const [head, tail] = [at[0], at.at(-1)]; at.unshift({ ...head, end: 1 }); at.push({ ...tail, end: 1 }); for (const [p, s] of [[head, 1], [tail, -1]]) { p.x += p.d[0] * round * s; p.z += p.d[1] * round * s; }
+    const ring = ({ x, z, d, e, end, run: u }, cap) => {
+      let mx = -(d[1] + e[1]); let mz = d[0] + e[0]; const q = Math.hypot(mx, mz) || 1; mx /= q; mz /= q; const bump = Math.sin(x * 3.1 + z * 2.3) + Math.sin(x * 1.7 - z * 4.1); const w = (thick / 2 + bump * 0.009) / Math.max(0.45, mz * d[0] - mx * d[1]) - (end ? round * 0.8 : 0); const top = y1 + Math.sin(x * 2.3 - z * 1.9) * 0.014 - (end ? round * 0.6 : 0); const o = c.p.length / 3; let v = 0; let was;
+      for (const [s, y, up, shade] of [[w * 0.97, y0, 0, 0.35], [w, top - 0.1, 0.35, 0.95], [w - 0.07, top, 2, 1], [0.07 - w, top, 2, 1], [-w, top - 0.1, 0.35, 0.95], [-w * 0.97, y0, 0, 0.35]]) { if (was) v += Math.hypot(s - was[0], y - was[1]); was = [s, y]; const g = Math.sign(s); const l = Math.hypot(1, up); const n = cap ? [d[0] * cap, 0, d[1] * cap] : [(mx * g) / l, up / l, (mz * g) / l]; this.corner(c, [x + mx * s, y, z + mz * s], ...n, cap ? [s, y] : [u, v], how, shade); } return o;
+    };
+    let from = ring(at[0]); for (let i = 1; i < at.length; i++) { const to = ring(at[i]); for (let k = 0; k < 5; k++) c.i.push(from + k, to + k, from + k + 1, to + k, to + k + 1, from + k + 1); from = to; }
+    for (const [p, s] of [[at[0], -1], [at.at(-1), 1]]) { const o = ring(p, s); for (let k = 2; k < 6; k++) c.i.push(o, ...(s > 0 ? [o + k, o + k - 1] : [o + k - 1, o + k])); }
+  }
+  // A flower pot with earth in it.
+  pot(x, z, y, r, h, how, taper = 0.74, sides = 11) {
+    const ring = (q, e) => Array.from({ length: sides + 1 }, (_, i) => { const a = (i / sides) * 2 * Math.PI; return [x + Math.cos(a) * q, e, z + Math.sin(a) * q]; }); const rings = [ring(r * taper, y), ring(r * 0.98, y + h * 0.86), ring(r * 1.08, y + h * 0.87), ring(r * 1.08, y + h), ring(r * 0.93, y + h), ring(r * 0.92, y + h * 0.9)];
+    for (let k = 1; k < rings.length; k++) for (let i = 0; i < sides; i++) { const m = (i / sides) * 6.28 * r; const w = (6.28 * r) / sides; const s = k === 5 ? 0.4 : 1; this.face([rings[k - 1][i + 1], rings[k - 1][i], rings[k][i], rings[k][i + 1]], [[m + w, k * 0.1], [m, k * 0.1], [m, k * 0.1 + 0.1], [m + w, k * 0.1 + 0.1]], how, { fine: true, shade: [k === 1 ? 0.5 : s, k === 1 ? 0.5 : s, s, s] }); }
+    this.face(rings[5].slice(0, sides).reverse(), rings[5].slice(0, sides).reverse().map((p) => [p[0], p[2]]), LOOK.soil, { fine: true, shade: Array(sides).fill(0.6) });
+  }
+  meshes() {
+    const m = new THREE.MeshStandardMaterial({ roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }); const { uniforms } = this;
+    m.onBeforeCompile = (s) => {
+      skinShader(s, uniforms); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aSkin; attribute vec4 aTintA, aTintB, aShade; varying vec2 vSkin; varying vec4 vTintA, vTintB; varying vec3 vPlace; vec3 linear(vec3 c) { return c * (c * (c * .305306011 + .682171111) + .012522878); }')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSkin = aSkin; vTintA = vec4(linear(aTintA.rgb), aTintA.a * 255.); vTintB = vec4(linear(aTintB.rgb), aTintB.a); vPlace = vec3(aShade.x, normal.y, 0.);');
+    };
+    return [...this.cells.values()].map((c) => {
+      const g = new THREE.BufferGeometry(); const put = (name, data, size, norm) => g.setAttribute(name, new THREE.BufferAttribute(data, size, norm)); put('position', new Float32Array(c.p), 3); put('normal', new Int8Array(c.n), 4, true); put('aSkin', new Float32Array(c.uv), 2); put('aTintA', new Uint8Array(c.a), 4, true); put('aTintB', new Uint8Array(c.b), 4, true); put('aShade', new Uint8Array(c.s), 4, true);
+      g.setIndex(c.p.length / 3 > 65535 ? new THREE.BufferAttribute(new Uint32Array(c.i), 1) : new THREE.BufferAttribute(new Uint16Array(c.i), 1)); const o = new THREE.Mesh(g, m); o.receiveShadow = true; o.castShadow = true; o.layers.set(1); o.userData.near = c.fine ? 60 : 190; return o;
+    });
+  }
+}
+
+// Which places are taken, on a grid of half a metre. The grass that grows round the camera asks this too.
+export class Claims {
+  constructor(city) { this.city = city; this.w = city.W * 2; this.h = city.H * 2; this.v = new Uint8Array(this.w * this.h); }
+  slot(x, z) { const i = Math.floor((x + 500) * 2); const j = Math.floor((z + 530) * 2); return i < 0 || j < 0 || i >= this.w || j >= this.h ? -1 : j * this.w + i; }
+  free(x, z) { const k = this.slot(x, z); return k >= 0 && !this.v[k] && this.city.surface(x, z) === S.GRASS; }
+  mark(x, z, kind) { const k = this.slot(x, z); if (k >= 0) this.v[k] = Math.max(this.v[k], kind); }
+  // 1: taken but still grass, 2: no grass here.
+  take(f, u0, u1, w0, w1, kind = 2) { for (let u = u0 + 0.12; u < u1; u += 0.3) for (let w = w0 + 0.12; w < w1; w += 0.3) this.mark(...f.at(u, w), kind); }
+}
+
+// Measures along a wall: u from its left-hand end as seen from outside, w away from it.
+function wallFrame(b, k) {
+  const A = b.poly[k]; const B = b.poly[(k + 1) % b.poly.length]; const W = Math.hypot(B[0] - A[0], B[1] - A[1]); const dx = (B[0] - A[0]) / W; const dz = (B[1] - A[1]) / W;
+  return { W, x: B[0], z: B[1], tx: -dx, tz: -dz, nx: dz, nz: -dx, at(u, w) { return [B[0] - dx * u + dz * w, B[1] - dz * u - dx * w]; } };
+}
+// Metres from (x, z) in a direction to where the pavement starts.
+function toStreet(city, x, z, dx, dz, most = 7) { let last = city.front.at(x, z); for (let w = 0.2; w <= most; w += 0.2) { const f = city.front.at(x + dx * w, z + dz * w); if (f <= 0) return w - 0.2 * (f / (f - last || -1)); last = f; } return most; }
+
+export function gardens(tools) {
+  const { city } = tools; const done = new Set(); const once = (p) => { const k = `${Math.round(p[0] / 0.7)},${Math.round(p[1] / 0.7)}`; if (done.has(k)) return false; for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) done.add(`${Math.round(p[0] / 0.7) + i},${Math.round(p[1] / 0.7) + j}`); return true; };
+  tools.once = once;
+  for (const b of city.buildings) {
+    const f = wallFrame(b, b.front); const m = f.at(f.W / 2, 1); if (city.surface(...m) !== S.GRASS || f.W < 3.5) continue; if (b.style === 'house') frontGarden(tools, b, f); else forecourt(tools, b, f);
+  }
+  for (const b of city.buildings) if (b.style === 'house') { const k = b.walls?.indexOf('back') ?? -1; if (k >= 0) backGarden(tools, b, wallFrame(b, k)); }
+  for (const t of city.trees) treePit(tools, t);
+}
+
+export const FLOWERS = { rose: [0x9c2c38, 0xc9b9a6, 0xb0697a, 0xb98a40], hydrangea: [0x70789c, 0x96708a, 0xa39c78, 0x86606a, 0xb0a9a0], aster: [0x6d5590, 0x8a466c, 0xb48c2e, 0xa9a2a8, 0x8f3a34] };
+const G = CURB;
+
+// A hedge along points on the ground: a box with a leafy skin inside, tufts of leaves outside.
+export function hedge({ thicket, yard }, pts, high, thick, kind, rng) {
+  yard.clipped(pts, thick - 0.05, G - 0.05, G + high - 0.02, LOOK[kind]);
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1]; const b = pts[i]; const l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 0.15) continue;
+    const n = Math.max(1, Math.round(l / 1.05)); for (let k = 0; k < n; k++) { const t = (k + 0.5) / n; thicket.add(kind, lerp(a[0], b[0], t), G, lerp(a[1], b[1], t), { size: [l / n, high, thick], leaf: 1, yaw: Math.atan2(-(b[1] - a[1]), b[0] - a[0]), seed: rng.next(), stage: (kind === 'copper' ? 0.6 : 0.2) + rng.range(-0.1, 0.1), reach: 62 }); }
+  }
+}
+// Upright pales or thin bars between two rails.
+function palings({ yard }, a, b, high, how, iron) {
+  const l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 0.3) return; const at = (s) => [lerp(a[0], b[0], s / l), lerp(a[1], b[1], s / l)]; const thin = iron ? 0.014 : 0.022; const wide = iron ? 0.014 : 0.068; const step = iron ? 0.13 : 0.112;
+  for (const y of iron ? [0.1, high - 0.03] : [high * 0.24, high * 0.72]) yard.bar(a, b, iron ? 0.03 : 0.035, G + y, G + y + (iron ? 0.03 : 0.07), how, { ends: false }); const n = Math.max(1, Math.round(l / 1.7)); for (let k = 0; k <= n; k++) { const s = (l * k) / n; yard.bar(at(Math.max(0, s - 0.035)), at(Math.min(l, s + 0.035)), 0.075, G - 0.05, G + high + 0.06, how, { foot: 0.6 }); }
+  const m = Math.floor(l / step); for (let k = 0; k < m; k++) { const s = (l * (k + 0.5)) / m; yard.bar(at(s - wide / 2), at(s + wide / 2), thin, G + 0.06, G + high - (iron ? 0.01 : 0.03 * (k % 2)), how, { fine: true, foot: 0.7 }); }
+}
+// Flat work between two lines across the garden, following a street front that may be curved.
+export function slab({ yard }, f, u0, u1, w0, w1, y, how, turn = false) {
+  const n = Math.max(1, Math.ceil((u1 - u0) / 1.4)); const p = (u, w) => { const [x, z] = f.at(u, w); return [x, y, z]; }; const uv = (u, w) => (turn ? [w, u] : [u, w]);
+  for (let i = 0; i < n; i++) { const a = lerp(u0, u1, i / n); const b = lerp(u0, u1, (i + 1) / n); const [ca, cb] = [w1(a), w1(b)]; const near = w0 < 0.2 ? 0.55 : 0.9; yard.face([p(a, w0), p(b, w0), p(b, cb), p(a, ca)], [uv(a, w0), uv(b, w0), uv(b, cb), uv(a, ca)], how, { shade: [near, near, 1, 1], n: [0, 1, 0] }); }
+}
+const seedOf = (b, k) => makeRng((b.seed ?? 1) * 31 + k);
+const inside = (rng, u0, u1, w0, w1) => [rng.range(u0, u1), rng.range(w0, w1)];
+// Plants strewn over a bed, big ones at the back.
+function plant(t, f, rng, kind, u, w, size, o = {}) { const [x, z] = f.at(u, w); const bloom = FLOWERS[kind] ? rng.pick(FLOWERS[kind]) : 0; t.thicket.add(kind, x, G + (o.lift ?? 0), z, { size: size * rng.range(0.85, 1.15), seed: rng.next(), bloom, stage: undefined, reach: o.reach ?? 48, ...o }); }
+
+function frontGarden(t, b, f) {
+  const { city, claims, once } = t; const rng = seedOf(b, 5); const { W } = f; const D = (u) => toStreet(city, ...f.at(u, 0), f.nx, f.nz); const mid = D(W / 2); if (mid < 1.3 || mid > 6.5) return;
+  const left = b.seed % 2 === 0; const dw = Math.min(1.9, W * 0.34); const door = left ? dw / 2 : W - dw / 2; const half = rng.range(0.5, 0.62); const p0 = clamp(door - half, 0.08, W); const p1 = clamp(door + half, 0, W - 0.08); const line = (off) => (u) => D(u) - off; const across = (u0, u1, off) => { const n = Math.max(1, Math.round((u1 - u0) / 1.5)); return Array.from({ length: n + 1 }, (_, i) => { const u = lerp(u0, u1, i / n); return f.at(u, D(u) - off); }); };
+  // The side of the garden without the door: from g0 to g1.
+  const [g0, g1] = left ? [p1 + 0.06, W] : [0, p0 - 0.06]; const other = left ? [0, p0] : [p1, W]; const kind = rng.pick(['hedge', 'hedge', 'hedge', 'wall', 'wall', 'paved', 'paved', 'gravel', 'picket', 'picket', 'wild', 'iron']); const wood = rng.chance(0.62) ? 'privet' : 'copper';
+  const path = rng.pick([LOOK.tile, LOOK.tile, LOOK.tileDark, LOOK.clinker, LOOK.clinker, LOOK.clinkerDark]); slab(t, f, p0, p1, 0, line(-0.02), G + 0.018, path, path.skin === SKIN.BRICK && rng.chance(0.5)); claims.take(f, p0, p1, 0, mid); for (const u of [p0, p1]) t.yard.bar(f.at(u, 0.5), f.at(u, D(u)), 0.055, G - 0.05, G + 0.04, LOOK.concrete, { foot: 1 });
+  const bed = (w0, w1, how = LOOK.soil) => { slab(t, f, g0, g1, w0, w1, G + 0.024, how); claims.take(f, g0, g1, w0, w1((g0 + g1) / 2)); }; const wide = g1 - g0; const spots = (n, w0, w1, put) => { for (let i = 0; i < n; i++) { const u = lerp(g0 + 0.35, g1 - 0.35, (i + rng.range(0.25, 0.75)) / n); put(u, rng.range(w0, w1), i); } };
+  const taken = (off) => claims.take(f, g0, g1, mid - off, mid);
+  let high = rng.range(0.55, 0.95); const strip = (u0, u1) => u1 - u0 > 0.5;
+  if (kind === 'hedge') {
+    const thick = rng.range(0.36, 0.5); hedge(t, across(g0 + 0.02, g1, 0.06 + thick / 2), high, thick, wood, rng); if (strip(...other)) hedge(t, across(other[0], other[1], 0.06 + thick / 2), high, thick, wood, rng); taken(0.5);
+    if (rng.chance(0.55)) { bed(0.5, () => 1.15); spots(Math.round(wide * 1.3), 0.7, 1, (u, w) => plant(t, f, rng, rng.pick(['aster', 'aster', 'rose', 'hosta', 'box']), u, w, rng.range(0.75, 1))); } else plant(t, f, rng, rng.pick(['shrub', 'hydrangea', 'laurel', 'plume']), ...inside(rng, g0 + 0.8, g1 - 0.8, 1, mid - 1.1), rng.range(0.7, 0.95));
+  } else if (kind === 'wall') {
+    const how = rng.pick([LOOK.brick, LOOK.brickDark, LOOK.brickYellow]); high = rng.range(0.4, 0.62); const rows = [across(g0, g1, 0.16)]; if (strip(...other)) rows.push(across(...other, 0.16)); for (const pts of rows) { t.yard.band(pts, 0.21, G - 0.05, G + high, how, { top: false }); t.yard.band(pts, 0.27, G + high, G + high + 0.06, LOOK.stone); }
+    for (const u of [left ? g0 : g1]) { const [x, z] = f.at(u, D(u) - 0.16); t.yard.bar([x - f.tx * 0.16, z - f.tz * 0.16], [x + f.tx * 0.16, z + f.tz * 0.16], 0.32, G - 0.05, G + high + 0.3, how); t.yard.bar([x - f.tx * 0.2, z - f.tz * 0.2], [x + f.tx * 0.2, z + f.tz * 0.2], 0.4, G + high + 0.3, G + high + 0.37, LOOK.stone); } taken(0.3);
+    bed(0.5, line(0.27)); const main = rng.pick(['rose', 'hydrangea', 'aster']); spots(Math.round(wide * 1.2), mid - 1, mid - 0.6, (u, w) => plant(t, f, rng, main, u, w, rng.range(0.8, 1.05))); spots(Math.round(wide), 0.8, mid - 1.3, (u, w) => plant(t, f, rng, rng.pick(['hosta', 'aster', 'box', 'meadow']), u, w, rng.range(0.7, 1)));
+  } else if (kind === 'paved') {
+    const floor = rng.chance(0.6) ? path : rng.pick([LOOK.tile, LOOK.tileDark, LOOK.clinkerDark]); slab(t, f, 0, p0, 0, line(0), G + 0.015, floor); slab(t, f, p1, W, 0, line(0), G + 0.015, floor); claims.take(f, 0, W, 0, mid + 0.2); const how = rng.pick([LOOK.clay, LOOK.clay, LOOK.glaze, LOOK.zinc, LOOK.concrete]);
+    spots(Math.max(2, Math.round(wide * 0.6)), 0.85, mid - 0.5, (u, w, i) => { const r = rng.range(0.17, 0.27); const h = r * rng.range(1.5, 2.1); const [x, z] = f.at(u, w); t.yard.pot(x, z, G + 0.015, r, h, how); const what = i % 2 ? rng.pick(['box', 'aster']) : rng.pick(['hydrangea', 'plume', 'laurel', 'rose']); plant(t, f, rng, what, u, w, what === 'box' ? 0.62 : what === 'aster' ? 0.8 : 0.52, { lift: h * 0.85 }); });
+    if (rng.chance(0.55)) { high = rng.range(0.4, 0.55); hedge(t, across(g0, g1, 0.22), high, 0.3, 'privet', rng); }
+  } else if (kind === 'gravel') {
+    bed(0.05, line(0.1), rng.chance(0.5) ? LOOK.gravel : LOOK.gravelGrey); t.yard.bar(f.at(g0, D(g0) - 0.05), f.at(g1, D(g1) - 0.05), 0.08, G - 0.05, G + 0.09, LOOK.concrete); spots(Math.round(wide * 0.9), 0.85, mid - 0.5, (u, w) => plant(t, f, rng, rng.pick(['plume', 'plume', 'box', 'box', 'hosta', 'laurel']), u, w, rng.range(0.55, 0.85)));
+  } else if (kind === 'picket' || kind === 'iron') {
+    const iron = kind === 'iron'; const how = iron ? LOOK.black : rng.pick([LOOK.white, LOOK.white, LOOK.green]); high = iron ? rng.range(0.75, 0.95) : rng.range(0.65, 0.85); const pts = across(g0, g1, 0.1); for (let i = 1; i < pts.length; i++) palings(t, pts[i - 1], pts[i], high, how, iron); if (strip(...other)) palings(t, f.at(other[0], D(other[0]) - 0.1), f.at(other[1], D(other[1]) - 0.1), high, how, iron); taken(0.2);
+    slab(t, f, g0, g1, mid - 1.05, line(0.16), G + 0.024, LOOK.soil); claims.take(f, g0, g1, mid - 1.05, mid); const main = rng.pick(['hydrangea', 'rose', 'aster', 'hydrangea']); spots(Math.round(wide * 1.25), mid - 0.75, mid - 0.45, (u, w) => plant(t, f, rng, rng.chance(0.75) ? main : rng.pick(['hosta', 'box']), u, w, rng.range(0.75, 1)));
+  } else {
+    bed(0.5, line(0.05)); if (rng.chance(0.5)) hedge(t, across(g0, g1, 0.24), rng.range(0.4, 0.6), 0.32, wood, rng); plant(t, f, rng, rng.pick(['shrub', 'laurel', 'plume']), ...inside(rng, g0 + 0.8, g1 - 0.8, 1.1, mid - 1), 0.9); spots(Math.round(wide * 1.9), 0.75, mid - 0.45, (u, w) => plant(t, f, rng, rng.pick(['meadow', 'aster', 'hosta', 'rose', 'aster', 'meadow', 'iris']), u, w, rng.range(0.7, 1.1)));
+  }
+  // Between neighbours: a low hedge, a little wall, a railing or nothing.
+  for (const u of [0, W]) { const a = f.at(u, 0.75); const e = f.at(u, D(clamp(u, 0.05, W - 0.05)) - 0.35); if (!once(f.at(u, 1.6))) continue; const what = rng.next(); if (what < 0.45) hedge(t, [a, e], Math.min(high, 0.75), 0.3, wood, rng); else if (what < 0.62) t.yard.bar(a, e, 0.12, G - 0.05, G + 0.36, LOOK.brickDark); else if (what < 0.75) palings(t, a, e, 0.7, LOOK.black, true); else t.yard.bar(a, e, 0.06, G - 0.05, G + 0.06, LOOK.concrete); }
+}
+
+// Flats that stand back from the street get shrubs, other buildings paving right up to their walls, round the corner too. In front of shops the ground has it already (ground.js).
+function forecourt({ city, yard, claims, thicket }, b, f) {
+  const n = b.poly.length; const rng = seedOf(b, 6); const pairs = []; const out = (k) => { const g = wallFrame(b, k); return { g, d: (u) => toStreet(city, ...g.at(u, 0), g.nx, g.nz) }; }; const open = (k) => { const { g, d } = out(k); return city.surface(...g.at(g.W / 2, 0.9)) === S.GRASS && d(g.W / 2) < 5.6; };
+  const flat = b.style === 'flat'; if (flat) { for (let i = 0; i < Math.round(f.W / 1.7); i++) { const [x, z] = f.at((i + rng.range(0.3, 0.7)) * 1.7, rng.range(0.7, 1.2)); if (claims.free(x, z)) thicket.add(rng.pick(['laurel', 'shrub', 'box', 'hydrangea']), x, G, z, { size: rng.range(0.7, 1), seed: rng.next(), bloom: rng.pick(FLOWERS.hydrangea), reach: 60 }); } return; }
+  // Walk round the building the way the street sees it, from right to left, and join wall and building line.
+  const sides = []; for (let i = 0; i < n; i++) if (open(i)) sides.push(i); if (!sides.length) return; const start = sides.find((k) => !sides.includes((k + n - 1) % n)) ?? sides[0];
+  for (let k = start, c = 0; c < n && sides.includes(k); k = (k + 1) % n, c++) { const { g, d } = out(k); const m = Math.max(1, Math.ceil(g.W / 1.6)); for (let i = 0; i <= m; i++) { const u = g.W * (1 - i / m); const w = d(clamp(u, 0.01, g.W - 0.01)); pairs.push([g.at(u, 0), g.at(u, w + 0.03)]); } const next = (k + 1) % n; if (sides.includes(next)) { const h = wallFrame(b, next); const v = g.at(0, 0); for (let i = 1; i < 5; i++) { const x = lerp(g.nx, h.nx, i / 5); const z = lerp(g.nz, h.nz, i / 5); const l = Math.hypot(x, z) || 1; const w = toStreet(city, v[0], v[1], x / l, z / l); pairs.push([v, [v[0] + (x / l) * (w + 0.03), v[1] + (z / l) * (w + 0.03)]]); } } }
+  const paved = b.shop && b.y <= 1; const how = rng.pick([LOOK.tile, LOOK.tile, LOOK.clinkerDark]); const uv = ([x, z]) => [(x - f.x) * f.tx + (z - f.z) * f.tz, (x - f.x) * f.nx + (z - f.z) * f.nz]; const up = ([x, z]) => [x, G + 0.016, z];
+  for (let i = 1; i < pairs.length; i++) { const [a, c] = pairs[i - 1]; const [e, g] = pairs[i]; if (!paved) yard.face([up(e), up(a), up(c), up(g)], [uv(e), uv(a), uv(c), uv(g)], how, { shade: [0.55, 0.55, 1, 1], n: [0, 1, 0] }); for (let s = 0; s <= 1; s += 0.12) for (let q = 0; q <= 1; q += 0.12) claims.mark(lerp(lerp(a[0], c[0], s), lerp(e[0], g[0], s), q), lerp(lerp(a[1], c[1], s), lerp(e[1], g[1], s), q), 2); }
+}
+
+function backGarden(t, b, f) {
+  const { claims, yard, once } = t; const rng = seedOf(b, 7); const { W } = f; let deep = 0; for (let w = 0.7; w <= 7.5; w += 0.5) { let ok = true; for (let u = 0.25; u < W && ok; u += 0.6) ok = claims.free(...f.at(u, w)); if (!ok) break; deep = w; } deep -= 0.3; if (deep < 2.4) return; claims.take(f, 0.1, W - 0.1, 0, deep, 1);
+  const panel = rng.pick([LOOK.boards, LOOK.boards, LOOK.boardsGrey, LOOK.boardsDark]); const high = rng.range(1.55, 1.8); const fence = (a, e) => { const l = Math.hypot(e[0] - a[0], e[1] - a[1]); const n = Math.max(1, Math.round(l / 1.8)); for (let i = 0; i < n; i++) { const p = (s) => [lerp(a[0], e[0], s), lerp(a[1], e[1], s)]; yard.bar(p(i / n), p((i + 1) / n), 0.035, G + 0.03, G + high - 0.04 * (i % 2), panel, { ends: false, foot: 0.5, along: i * 1.9 }); const q = p(i / n); const d = 0.05 / l; yard.bar(q, [q[0] + (e[0] - a[0]) * d * 1.8, q[1] + (e[1] - a[1]) * d * 1.8], 0.09, G - 0.05, G + high + 0.05, LOOK.boardsDark, { foot: 0.6 }); } };
+  const floor = rng.pick([LOOK.tile, LOOK.tileDark, LOOK.clinker, LOOK.clinkerDark]); const terrace = Math.min(deep, rng.range(1.8, 2.8)); slab(t, f, 0.05, W - 0.05, 0, () => terrace, G + 0.016, floor); claims.take(f, 0, W, 0, terrace);
+  for (const u of [0, W]) { if (!once(f.at(u, deep * 0.5))) continue; if (rng.chance(0.68)) fence(f.at(u, 0.1), f.at(u, deep)); else hedge(t, [f.at(u, 0.3), f.at(u, deep)], rng.range(1.1, 1.5), 0.42, rng.chance(0.5) ? 'privet' : 'copper', rng); }
+  const gate = rng.range(0.6, W - 1.6); if (rng.chance(0.55)) { fence(f.at(0, deep), f.at(gate, deep)); fence(f.at(gate + 0.95, deep), f.at(W, deep)); } else { const kind = rng.chance(0.6) ? 'privet' : 'copper'; const h = rng.range(1, 1.5); hedge(t, [f.at(0.15, deep), f.at(gate, deep)], h, 0.45, kind, rng); hedge(t, [f.at(gate + 0.95, deep), f.at(W - 0.15, deep)], h, 0.45, kind, rng); }
+  if (deep > 3.6) { const side = rng.chance(0.5); const [u0, u1] = side ? [0.3, 1.1] : [W - 1.1, W - 0.3]; slab(t, f, u0, u1, terrace, () => deep - 0.3, G + 0.022, LOOK.soil); claims.take(f, u0, u1, terrace, deep - 0.3); for (let w = terrace + 0.5; w < deep - 0.6; w += rng.range(0.7, 1.2)) plant(t, f, rng, rng.pick(['shrub', 'laurel', 'hydrangea', 'rose', 'aster', 'plume', 'hosta']), (u0 + u1) / 2, w, rng.range(0.6, 1), { reach: 40 }); }
+  if (rng.chance(0.5)) { const [x, z] = f.at(rng.range(0.6, W - 0.6), 0.7); yard.pot(x, z, G + 0.016, 0.22, 0.38, rng.pick([LOOK.clay, LOOK.zinc, LOOK.glaze])); t.thicket.add('hydrangea', x, G + 0.32, z, { size: 0.5, seed: rng.next(), bloom: rng.pick(FLOWERS.hydrangea), reach: 34 }); }
+}
+
+// The square of earth round a tree in the pavement: an iron grille, a few plants, or just earth.
+function treePit({ city, yard, thicket, claims }, tree) {
+  const kind = city.surface(tree.x, tree.z); if (kind !== S.WALK && kind !== S.PLAZA) return; const r = (tree.seed * 7919) % 1; const near = city.nearestEdge(tree.x, tree.z); const p = near.e.path.at(near.s); const f = { at: (u, w) => [tree.x + p.dx * u - p.dz * w, tree.z + p.dz * u + p.dx * w] }; const rng = makeRng(Math.floor(tree.seed * 1e6) + 3);
+  if (r < 0.42) { const h = 0.66; const y = G + 0.014; const c = (u, w) => { const [x, z] = f.at(u, w); return [x, y, z]; }; yard.face([c(-h, h), c(h, h), c(h, -h), c(-h, -h)], [[0, 1.32], [1.32, 1.32], [1.32, 0], [0, 0]], LOOK.grille, { n: [0, 1, 0], shade: [0.9, 0.9, 0.9, 0.9] }); } else if (r < 0.8) {
+    const what = rng.pick(['hosta', 'aster', 'meadow', 'box', 'iris']); for (let k = 0; k < 6; k++) { const a = k * 1.05 + rng.range(0, 0.4); const d = rng.range(0.36, 0.5); const [x, z] = f.at(Math.cos(a) * d * 1.1, Math.sin(a) * d * 1.1); thicket.add(rng.chance(0.7) ? what : 'meadow', x, G, z, { size: rng.range(0.4, 0.62), seed: rng.next(), bloom: rng.pick(FLOWERS.aster), reach: 42 }); }
+    for (const [u0, w0, u1, w1] of [[-1, -1, 1, -1], [1, -1, 1, 1], [1, 1, -1, 1], [-1, 1, -1, -1]]) yard.bar(f.at(u0 * 0.64, w0 * 0.64), f.at(u1 * 0.64, w1 * 0.64), 0.07, G - 0.04, G + 0.07, LOOK.stone, { foot: 0.8 });
+  }
+}

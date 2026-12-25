@@ -65,7 +65,7 @@ export class View {
     this.mirrorCam = new THREE.PerspectiveCamera(); this.mirrorCam.layers.set(0);
 
     this.post = new Post(r, this.q.samples, this.q.glow);
-    this.art = { clouds: cloudTexture(r), paving: paving(r, this.q.detail > 0.8 ? 1024 : 512), waves: waves(r), houses: pictures(r, this.q) }; // painted later
+    this.art = { clouds: cloudTexture(r), paving: paving(r, this.q.detail > 0.8 ? 1024 : 512), waves: waves(r), houses: pictures(r, this.q), renderer: r }; // painted later
   }
   // Everything there is to see, in steps: each yields how far the start is, what comes next, and sometimes what to wait for.
   *build(game) {
