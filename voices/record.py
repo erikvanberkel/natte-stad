@@ -3,6 +3,7 @@
 # A line is said a few times over. The take with every word in place, at an easy pace, is finished and put in voices/takes.
 # Needs an NVIDIA card with 8 GB or more, and: pip install qwen-tts faster-whisper av scipy soundfile
 import difflib, json, math, pathlib, re, subprocess, sys
+from fractions import Fraction
 import av, numpy as np, scipy.signal as sg, soundfile as sf, torch
 from qwen_tts import Qwen3TTSModel
 from faster_whisper import WhisperModel
@@ -58,7 +59,7 @@ def write(f, x, kbit=32):  # as Ogg Opus
     with av.open(str(f), 'w', format='ogg', options={'page_duration': '1000000', 'flush_packets': '0'}) as c:
         s = c.add_stream('libopus', rate=48000, layout='mono', options={'application': 'audio', 'vbr': 'on', 'compression_level': '10', 'frame_duration': '20'}); s.bit_rate = kbit * 1000
         r = av.AudioResampler(format='flt', layout='mono', rate=48000, frame_size=960); a = av.AudioFrame.from_ndarray(x[None], format='flt', layout='mono'); a.sample_rate = RATE
-        for q in [*r.resample(a), *r.resample(None)]: c.mux(s.encode(q))
+        for k, q in enumerate([*r.resample(a), *r.resample(None)]): q.pts, q.time_base = k * 960, Fraction(1, 48000); c.mux(s.encode(q))  # without its time a frame makes the file claim more than it holds
         c.mux(s.encode(None))
 
 
