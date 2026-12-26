@@ -37,7 +37,3 @@ export function makeRng(seed) {
     chance: (p) => next() < p,
   };
 }
-
-export function hexToRgb(hex) {
-  return [((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255];
-}

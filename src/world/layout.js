@@ -139,12 +139,13 @@ function trams(city, c, net) {
 function furnish(c) {
   const { city, rng } = c; const { kerb, front, wet } = c.f; const crossing = (x, z) => city.nodes.some((n) => dist(x, z, n.x, n.z) < n.r + 7) || city.ramps.some((r) => dist(x, z, r.x, r.z) < 13);
   const deck = (x, z) => BRIDGES.some((b) => Math.abs(z - b.z) < b.reach && Math.abs(x - b.x) < b.deck + 3); // the bridges have lamps of their own
+  const gate = (x, z) => city.zones.some((q) => q.gates.some(([[a, b]]) => dist(x, z, a, b) < 11));
   c.ramp(-250, -72, Math.PI / 2 + 0.03, 11, 4.6, 2.1); c.ramp(300, 71, -Math.PI / 2 + 0.05, 11, 4.6, 2.1);
   for (const b of BRIDGES) for (let k = -3; k <= 3; k++) for (const s of [-1, 1]) city.lamps.push({ x: b.x + s * (b.half + 0.55), z: b.z + k * 20, y: bridgeHeight(k * 20), yaw: s > 0 ? -Math.PI / 2 : Math.PI / 2, fixed: true });
   for (const l of contours(kerb, 0.7)) {
     const path = new Path(even(l.pts, 2, l.closed)); let k = 0;
     for (let s = 3; s < path.len; s += 7, k++) {
-      const p = path.at(s); const street = c.street(p.x, p.z); if (!street || street.kind === 'track' || crossing(p.x, p.z) || deck(p.x, p.z)) continue; const code = city.surface(p.x, p.z); if (code !== S.WALK && code !== S.PLAZA && code !== S.YARD) continue;
+      const p = path.at(s); const street = c.street(p.x, p.z); if (!street || street.kind === 'track' || crossing(p.x, p.z) || deck(p.x, p.z) || gate(p.x, p.z)) continue; const code = city.surface(p.x, p.z); if (code !== S.WALK && code !== S.PLAZA && code !== S.YARD) continue;
       const yaw = Math.atan2(p.dz, -p.dx); const leafy = Math.sin(path.len * 7.3 + Math.floor(s / 90) * 2.1) > -0.35; // the land is on the right, the street on the left
       if (k % 4 === 0) city.lamps.push({ x: p.x, z: p.z, y: 0, yaw }); else if (k % 4 === 2 && leafy) c.tree(p.x, p.z, rng.range(0.7, 0.95)); else if (rng.chance(0.13)) c.prop('bin', p.x, p.z, yaw); else if (rng.chance(0.12)) c.prop('bollard', p.x, p.z);
       else if (rng.chance(0.1)) { c.prop('rack', p.x, p.z, yaw); city.bikeRacks.push({ x: p.x, z: p.z, yaw: yaw + Math.PI / 2 }); }
@@ -156,8 +157,14 @@ function furnish(c) {
   for (const l of contours(wet, -5.5)) { const path = new Path(even(l.pts, 2, l.closed)); let k = 0; for (let s = 12; s < path.len; s += 17, k++) { const p = path.at(s); if (docks(p.x, p.z) || front.at(p.x, p.z) < 1 || city.surface(p.x, p.z) !== S.PLAZA) continue; const yaw = Math.atan2(-p.dz, p.dx); if (k % 2) c.prop('bench', p.x, p.z, yaw); else c.tree(p.x, p.z, rng.range(0.8, 1.2)); } }
 }
 
-// Twenty lost umbrellas, each at the nearest place to these where a person can stand.
+// Twenty lost umbrellas, each at the nearest place to these where a person can stand and from where there is a way to the street.
 function umbrellas(c) {
   const spots = [[-100, 76], [80, -76], [-245, -130], [-330, -330], [-22, -392], [92, -232], [167, -150], [330, -245], [440, -330], [-462, -300], [-290, 270], [-398, 77], [62, 240], [365, 122], [238, 440], [452, 300], [-58, 312], [-210, 330], [112, 336], [430, 84]];
-  for (const [sx, sz] of spots) { let x = sx; let z = sz; for (let k = 0; k < 900 && !c.walkable(x, z); k++) { const a = k * 2.4; x = sx + Math.cos(a) * k * 0.1; z = sz + Math.sin(a) * k * 0.1; } c.city.umbrellas.push({ x, z, id: c.city.umbrellas.length }); }
+  const shut = new Set(); // closed yards, by the metre
+  const open = (x0, z0) => {
+    const seen = new Set(); const todo = [[x0, z0]];
+    for (let i = 0; i < todo.length; i++) { const [x, z] = todo[i]; const k = c.k(x, z); if (shut.has(k)) return false; const s = c.city.surface(x, z); if (seen.has(k) || s === S.BUILDING || s === S.WATER) continue; if (c.f.kerb.at(x, z) < 0) return true; seen.add(k); todo.push([x + 1, z], [x - 1, z], [x, z + 1], [x, z - 1]); }
+    for (const k of seen) shut.add(k); return false;
+  };
+  for (const [sx, sz] of spots) { let x = sx; let z = sz; for (let k = 0; k < 900 && !(c.walkable(x, z) && open(x, z)); k++) { const a = k * 2.4; x = sx + Math.cos(a) * k * 0.1; z = sz + Math.sin(a) * k * 0.1; } c.city.umbrellas.push({ x, z, id: c.city.umbrellas.length }); }
 }

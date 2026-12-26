@@ -5,6 +5,7 @@ import { FIELD, SCALE, cityMap, cityNames } from './map.js';
 import { ITEMS } from './sim/game.js';
 import { CHAPTERS } from './sim/missions.js';
 import { STATIONS } from './audio/index.js';
+import { TAKES } from './sim/takes.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -18,7 +19,7 @@ export class UI {
   show(id, on) { const e = $(id); if (e.hidden === on) e.hidden = !on; }
   section(id) { for (const s of document.querySelectorAll('#menu section')) s.hidden = s.id !== id; $('menu').hidden = !id; if (id) document.querySelector(`#${id} button:not([hidden])`)?.focus({ preventScroll: true }); }
   toast(text, kind) { const t = $('toasts'); const d = document.createElement('div'); d.textContent = text; t.append(d); while (t.children.length > 4) t.firstChild.remove(); const life = kind === 'long' ? 11000 : 3400; setTimeout(() => d.classList.add('bye'), life); setTimeout(() => d.remove(), life + 600); }
-  say(p, text) { const b = this.bub.find((q) => q.t <= 0) ?? this.bub[0]; b.p = p; b.t = 2.4 + text.length * 0.03; b.b.textContent = text; }
+  say(p, text) { const b = this.bub.find((q) => q.t <= 0) ?? this.bub[0]; b.p = p; b.t = Math.max(2.4 + text.length * 0.03, (TAKES[p.look.voice]?.[text] ?? 0) + 0.3); b.b.textContent = text; }
   chapter(title, sub) { const e = $('chapter'); e.hidden = true; void e.offsetWidth; e.querySelector('small').textContent = sub; e.querySelector('h2').textContent = title; e.hidden = false; clearTimeout(this.ct); this.ct = setTimeout(() => { e.hidden = true; }, 4600); }
   banner(title, text, good) { const e = $('big'); e.className = good ? 'good' : 'bad'; e.querySelector('h2').textContent = title; e.querySelector('p').textContent = text; e.hidden = true; void e.offsetWidth; e.hidden = false; clearTimeout(this.bt); this.bt = setTimeout(() => { e.hidden = true; }, 3700); }
   update(dt, view, audio, playing) {
@@ -39,7 +40,7 @@ export class UI {
     this.routeT -= dt; if (this.routeT < 0) { this.routeT = 0.6; const w = g.waypoint; this.route = w ? [{ x: p.x, z: p.z }, ...g.city.routePoints(p.x, p.z, w.x, w.z)] : []; }
     this.drawMini(view);
   }
-  marks(x, k, spin) {
+  marks(x, k) {
     const g = this.game; const col = { story: '#f2b632', job: '#3ce0ff', goal: '#f2b632', car: '#7dff8a', foe: '#ff5a3c' };
     if (this.route.length > 1) { x.beginPath(); this.route.forEach((q, i) => (i ? x.lineTo(q.x, q.z) : x.moveTo(q.x, q.z))); x.lineJoin = x.lineCap = 'round'; x.lineWidth = 7 * k; x.strokeStyle = '#10181d'; x.stroke(); x.lineWidth = 4.4 * k; x.strokeStyle = '#e2574a'; x.stroke(); }
     const h = g.heat; if (h.level && h.unseen > 1.5) { x.beginPath(); x.arc(h.last.x, h.last.z, 70, 0, 7); x.fillStyle = '#3b8cff44'; x.fill(); }
@@ -47,7 +48,6 @@ export class UI {
     if (h.level) for (const v of g.vehicles) if (v.spec.police && v.driver && v !== g.player.vehicle) dot(v.x, v.z, 5, Math.floor(g.time * 4 + v.id) % 2 ? '#3b8cff' : '#e8f2ff');
     if (h.level || g.guardsActive) for (const o of g.peds) if (o.role === 'officer' || o.role === 'guard') dot(o.x, o.z, 3, o.role === 'guard' ? '#ff5a3c' : '#3b8cff');
     for (const m of g.markers) dot(m.x, m.z, 7, col[m.kind] ?? '#fff');
-    void spin;
   }
   me(x, k) { const p = this.game.player; x.save(); x.translate(p.x, p.z); x.rotate(Math.PI - p.yaw); x.beginPath(); x.moveTo(0, -11 * k); x.lineTo(7.5 * k, 8 * k); x.lineTo(0, 4 * k); x.lineTo(-7.5 * k, 8 * k); x.closePath(); x.fillStyle = '#fff'; x.fill(); x.lineWidth = 2 * k; x.strokeStyle = '#10181d'; x.stroke(); x.restore(); }
   drawMini(view) {

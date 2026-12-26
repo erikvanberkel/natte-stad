@@ -75,6 +75,8 @@ export function buildGround(city, pave) {
   // Quay walls: brick along the canals, stone along the river, concrete at the terminal.
   for (const l of contours(wet)) { const pts = simple(l.closed ? [...l.pts, l.pts[0]] : l.pts, 0.04); let s = 0; for (let i = 0; i < pts.length - 1; i++) { const [a, b] = [pts[i + 1], pts[i]]; const d = dist(...a, ...b); const z = (a[1] + b[1]) / 2; const x = (a[0] + b[0]) / 2; const kind = kerb.at(x, z) < 6 ? KIND.brick : z > 0 && x < -160 && x > -425 ? KIND.slabs : KIND.setts; up.wall(a, b, -5, CURB, -s, kind + DRY); s += d; } }
   for (const b of city.bridges) bridgeDeck(up, b);
+  // Where a deck begins, land and street both stop half a metre short of its corners.
+  for (const b of city.bridges) for (const s of [-1, 1]) for (const t of [-1, 1]) { const x = b.x + s * b.half; const z = (d) => b.z + t * (b.reach + d); up.flat([[x - 1.2, z(-0.2)], [x + 1.2, z(-0.2)], [x + 1.2, z(1.2)], [x - 1.2, z(1.2)]], KIND.cycle + DRY, -0.02); }
   dyke(up, city);
   patches(on, city, map); marks(on, city);
   const solid = up.mesh(body); const flat = on.mesh(thin); flat.renderOrder = 1; root.add(solid, flat); root.userData.map = map; return root;

@@ -186,7 +186,7 @@ export class Audio {
     this.line = line; if (!line) return; const key = WHO[line.who]; if (!key) return;
     const p = this.game.player; const body = key === 'S' ? p : this.game.peds.find((o) => o.name === line.who && Math.hypot(o.x - p.x, o.z - p.z) < 25);
     const h = body ? { ...HERE, pan: hear(this.ear, { ...body, y: 1.6 }).pan * 0.5 } : HERE; let out = this.talk;
-    if (!body && key !== 'K') { out = c.createBiquadFilter(); out.type = 'highpass'; out.frequency.value = 480; const top = c.createBiquadFilter(); top.type = 'lowpass'; top.frequency.value = 2900; out.connect(top).connect(this.talk); }
+    if (!body && key !== 'K' && line.who !== this.game.passenger) { out = c.createBiquadFilter(); out.type = 'highpass'; out.frequency.value = 480; const top = c.createBiquadFilter(); top.type = 'lowpass'; top.frequency.value = 2900; out.connect(top).connect(this.talk); }
     this.voice = this.say(key, line.text, DESK.line, h, out, body);
   }
 

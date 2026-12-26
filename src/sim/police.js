@@ -6,7 +6,7 @@ import { clamp, damp, dist, wrapAngle } from '../core/util.js';
 import { S, WATER_Y } from '../world/layout.js';
 
 export class Heat {
-  constructor() { this.points = 0; this.unseen = 0; this.last = { x: 0, z: 0 }; this.seen = false; this.peak = 0; this.lock = 0; }
+  constructor() { this.points = 0; this.unseen = 0; this.last = { x: 0, z: 0 }; this.seen = false; }
   get level() { return Math.min(5, Math.ceil(this.points)); }
   get need() { return 8 + this.level * 5; }
   crime(amount, x, z, game, force = false) {
@@ -34,11 +34,11 @@ export class Heat {
     const range = p.vehicle ? (bike ? 24 : 75) : p.brolly ? 17 : 48;
     this.seen = false;
     const look = (x, z, r) => { if (!this.seen && dist(x, z, p.x, p.z) < r && game.city.lineOfSight(x, z, p.x, p.z)) this.seen = true; };
-    for (const v of game.vehicles) if (v.spec.police && v.alive && v.driver) look(v.x, v.z, range);
+    for (const v of game.vehicles) if (v !== p.vehicle && v.spec.police && v.alive && v.driver) look(v.x, v.z, range);
     for (const o of game.peds) if (o.role === 'officer' && o.down <= 0) look(o.x, o.z, range);
     const h = game.police.heli;
     if (h && h.time > 0 && dist(h.x, h.z, p.x, p.z) < (p.brolly || bike ? 12 : 45) && p.y > -0.5) this.seen = true;
-    if (this.seen) { this.unseen = 0; this.last = { x: p.x, z: p.z }; } else if (!this.lock) {
+    if (this.seen) { this.unseen = 0; this.last = { x: p.x, z: p.z }; } else {
       this.unseen += dt * (bike ? 2.4 : 1) * (p.brolly ? 1.6 : 1);
       if (this.unseen > this.need) { this.clear(); game.fx.toast('Lost them. Just another wet face in the crowd.'); game.fx.sound('clear'); }
     }
@@ -49,7 +49,7 @@ export class Heat {
 function dryWay(city, a, b) { const n = Math.ceil(dist(a.x, a.z, b.x, b.z) / 3); for (let k = 0; k <= n; k++) if (city.isWater(a.x + ((b.x - a.x) * k) / (n || 1), a.z + ((b.z - a.z) * k) / (n || 1))) return false; return true; }
 
 export class PoliceDriver {
-  constructor(v) { this.v = v; this.route = null; this.timer = 0; this.stuck = 0; this.back = 0; this.jitter = Math.random() * 6; }
+  constructor(v) { this.v = v; this.route = null; this.timer = 0; this.stuck = 0; this.back = 0; }
   update(dt, game) {
     const v = this.v;
     const p = game.player;
@@ -216,9 +216,9 @@ export class Police {
           const z = at.z + at.dx * s * 2.9;
           if (!g.population.clear(x, z, 3)) continue;
           const v = g.addVehicle('wacht', x, z, yaw, colorFor('wacht'));
-          v.siren = true; v.barricade = true;
+          v.siren = true; v.barricade = true; v.y = g.city.groundHeight(x, z);
           const o = new Person(x + at.dx * 3, z + at.dz * 3, 'officer');
-          o.car = v;
+          o.car = v; o.y = v.y;
           g.peds.push(o);
         }
       }

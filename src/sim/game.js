@@ -75,6 +75,11 @@ export class Game {
     for (let k = 0; k < 60; k++) { this.population.timer = 0; this.population.fresh = true; this.population.update(1); }
     this.warm = false;
   }
+  // Begins again from a save in this same object, because the picture and the sound hold on to it. onHit goes on belonging to this one.
+  restart(save) {
+    const next = new Game({ fx: this.fx, save }); const { onHit } = this; for (const k of Object.keys(this)) delete this[k];
+    Object.assign(this, next, { onHit }); for (const o of [this.population, this.police, this.story]) o.game = this;
+  }
   save() {
     const p = this.player;
     return { v: 1, chapter: this.story.chapter, money: p.money, ammo: p.ammo, found: [...this.found], clock: this.clock };
@@ -212,7 +217,7 @@ export class Game {
       this.prompt ??= { key: 'F', text: v.locked ? 'Locked' : v.driver ? `Borrow ${v.spec.name}, against advice` : v.own ? 'Your trusty Tuffer' : `Take ${v.spec.name}` };
       if (inp.enter && !v.locked) {
         const side = (v.x - p.x) * v.cos - (v.z - p.z) * v.sin > 0 ? -1 : 1;
-        p.entering = { v, t: 0, side: v.spec.bike ? side : side };
+        p.entering = { v, t: 0, side };
         p.brolly = false;
         this.fx.sound('door', p.x, p.z);
         if (v.driver) this.jack(v);
@@ -310,7 +315,7 @@ export class Game {
     p.x = v.x; p.z = v.z; p.y = v.y; p.yaw = v.yaw; p.vx = v.vx; p.vz = v.vz; p.gait = 0;
     p.phase += Math.max(0, v.vf) * dt * 1.6;
     this.stats.distance += v.speed * dt;
-    if (!v.grounded && v.speed > 8) this.air = (this.air ?? 0) + dt; else { if (this.air > 0.7) { const m = Math.round(this.air * v.speed); this.fx.toast(`Airborne: ${m} metres`); p.money += m; this.stats.jump = Math.max(this.stats.jump, m); } this.air = 0; }
+    if (!v.grounded && v.speed > 8) this.air = (this.air ?? 0) + dt; else { if (this.air > 0.7 && v.speed > 1) { const m = Math.round(this.air * v.speed); this.fx.toast(`Airborne: ${m} metres`); p.money += m; this.stats.jump = Math.max(this.stats.jump, m); } this.air = 0; }
     if (v.sunk > 0.8) { this.leave(); p.swim = false; return; }
     if (v.wreck) { this.leave(); return; }
     if (inp.enter) this.leave();
@@ -476,7 +481,6 @@ export class Game {
         if (power > 7 && !v.spec.bike && v.dents.length < 14) {
           const dx = hit.px - v.x; const dz = hit.pz - v.z;
           v.dents.push({ x: -(dx * v.cos - dz * v.sin), z: dx * v.sin + dz * v.cos, p: clamp(power / 26, 0.1, 0.55) });
-          v.dented = true;
         }
       }
       if (v.spec.bike && v.driver && power * share > 5.5) {
@@ -551,7 +555,7 @@ export class Game {
     if (p.out) return;
     if (p.vehicle && kind === 'ko') this.leave();
     if (p.vehicle) this.leave();
-    p.out = { kind, t: 0 };
+    p.out = { kind, t: 0 }; p.entering = null;
     p.hp = Math.max(0, p.hp);
     if (kind === 'ko') knock(p, p.vx, p.vz, 1, 99, this);
     this.fx.out(kind);
@@ -576,7 +580,7 @@ export class Game {
   teleport(x, z, yaw = 0) {
     const p = this.player;
     if (p.vehicle) this.leave();
-    Object.assign(p, { x, z, y: 0.12, vx: 0, vz: 0, vy: 0, yaw, swim: false, down: 0 });
+    Object.assign(p, { x, z, y: 0.12, vx: 0, vz: 0, vy: 0, yaw, swim: false, down: 0, entering: null });
     for (const v of this.vehicles) if (!v.keep) v.gone = true;
     this.vehicles = this.vehicles.filter((v) => !v.gone);
     this.population.parked.clear();

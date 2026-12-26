@@ -15,6 +15,8 @@ export class Input {
   }
   get locked() { return document.pointerLockElement === this.canvas; }
   lock() { try { this.canvas.requestPointerLock()?.catch?.(() => {}); } catch { /* the browser said no; keyboard still works */ } }
+  // Start on the gamepad, for as long as the game itself is not listening.
+  start() { const on = !!navigator.getGamepads?.()[0]?.buttons[9]?.pressed; const was = this.pad[9]; this.pad[9] = on; return on && !was; }
   read(dt) {
     const k = (c) => this.keys.has(c); const h = (c) => this.hits.has(c); const o = this.opts; const s = 0.0023 * o.sens;
     const i = {

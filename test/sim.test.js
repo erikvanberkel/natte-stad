@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Game, POI } from '../src/sim/game.js';
 import { LaneDriver } from '../src/sim/traffic.js';
+import { Person, say, scare } from '../src/sim/people.js';
+import { CHAPTERS } from '../src/sim/missions.js';
 import { S } from '../src/world/layout.js';
 import { dist, wrapAngle } from '../src/core/util.js';
 import { corner, quay, spot, straight, walls } from './places.js';
@@ -34,7 +36,7 @@ test('traffic keeps flowing and stays out of buildings for five minutes', () => 
 
 test('trams run the whole line', () => {
   const g = free();
-  const t = g.trams[0]; const { stops, s0, s1 } = g.city.tram; const halts = new Set(); const seen = new Set(); let jump = 0; let bend = 0;
+  const t = g.trams[0]; g.trams = [t]; const { stops, s0, s1 } = g.city.tram; const halts = new Set(); const seen = new Set(); let jump = 0; let bend = 0;
   for (let i = 0; i < 60 * 600; i++) {
     const was = t.cars.map((c) => ({ ...c })); const turned = t.dir; t.update(DT, g); g.time += DT; if (t.dwell > 0) halts.add(t.lastStop); for (const c of t.cars) if (!c.hidden) seen.add(Math.round(g.city.tram.path.near(c.x, c.z).s / 50));
     if (t.dir === turned) t.cars.forEach((c, k) => { jump = Math.max(jump, dist(c.x, c.z, was[k].x, was[k].z)); bend = Math.max(bend, Math.abs(wrapAngle(c.yaw - was[k].yaw))); });
@@ -217,4 +219,66 @@ test('getting in and out of a car works from every side', () => {
     assert.equal(g.player.vehicle, null);
     assert.ok(g.city.surface(g.player.x, g.player.z) !== S.BUILDING);
   }
+});
+
+test('a story that begins again in the same game goes on in that game', () => {
+  const g = free(); const { buildings } = g.city; g.restart(null); g.story.intro = false; g.story.chapter = 99; assert.equal(g.city.buildings, buildings); for (const o of [g.population, g.police, g.story]) assert.equal(o.game, g);
+  g.vehicles = []; g.peds = []; g.trams = []; g.population.update = () => {}; g.player.safe = 1e9; const p = straight(g.city, 60, 4); g.teleport(p.x, p.z); g.vehicles = []; g.peds = [];
+  const v = g.addVehicle('hatch', p.x, p.z, p.yaw); v.keep = true; g.board(v); const at = p.at(12); const bike = g.addVehicle('fiets', at.x, at.z, p.yaw); bike.driver = g.makeDriver(bike); const { look } = bike.driver; p.go(v, 14); const aside = p.at(20, 6); g.peds.push(new Person(aside.x, aside.z, 'ped'));
+  for (let i = 0; i < 90 && bike.driver; i++) g.step(DT, { ...idle(), my: 1 });
+  assert.ok(!bike.driver, 'never hit the cyclist'); assert.ok(g.peds.some((o) => o.look === look), 'the cyclist is gone'); assert.ok(g.heat.points > 0, 'nobody minds');
+});
+
+test('nobody goes on getting into a car after being nicked or knocked out', () => {
+  for (const end of ['arrested', 'knockOut']) {
+    const g = free(); g.player.safe = 0; const v = g.car; g.player.x = v.x + 1.6; g.player.z = v.z + 1; g.player.entering = { v, t: 0, side: 1 }; g.step(DT, idle()); g[end]();
+    for (let i = 0; i < 60 * 6; i++) g.step(DT, idle()); const at = end === 'arrested' ? POI.police : POI.hospital;
+    assert.ok(!g.player.vehicle && !g.player.entering && dist(g.player.x, g.player.z, at.x, at.z) < 3, `${end}: ends up at ${g.player.x.toFixed(0)},${g.player.z.toFixed(0)}`);
+  }
+});
+
+test('you swim on under a bridge, and people on its deck stay up there', () => {
+  const g = free(); g.population.update = () => {}; g.police.update = () => {}; g.vehicles = []; g.trams = []; const p = g.player; p.safe = 1e9;
+  for (const b of g.city.bridges) for (const z of [-20, 0, 20]) {
+    Object.assign(p, { x: b.x + b.deck + 9, z, y: -3.2, vx: 0, vz: 0, vy: 0, swim: true, down: 0 }); let high = -9; let far = 1e9;
+    for (let i = 0; i < 60 * 25 && p.x > b.x - b.deck - 6; i++) { g.peds = []; g.step(DT, { ...idle(), mx: 0, my: 1, yaw: -Math.PI / 2 }); high = Math.max(high, p.y); far = Math.min(far, p.x); }
+    assert.ok(high < -2, `under the bridge at ${b.x}, ${z} the height goes to ${high.toFixed(1)} m`); assert.ok(far < b.x - b.deck - 5, `gets no further than ${far.toFixed(0)}`);
+  }
+  const b = g.city.bridges[0]; const w = { x: b.x + b.half + 1, z: 0 }; Object.assign(p, { ...w, y: 8.2, vx: 0, vz: 0, vy: 0, swim: false }); for (let i = 0; i < 60; i++) { g.peds = []; g.step(DT, idle()); } assert.ok(p.y > 7 && !p.swim, 'falls through the deck');
+});
+
+test('in a borrowed police car you can still get away', () => {
+  const g = free(); g.population.update = () => {}; g.police.spawnUnit = () => null; g.player.safe = 1e9; const p = straight(g.city, 60, 4); g.teleport(p.x, p.z); g.vehicles = []; g.peds = []; const v = g.addVehicle('wacht', p.x, p.z, p.yaw); v.keep = true; g.board(v); g.heat.set(2, g);
+  let t = 0; for (; t < 60 && g.heat.level > 0; t += DT) { g.peds = []; g.step(DT, idle()); } assert.ok(t < 40, 'its own car keeps an eye on her');
+});
+
+test('a tram waits behind the one in front', () => {
+  const g = free(); g.population.update = () => {}; g.vehicles = []; const [a, b] = g.trams; g.trams = [a, b]; b.dir = a.dir = 1; a.s = 300; b.s = 380; a.v = b.v = 8; for (const t of g.trams) t.lastStop = null;
+  const v = { x: 0, z: 0 }; Object.assign(v, g.city.tram.path.at(430, g.city.tram.offset)); const car = g.addVehicle('hatch', v.x, v.z, 0); car.keep = true; let least = 1e9;
+  for (let i = 0; i < 60 * 90; i++) { g.time += DT; for (const t of g.trams) t.update(DT, g); least = Math.min(least, b.s - a.s); } assert.ok(least > 31, `only ${least.toFixed(1)} m from front to front`);
+  g.vehicles = []; const was = a.s; for (let i = 0; i < 60 * 30; i++) { g.time += DT; for (const t of g.trams) t.update(DT, g); least = Math.min(least, b.s - a.s); } assert.ok(a.s > was + 20 && least > 31, 'they do not go on');
+});
+
+test('a roadblock stands on the street, also on a bridge, and stays there while you come', () => {
+  const g = free(); g.population.update = () => {}; g.police.spawnUnit = () => null; g.player.safe = 1e9; const b = g.city.bridges[0]; const lane = 3; const from = b.z + b.reach + 60; g.teleport(b.x + lane, from); g.vehicles = []; g.peds = []; g.trams = [];
+  const v = g.addVehicle('sport', b.x + lane, from, Math.PI); v.keep = true; g.board(v); v.vz = -20; v.vf = v.speed = 20; g.heat.set(4, g); let block = [];
+  for (let k = 0; k < 40 && !block.length; k++) { g.police.block = 0; g.police.update(DT); block = g.vehicles.filter((c) => c.barricade); }
+  assert.ok(block.length, 'no roadblock'); for (const c of block) assert.ok(Math.abs(c.y - g.city.groundHeight(c.x, c.z)) < 0.05, `a police car at ${c.y.toFixed(1)} m where the street is at ${g.city.groundHeight(c.x, c.z).toFixed(1)} m`);
+  const was = block.map((c) => [c.x, c.z]); for (let i = 0; i < 120; i++) { v.vz = -12; v.vf = v.speed = 12; g.step(DT, { ...idle(), my: 1 }); } block.forEach((c, i) => assert.ok(!c.driver && dist(c.x, c.z, ...was[i]) < 0.5, 'drives off before you get there'));
+});
+
+test('the press that ends a conversation does nothing else', () => {
+  for (const key of ['attack', 'enter', 'jump']) {
+    const g = new Game({ save: { chapter: 5, money: 0, ammo: { knaller: 0, pijl: 8 }, found: [], clock: 18 } }); const p = g.player; p.item = 3; g.story.start(CHAPTERS[5]); g.step(DT, idle()); assert.ok(g.cutscene, 'no conversation');
+    let i = 0; while (g.cutscene && i++ < 1200) { const press = i % 20 === 0; g.step(DT, { ...idle(), skip: press, [key]: press }); }
+    assert.ok(!g.cutscene && p.ammo.pijl === 8 && !p.airborne && !p.entering && !g.shots.length, `${key} still counts`);
+  }
+});
+
+test('people of the story keep their nerve, and let themselves finish', () => {
+  const said = []; const g = free({ fx: new Proxy({}, { get: (_, k) => (k === 'say' ? (p, text) => said.push(text) : () => {}) }) }); const at = g.player;
+  const make = (name) => { const o = new Person(at.x + 5, at.z, 'ped'); if (name) Object.assign(o, { name, immune: 1e9 }); o.state = 'idle'; return o; }; const boss = make('Van Weelde'); const other = make();
+  for (const o of [boss, other]) scare(o, at.x, at.z, 6, g); assert.equal(boss.state, 'idle'); assert.equal(other.state, 'flee'); said.length = 0;
+  for (const o of [boss, other]) o.sayCool = 0; g.story.line = { who: 'Van Weelde', text: 'My car!', t: 3 }; say(boss, 'bump', g); assert.equal(said.length, 0, 'talks through himself'); say(other, 'bump', g); assert.equal(said.length, 1, 'everybody else falls silent too');
+  g.story.line = null; say(boss, 'bump', g); assert.equal(said.length, 2);
 });

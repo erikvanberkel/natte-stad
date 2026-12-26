@@ -4,7 +4,7 @@
 // Banks of the river as [x, z]. The terminal's quay, between -405 and -170 on the south side, is dead straight.
 export const BANKS = {
   north: [[-600, -90], [-430, -84], [-330, -72], [-230, -64], [-120, -68], [-40, -70], [60, -70], [120, -77], [190, -92], [270, -98], [350, -84], [420, -62], [500, -50], [600, -44]],
-  south: [[-600, 42], [-470, 52], [-436, 61], [-405, 70], [-300, 70], [-170, 70], [-60, 70], [60, 70], [120, 63], [200, 52], [280, 49], [350, 58], [420, 78], [500, 100], [600, 114]],
+  south: [[-600, 42], [-470, 52], [-436, 60], [-417, 62], [-412, 70], [-400, 70], [-300, 70], [-170, 70], [-60, 70], [60, 70], [120, 63], [200, 52], [280, 49], [350, 58], [420, 78], [500, 100], [600, 114]],
 };
 
 // Junctions. North of the river: q along the quay, h on the high street, i and j on either side of the canal, k on the station
@@ -90,8 +90,6 @@ export const POI = {
   workshop: { x: -117, z: -105, yaw: 0, name: "Fenna's workshop" },
   tower: { x: 80, z: 104, yaw: Math.PI, name: 'HavenBrein HQ' },
   depot: { x: 360, z: 140, yaw: Math.PI, name: 'Fireworks depot' },
-  depotGate: { x: 360, z: 105, yaw: Math.PI, name: 'Depot gate' },
-  terminalGate: { x: -290, z: 278, yaw: 0, name: 'Terminal gate' },
   crane: { x: -262, z: 97, yaw: 0, name: 'Crane 12' },
   hospital: { x: 84, z: -309.5, yaw: 0, name: 'Sint-Druppel hospital' },
   police: { x: -142, z: -194, yaw: 0, name: 'Stadswacht station' },

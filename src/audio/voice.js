@@ -1,7 +1,6 @@
 // Everything that is said in the city was recorded beforehand, see voices/. The recordings come in a script of their own,
 // dist/voices.js, because a page that is opened from disk may load scripts but no other files.
 const tape = (who, text) => globalThis.VOICES?.[who]?.[text];
-export const recorded = (who, text) => !!tape(who, text);
 
 // Unpacks one line, in the background; then calls done with the sound, or with null if there is none.
 export function unpack(c, who, text, done) {

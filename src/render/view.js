@@ -17,7 +17,7 @@ import { surroundings } from './surroundings.js';
 import { Rain, Particles, Lights, Skids } from './effects.js';
 import { Markers } from './markers.js';
 import { circleVs } from '../sim/collide.js';
-import { clamp, damp, dampAngle, lerp, smooth, wrapAngle } from '../core/util.js';
+import { clamp, damp, lerp, smooth, wrapAngle } from '../core/util.js';
 import { S, WATER_Y } from '../world/layout.js';
 import { Chase, fovFor } from './chase.js';
 
@@ -97,8 +97,8 @@ export class View {
     if (this.q.mirror) { this.mirror = new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }); U.mirror.value = this.mirror.texture; }
     U.mirrorOn.value = this.q.mirror ? 1 : 0;
 
-    this.yaw = Math.PI * 0.75; this.pitch = 0.16; this.idle = 9; this.dist = 5; this.shake = 0; this.fov = 62; this.t = 0; this.mode = 'title'; this.chase = new Chase();
-    this.pos = new THREE.Vector3(); this.look = new THREE.Vector3(); this.hurt = 0;
+    this.yaw = Math.PI * 0.75; this.pitch = 0.16; this.idle = 9; this.shake = 0; this.fov = 62; this.t = 0; this.mode = 'title'; this.chase = new Chase();
+    this.hurt = 0;
     this.resize(); this.update(0, {}); r.setRenderTarget(this.post.scene); const all = [...r.compile(s, this.cam)]; r.setRenderTarget(null);
     // The driver is still translating shaders, and the bar follows it.
     const busy = () => all.filter((m) => r.properties.get(m).currentProgram?.isReady() === false).length; const most = busy();
@@ -109,7 +109,7 @@ export class View {
   // shows that needs it.
   hand(o) { easy(o); this.r.setRenderTarget(this.post.scene); this.r.compile(o, this.cam, this.scene); this.r.setRenderTarget(null); }
   resize() {
-    const w = window.innerWidth; const h = window.innerHeight;
+    const w = window.innerWidth; const h = window.innerHeight; this.r.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.q.ratio)); // another screen, or the page zoomed in
     this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix();
     const p = this.r.getPixelRatio(); this.post.size(Math.floor(w * p), Math.floor(h * p));
     this.mirror?.setSize(Math.max(2, Math.floor(w * p * this.q.mirror)), Math.max(2, Math.floor(h * p * this.q.mirror)));
@@ -146,7 +146,7 @@ export class View {
       const t = this.t * 0.035 + 0.4; pos.set(40 + Math.sin(t) * 118, 15 + Math.sin(t * 1.7) * 7, Math.cos(t) * 86 + 6); at.set(34, 21, -16); fov = 52;
       this.cut = true;
     } else if (g.cutscene) {
-      const c = g.cutscene; c.t += dt; pos.set(c.x + c.dx * c.t * 0.35, c.y + c.dy * c.t * 0.35, c.z + c.dz * c.t * 0.35); at.set(c.tx, c.ty, c.tz); fov = 46; this.cut = true; if (this.lastScene !== c) { this.lastScene = c; this.pos.copy(pos); this.look.copy(at); }
+      const c = g.cutscene; c.t += dt; pos.set(c.x + c.dx * c.t * 0.35, c.y + c.dy * c.t * 0.35, c.z + c.dz * c.t * 0.35); at.set(c.tx, c.ty, c.tz); fov = 46; this.cut = true;
     } else if (p.state === 'crane') {
       const c = g.crane; const hx = c.x + c.sx; const hz = c.z + c.sz; if (this.cut || this.was !== 'crane') { this.yaw = Math.PI; this.pitch = 0.3; this.seat = null; }
       // Cabin seat: under the boom, a little to one side, trailing the trolley. The mouse leans you around.
@@ -201,7 +201,7 @@ export class View {
     const x = c.position.x + d.x * t - p.x; const y = c.position.y + d.y * t - p.y - 1.45; const z = c.position.z + d.z * t - p.z; const l = Math.hypot(x, y, z) || 1;
     return { x: x / l, y: y / l, z: z / l };
   }
-  emit(dt) {
+  emit() {
     const g = this.game; const P = this.particles; const c = this.cam.position; const R = () => Math.random() - 0.5;
     for (const v of g.vehicles) {
       if (Math.abs(v.x - c.x) > 120 || Math.abs(v.z - c.z) > 120) continue;
@@ -213,7 +213,6 @@ export class View {
       if (v.jet) { const n = 5; for (let k = 0; k < n; k++) { const t = 0.42 + Math.random() * 0.06; const h = 3.1; P.add(v.x + v.sin * 2.6, v.y + h, v.z + v.cos * 2.6, (v.jet.x - v.x - v.sin * 2.6) / t * 0.9 + R() * 2, (v.jet.y - v.y - h) / t + 5 * t + R(), (v.jet.z - v.z - v.cos * 2.6) / t * 0.9 + R() * 2, t, 0.2, 0.7, [0.62, 0.74, 0.8], 0.55, 10, 0.1); } }
     }
     for (const s of g.shots) if (s.kind === 'pijl') { for (let k = 0; k < 2; k++) P.add(s.x, s.y, s.z, R(), R(), R(), 0.7, 0.2, 0.8, [0.3, 0.3, 0.32], 0.3, -0.4); P.add(s.x, s.y, s.z, R() * 2, R() * 2, R() * 2, 0.3, 0.14, 0.03, [9, 4, 1], 1, 3, 1, true); }
-    void dt;
   }
   update(dt, inp) {
     const g = this.game; U.time.value += dt; const T = U.time.value;
@@ -225,7 +224,7 @@ export class View {
     this.vehicles.update(g, dt, T, c.position); this.people.update(g, T, this.rainNow > 0.2 ? this.rainNow : 0, c.position, this.vehicles, this.mouth);
     for (const m of this.city.near) { const { ball, near = Infinity, far = -Infinity } = m.userData; const d = (Math.hypot(ball.center.x - c.position.x, ball.center.z - c.position.z) - ball.radius) / this.q.detail; m.visible = d < near && d >= far; }
     this.props.update(g, dt, g.fx);
-    this.emit(dt); this.particles.update(dt, this.pxH); this.markers.update(g, T, c.position, this.night); this.lights.update(g, this.props, this.night, c.position, T, dt, this.pxH, this.particles.flashes); this.skids.update(g); this.rain.update(c, dt, this.rainNow, this.pxH);
+    this.emit(); this.particles.update(dt, this.pxH); this.markers.update(g, T, c.position, this.night); this.lights.update(g, this.props, this.night, c.position, T, dt, this.pxH, this.particles.flashes); this.skids.update(g); this.rain.update(c, dt, this.rainNow, this.pxH);
     const v = p.vehicle; this.head.intensity = v?.alive ? (v.spec.bike ? 25 : 130) * Math.max(0, this.night - 0.15) : 0; if (v) { this.head.position.set(v.x + v.sin * v.spec.l * 0.4, v.y + 0.9, v.z + v.cos * v.spec.l * 0.4); this.head.target.position.set(v.x + v.sin * 20, v.y - 0.3, v.z + v.cos * 20); }
     const h = g.police.heli; this.heli.visible = !!h; if (h) { this.heli.position.set(h.x, h.y, h.z); this.heli.rotation.set(0.12, h.yaw, 0, 'YXZ'); this.heli.userData.rotor.rotation.y = T * 34; }
     this.cable.update(g.crane, p.state === 'crane' ? this.cam.position : null);

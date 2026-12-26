@@ -102,3 +102,16 @@ test('routes into fenced yards use a gate and avoid the container stacks', () =>
     assert.ok(Math.hypot(r.at(-1).x - to.x, r.at(-1).z - to.z) < 1);
   }
 });
+
+test('every lost umbrella can be reached from a street', () => {
+  for (const u of city.umbrellas) {
+    const seen = new Set(); const todo = [[u.x, u.z]]; let out = false;
+    for (let i = 0; i < todo.length && !out; i++) { const [x, z] = todo[i]; const k = `${Math.round(x * 2)},${Math.round(z * 2)}`; if (seen.has(k) || city.isWater(x, z) || hits(x, z, 0.35)) continue; seen.add(k); out = city.kerb.at(x, z) < 0; todo.push([x + 0.5, z], [x - 0.5, z], [x, z + 0.5], [x, z - 0.5]); }
+    assert.ok(out, `umbrella ${u.id} at ${u.x.toFixed(0)},${u.z.toFixed(0)} is walled in`);
+  }
+});
+
+test('footpaths stay dry, and no tree stands in a gate', () => {
+  for (const w of city.walks) for (let s = 0; s < w.len; s += 0.5) { const p = w.path.at(s); assert.ok(!city.isWater(p.x, p.z), `a footpath runs through the water at ${p.x.toFixed(1)},${p.z.toFixed(1)}`); }
+  for (const q of city.zones) for (const [[x, z]] of q.gates) for (const t of city.trees) assert.ok(Math.hypot(t.x - x, t.z - z) > 6, `a tree in the gate at ${x},${z}`);
+});

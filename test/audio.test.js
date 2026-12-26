@@ -431,8 +431,7 @@ test('a new game leaves nothing of the old one sounding', () => {
   const cop = c.game.addVehicle('wacht', c.game.player.x + 6, c.game.player.z, 0); cop.siren = true; cop.driver = c.game.makeDriver(cop); cop.horn = 9;
   c.game.story.line = line();
   c.run(2, { my: 1 }); const before = c.ctx.loops().map((s) => s.name); for (const name of ['engine sport', 'engine five', 'siren', 'horn']) assert.ok(before.includes(name), `${name} not heard before`);
-  // As main.js does it: the same object, filled with a new story.
-  const next = new Game(); next.story.intro = false; next.peace = true; for (const k of Object.keys(c.game)) delete c.game[k]; Object.assign(c.game, next); for (const o of [c.game.population, c.game.police, c.game.story]) o.game = c.game; alone(c.game);
+  c.game.restart(null); c.game.story.intro = false; c.game.peace = true; alone(c.game);
   c.run(1, {}); const after = c.ctx.loops().map((s) => s.name).filter((n) => /^(engine|siren|horn|skid|road|spray|roof)/.test(n) && c.ctx.loops().some((s) => s.name === n && c.ctx.level(s) > 0.001));
   assert.deepEqual([...new Set(after)], []); assert.ok(![...c.ctx.sources].some((s) => s.name === 'speech'), 'still talking');
 });
@@ -506,4 +505,9 @@ test('every line on screen is spoken, and skipping it stops the voice', () => {
   const c = city((g) => alone(g)); const voices = () => [...c.ctx.sources].filter((s) => s.name === 'speech' && s.ends > c.ctx.currentTime + 0.1).length;
   c.game.story.line = { who: 'Kees', text: 'I appear to have something in my eye.', t: 4 }; c.run(0.3); assert.equal(voices(), 1);
   c.game.story.line = null; c.run(0.1); assert.equal(voices(), 0);
+});
+
+test('who sits beside you is not on the phone', () => {
+  const c = city((g) => alone(g)); const direct = (passenger) => { c.game.passenger = passenger; c.game.story.line = line(); c.run(0.1); return c.audio.voice.out === c.audio.talk; };
+  assert.ok(!direct(null), 'nobody there, and yet no phone'); assert.ok(direct(RINUS.who), 'phones from the next seat');
 });

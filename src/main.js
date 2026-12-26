@@ -29,27 +29,24 @@ const fx = {
 // The start, in steps: each yields how far it is, what comes next, and sometimes what to wait for.
 function* boot() {
   const v = new View($('view'), opts.quality); // its first shaders are translated while the city is drawn up
-  // A graphics card that drops out for a moment forgets everything that was painted on it: begin again from the last save, but not over and over.
-  $('view').addEventListener('webglcontextrestored', () => { if (Date.now() - store.get('nattestad.again', 0) > 60000) { store.set('nattestad.again', Date.now()); location.reload(); } });
+  // A graphics card that drops out for a moment forgets everything that was painted on it: wait, and begin again where the story was, but not over and over.
+  $('view').addEventListener('webglcontextlost', () => { if (state === 'play') pause(); });
+  $('view').addEventListener('webglcontextrestored', () => { if (state !== 'title') fx.save(); if (Date.now() - store.get('nattestad.again', 0) > 60000) { store.set('nattestad.again', Date.now()); location.reload(); } });
   yield [0.02, 'Filling the river']; game = new Game({ fx, save: store.get('nattestad.save', null) });
   game.story.intro = false;
   yield* v.build(game); view = v; view.mouth = (p) => audio.mouth(p); ui = new UI(game); input = new Input($('view'), opts);
   while (audio.prepare(50) && !audio.ready('rain')); // the slow ones, while the loading screen is up and the graphics card is busy
   $('bContinue').hidden = !store.get('nattestad.save', null); if (!$('bContinue').hidden) $('bNew').textContent = 'New game';
-  addEventListener('resize', () => view.resize()); ui.section('title'); $('load').classList.add('gone'); requestAnimationFrame(frame);
+  addEventListener('resize', () => view.resize()); view.resize(); ui.section('title'); $('load').classList.add('gone'); requestAnimationFrame(frame);
   if (query.has('debug')) window.NS = { game, view, ui, input, audio, opts, act, get state() { return state; } };
 }
 // A fresh story reuses the same city, so there is nothing to reload.
-function reset(save) {
-  const next = new Game({ fx, save }); const keep = game.city; const world = game.world;
-  for (const k of Object.keys(game)) delete game[k]; Object.assign(game, next); void keep; void world;
-  for (const o of [game.population, game.police, game.story]) o.game = game;
-  game.onHit = next.onHit; fx.moved(); view.props.flying.length = 0; view.lights.city = view.markers.city = game.city;
-}
-function play() { state = 'play'; view.mode = 'play'; view.cut = true; input.active = true; input.hits.clear(); ui.section(null); audio.start(); input.lock(); last = performance.now(); }
+function reset(save) { game.restart(save); fx.moved(); view.props.flying.length = 0; view.lights.city = view.markers.city = game.city; }
+function play() { state = 'play'; view.mode = 'play'; input.active = true; input.hits.clear(); ui.section(null); audio.start(); input.lock(); last = performance.now(); }
 function pause(id = 'pause') { state = 'pause'; input.active = false; input.keys.clear(); input.buttons = 0; ui.drawMap(); ui.section(id); document.exitPointerLock?.(); audio.play('ui'); }
 
 function act(what) {
+  if (!view) return; // the keyboard finds the buttons behind the loading screen too
   audio.start(); audio.play('ui');
   if (what === 'new') { store.set('nattestad.save', null); reset(null); play(); } else if (what === 'continue') { reset(store.get('nattestad.save', null)); play(); } else if (what === 'resume') play();
   else if (what === 'retry') { const ch = game.story.failed?.ch ?? game.story.active; if (ch) { game.story.abort('Taking it from the top.'); $('big').hidden = true; game.heat.clear(); game.police.heli = null; const p = game.player; p.out = null; p.down = 0; p.hp = 100; const at = game.city.poi[ch.at ?? 'snackbar']; game.teleport(at.x + 0.5, at.z, at.yaw); if (ch === CHAPTERS[0]) game.ownCar(); game.story.start(ch); } play(); } else if (what === 'quit') { fx.save(); location.reload(); } else if (what === 'controls' || what === 'settings') { from = document.querySelector('#menu section:not([hidden])')?.id ?? 'title'; ui.section(what); } else if (what === 'back') ui.section(from);
@@ -57,7 +54,7 @@ function act(what) {
 document.addEventListener('click', (e) => { const b = e.target.closest('[data-do]'); if (b) act(b.dataset.do); });
 document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && state === 'play' && !query.has('debug')) pause(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') pause(); if (document.hidden) audio.sleep(); else audio.wake(); });
-addEventListener('keydown', (e) => { if (state === 'pause' && (e.code === 'KeyP' || e.code === 'KeyM') && !$('pause').hidden) { e.stopPropagation(); play(); } else if (state !== 'play' && (e.code === 'ArrowDown' || e.code === 'ArrowUp')) { const b = [...document.querySelectorAll('#menu section:not([hidden]) button:not([hidden])')]; const i = b.indexOf(document.activeElement); b[(i + (e.code === 'ArrowDown' ? 1 : b.length - 1)) % b.length]?.focus(); } });
+addEventListener('keydown', (e) => { if (state === 'pause' && (e.code === 'KeyP' || e.code === 'KeyM') && !$('pause').hidden) { e.stopImmediatePropagation(); if (!e.repeat) play(); } else if (state !== 'play' && (e.code === 'ArrowDown' || e.code === 'ArrowUp')) { const b = [...document.querySelectorAll('#menu section:not([hidden]) button:not([hidden])')]; const i = b.indexOf(document.activeElement); b[(i + (e.code === 'ArrowDown' ? 1 : b.length - 1)) % b.length]?.focus(); } });
 function settings() {
   const bind = (id, k, prop = 'value', num = true) => { const e = $(id); e[prop] = opts[k]; e.addEventListener('input', () => { opts[k] = num ? Number(e.value) : e[prop]; store.set('nattestad.opts', opts); audio.setVolume(opts.vol, opts.music); if (k === 'quality') $('sNote').hidden = false; }); };
   bind('sVol', 'vol'); bind('sMus', 'music'); bind('sSens', 'sens'); bind('sInv', 'invert', 'checked', false); bind('sQ', 'quality', 'value', false);
@@ -82,7 +79,7 @@ function frame(now) {
     slow = dt > 0.034 ? slow + dt : Math.max(0, slow - dt * 2); if (slow > 6 && !warned && opts.quality !== 'low') { warned = true; ui.toast('Running slowly? Settings has a lighter picture option.', 'long'); }
   } else if (state === 'title') { game.time += dt; for (const t of game.trams) t.update(dt, game); view.update(dt, {}); }
   audio.update(game, view, state === 'play', dt); ui.update(dt, view, audio, state === 'play'); blend.restore();
-  if (state !== 'pause') view.render();
+  if (state !== 'pause') view.render(); else if (input.start() && !$('pause').hidden) play();
 }
 settings();
 const shown = () => new Promise((ok) => { requestAnimationFrame(() => setTimeout(ok)); setTimeout(ok, 150); }); // on the screen, that is; a tab in the background never gets there

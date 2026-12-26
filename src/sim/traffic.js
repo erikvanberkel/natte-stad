@@ -215,6 +215,8 @@ export class Tram {
     };
     for (const o of game.vehicles) block(o, o.hx + 0.2);
     if (!game.player.vehicle) block(game.player, 0.5);
+    // And for the tram in front, which is 31 metres long.
+    for (const q of game.trams) if (q !== this && q.dir === dir && ahead(q.s) > 0) { const d = ahead(q.s) - 31; if (d < 26) want = Math.min(want, Math.sqrt(Math.max(0, 2 * 2.4 * (d - 4.5)))); }
     this.bell -= dt;
     this.v += clamp(want - this.v, -2.6 * dt, 1.3 * dt);
     this.s += this.v * dir * dt;

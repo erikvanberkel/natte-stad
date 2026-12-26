@@ -41,7 +41,7 @@ export class Story {
     this.props = [];
     this.run = null; this.active = null; this.line = null; this.onBump = null;
     g.cutscene = null; g.timer = null; g.meter = null; g.objective = null; g.waypoint = null; g.markers = [];
-    g.targets = []; g.guardsActive = false; g.peace = false; g.heat.lock = 0; g.passenger = null;
+    g.targets = []; g.guardsActive = false; g.peace = false; g.passenger = null;
     if (g.player.state === 'crane') g.leaveCrane();
     this.cool = 2;
   }
@@ -119,8 +119,7 @@ function* scene(s, cam, lines) {
     if (move) g.cutscene = { ...move, t: 0 };
     yield* speak(s, who, text);
   }
-  g.cutscene = null;
-  s.inp.skip = false;
+  g.cutscene = null; Object.assign(s.inp, { skip: false, enter: false, use: false, jump: false, attack: false }); // the press that ended it does nothing else
 }
 function* reach(s, at, o = {}) {
   const g = s.game;
@@ -247,7 +246,7 @@ export const CHAPTERS = [
       const thief = g.addVehicle('bakfiets', 0, 0, 0, 0xd9553b);
       const at = Math.max(4, gone - g.city.cut(e.a, e)); const on = onLane(g.city.lane(e, e.a, e.bike), at);
       thief.x = on.x; thief.z = on.z; thief.yaw = Math.atan2(on.dx, on.dz); thief.sin = on.dx; thief.cos = on.dz;
-      thief.keep = true; thief.locked = true; thief.driver = g.makeDriver(thief); thief.hp = 1e6; s.props.push(thief);
+      thief.keep = true; thief.locked = true; thief.driver = g.makeDriver(thief); Object.assign(thief.driver.look, { voice: 'lad', hair: 0x2a1d14 }); thief.hp = 1e6; s.props.push(thief);
       thief.ai = new LaneDriver(g.city, thief, e, e.a, at + 2);
       thief.ai.cruise = 7.4;
       const c = chat(s, [['S', 'Sir! Your basket is somebody else\'s!'], ['F', 'Just knock him off. Politely.']]);
@@ -341,17 +340,17 @@ export const CHAPTERS = [
       p.ammo.pijl += 12; p.ammo.knaller += 8; p.item = 3;
       g.fx.toast('Drainpipe rockets ×12 · Bangers ×8');
       g.guardsActive = false;
-      const c2 = chat(s, [['S', 'There is a drainpipe in here with a trigger on it.'], ['F', 'Hold the right mouse button to aim, left to celebrate. Four masts, they are on your map.']]);
+      const later = []; let c2 = chat(s, [['S', 'There is a drainpipe in here with a trigger on it.'], ['F', 'Hold the right mouse button to aim, left to celebrate. Four masts, they are on your map.']]);
       g.targets = MASTS.map(([x, z], k) => ({ id: k, x, z, h: 9, hp: 1 }));
       let left = 4;
       while (left > 0) {
-        c2.tick();
+        c2.tick(); if (c2.done && later.length) c2 = chat(s, later.splice(0));
         const now = g.targets.filter((m) => m.hp > 0);
         if (now.length < left) {
           left = now.length;
           g.fx.toast(left ? `${left} mast${left > 1 ? 's' : ''} to go` : 'Kees is blind');
-          if (left === 3) s.line = spoken('K', 'I appear to have something in my eye.');
-          if (left === 1) s.line = spoken('K', 'Sjaan. This is not in your job description. You do not have a job description.');
+          if (left === 3) later.push(['K', 'I appear to have something in my eye.']);
+          if (left === 1) later.push(['K', 'Sjaan. This is not in your job description. You do not have a job description.']);
         }
         g.objective = 'Take out the four HavenBrein sensor masts';
         g.markers = now.map((m) => ({ x: m.x, z: m.z, kind: 'foe', high: m.h }));

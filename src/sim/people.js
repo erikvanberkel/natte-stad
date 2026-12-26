@@ -90,7 +90,7 @@ export function movePerson(p, mx, mz, dt, game, accel = 12) {
   p.gait = speed;
   p.phase += speed * dt * (speed > 3 ? 1.9 : 2.5);
 
-  const wet = city.isWater(p.x, p.z) || (city.surface(p.x, p.z) === S.BRIDGE && p.y < -0.5);
+  const wet = city.isWater(p.x, p.z) || (p.y < -0.5 && city.wet.at(p.x, p.z) > 0);
   if (wet && p.y < 0.6) {
     if (!p.swim && p.y < WATER_Y + 0.4) { p.swim = true; p.down = 0; game.fx.burst('splash', p.x, WATER_Y, p.z, 1); game.fx.sound('splash', p.x, p.z); }
     p.vy = p.swim ? 0 : p.vy - 18 * dt;
@@ -121,7 +121,7 @@ export function knock(p, vx, vz, up, secs, game) {
 }
 
 export function say(p, kind, game, chance = 1) {
-  if (p.sayCool > 0 || Math.random() > chance || !VOICES[p.look.voice].includes(kind)) return;
+  if (p.sayCool > 0 || Math.random() > chance || !VOICES[p.look.voice].includes(kind) || (p.name && game.story.line?.who === p.name)) return;
   p.sayCool = 5 + Math.random() * 5;
   game.fx.say(p, pick(LINES[kind]));
 }
@@ -188,7 +188,7 @@ export function updatePed(p, dt, game) {
 }
 
 export function scare(p, x, z, secs, game) {
-  if (p.role !== 'ped' || p.down > 0) return;
+  if (p.role !== 'ped' || p.down > 0 || p.immune > 0) return;
   if (p.state !== 'flee') say(p, 'flee', game, 0.25);
   p.state = 'flee'; p.fear = secs; p.threat = { x, z }; p.veer = (Math.random() - 0.5) * 0.9;
 }
@@ -265,7 +265,7 @@ export function updateHunter(p, dt, game) {
     gx = see ? t.x : game.heat.last.x; gz = see ? t.z : game.heat.last.z;
     speed = guard ? 5.4 : 5.9;
     say(p, guard ? 'guard' : 'officer', game, 0.004);
-    if (t.vehicle && t.vehicle.speed > 6 && p.car?.alive && dist(p.x, p.z, p.car.x, p.car.z) < 25) { gx = p.car.x; gz = p.car.z; if (dist(p.x, p.z, gx, gz) < 3.4) { p.gone = true; p.car.crew = (p.car.crew ?? 0) + 1; p.car.driver ??= game.makeDriver(p.car); return; } }
+    if (t.vehicle && t.vehicle.speed > 6 && p.car?.alive && !p.car.barricade && dist(p.x, p.z, p.car.x, p.car.z) < 25) { gx = p.car.x; gz = p.car.z; if (dist(p.x, p.z, gx, gz) < 3.4) { p.gone = true; p.car.crew = (p.car.crew ?? 0) + 1; p.car.driver ??= game.makeDriver(p.car); return; } }
     const reach = t.vehicle ? t.vehicle.hx + 1.5 : 1.25;
     if (d < reach + 0.4) {
       speed = d < reach * 0.8 ? 0 : speed;
