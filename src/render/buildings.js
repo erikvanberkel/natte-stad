@@ -9,6 +9,7 @@ import { block, canal, house } from './houses.js';
 import { apartments, offices, podium, shed, tower } from './blocks.js';
 import { STOREY, Trades, shopOf } from './shopfronts.js';
 import { DESIGNS } from './murals.js';
+import { NAMES, crown, ticker } from './crowns.js';
 import { wood } from './parts.js';
 import { centre, inside, rect, side } from '../world/shape.js';
 import { S } from '../world/layout.js';
@@ -36,9 +37,11 @@ function tidy(b) {
 export class Glow extends Iron {
   // r: how far it reaches to all sides, but not past the end of the wall; up: how much of that above the middle; out: distance from the wall.
   halo(f, u, v, r, color, out = 0.15, up = 1) {
-    this.room(4, 6); const c = wood(color); const a0 = Math.max(-1, -u / r); const a1 = Math.min(1, (f.len - u) / r);
-    for (const [a, b] of [[a0, -1], [a1, -1], [a1, up], [a0, up]]) { const q = this.corner(...f.at(u + a * r, v + b * r, out), 0, 1, 0); this.run[q / 2] = a; this.run[q / 2 + 1] = b; this.tint[q] = c.r; this.tint[q + 1] = c.g; this.tint[q + 2] = c.b; } this.close(4);
+    const a0 = Math.max(-1, -u / r); const a1 = Math.min(1, (f.len - u) / r); this.lit([[a0, -1], [a1, -1], [a1, up], [a0, up]].map(([a, b]) => [f.at(u + a * r, v + b * r, out), a, b]), color);
   }
+  // The same light on the underside of a small roof above the lamp: v high, w deep and from u0 to u1.
+  soffit(f, u0, u1, v, w, u, r, color) { this.lit([[u0, 0], [u1, 0], [u1, w], [u0, w]].map(([x, z]) => [f.at(x, v, z), (x - u) / r, (z - 0.2) / r]), color); }
+  lit(P, color) { this.room(4, 6); const c = wood(color); for (const [p, a, b] of P) { const q = this.corner(...p, 0, 1, 0); this.run[q / 2] = a; this.run[q / 2 + 1] = b; this.tint[q] = c.r; this.tint[q + 1] = c.g; this.tint[q + 2] = c.b; } this.close(4); }
 }
 
 // Big shapes per 150 m, small ones per 75 m: those are only drawn from nearby.
@@ -58,13 +61,13 @@ export function pictures(renderer, q) {
 
 // art: what the function above gives.
 export function buildingMeshes(city, solid, q, art) {
-  const town = new Town(); const signs = city.signs.map((s) => ({ s, used: false })); const all = city.buildings.map((r) => outline(r, city)); for (const b of all) if (b.style === 'plinth') b.h = Math.max(b.h, KIOSK); stack(all); overlook(all); gallery(all); const trades = new Trades(city.signs);
+  const town = new Town(); const signs = city.signs.map((s) => ({ s, used: false })); const all = city.buildings.map((r) => outline(r, city)); for (const b of all) if (b.style === 'plinth') b.h = Math.max(b.h, KIOSK); stack(all); overlook(all); gallery(all); highlights(all, signs); const trades = new Trades(city.signs);
   for (const b of all) {
     const [x, z] = centre(b.poly); const [x0, z0] = centre(b.root.poly); const rng = makeRng(b.root.seed * 7919 + Math.round(x0 * 13 + z0 * 7)); const c = town.at(x, z); const hung = signsOn(b, signs); const name = hung.find((h) => h.s.y < 4.1); if (name) { b.front = name.side; b.shop = true; }
     b.kind = { ...shopOf((name ?? hung[0])?.s, rng, b.shop ? () => trades.pick(x, z, rng) : undefined), named: name ? name.s.w * 1.14 + 1 : 0, trades }; // named leaves room for the small sign that sticks out at one end of a name
     // Names that hang higher than a shop board get one of their own.
     b.boards = hung.filter((h) => h !== name).map((h) => ({ side: h.side, v: h.s.y - b.y - 0.68, h })); for (const { v, h } of b.boards) h.f(c).box(c.big, h.u - h.s.w / 2 - 0.15, v, 0, h.u + h.s.w / 2 + 0.15, v + 1.36, 0.42, wood(0x101214));
-    (STYLE[b.style] ?? block)(c, b, rng);
+    (STYLE[b.style] ?? block)(c, b, rng); const f = new Face(c, b.poly[b.front], b.poly[(b.front + 1) % b.poly.length], b.y, b.h); if (b.crown) crown(f, b.crown - 1, b.h); if (b.news) ticker(f, STOREY + 0.1, b.news);
   }
   const m = materials(art); const out = []; const add = (pile, material, near) => { if (!pile.n) return; const o = pile.mesh(material); if (near) { o.userData.near = near; o.layers.set(1); } o.castShadow = !near; o.receiveShadow = pile instanceof Glow === false; out.push(o); };
   for (const c of town.far.values()) { add(c.walls, m.wall); add(c.big, m.solid); }
@@ -100,6 +103,16 @@ function gallery(all) {
     const p = b.poly[i]; const q = b.poly[(i + 1) % b.poly.length]; const s = side(p, q); const [x, z] = [(p[0] + q[0]) / 2 + s.nx * 6, (p[1] + q[1]) / 2 + s.nz * 6]; if (!blind(b, w, i, s.len) || all.some((d) => d !== b && inside(d.poly, x, z))) return 0;
     const gap = DESIGNS.map((_, k) => Math.min(9999 - k, ...done.filter((d) => d.k === k).map((d) => Math.hypot(d.x - x, d.z - z)))); const k = gap.indexOf(Math.max(...gap)); done.push({ k, x, z }); return k + 1;
   });
+}
+
+// Letters on the highest flat roofs of the older town, and the news above the shops of a few offices: not near another, and not where a name hangs already.
+function highlights(all, signs) {
+  const front = (b) => side(b.poly[b.front], b.poly[(b.front + 1) % b.poly.length]).len; const named = (b, y) => signs.some(({ s }) => s.y > y && inside(b.poly, s.x - Math.sin(s.yaw), s.z - Math.cos(s.yaw)));
+  const far = (list, b, d) => { const [x, z] = centre(b.poly); if (list.some(([a, c]) => Math.hypot(a - x, c - z) < d)) return false; list.push([x, z]); return true; }; const [roofs, lines] = [[], []];
+  for (const b of all.filter((b) => !b.capped && b.y < 1).sort((a, b) => b.h - a.h || a.seed - b.seed)) {
+    if (b.roof === 'flat' && b.h > 15 && ['concrete', 'brick'].includes(b.style) && front(b) > 13 && roofs.length < NAMES.length && !named(b, 8) && far(roofs, b, 130)) b.crown = roofs.length;
+    if (b.style === 'concrete' && b.shop && front(b) > 16 && lines.length < 6 && !named(b, 4.1) && far(lines, b, 90)) b.news = [0xff8a1e, 0xff3a22, 0x4ae070][lines.length % 3];
+  }
 }
 
 // Signs that hang in front of a wall of this building.

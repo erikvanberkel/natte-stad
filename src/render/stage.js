@@ -10,15 +10,24 @@ export const GOODS = [0xc23b2e, 0xe0a52e, 0x2f7a4a, 0x2f5f9a, 0xe8e2d2, 0xd86a2e
 export const LEAF = [0x2f5a2c, 0x3f6f34, 0x4a7f3a, 0x55803a];
 export const shade = (hex, k) => [16, 8, 0].reduce((s, b) => s + (Math.min(255, Math.round(((hex >> b) & 255) * k)) << b), 0);
 
+// The faces of a ball of one metre, n round and m high.
+const globes = new Map();
+function globe(n, m) {
+  let all = globes.get(n); if (all) return all; globes.set(n, all = []); const D = (i, j) => { const a = (i / n) * TAU; const b = (j / m) * Math.PI - Math.PI / 2; return [Math.sin(a) * Math.cos(b), Math.sin(b), Math.cos(a) * Math.cos(b)]; };
+  for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) all.push([D(i, j), D(i + 1, j), D(i + 1, j + 1), D(i, j + 1)]); return all;
+}
+
 export class Stage {
-  constructor() { this.n = 0; this.v = new Float32Array(1 << 21); }
-  face(P, nx, ny, nz, c, g) {
-    if (this.aside) P = P.map(([x, y, z]) => [x + this.aside, y, z]);
-    if (this.twist) { const [a, b, k, m] = this.twist; P = P.map(([x, y, z]) => [a + (x - a) * k + (z - b) * m, y, b + (z - b) * k - (x - a) * m]); [nx, nz] = [nx * k + nz * m, nz * k - nx * m]; }
-    if (this.turned) { const k = this.turned; P = P.map(([x, y, z]) => [k * (z - this.d / 2), y, this.w / 2 - k * x]); [nx, nz] = [k * nz, -k * nx]; }
-    if (this.n * 10 + 40 > this.v.length) { const old = this.v; this.v = new Float32Array(old.length * 2); this.v.set(old); }
-    for (const p of P) { const o = this.n++ * 10; const v = this.v; v[o] = p[0]; v[o + 1] = p[1]; v[o + 2] = p[2]; v[o + 3] = nx; v[o + 4] = ny; v[o + 5] = nz; v[o + 6] = c[0]; v[o + 7] = c[1]; v[o + 8] = c[2]; v[o + 9] = g; }
+  constructor() { this.n = 0; this.v = new Float32Array(1.2e7); } // enough for all there is now
+  // Room for four more corners.
+  room() { if (this.n * 10 + 40 > this.v.length) { const old = this.v; this.v = new Float32Array(old.length * 2); this.v.set(old); } }
+  corner(x, y, z, nx, ny, nz, c, g) {
+    if (this.aside) x += this.aside;
+    if (this.twist) { const [a, b, k, m] = this.twist; const p = x - a; const q = z - b; x = a + p * k + q * m; z = b + q * k - p * m; const n = nx; nx = n * k + nz * m; nz = nz * k - n * m; }
+    if (this.turned) { const k = this.turned; const p = x; x = k * (z - this.d / 2); z = this.w / 2 - k * p; const n = nx; nx = k * nz; nz = -k * n; }
+    const o = this.n++ * 10; const v = this.v; v[o] = x; v[o + 1] = y; v[o + 2] = z; v[o + 3] = nx; v[o + 4] = ny; v[o + 5] = nz; v[o + 6] = c[0]; v[o + 7] = c[1]; v[o + 8] = c[2]; v[o + 9] = g;
   }
+  face(P, nx, ny, nz, c, g) { this.room(); for (const p of P) this.corner(p[0], p[1], p[2], nx, ny, nz, c, g); }
   start(w, h, d, seed) { this.w = w; this.h = h; this.d = d; this.r = makeRng(seed); this.ground = 0; this.feet = []; }
   pick(a) { return this.r.pick(a); }
   tone(hex) { return rgb(hex); }
@@ -36,14 +45,14 @@ export class Stage {
     this.face([[x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]], 0, 1, 0, c, g); this.face([[x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z0]], 0, -1, 0, c, g);
   }
   // Round things have a smooth skin. sz: how deep they are compared with their width.
-  soft(P, N, c, g) { if (this.n * 10 + 40 > this.v.length) this.face([], 0, 0, 0, c, g); P.forEach((p, i) => this.face([p], N[i][0], N[i][1], N[i][2], c, g)); }
+  soft(P, N, c, g) { this.room(); for (let i = 0; i < 4; i++) this.corner(P[i][0], P[i][1], P[i][2], N[i][0], N[i][1], N[i][2], c, g); }
   can(x, y, z, r0, r1, h, hex, g = 0, seg = 10, sz = 1) {
     if (y < 0.03) this.foot(x, z, r0 * 0.6, r0 * 0.6); const c = rgb(hex); const S = (i) => [Math.sin((i / seg) * TAU), Math.cos((i / seg) * TAU)]; const P = ([s, k], r, v) => [x + s * r, v, z + k * r * sz]; const N = ([s, k]) => [s, (r0 - r1) / h, k];
     for (let i = 0; i < seg; i++) { const a = S(i); const b = S(i + 1); this.soft([P(a, r0, y), P(b, r0, y), P(b, r1, y + h), P(a, r1, y + h)], [N(a), N(b), N(b), N(a)], c, g); this.face([P(a, r1, y + h), P(b, r1, y + h), [x, y + h, z], [x, y + h, z]], 0, 1, 0, c, g); }
   }
   ball(x, y, z, r, hex, g = 0, sy = 1, sz = 1) {
-    const [n, m] = r < 0.022 ? [5, 3] : r < 0.065 ? [7, 4] : r < 0.13 ? [9, 5] : [11, 7]; const c = rgb(hex); const D = (i, j) => { const a = (i / n) * TAU; const b = (j / m) * Math.PI - Math.PI / 2; return [Math.sin(a) * Math.cos(b), Math.sin(b), Math.cos(a) * Math.cos(b)]; }; const P = (d) => [x + d[0] * r, y + d[1] * r * sy, z + d[2] * r * sz];
-    for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const N = [D(i, j), D(i + 1, j), D(i + 1, j + 1), D(i, j + 1)]; this.soft(N.map(P), N, c, g); }
+    const [n, m] = r < 0.022 ? [5, 3] : r < 0.065 ? [7, 4] : r < 0.13 ? [9, 5] : [11, 7]; const c = rgb(hex);
+    for (const N of globe(n, m)) { this.room(); for (const d of N) this.corner(x + d[0] * r, y + d[1] * r * sy, z + d[2] * r * sz, d[0], d[1], d[2], c, g); }
   }
   // The same between any two points: branches, arms and legs.
   limb(a, b, r0, r1, hex, seg = 7) {
@@ -55,7 +64,8 @@ export class Stage {
   loft(rings, hex, g = 0, seg = 14) {
     const c = rgb(hex); const at = (i, a) => { const [x, y, z, p, q] = rings[i]; return [x + Math.sin(a) * p, y, z + Math.cos(a) * q]; };
     const out = (i, a) => { const [low, up, own] = [rings[Math.max(0, i - 1)], rings[Math.min(rings.length - 1, i + 1)], rings[i]]; const slope = (low[3] + low[4] - up[3] - up[4]) / 2 / Math.max(0.004, up[1] - low[1]); const [s, k] = [Math.sin(a) / Math.max(own[3], 0.002), Math.cos(a) / Math.max(own[4], 0.002)]; const l = Math.hypot(s, k); return [s / l, Math.max(-3, Math.min(3, slope)), k / l]; };
-    for (let i = 1; i < rings.length; i++) for (let j = 0; j < seg; j++) { const [a, b] = [(j / seg) * TAU, ((j + 1) / seg) * TAU]; this.soft([at(i - 1, a), at(i - 1, b), at(i, b), at(i, a)], [out(i - 1, a), out(i - 1, b), out(i, b), out(i, a)], c, g); }
+    const row = (f, i) => Array.from({ length: seg + 1 }, (_, j) => f(i, (j / seg) * TAU)); let [p, n] = [row(at, 0), row(out, 0)];
+    for (let i = 1; i < rings.length; i++) { const [q, m] = [row(at, i), row(out, i)]; for (let j = 0; j < seg; j++) this.soft([p[j], p[j + 1], q[j + 1], q[j]], [n[j], n[j + 1], m[j + 1], m[j]], c, g); [p, n] = [q, m]; }
   }
   // A thin strip facing the viewer, and rings and spokes made of it.
   rod(x0, y0, x1, y1, z, t, hex, g = 0) { const dx = x1 - x0; const dy = y1 - y0; const l = Math.hypot(dx, dy) || 1; const a = (-dy / l) * t / 2; const b = (dx / l) * t / 2; this.face([[x0 - a, y0 - b, z], [x1 - a, y1 - b, z], [x1 + a, y1 + b, z], [x0 + a, y0 + b, z]], a * 6, 0.4, -0.9, rgb(hex), g); }
@@ -123,8 +133,8 @@ export class Stage {
     for (let i = 0; i < 5; i++) this.limb(seam(i), seam(i + 1), 0.004, 0.004, trim, 4);
   }
   // Somebody who looks towards the window, unless turned. y below 0: sits down, and below -1 only the upper half is there. pose: 0 at ease, 1 hands on the hips, 2 arms folded,
-  // 3 busy at a counter, 4 on the phone, 5 with a bag. Who is turned has come in from outside and may wear a hat or a scarf.
-  person(x, z, c, y = 0, pose = this.r.int(0, 4), turn = 0) {
+  // 3 busy at a counter, 4 on the phone, 5 with a bag, 6 hands on a table. Who is turned has come in from outside and may wear a hat or a scarf, unless at home.
+  person(x, z, c, y = 0, pose = this.r.int(0, 4), turn = 0, home = false) {
     const { r } = this; const she = r.chance(0.5); const k = she ? 0.9 : 1; const sit = y < 0; const hem = sit ? 0 : r.next(); const dark = shade(c, 0.55); this.foot(x, sit ? z - 0.42 : z, 0.14, 0.06);
     const flesh = this.pick([0xb88468, 0x7a4e34, 0xc89a7c, 0x9a6a4c]); const hair = this.pick([0x2a1c12, 0x5a3a22, 0x9a7440, 0x7a7a76, 0x3a2418]); const legs = this.pick([0x26282c, 0x2f3a4a, 0x4a3a2c, 0x3a3c40]); const shirt = this.pick([0xe8e6e0, 0xc8d4dc, 0x2a2c30, 0xd8c8a0]);
     if (turn) this.twist = [x, z, Math.cos(turn), Math.sin(turn)]; const at = (px, py, pz) => [x + px, y + py, z + pz]; const rings = (l) => l.map(([py, pz, a, b]) => [x, y + py, z + pz, a, b]);
@@ -134,7 +144,7 @@ export class Stage {
         const free = !sit && e > 0 ? 0.05 : 0; const knee = sit ? at(e * 0.12, 0.91, -0.42) : at(e * 0.1, 0.5, -0.015 - free); const ankle = sit ? [x + e * 0.13, 0.08, z - 0.45] : at(e * (0.1 + free), 0.09, 0.02 + free);
         this.limb(at(e * 0.084, 0.9, 0), knee, 0.085, 0.062, legs, 10); this.ball(...knee, 0.062, legs); this.limb(knee, ankle, 0.063, 0.045, legs, 10); this.ball(ankle[0], ankle[1] - 0.045, ankle[2] - 0.05, 0.052, 0x1c1816, 0, 0.75, 2.1);
       }
-      const arm = pose === 1 ? [[0.34, 1.17, 0.05], [0.165, 0.99, -0.1]] : pose === 2 ? [[0.25, 1.13, -0.05], [-0.07, 1.15 + e * 0.03, -0.17]] : pose === 3 ? [[0.25, 1.13, -0.04], [0.16, 1.03, -0.3]] : pose === 4 && e > 0 ? [[0.29, 1.19, -0.05], [0.115, 1.56, -0.06]] : pose === 5 && e > 0 ? [[0.25, 1.14, -0.02], [0.17, 1.09, -0.26]] : [[0.235, 1.13, 0.03], [0.225, 0.88, -0.05]];
+      const arm = pose === 1 ? [[0.34, 1.17, 0.05], [0.165, 0.99, -0.1]] : pose === 2 ? [[0.25, 1.13, -0.05], [-0.07, 1.15 + e * 0.03, -0.17]] : pose === 3 ? [[0.25, 1.13, -0.04], [0.16, 1.03, -0.3]] : pose === 6 ? [[0.25, 1.15, -0.07], [0.14, 1.24, -0.31]] : pose === 4 && e > 0 ? [[0.29, 1.19, -0.05], [0.115, 1.56, -0.06]] : pose === 5 && e > 0 ? [[0.25, 1.14, -0.02], [0.17, 1.09, -0.26]] : [[0.235, 1.13, 0.03], [0.225, 0.88, -0.05]];
       const [s, el, w] = [[0.174, 1.376, 0.008], ...arm].map(([a, b, d]) => at(e * a * k, b, d)); const l = Math.hypot(w[0] - el[0], w[1] - el[1], w[2] - el[2]); const on = (q) => w.map((v, i) => v + ((v - el[i]) / l) * q);
       this.ball(...s, 0.0655 * k, c); this.limb(s, el, 0.063 * k, 0.047 * k, c, 12); this.ball(...el, 0.047 * k, c); this.limb(el, w, 0.047 * k, 0.036 * k, c, 10); this.limb(w, on(0.05), 0.031, 0.036, flesh, 8); this.ball(...on(0.07), 0.037, flesh);
       if (pose === 5 && e > 0) { const [bx, by, bz] = on(0.05); this.limb([bx, by - 0.02, bz - 0.05], [bx, by - 0.02, bz + 0.05], 0.008, 0.008, 0x1c1816); this.box(bx, by - 0.42, bz, 0.1, 0.32, 0.3, 0xc8a878); for (const q of [-0.05, 0.05]) this.limb([bx, by - 0.02, bz + q], [bx, by - 0.12, bz + q * 1.4], 0.006, 0.006, 0x3a2a1c, 5); }
@@ -148,7 +158,7 @@ export class Stage {
     if (she && r.chance(0.7)) head([[1.4, 0.058, 0.07, 0.024], [1.47, 0.056, 0.086, 0.036], [1.56, 0.046, 0.09, 0.058], [1.65, 0.028, 0.088, 0.082], [1.72, 0.014, 0.084, 0.09], [1.765, 0.012, 0.062, 0.07], [1.785, 0.012, 0.03, 0.036], [1.79, 0.012, 0.004, 0.004]], hair); else { head([[1.6, 0.045, 0.062, 0.05], [1.645, 0.03, 0.08, 0.072], [1.7, 0.014, 0.083, 0.093], [1.745, 0.01, 0.07, 0.086], [1.775, 0.01, 0.045, 0.055], [1.79, 0.01, 0.006, 0.006]], hair); if (she) this.ball(...at(0, 1.74, 0.11), 0.045, hair); }
     for (const e of [-1, 1]) { this.ball(...at(e * 0.074, 1.648, 0.004), 0.018, flesh, 0, 1.4, 0.7); this.ball(...at(e * 0.03, 1.662, -0.079), 0.014, 0xe8e4dc, 0, 0.62, 0.8); this.ball(...at(e * 0.029, 1.662, -0.087), 0.0085, 0x1c1410, 0, 0.9, 0.6); this.limb(at(e * 0.014, 1.685, -0.094), at(e * 0.047, 1.684, -0.08), 0.004, 0.003, hair, 5); }
     this.limb(at(0, 1.672, -0.09), at(0, 1.633, -0.106), 0.006, 0.012, shade(flesh, 0.92), 6); this.limb(at(-0.02, 1.594, -0.088), at(0.02, 1.594, -0.088), 0.005, 0.005, shade(flesh, 0.55), 5);
-    if (turn && r.chance(0.35)) head([[1.69, 0.012, 0.09, 0.1], [1.72, 0.012, 0.092, 0.101], [1.76, 0.014, 0.08, 0.088], [1.8, 0.018, 0.05, 0.056], [1.815, 0.02, 0.006, 0.006]], this.pick(GOODS)); if (turn && r.chance(0.4)) head([[1.45, 0.01, 0.088, 0.078], [1.48, 0.004, 0.096, 0.088], [1.52, 0.004, 0.082, 0.078], [1.53, 0.004, 0.05, 0.05]], this.pick(GOODS)); this.twist = null;
+    const out = turn && !home; if (out && r.chance(0.35)) head([[1.69, 0.012, 0.09, 0.1], [1.72, 0.012, 0.092, 0.101], [1.76, 0.014, 0.08, 0.088], [1.8, 0.018, 0.05, 0.056], [1.815, 0.02, 0.006, 0.006]], this.pick(GOODS)); if (out && r.chance(0.4)) head([[1.45, 0.01, 0.088, 0.078], [1.48, 0.004, 0.096, 0.088], [1.52, 0.004, 0.082, 0.078], [1.53, 0.004, 0.05, 0.05]], this.pick(GOODS)); this.twist = null;
   }
   desk(x, z, c = 0xd8d2c4) { this.table(x, z, 1.5, 0.75, 0.74, c); this.screen(x - 0.1, 0.86, z + 0.1, 0.58, 0.36, 0xa8c8e4, 0.8); this.box(x - 0.1, 0.74, z + 0.12, 0.2, 0.14, 0.12, 0x1c1e20); this.box(x + 0.45, 0.74, z - 0.1, 0.24, 0.06, 0.3, 0xf0eee6); this.box(x, 0.45, z + 0.62, 0.48, 0.6, 0.1, 0x22262a); this.box(x, 0.4, z + 0.5, 0.46, 0.08, 0.42, 0x22262a); }
   panels(nx, nz, g = 2.2) { const { w, h, d } = this; for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) this.box(-w / 2 + ((i + 0.5) / nx) * w, h - 0.03, ((j + 0.5) / nz) * d, (w / nx) * 0.55, 0.03, 0.35, 0xf4f8ff, g); }

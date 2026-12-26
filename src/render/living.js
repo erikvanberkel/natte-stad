@@ -1,4 +1,4 @@
-// Signs of life: what people hang on their houses. Flags, washing, sun blinds, dishes and boards.
+// Signs of life: what people hang on their houses, and smoke from their chimneys. Flags, washing, sun blinds, dishes and boards.
 import { BACK, BOTTOM, skin } from './mason.js';
 import { CLOTH } from './fabrics.js';
 import { IRON, STEEL, tint, wood } from './parts.js';
@@ -8,7 +8,7 @@ import { TAU } from '../core/util.js';
 
 const { PLAIN, STRIPES } = CLOTH;
 export const BLINDS = [[0xc8642a, STRIPES], [0x3f6f4a, STRIPES], [0x2c4a70, STRIPES], [0xb0802c, STRIPES], [0x8a4a2a, PLAIN], [0x4a5a3c, PLAIN]];
-const WIND = [0.8, 0.6]; // the same for all flags in town
+export const WIND = [0.8, 0.6]; // the same for all flags and all smoke in town
 const WHITE = wood(0xe8e2d2); const BAGS = [0x2a4a7a, 0x8a2f2a, 0x3a3c40, 0x6a5a2a]; const DISHES = [0xb8bcbe, 0xd8d6ce, 0x5a5f62].map((c) => skin(c, PLAIN, 0.4)); const SHADES = [0xc8502e, 0x2f6f8a, 0xd8b040, 0x4a7a4a, 0xe0dccc];
 
 // A flag on a slanting pole; its foot is at (u, v). Whoever has passed an exam hangs the school bag out with it.
@@ -23,6 +23,12 @@ export function flag(f, u, v, rng) {
   }
   if (which || rng.chance(0.4)) return; const bag = rng.pick(BAGS); for (const e of [-0.1, 0.1]) f.bar(small, [u, top, out], [u + e, top - 0.34, out], 0.03, IRON);
   f.box(small, u - 0.18, top - 0.76, out - 0.08, u + 0.18, top - 0.34, out + 0.07, wood(bag), 0); f.box(small, u - 0.17, top - 0.54, out + 0.07, u + 0.17, top - 0.35, out + 0.085, wood(tint(bag, 1.4)), BACK);
+}
+
+// Smoke from the top of a chimney, if somebody has the stove on. All corners are at the foot of the plume: the paint material gives it its shape, 4 to 8 m high.
+export function smoke(c, [x, y, z]) {
+  const nth = Math.abs(Math.round(x * 7 + z * 13)); if (nth % 4) return; const o = c.paint; const n = 5; o.room(4 * n, 6 * n);
+  for (let i = 0; i < n; i++) { for (const [e, t] of [[-1, i], [1, i], [1, i + 1], [-1, i + 1]]) { const q = o.corner(x, y, z, 0, 1, 0); o.run[q / 2] = e; o.run[q / 2 + 1] = t / n; o.tint[q] = o.tint[q + 1] = o.tint[q + 2] = 226; o.tint[q + 3] = 0; o.skin[q] = 9; o.skin[q + 1] = 13; o.skin[q + 2] = 40 + (nth % 41); o.skin[q + 3] = nth & 255; } o.close(4); }
 }
 
 // Washing on a line between two points, h long; the shader draws what hangs there. Poles carry it where there is nothing else.

@@ -120,9 +120,11 @@ export function skylight(f, u, v, d, w, l, pitch, look) {
   const [A, B] = [at(0, 0, up), at(0, l, up)]; f.pane(u - a, A[1], A[2], u + a, B[1], B[2], { ...look, w, h: l, lift: 0, deep: 0.03, wood: 0.055, across: 1, up: 1, transom: 0, apron: 0, sill: false, lintel: 0, rise: 0, bands: false, cloth: PLAIN, color: 0x3c4144, frame: 0x3c4144, share: 4, drape: 0, eaves: 0 });
 }
 
+// Returns where its smoke comes out.
 export function chimney(c, x, z, y, h, ux, uz, s, w = 0.9, d = 0.55) {
   const g = Face.stand(c, x, z, y, ux, uz); const o = c.big; g.box(o, -w / 2, 0, -d / 2, w / 2, h, d / 2, s, TOP | BOTTOM, 0.8); g.box(o, -w / 2 - 0.06, h, -d / 2 - 0.06, w / 2 + 0.06, h + 0.12, d / 2 + 0.06, stone(0xa39c8c), 0, 0.8);
   const n = Math.round(w / 0.42); for (let i = 0; i < n; i++) g.post(o, -w / 2 + ((i + 0.5) / n) * w, h + 0.12, 0, 0.12, 0.09, 0.34, 7, skin(i % 2 ? 0x7a4a36 : 0x8f5a40, PLAIN, 0.9));
+  return [x, y + h + 0.42, z];
 }
 export const downpipe = (f, u, v0, v1, s = PIPE, w = 0) => { f.post(f.c.small, u, v0, w + 0.07, 0.036, 0.036, v1 - v0, 5, s, false); f.box(f.c.small, u - 0.08, v1 - 0.2, 0, u + 0.08, v1, w + 0.15, s, BACK | BOTTOM); };
 // A lamp in a ceiling: a disc that faces down.
@@ -130,8 +132,21 @@ export function downlight(f, u, v, w, warm = 0xffe4bc) { for (const [r, s] of [[
 export const gutter = (f, v, out, s, u0 = 0, u1 = f.len) => f.box(f.c.big, u0, v - 0.16, out - 0.17, u1, v, out, s, 0, 0.7);
 // Four slanted sides, r0 wide below and r1 above.
 function taper(f, u, w, v0, v1, r0, r1, s, o = f.c.small) { const P = (r, v) => [[u - r, v, w + r], [u + r, v, w + r], [u + r, v, w - r], [u - r, v, w - r]]; const A = P(r0, v0); const B = P(r1, v1); for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; f.poly(o, [A[i], A[j], B[j], B[i]], s); } }
-// A lantern also lights the wall behind it, and its glass is big enough to be seen in a wet street.
-export function lantern(f, u, v, out = 0.22) { const o = f.c.small; f.c.glow.halo(f, u, v - 0.12, 1.5, 0xffb060); f.box(o, u - 0.02, v + 0.07, 0, u + 0.02, v + 0.11, out, IRON, BACK | BOTTOM | FRONT); f.box(o, u - 0.04, v - 0.06, 0, u + 0.04, v + 0.16, 0.02, IRON, 63 - FRONT); taper(f, u, out, v - 0.24, v - 0.02, 0.05, 0.085, BULB, f.c.big); taper(f, u, out, v - 0.02, v + 0.08, 0.11, 0.025, IRON); taper(f, u, out, v - 0.28, v - 0.24, 0.02, 0.055, IRON); }
+// A lamp beside a door also lights the wall behind it, and its glass is big enough to be seen in a wet street. kind: 0 a lantern, 1 a ball, 2 a tube that shines up and down.
+export function lantern(f, u, v, out = 0.22, kind = 0) {
+  const { big, glow, small: o } = f.c;
+  if (kind > 1) { for (const k of [0.4, -0.5]) glow.halo(f, u, v + k, 0.95, 0xffb870); f.box(o, u - 0.03, v - 0.03, 0, u + 0.03, v + 0.03, 0.06, STEEL); f.post(o, u, v - 0.13, 0.1, 0.05, 0.05, 0.26, 8, STEEL); f.poly(big, [0, 1, 2, 3, 4, 5, 6, 7].map((i) => [u + Math.cos((i / 8) * TAU) * 0.045, v - 0.13, 0.1 + Math.sin((i / 8) * TAU) * 0.045]), BULB); return; }
+  glow.halo(f, u, v - 0.12, 1.5, 0xffb060);
+  if (kind) { f.box(o, u - 0.05, v - 0.1, 0, u + 0.05, v + 0.04, 0.025, IRON); f.bar(o, [u, v - 0.04, 0.02], [u, v - 0.04, out], 0.028, IRON); f.post(o, u, v - 0.07, out, 0.03, 0.065, 0.06, 8, IRON); const [x, y, z] = f.at(u, v + 0.08, out); big.dome(x, y, z, 0.12, BULB, 0, 10, BALL); return; }
+  f.box(o, u - 0.02, v + 0.07, 0, u + 0.02, v + 0.11, out, IRON, BACK | BOTTOM | FRONT); f.box(o, u - 0.04, v - 0.06, 0, u + 0.04, v + 0.16, 0.02, IRON, 63 - FRONT); taper(f, u, out, v - 0.24, v - 0.02, 0.05, 0.085, BULB, big); taper(f, u, out, v - 0.02, v + 0.08, 0.11, 0.025, IRON); taper(f, u, out, v - 0.28, v - 0.24, 0.02, 0.055, IRON);
+}
+const BALL = [-0.86, -0.5, 0, 0.5, 0.86].map((v) => [v, 1]);
+// The small roof over a front door: flat with zinc on it, or a slope of tiles on two brackets. The lamp at l shines on its underside.
+export function porch(f, u, s, tiles, l) {
+  const { big } = f.c; f.c.glow.soffit(f, u - 0.8, u + 0.8, tiles ? 2.62 : 2.7, tiles ? 0.74 : 0.79, l, 1.7, 0xffb060); if (!tiles) { f.box(big, u - 0.8, 2.72, 0, u + 0.8, 2.84, 0.8, s, BACK, 0.55); f.box(big, u - 0.83, 2.84, 0, u + 0.83, 2.89, 0.84, LEAD, BACK); return; }
+  f.poly(big, [[u - 0.86, 2.74, 0.8], [u + 0.86, 2.74, 0.8], [u + 0.86, 3.14, 0], [u - 0.86, 3.14, 0]], tiles); f.box(big, u - 0.8, 2.64, 0, u + 0.8, 2.74, 0.75, s, BACK | TOP, 0.55);
+  for (const k of [-0.8, 0.8]) { const P = [[u + k, 2.74, 0.75], [u + k, 2.74, 0], [u + k, 3.11, 0]]; f.poly(big, k > 0 ? P : P.reverse(), s); f.bar(big, [u + k * 0.9, 2.28, -0.03], [u + k * 0.9, 2.66, 0.56], 0.06, s); }
+}
 export function shutters(f, u, v, w, h, s) { for (const k of [-1, 1]) { const a = u + k * (w / 2 + 0.05); const b = a + k * w * 0.48; f.box(f.c.big, Math.min(a, b), v, 0, Math.max(a, b), v + h, 0.06, s, BACK, 0.85); f.box(f.c.small, Math.min(a, b) + 0.05, v + h * 0.2, 0.06, Math.max(a, b) - 0.05, v + h * 0.24, 0.08, IRON); f.box(f.c.small, Math.min(a, b) + 0.05, v + h * 0.76, 0.06, Math.max(a, b) - 0.05, v + h * 0.8, 0.08, IRON); } }
 // Plants are drawn on a few crossing sheets by the iron material.
 const BLOOMS = [0xb83a46, 0xd0a030, 0xcfc8d0, 0x9a4fa8, 0xc8602c].map((c) => skin(c, PLAIN, 0.75));

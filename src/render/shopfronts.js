@@ -2,9 +2,9 @@
 import { BACK, BOTTOM, FRONT, LOOK, TOP, skin } from './mason.js';
 import { CLOTH } from './fabrics.js';
 import { SHOP } from './interiors.js';
-import { chalked, ink, words } from './adverts.js';
+import { chalked, ink, neon, words } from './adverts.js';
 import { IRON, STEEL, blank, bush, lantern, planter, stone, strip, tint, wood } from './parts.js';
-import { makeRng } from '../core/util.js';
+import { TAU, makeRng } from '../core/util.js';
 import { side } from '../world/shape.js';
 
 const { PLAIN, STRIPES: STRIPED } = CLOTH;
@@ -104,6 +104,7 @@ export function shopfront(f, u0, u1, shop, { door = true, sign = true, outside =
     }
     if (i === wide.length) break; const ww = wide[i];
     f.patch(u, riser, u + ww, GLASS, glass(u, ww - 0.1, GLASS - riser - 0.04, {}, true)); f.patch(u, 0, u + ww, riser, glass(u, ww - 0.04, riser - 0.12, { lift: -0.02, across: Math.max(1, Math.round(ww / 0.8)), transom: 1, apron: 1, deep: 0.02, wood: 0.05, bar: 0.05, shelter: 0 }), 1, 1, 0.08); f.box(big, u, riser - 0.05, 0, u + ww, riser + 0.02, 0.15, s, BACK);
+    if (door && i === Math.max(0, at - 1) && lot % 3 && !CIVIC.includes(shop.trade)) neon(f, shop.trade, u + ww / 2, 2.02, 0.56, 0.02, lot === 7);
     u += ww; if (i < wide.length - 1 && i + 1 !== at) posts.push(u);
   }
   posts.push(u1 - 0.13); f.patch(u0, GLASS, u1, height, blank(glass(u0, 0, 0)));
@@ -120,8 +121,14 @@ export function shopfront(f, u0, u1, shop, { door = true, sign = true, outside =
   if (outside) street(f, u0, u1, way, dw, shop, bay ? 1 : 0.6);
 }
 // A lamp on a bent arm that shines on the board.
-function lamp(f, u, v, e) { const o = f.c.small; f.c.glow.halo(f, u, v - 0.28, 1.15, 0xffc880, e + 0.02, 0); f.bar(o, [u, v, 0], [u, v + 0.16, e * 0.7], 0.03, IRON); f.bar(o, [u, v + 0.16, e * 0.7], [u, v + 0.02, e + 0.3], 0.03, IRON); f.post(o, u, v - 0.12, e + 0.3, 0.13, 0.04, 0.15, 7, IRON); f.box(o, u - 0.05, v - 0.13, e + 0.25, u + 0.05, v - 0.08, e + 0.35, skin(0xffe0b0, PLAIN, 0.4, 0, -3), TOP); }
+export function lamp(f, u, v, e) { const o = f.c.small; f.c.glow.halo(f, u, v - 0.28, 1.15, 0xffc880, e + 0.02, 0); f.bar(o, [u, v, 0], [u, v + 0.16, e * 0.7], 0.03, IRON); f.bar(o, [u, v + 0.16, e * 0.7], [u, v + 0.02, e + 0.3], 0.03, IRON); f.post(o, u, v - 0.12, e + 0.3, 0.13, 0.04, 0.15, 7, IRON); f.box(o, u - 0.05, v - 0.13, e + 0.25, u + 0.05, v - 0.08, e + 0.35, skin(0xffe0b0, PLAIN, 0.4, 0, -3), TOP); }
 
+// The pole of a barber. See the solid material for how it turns.
+function pole(f, u, v) {
+  const o = f.c.small; const s = skin(0xe0382c, STRIPED, 0.2, 0, 0.5); const [x, y, z] = f.at(u, v, 0.2); o.room(32, 48);
+  for (let i = 0; i < 8; i++) { for (const [k, up] of [[i, 0], [i + 1, 0], [i + 1, 1], [i, 1]]) { const [a, b] = [Math.sin((k / 8) * TAU), Math.cos((k / 8) * TAU)]; const q = o.n * 4; o.put(x + a * 0.07, y + up * 0.62, z + b * 0.07, a, 0, b, s, 1); o.skin[q + 2] = k * 2 + up * 32; } o.close(4); }
+  for (const h of [-0.05, 0.62]) f.post(o, u, v + h, 0.2, 0.09, 0.09, 0.05, 8, STEEL); o.dome(x, y + 0.69, z, 0.07, STEEL, 0, 8); for (const h of [0, 0.62]) f.box(o, u - 0.02, v + h, 0, u + 0.02, v + h + 0.03, 0.13, STEEL, BACK | FRONT);
+}
 function bench(f, u) {
   const o = f.c.small; for (const x of [u - 0.6, u + 0.56]) { f.box(o, x, 0.12, 0.05, x + 0.04, 0.98, 0.09, IRON, 0); f.box(o, x, 0.12, 0.44, x + 0.04, 0.53, 0.48, IRON, 0); f.box(o, x, 0.49, 0.09, x + 0.04, 0.53, 0.44, IRON, 0); }
   for (const w of [0.12, 0.24, 0.36]) f.box(o, u - 0.72, 0.53, w, u + 0.72, 0.565, w + 0.1, OAK, 0); for (const v of [0.7, 0.84]) f.box(o, u - 0.72, v, 0.09, u + 0.72, v + 0.1, 0.12, OAK, 0);
@@ -153,5 +160,5 @@ function street(f, u0, u1, door, dw, { trade, rng }, gap) {
     else if (r < 0.75 || trade === 'cafe') easel(f, u, trade, rng);
     else bench(f, u);
   }
-  lantern(f, door + dw * 0.5 + 0.16, 2.2);
+  lantern(f, door + dw * 0.5 + 0.16, 2.2); if (trade === 'barber') pole(f, door - dw * 0.5 - 0.16, 1.7);
 }

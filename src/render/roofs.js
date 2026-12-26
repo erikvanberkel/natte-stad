@@ -3,6 +3,7 @@ import { BACK, BOTTOM, Face, TOP, skin } from './mason.js';
 import { CLOTH } from './fabrics.js';
 import { centre, inset, inside, side } from '../world/shape.js';
 import { IRON, LEAD, STEEL, chimney, stone, wood } from './parts.js';
+import { smoke } from './living.js';
 
 const { BRICK, CONCRETE, FELT, GRAVEL, OLD, PLAIN, SLATE, STEEL: RIBBED, TILES } = CLOTH;
 export const TILE = [0x8e5340, 0x7e4a3a, 0x9a6048, 0x3c3f44, 0x4a4540, 0x70443a].map((c) => skin(c, TILES, 0.8));
@@ -74,7 +75,7 @@ export function clutter(c, b, roof, rng, { lift = false, machines = 0, chimneys 
   const o = c.big; const paint = skin(0x8f9492, PLAIN, 0.7); let g;
   if (lift) { used.push([mx, mz, 2.6]); g = Face.stand(c, mx, mz, y, ux, uz); const s = skin(rng.pick([0x8a8d8a, 0x9c968a, 0x6f7476]), CONCRETE, 0.9); g.box(o, -2, 0, -1.6, 2, 2.9, 1.6, s, BOTTOM, 0.7); g.box(o, -2.15, 2.9, -1.75, 2.15, 3.06, 1.75, stone(0x7c7f7e), 0, 0.8); g.box(o, -1.4, 0.05, 1.6, -0.5, 2.05, 1.63, wood(0x4a5a5e)); for (let i = 0; i < 6; i++) g.box(c.small, 0.3, 0.9 + i * 0.2, 1.6, 1.6, 1.02 + i * 0.2, 1.68, paint); mast(g, 1.4, 3.06, 1, rng.range(2.5, 5), rng); }
   for (let i = 0; i < machines; i++) if ((g = place(1.3))) { const w = rng.range(0.9, 1.7); const h = rng.range(0.8, 1.3); for (const k of [-1, 1]) g.box(o, k * w * 0.7 - 0.06, 0, -0.5, k * w * 0.7 + 0.06, 0.2, 0.5, IRON, BOTTOM); g.box(o, -w, 0.2, -0.6, w, 0.2 + h, 0.6, paint, 0, 0.7); for (const k of w > 1.2 ? [-0.5, 0.5] : [0]) { g.post(o, k * w, 0.2 + h, 0, 0.4, 0.4, 0.1, 10, skin(0x3a3e40, PLAIN, 0.6)); } g.box(c.small, -w * 0.9, 0.35, 0.6, w * 0.9, 0.1 + h, 0.62, skin(0x4a4f52, RIBBED, 0.6, 0.4)); g.box(o, w, 0.35, -0.22, w + 1.2, 0.75, 0.22, STEEL, 0, 0.8); }
-  for (let i = 0; i < chimneys; i++) if ((g = place(0.8))) chimney(c, g.ox, g.oz, y - 0.1, rng.range(1.3, 2), ux, uz, skin(0x6e4438, OLD), rng.range(0.8, 1.5));
+  for (let i = 0; i < chimneys; i++) if ((g = place(0.8))) smoke(c, chimney(c, g.ox, g.oz, y - 0.1, rng.range(1.3, 2), ux, uz, skin(0x6e4438, OLD), rng.range(0.8, 1.5)));
   for (let i = 0; i < 2 + Math.floor(q.len / 9); i++) if ((g = place(0.5))) { if (rng.chance(0.5)) { g.post(o, 0, 0, 0, 0.09, 0.09, 0.6, 7, STEEL); g.post(o, 0, 0.6, 0, 0.19, 0.05, 0.16, 7, STEEL); } else { g.box(o, -0.55, 0, -0.55, 0.55, 0.28, 0.55, stone(0xb8b6b0), BOTTOM, 0.7); g.box(o, -0.45, 0.28, -0.45, 0.45, 0.42, 0.45, skin(0xa8bcc4, PLAIN, 0.12, 0.2, -0.35), BOTTOM); } }
   if (solar) for (let i = 0; i < 5; i++) if ((g = place(1.1))) { g.poly(o, [[-0.85, 0.15, 0.5], [0.85, 0.15, 0.5], [0.85, 0.65, -0.5], [-0.85, 0.65, -0.5]], skin(0x14202e, PLAIN, 0.15, 0.4)); g.poly(o, [[0.85, 0.1, -0.52], [-0.85, 0.1, -0.52], [-0.85, 0.65, -0.52], [0.85, 0.65, -0.52]], paint, 0.7); }
   if (!lift && rng.chance(0.6) && (g = place(0.4))) mast(g, 0, 0, 0, rng.range(2, 3.4), rng);

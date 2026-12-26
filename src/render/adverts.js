@@ -1,12 +1,13 @@
-// Paint on walls: old advertisements and murals on blind walls, names and numbers on sheds, what a shop sells on its boards. All of it comes from
-// one sheet that is drawn at start-up.
+// Paint on walls: old advertisements, graffiti, names and numbers on sheds, what a shop sells on its boards; and the neon in its windows. All of it
+// comes from one sheet that is drawn at start-up.
 import * as THREE from 'three';
 import { CLOTH } from './fabrics.js';
 import { TAU } from '../core/util.js';
 
-// The sheet: eight pictures of 512 pixels, below them eight chalked boards of 256 by 320, six names of 1024 by 128, the figures, lines of 64 pixels high for shops, and eight boards
-// for house fronts of 256 by 192.
-const W = 2048; const H = 3392; const SIZE = 512; const CHALKED = 1024; const NAMED = 1376; const FIGURES = 1776; const LINES = 1920; const NOTICES = 3200;
+// The sheet: eight pictures of 512 pixels, below them eight chalked boards of 256 by 320, six names of 1024 by 128, the figures, lines of 64 pixels high for shops, eight boards
+// for house fronts and eight neon signs of 256 by 192, eight graffiti of 512 by 192, and the news, one
+// line that goes round.
+const W = 2048; const H = 4032; const SIZE = 512; const CHALKED = 1024; const NAMED = 1376; const FIGURES = 1776; const LINES = 1920; const NOTICES = 3200; const NEON = 3392; const SPRAY = 3584; const NEWS = 3968;
 export const SHEET = { across: W / SIZE, down: H / SIZE };
 export const PLAIN_PAINT = [4 / W, 1 - (CHALKED + 4) / H]; // a place on it without holes, for shapes that need no picture
 const SLAB = 'Rockwell, "Roboto Slab", Georgia, serif'; const SANS = '"Bahnschrift", "DIN Condensed", "Arial Narrow", Arial, sans-serif'; const HAND = '"Segoe Script", "Brush Script MT", Georgia, cursive';
@@ -73,20 +74,54 @@ const HOUSE = [
   (x) => { card(x, '#efe9d6', '#cfc6ac', 4); say(x, 'Bel stuk.', 58, 56, 200, '#2a3a6a', HAND); say(x, 'Roep maar.', 124, 54, 206, '#2a3a6a', HAND); },
 ];
 
+// Neon: a white-hot line in a coloured haze, on a dark plate, or nobody would see it in a bright window.
+const tube = (x, d, color) => { x.save(); x.shadowColor = color; x.shadowBlur = 16; line(x, d, color, 9); line(x, d, color, 9); x.restore(); line(x, d, '#fff', 3); };
+const lights = (x, text, y, px, w, color) => { x.save(); x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = `600 ${px}px ${SANS}`; x.translate(256, y); x.scale(Math.min(1, w / x.measureText(text).width), 1); x.lineJoin = 'round'; x.shadowColor = color; x.shadowBlur = 16; x.strokeStyle = color; x.lineWidth = 9; x.strokeText(text, 0, 0); x.strokeText(text, 0, 0); x.shadowBlur = 0; x.strokeStyle = '#fff'; x.lineWidth = 3; x.strokeText(text, 0, 0); x.restore(); };
+const [RED, AMBER, GREEN, CYAN, ROSE] = ['#ff2a1c', '#ff9a1e', '#20ff6a', '#28b8ff', '#ff3a9a']; const oval = 'M256 26 C330 26 364 56 364 96 C364 136 330 166 256 166 C182 166 148 136 148 96 C148 56 182 26 256 26 Z';
+const SIGNS = [
+  (x) => { tube(x, oval, CYAN); lights(x, 'OPEN', 98, 76, 176, RED); },
+  (x) => { tube(x, 'M212 74 V158 C212 166 280 166 280 158 V74 M280 92 C312 88 312 140 280 138', AMBER); tube(x, 'M206 72 C190 52 212 36 226 48 C234 26 262 28 264 46 C286 34 302 58 284 72 Z', '#e8e8ff'); tube(x, 'M232 92 V146 M258 92 V146', AMBER); },
+  (x) => { tube(x, 'M164 96 C196 52 268 50 306 92 L348 60 V132 L306 100 C268 142 196 140 164 96 Z', CYAN); tube(x, 'M222 72 C234 88 234 104 222 120 M194 88 V89', CYAN); lights(x, 'VERS', 160, 34, 90, GREEN); },
+  (x) => { tube(x, 'M176 44 L302 132 M176 148 L302 60', ROSE); tube(x, 'M302 132 C322 118 350 134 340 154 C328 172 298 158 302 132 Z M302 60 C322 74 350 58 340 38 C328 20 298 34 302 60 Z', ROSE); },
+  (x) => { tube(x, 'M212 88 H300 L272 166 H240 Z M221 112 H291', RED); tube(x, 'M222 82 L214 36 M240 82 L238 24 M257 82 V30 M274 82 L278 22 M291 82 L300 38', AMBER); },
+  (x) => { tube(x, 'M234 30 H278 V74 H322 V118 H278 V162 H234 V118 H190 V74 H234 Z', GREEN); },
+  (x) => { tube(x, 'M232 122 C232 98 196 86 178 106 C160 128 182 158 208 152 C224 148 232 136 232 122 Z M340 122 C340 98 304 86 286 106 C268 128 290 158 316 152 C332 148 340 136 340 122 Z', CYAN); tube(x, 'M202 122 L232 62 H294 L312 122 M232 62 L264 122 L294 62 M264 122 H202 M294 62 L290 44 H312 M220 58 H244', AMBER); },
+  (x) => { tube(x, 'M256 26 C296 26 306 88 262 92 C224 92 222 44 256 48 C276 52 272 74 258 72 M256 96 V172', ROSE); tube(x, 'M198 60 C184 66 184 84 198 90 M314 60 C328 66 328 84 314 90', '#ffd84a'); },
+];
+// What each trade hangs in its window; the others say that they are open.
+const SIGN = { cafe: 1, fish: 2, barber: 3, snacks: 4, chemist: 5, bikes: 6, sweets: 7 };
+
+// Graffiti: fat letters in two colours with a dark rim and a shadow, each a little askew. All of them are about the weather.
+const spray = (word, a, b, rim = '#14161c') => (x) => {
+  x.font = '900 128px "Arial Black", Impact, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round'; const L = [...word].map((c) => [c, x.measureText(c).width * 0.92]); const k = Math.min(1.25, 430 / L.reduce((n, [, w]) => n + w, 0)); let at = -L.reduce((n, [, w]) => n + w, 0) / 2;
+  const P = L.map(([c, w], i) => { at += w; return [c, 256 + (at - w / 2) * k, 96 + (i % 2 ? 7 : -5), (((i * 5) % 7) - 3) * 0.045, k * (1 + (i % 3 ? 0 : 0.1))]; }); const each = (draw, dx = 0, dy = 0) => { for (const [c, u, v, turn, s] of P) { x.save(); x.translate(u + dx, v + dy); x.rotate(turn); x.scale(s, s); draw(c); x.restore(); } };
+  x.strokeStyle = rim; x.lineWidth = 34; for (let i = 9; i >= 0; i -= 3) each((c) => x.strokeText(c, 0, 0), i, i); const fill = x.createLinearGradient(0, -60, 0, 60); fill.addColorStop(0, a); fill.addColorStop(1, b);
+  each((c) => { x.strokeStyle = rim; x.lineWidth = 24; x.strokeText(c, 0, 0); x.strokeStyle = fill; x.lineWidth = 13; x.strokeText(c, 0, 0); x.fillStyle = fill; x.fillText(c, 0, 0); }); x.globalAlpha = 0.8; each((c) => { x.save(); x.beginPath(); x.rect(-70, -62, 140, 40); x.clip(); x.strokeStyle = '#fff'; x.lineWidth = 3; x.strokeText(c, -2, -1); x.restore(); }); x.globalAlpha = 1;
+};
+const scribble = (x, text, u, v, px, turn, color) => { x.save(); x.translate(u - 256, v); x.rotate(turn); say(x, text, 0, px, 480, color, HAND); x.restore(); };
+const GRAFFITI = [
+  spray('LEK', '#ffe14a', '#f0641e'), spray('DRUP', '#7fe8f0', '#2458c8'), spray('KWAK', '#c8f06a', '#1f9a5a'), spray('BLUB', '#ffb0d8', '#b02a8a'), spray('NAT', '#f4f6f8', '#8fa4b8', '#1c3a8a'), spray('PLONS', '#ff9a8a', '#c8203a'),
+  (x) => { scribble(x, 'Kees was hier', 220, 62, 52, -0.08, '#14161c'); scribble(x, 'en droog', 330, 128, 40, 0.05, '#1f4ac0'); line(x, 'M90 122 C150 104 210 142 236 118 L222 110 M236 118 L228 134', '#c0281e', 6); },
+  (x) => { scribble(x, 'wie dit leest', 240, 54, 50, 0.04, '#1f4ac0'); scribble(x, 'WORDT NAT', 296, 126, 54, -0.05, '#14161c'); for (const u of [58, 88]) line(x, `M${u} 104 C${u - 14} 126 ${u - 10} 142 ${u} 142 C${u + 10} 142 ${u + 14} 126 ${u} 104 Z`, '#14161c', 5); },
+];
+
 // Draws the sheet; size: 1024 for the full one.
 export function adverts(size) {
   const k = size / 1024; const c = document.createElement('canvas'); c.width = W * k; c.height = H * k; const x = c.getContext('2d');
   PICTURES.forEach((draw, i) => { x.setTransform(k, 0, 0, k, (i % 4) * SIZE * k, (i >> 2) * SIZE * k); x.save(); x.beginPath(); x.rect(0, 0, SIZE, SIZE); x.clip(); draw(x); x.restore(); });
   x.setTransform(k, 0, 0, k, 0, 0); x.fillStyle = '#1b1f1e'; x.fillRect(0, CHALKED, W, 320); BOARDS.forEach((draw, i) => { x.setTransform(k, 0, 0, k, (i * 256 - 128) * k, CHALKED * k); draw(x); });
-  HOUSE.forEach((draw, i) => { x.setTransform(k, 0, 0, k, (i * 256 - 128) * k, NOTICES * k); draw(x); });
+  for (const [list, y] of [[HOUSE, NOTICES], [SIGNS, NEON]]) list.forEach((draw, i) => { x.setTransform(k, 0, 0, k, (i * 256 - 128) * k, y * k); if (y === NEON) { x.fillStyle = '#06080cee'; x.beginPath(); x.roundRect(134, 6, 244, 180, 18); x.fill(); } draw(x); });
+  GRAFFITI.forEach((draw, i) => { x.setTransform(k, 0, 0, k, (i % 4) * 512 * k, (SPRAY + (i >> 2) * 192) * k); draw(x); });
+  x.setTransform(k, 0, 0, k, (W / 2 - 256) * k, NEWS * k); say(x, 'MEEUW STEELT 400STE FRIET · BRUG WEER OPEN, DAARNA WEER DICHT · REGEN TOT EN MET DONDERDAG, DAN BUIEN · FIETS TERECHT, SLOT NOG ZOEK · ', 34, 50, W, '#fff', SANS);
   NAMES.forEach((s, i) => { x.setTransform(k, 0, 0, k, ((i % 2) * 1024 + 256) * k, (NAMED + (i >> 1) * 128) * k); say(x, s, 70, 124, 960, '#fff', SANS); });
   for (let i = 0; i < 10; i++) { x.setTransform(k, 0, 0, k, (i * 128 - 192) * k, FIGURES * k); say(x, String(i), 70, 134, 110, '#fff', SANS); }
   Object.values(PLACES).forEach((list, i) => { for (const p of list) { x.setTransform(k, 0, 0, k, (p.x + p.w / 2 - 256) * k, p.y * k); say(x, p.s, 34, 50, p.w - 8, '#fff', i % 3 ? SLAB : SANS); } });
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.wrapS = THREE.RepeatWrapping; return t;
 }
 
 // Paints a piece of the sheet on a wall, h metres high. cloth: what the wall is made of, because the bricks show through the paint.
-// lit: how bright the lamps above it make it after dark; which: the number of a big picture from 1, 9 for a small one, 0 for lettering in the colour that is given.
+// lit: how bright the lamps above it make it after dark; which: the number of a big picture from 1, 9 for a small one, 11 for neon, 12
+// for the news, 0 for lettering in the colour that is given.
 function daub(f, a, b, w, height, u, v, h, cloth, color, out = 0.04, lit = 0, which = 0) {
   const o = f.c.paint; o.room(4, 6);
   for (const [i, j] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { const q = o.corner(...f.at(u + (i * h * w) / height, v + j * h, out), f.nx, 0, f.nz); o.run[q / 2] = (a + i * w) / W; o.run[q / 2 + 1] = 1 - (b + (1 - j) * height) / H; o.tint[q] = color >> 16; o.tint[q + 1] = (color >> 8) & 255; o.tint[q + 2] = color & 255; o.tint[q + 3] = lit * 255; o.skin[q] = 9; o.skin[q + 1] = which; o.skin[q + 2] = cloth; }
@@ -102,9 +137,15 @@ export function billboard(f, v0, v1, cloth, rng) {
 }
 // One of the boards for house fronts, h high; its foot is at (u, v).
 export const notice = (f, k, u, v, h, out) => daub(f, k * 256, NOTICES, 256, 192, u - h / 1.5, v, h, CLOTH.PLAIN, 0xffffff, out, 0, 9);
+// The neon of a shop, h high with its middle at (u, v). Some of it buzzes.
+export function neon(f, trade, u, v, h, out, buzzes) { daub(f, (SIGN[trade] ?? 0) * 256, NEON, 256, 192, u - h / 1.5, v - h / 2, h, CLOTH.PLAIN, 0xffffff, out, buzzes ? 0.5 : 1, 11); }
+// The news between u0 and u1, h high; v is its foot.
+export const news = (f, u0, u1, v, h, out, color) => daub(f, 0, NEWS, ((u1 - u0) / h) * 64, 64, u0, v, h, CLOTH.PLAIN, color, out, 1, 12);
+// Graffiti somewhere between u0 and u1, if there is room; v is its foot.
+export function scrawl(f, u0, u1, v, cloth, rng, k = rng.int(0, 7)) { const h = Math.min(rng.range(1.2, 1.8), (u1 - u0) / 2.67); if (h > 0.8) daub(f, (k % 4) * 512, SPRAY + (k >> 2) * 192, 512, 192, rng.range(u0, u1 - h * 2.667), v, h, cloth, 0xffffff, 0.04, 0, 9); }
 // Paint that shows on a wall of this colour.
 export const ink = (c) => ((c >> 16) * 0.3 + ((c >> 8) & 255) * 0.6 + (c & 255) * 0.1 > 105 ? 0x2a343c : 0xe8e2d0);
-export const name = (f, k, u, v, h, cloth, color) => daub(f, (k % 2) * 1024, NAMED + ((k % NAMES.length) >> 1) * 128, 1024, 128, u, v, h, cloth, color);
+export const name = (f, k, u, v, h, cloth, color, lit) => daub(f, (k % 2) * 1024, NAMED + ((k % NAMES.length) >> 1) * 128, 1024, 128, u, v, h, cloth, color, undefined, lit);
 export function number(f, n, u, v, h, cloth, color, out) { [...String(n)].forEach((d, i) => daub(f, Number(d) * 128 + 16, FIGURES, 96, 128, u + i * h * 0.62, v, h, cloth, color, out)); }
 // What a shop sells, on a board from u0 to u1 that is out metres in front of the wall; v is the middle of the board, nth: which of its lines.
 export function words(f, trade, nth, u0, u1, v, out, color) {

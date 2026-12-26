@@ -10,6 +10,12 @@ const LAYOUT = {
   iron: { position: [3, ...FLOAT], normal: [4, ...NORMAL], run: [2, ...FLOAT], tint: [4, ...UNIT], skin: [4, ...BYTE] },
 };
 
+// The ball around the first n numbers of P. Three.js finds the same one, but reads every corner through a function.
+function around(P, n) {
+  const lo = [Infinity, Infinity, Infinity]; const hi = [-Infinity, -Infinity, -Infinity]; for (let k = 0; k < 3; k++) for (let i = k; i < n; i += 3) { if (P[i] < lo[k]) lo[k] = P[i]; if (P[i] > hi[k]) hi[k] = P[i]; }
+  const [x, y, z] = lo.map((v, k) => (v + hi[k]) * 0.5); let far = 0; for (let i = 0; i < n; i += 3) { const a = P[i] - x; const b = P[i + 1] - y; const c = P[i + 2] - z; far = Math.max(far, a * a + b * b + c * c); }
+  return new THREE.Sphere(new THREE.Vector3(x, y, z), Math.sqrt(far));
+}
 // Corners and triangles in typed arrays that grow.
 class Pile {
   constructor(kind) {
@@ -23,7 +29,7 @@ class Pile {
   mesh(material) {
     const g = new THREE.BufferGeometry();
     for (const k in this.layout) { const [size, , unit] = this.layout[k]; g.setAttribute(k, new THREE.BufferAttribute(this[k].slice(0, this.n * size), size, unit)); }
-    const I = this.n < 65536 ? Uint16Array : Uint32Array; g.setIndex(new THREE.BufferAttribute(new I(this.index.subarray(0, this.m)), 1)); g.computeBoundingSphere();
+    const I = this.n < 65536 ? Uint16Array : Uint32Array; g.setIndex(new THREE.BufferAttribute(new I(this.index.subarray(0, this.m)), 1)); g.boundingSphere = around(this.position, this.n * 3);
     return new THREE.Mesh(g, material);
   }
   corner(x, y, z, nx, ny, nz) {
@@ -39,11 +45,12 @@ class Pile {
 // What a solid part is made of: colour, cloth, roughness, metalness and glow (negative: only after dark).
 const skins = new Map();
 export function skin(color, cloth = 0, rough = 0.8, metal = 0, glow = 0) {
-  const key = `${color},${cloth},${rough},${metal},${glow}`; let s = skins.get(key);
-  if (!s) skins.set(key, s = { color, r: color >> 16, g: (color >> 8) & 255, b: color & 255, cloth, rough: Math.round(rough * 255), metal: Math.round(metal * 255), glow: glow === 0 ? 0 : glow > 0 ? Math.min(127, glow * 32) : 128 + Math.min(127, -glow * 32) });
-  return s;
+  let list = skins.get(color); if (!list) skins.set(color, list = []); for (const [s, a, b, c, d] of list) if (a === cloth && b === rough && c === metal && d === glow) return s;
+  const s = { color, r: color >> 16, g: (color >> 8) & 255, b: color & 255, cloth, rough: Math.round(rough * 255), metal: Math.round(metal * 255), glow: glow === 0 ? 0 : glow > 0 ? Math.min(127, glow * 32) : 128 + Math.min(127, -glow * 32) };
+  list.push([s, cloth, rough, metal, glow]); return s;
 }
 export const FRONT = 1; export const RIGHT = 2; export const LEFT = 4; export const TOP = 8; export const BOTTOM = 16; export const BACK = 32;
+const HEAPED = [[-0.35, 0.45], [0.55, 0.85]];
 
 export class Solid extends Pile {
   constructor() { super('solid'); }
@@ -71,11 +78,11 @@ export class Solid extends Pile {
     }
     if (cap && r1 > 0.004) { this.room(seg, seg * 3); for (let i = 0; i < seg; i++) { const a = (i / seg) * Math.PI * 2; this.put(x + Math.sin(a) * r1, y + h, z + Math.cos(a) * r1, 0, 1, 0, s, shade); } this.close(seg); }
   }
-  // The part of something round that shows when it lies among others. turn: a random number, or they would all lie the same way.
-  dome(x, y, z, r, s, turn = 0, seg = 6) {
-    this.room(seg * 2 + 1, seg * 9); const a = this.n;
-    for (const [v, shade] of [[-0.35, 0.45], [0.55, 0.85]]) { const c = Math.sqrt(1 - v * v); for (let i = 0; i < seg; i++) { const t = ((i + turn) / seg) * TAU; const nx = Math.sin(t) * c; const nz = Math.cos(t) * c; this.put(x + nx * r, y + v * r, z + nz * r, nx, v, nz, s, shade); } }
-    this.put(x, y + r, z, 0, 1, 0, s, 1); for (let i = 0; i < seg; i++) { const j = (i + 1) % seg; for (const k of [i, j, seg + j, i, seg + j, seg + i, seg + i, seg + j, 2 * seg]) this.index[this.m++] = a + k; }
+  // The part of something round that shows when it lies among others. turn: a random number, or they would all lie the same way. rings: its rows of corners, how high and how light.
+  dome(x, y, z, r, s, turn = 0, seg = 6, rings = HEAPED) {
+    const top = seg * rings.length; this.room(top + 1, seg * (rings.length * 6 - 3)); const a = this.n;
+    for (const [v, shade] of rings) { const c = Math.sqrt(1 - v * v); for (let i = 0; i < seg; i++) { const t = ((i + turn) / seg) * TAU; const nx = Math.sin(t) * c; const nz = Math.cos(t) * c; this.put(x + nx * r, y + v * r, z + nz * r, nx, v, nz, s, shade); } }
+    this.put(x, y + r, z, 0, 1, 0, s, 1); for (let i = 0; i < top; i++) { const j = (i + 1) % seg ? i + 1 : i + 1 - seg; for (const k of i < top - seg ? [i, j, j + seg, i, j + seg, i + seg] : [i, j, top]) this.index[this.m++] = a + k; }
   }
   // Bar with a square section between two points.
   bar(a, b, t, s, t2 = t) {
