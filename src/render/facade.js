@@ -2,26 +2,34 @@
 // by following the line of sight a little way into the wall, so a flat patch of wall has depth.
 import * as THREE from 'three';
 import { NOISE, U } from './materials.js';
-import { CLOTH, SPAN } from './fabrics.js';
+import { BOND, CLOTH, GRID, SPAN, TONES } from './fabrics.js';
 import { NEAR, SHOW } from './interiors.js';
 import { SHEET } from './adverts.js';
 import { WIND } from './living.js';
 
+// Every brick once more a tone of its own, on what the picture says. px: how many metres of wall a pixel holds; far away the tones run together, and are not worked out. h: a number that differs per brick.
+const KILN = `${BOND}
+  vec3 fired(int cloth, float seed, float joint, vec2 px) {
+    float near = clamp(1.5 - 18. * max(px.x * .5, px.y), 0., 1.) * (1. - joint); if (near <= 0. || !gBare) return vec3(1.); vec2 f; vec3 id = brick(vRun / SPAN[cloth] * ${GRID}, cloth == ${CLOTH.OLD}, f); float h = h12(id.xy + seed * 3.7); vec3 tint = vec3(${TONES.at(-1)[1].map((v) => v.toFixed(3)).join(', ')});
+    ${TONES.slice(0, -1).map(([, t], k) => `${k ? 'else ' : ''}if (h < ${TONES.slice(0, k + 1).reduce((n, [share]) => n + share, 0).toFixed(3)}) tint = vec3(${t.map((v) => v.toFixed(3)).join(', ')});`).join(' ')}
+    return mix(vec3(1.), tint * (.93 + .14 * fract(h * 91.7)), near);
+  }`;
 // Tables are uniforms, because the compiler takes far longer over constant ones.
-const SHARED = `uniform highp sampler2DArray uCloth; uniform float uNight, uWet, uTime; uniform vec2 SPAN[${SPAN.length / 2}];
-  varying vec3 vW, vAlong; varying vec2 vRun; float gStripe = 0.; ${NOISE}
+const SHARED = (fine) => `uniform highp sampler2DArray uCloth; uniform float uNight, uWet, uTime; uniform vec2 SPAN[${SPAN.length / 2}];
+  varying vec3 vW, vAlong; varying vec2 vRun; float gStripe = 0., gMark = 0.; bool gBare = true; ${NOISE} ${fine ? KILN : ''}
   vec3 upward() { return normalize(cross(vNormal, vAlong)); } // up along the surface. Worked out here: a phone lets only fifteen things through from the corners to the pixels
   // How much of a pixel w wide around x lies between a and b.
   float span(float x, float a, float b, float w) { return clamp((min(x + .5 * w, b) - max(x - .5 * w, a)) / w, 0., 1.); }
   // The same for a whole row of openings, 2h wide and one every P metres, because from the side a pixel can hold several of them. x counts from the middle of one.
   float comb(float x, float P, float h, float w) { vec2 e = (clamp(x, -.5 * P, .5 * P) + vec2(-.5, .5) * w) / P + .5, n = floor(e) * 2. * h + clamp((fract(e) - .5) * P + h, 0., 2. * h); return clamp((n.y - n.x) / w, 0., 1.); }
-  // Colour and relief of a surface.
+  // Colour and relief of a surface. gMark: joints, holes and where rust begins. gBare: false behind a window or a door, where nobody sees the wall.
   vec3 clad(int cloth, vec3 paint, float seed, out vec3 n) {
+    vec2 px = fwidth(vRun);
     if (cloth == ${CLOTH.STRIPES}) { cloth = ${CLOTH.PLAIN}; paint = mix(paint, vec3(.8, .75, .64), clamp((abs(fract(gStripe) - .5) - .25) / max(fwidth(gStripe), 1e-4) + .5, 0., 1.)); }
-    bool painted = cloth == ${CLOTH.PAINTED}; if (painted) cloth = ${CLOTH.OLD}; vec4 t = texture(uCloth, vec3(vRun / SPAN[cloth], float(cloth))); n = vec3((t.gb * 255. - 128.) / 127., 1.); float v = t.r - .5;
+    bool painted = cloth == ${CLOTH.PAINTED}; if (painted) cloth = ${CLOTH.OLD}; vec4 t = texture(uCloth, vec3(vRun / SPAN[cloth], float(cloth))); n = vec3((t.gb * 255. - 128.) / 127., 1.); float v = t.r - .5; gMark = t.a;
     if (cloth == ${CLOTH.TILES}) paint = mix(paint, vec3(.075, .08, .05), t.a * .5);
     if (painted) return max(paint * (1. + v * .5), 0.) * (1. - t.a * .2);
-    if (cloth == ${CLOTH.BRICK} || cloth == ${CLOTH.OLD}) return mix(max(paint * (1. + v * vec3(1.7, 2.1, 2.2)), 0.), mix(mix(vec3(.17, .155, .14), vec3(.42, .38, .32), fract(seed * .137)), paint * 1.3 + .015, .45), t.a * .85);
+    if (cloth == ${CLOTH.BRICK} || cloth == ${CLOTH.OLD}) return mix(max(paint${fine ? ' * fired(cloth, seed, t.a, px)' : ''} * (1. + v * vec3(1.7, 2.1, 2.2)), 0.), mix(mix(vec3(.17, .155, .14), vec3(.42, .38, .32), fract(seed * .137)), paint * 1.3 + .015, .45) * .84, t.a * .85); // joints lie deep, so less light gets there
     return max(paint * (1. + v * 2.), 0.) * (1. - t.a * .22);
   }`;
 
@@ -39,12 +47,12 @@ const PLACE = `vW = position; vec3 along = abs(normal.y) > .999 ? vec3(1., 0., 0
   vRun = vec2(dot(vW, along), dot(vW, up)); vAlong = (viewMatrix * vec4(along, 0.)).xyz;`;
 
 // Everything the standard shader needs to know comes from the g... variables above.
-function hook(s, uniforms, vertexHead, vertexBody, fragmentHead, look) {
+function hook(s, fine, uniforms, vertexHead, vertexBody, fragmentHead, look) {
   Object.assign(s.uniforms, uniforms, { uNight: U.night, uWet: U.wet, uTime: U.time });
   s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${VERTEX}\n${vertexHead}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${PLACE}\n${vertexBody}`);
   s.fragmentShader = s.fragmentShader
     .replace('#include <common>', '#include <common>\nfloat gRough = .9, gMetal = 0., gShade = 1., gSun = 1., gPane = 0., gF0 = .04, gSky = 1., gGloss = 1.; vec3 gN = vec3(0., 0., 1.), gGlow = vec3(0.);')
-    .replace('#include <lights_physical_pars_fragment>', `${THREE.ShaderChunk.lights_physical_pars_fragment.replace('max( material.roughness, 0.045 )', 'material.roughness')}\n${SHARED}\n${fragmentHead}`)
+    .replace('#include <lights_physical_pars_fragment>', `${THREE.ShaderChunk.lights_physical_pars_fragment.replace('max( material.roughness, 0.045 )', 'material.roughness')}\n${SHARED(fine)}\n${fragmentHead}`)
     .replace('#include <color_fragment>', look)
     .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gRough;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = gMetal;')
     .replace('#include <normal_fragment_maps>', 'normal = normalize(vAlong * gN.x + upward() * gN.y + normal * gN.z);')
@@ -112,20 +120,33 @@ const WALL_HEAD = `varying vec2 vCell; varying vec4 vSize, vForm, vBars, vKind, 
     if (hit < 90.) room = STEP[set].rgb * (lamp + day * .42) * (face > 0. ? (.56 - .16 * min(face, 1.)) * (1. + .3 * step(face, .015) - .35 * span(abs(fract((o.x + k.x * hit) / .55) - .5) * .55, 0., .006, exp2(l))) : 1. - .55 * exp(-1.3 * dot(top, top) / (.16 * C.x * C.x))); return room * (1. - A.a) + A.rgb;
   }`;
 
-const WALL_LOOK = `
+// What years of rain leave on a wall, and where: damp that climbs out of the ground, with moss in its joints and salt along its edge; and on steel rust, and paint that the sun has bleached.
+const WEAR = `
+  vec4 G = vec4(.5); if (gBare) { vec2 fine_ = 5.3 / SPAN[${CLOTH.WEATHER}]; G = textureLod(uCloth, vec3(vRun * fine_ + seed * vec2(.21, .47), ${CLOTH.WEATHER}.), log2(max(px.x * fine_.x, px.y * fine_.y) * float(textureSize(uCloth, 0).x))); // the same weather, but finer; looked up once, which is a good deal cheaper than from all sides
+  if (abs(vKind.x - ${CLOTH.STEEL}.) < .5) {
+    float rust = .82 * gMark * smoothstep(.42, .8, .65 * patches + .5 * G.b), pale = smoothstep(.42, .85, patches * .75 + G.r * .35);
+    c = mix(c, vec3(dot(c, vec3(.4, .4, .2))) * 1.25 + .03, .34 * pale); c *= 1. - .2 * smoothstep(.5, .85, G.g) * W.g; c = mix(c, vec3(.125, .052, .024) * (.45 + 1.1 * G.r), rust);
+  } else if (shop < .5) {
+    if (vW.y < 1.7) {
+      float rise = .14 + .85 * W.b * W.b + .3 * (G.r - .4), damp = smoothstep(rise + .08, rise * .4, vW.y + (G.b - .5) * .2), moss = damp * smoothstep(.42, .72, G.r * .6 + W.r * .5) * (.22 + .78 * gMark), salt = abs(vKind.x - ${CLOTH.BRICK}.) < 1.5 ? smoothstep(.3, 0., abs(vW.y - rise - .2)) * smoothstep(.45, .85, G.b) : 0.;
+      c *= 1. - .26 * damp; c = mix(c, vec3(.05, .062, .022), .8 * moss); c = mix(c, vec3(.5, .47, .42), .2 * salt);
+    }
+    c *= 1. - .16 * smoothstep(.5, .85, G.g) * smoothstep(.45, .8, W.g);
+  } }`;
+const WALL_LOOK = (fine) => `
   vec3 E = normalize(vec3(dot(vViewPosition, vAlong), dot(vViewPosition, upward()), dot(vViewPosition, vNormal))); vec2 px = max(fwidth(vRun), vec2(1e-4)); float seed = floor(vKind.z + .5);
   vec4 W = texture(uCloth, vec3(vRun / SPAN[${CLOTH.WEATHER}] + seed * vec2(.37, .61), ${CLOTH.WEATHER}.));
-  vec3 c = clad(int(vKind.x + .5), vWall.rgb, seed, gN); if (abs(vKind.x - ${CLOTH.STEEL}.) < .5) W.rb = mix(W.rb, vec2(.5, .8), .75); if (abs(vKind.x - ${CLOTH.PLASTER}.) < .5 || abs(vKind.x - ${CLOTH.PAINTED}.) < .5) W.rg = mix(vec2(.52, .4), W.rg, .65);
+  vec2 cell_ = vec2(vCell.x, vCell.y - 40. * floor((vCell.y + .5) / 40.)), H = vSize.zw, id = floor(vCell), q = vCell - id, p0 = vec2(q.x - .5, .5 - q.y) * vSize.xy; p0.y -= vForm.x; int flags = int(vForm.w + .5);
+  // Flag 128: one window in the middle of an odd shape instead of a grid.
+  bool window = H.x > 0. && ((flags & 128) == 0 || (id.x == 0. && floor(cell_.y) == 0.)); float top = window ? crown(p0.x) : 0.; gBare = !window || abs(vKind.y - 6.) < .5 || abs(p0.x) > H.x - px.x || p0.y < px.y - H.y || p0.y > top - px.y;
+  vec3 c = clad(int(vKind.x + .5), vWall.rgb, seed, gN); float patches = W.r; if (abs(vKind.x - ${CLOTH.STEEL}.) < .5) W.rb = mix(W.rb, vec2(.5, .8), .75); if (abs(vKind.x - ${CLOTH.PLASTER}.) < .5 || abs(vKind.x - ${CLOTH.PAINTED}.) < .5) W.rg = mix(vec2(.52, .4), W.rg, .65);
   // Weather: patches, streaks, splashes near the ground, and the dark soaked look of wet stone.
-  vec2 cell_ = vec2(vCell.x, vCell.y - 40. * floor((vCell.y + .5) / 40.)); float shop = step(7.5, vKind.y), fromTop = cell_.y * vSize.y, foot = exp(-max(vW.y, 0.) * 1.4), wet = uWet * mix(.35, 1., W.b);
-  c *= (.84 + .32 * W.r) * (1. - foot * (.12 + .4 * W.b)) * (1. - .2 * smoothstep(.55, 1., W.g) * (.4 + .6 * exp(-fromTop * .5)));
+  float shop = step(7.5, vKind.y), fromTop = cell_.y * vSize.y, foot = exp(-max(vW.y, 0.) * 1.4), wet = uWet * mix(.35, 1., W.b);
+  c *= (.84 + .32 * W.r) * (1. - foot * (.12 + .4 * W.b)) * (1. - .2 * smoothstep(.55, 1., W.g) * (.4 + .6 * exp(-fromTop * .5)));${fine ? WEAR : ''}
   c *= 1. - .3 * wet; gRough = mix(.92, .55, wet * .7);
   gShade = (1. - vWall.a * (1. - shop) * exp(-fromTop * 1.3)) * (1. - .35 * foot);
   if (vTrim.a > 0.) gShade *= 1. - vTrim.a * exp(-fract(cell_.y) * vSize.y * 1.5);
-  vec2 H = vSize.zw, id = floor(vCell); int flags = int(vForm.w + .5);
-  // Flag 128: one window in the middle of an odd shape instead of a grid.
-  if (H.x > 0. && ((flags & 128) == 0 || (id.x == 0. && floor(cell_.y) == 0.))) {
-    vec2 q = vCell - id, p0 = vec2(q.x - .5, .5 - q.y) * vSize.xy; p0.y -= vForm.x; float top = crown(p0.x);
+  if (window) {
     // Sill, lintel, joints and stone courses on the face of the wall.
     if ((flags & 16) > 0) { float b = span(p0.y, H.y - vForm.z - .02, H.y - vForm.z + .16, px.y) + span(p0.y, -H.y - .16, -H.y + .02, px.y); c = mix(c, vTrim.rgb * (.8 + .3 * W.r) * (1. - .25 * wet), b); gN.xy *= 1. - b; }
     if ((flags & 64) > 0) { float j = max(span(abs(q.x - .5) * vSize.x, vSize.x * .5 - .012, 99., px.x), span(abs(q.y - .5) * vSize.y, vSize.y * .5 - .012, 99., px.y)); c *= 1. - .6 * j; }
@@ -137,7 +158,10 @@ const WALL_LOOK = `
     }
     if ((flags & 32) > 0) {
       float s = wide * span(p0.y, -H.y - .09, -H.y, px.y), under = wide * step(p0.y, -H.y - .09) * exp((p0.y + H.y + .09) * 9.);
-      c = mix(c, vTrim.rgb * (1. - .25 * wet), s); gN.xy *= 1. - s; gShade *= 1. - .45 * under; gSun *= 1. - .7 * wide * span(p0.y, -H.y - .17, -H.y - .09, px.y); c *= 1. - .22 * wide * W.g * step(p0.y, -H.y) * exp((p0.y + H.y) * 1.6);
+      c = mix(c, vTrim.rgb * (1. - .25 * wet), s); gN.xy *= 1. - s; gShade *= 1. - .45 * under; gSun *= 1. - .7 * wide * span(p0.y, -H.y - .17, -H.y - .09, px.y); ${fine
+    // Water runs off a sill at both ends most of all, and draws long thin streaks.
+    ? 'float drop = -p0.y - H.y - .09; if (drop > 0. && gBare) c *= 1. - (.34 * exp(-abs(abs(p0.x) - H.x - .07) * 20.) * smoothstep(.2, .6, G.g) + .3 * wide * smoothstep(.45, .8, G.g)) * exp(-drop * mix(2.6, 1., h12(id + seed)));'
+    : 'c *= 1. - .22 * wide * W.g * step(p0.y, -H.y) * exp((p0.y + H.y) * 1.6);'}
     }
     vec2 P = (flags & 128) > 0 ? vec2(99.) : vSize.xy; float hole = comb(p0.x, P.x, H.x, px.x) * comb(p0.y - (top - H.y) * .5, P.y, (top + H.y) * .5, px.y);
     if (hole > 0.) {
@@ -273,12 +297,13 @@ const IRON_LOOK = `
   }
   if (line < .04) discard; diffuseColor = vec4(c * (1. - .2 * uWet), line); gRough = kind == 9 ? .88 : vSkin.y / 255.; gMetal = kind > 5 ? 0. : vSkin.z / 255.;`;
 
-export function materials({ cloth, rooms, shops, paint }) {
+// fine: with the wear of single bricks, sills and bolts.
+export function materials({ cloth, rooms, shops, paint, fine = true }) {
   const uniforms = { uCloth: { value: cloth }, uRooms: { value: rooms }, uGoods: { value: shops }, uPaint: { value: paint }, ...Object.fromEntries(Object.entries({ SPAN, ...SHOW }).map(([k, value]) => [k, { value }])) };
-  const make = (o, ...parts) => { const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 1, shadowSide: THREE.DoubleSide, ...o }); m.onBeforeCompile = (s) => hook(s, uniforms, ...parts); m.customProgramCacheKey = () => parts[3]; return m; };
+  const make = (o, ...parts) => { const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 1, shadowSide: THREE.DoubleSide, ...o }); m.onBeforeCompile = (s) => hook(s, fine, uniforms, ...parts); m.customProgramCacheKey = () => `${fine} ${parts[3]}`; return m; };
   const SKIN = 'varying vec4 vTint, vSkin;'; const sheet = [`attribute vec2 run; attribute vec4 tint, skin; varying vec2 vPlace; ${SKIN}`, 'vTint = vec4(linear(tint.rgb), tint.a); vSkin = skin; vPlace = run;'];
   return {
-    wall: make({}, WALL_VERTEX, WALL_BODY, WALL_HEAD, WALL_LOOK),
+    wall: make({}, WALL_VERTEX, WALL_BODY, WALL_HEAD, WALL_LOOK(fine)),
     solid: make({}, `attribute vec4 tint, skin; varying float vLevel; ${SKIN}`, 'vTint = vec4(linear(tint.rgb), tint.a); vSkin = skin; vLevel = normal.y;', `varying float vLevel; ${SKIN}`, SOLID_LOOK),
     // Drawn first, without colour: what a wall hides need not be worked out at all.
     depth: new THREE.ShaderMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, vertexShader: 'void main() { vec4 p = modelViewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * p; }', fragmentShader: 'void main() { gl_FragColor = vec4(0.); }' }),

@@ -48,7 +48,7 @@ class Town {
 // What is painted once: bricks and tiles, the rooms behind the windows and adverts. Returns the function that does it; see painter.js.
 export function pictures(renderer, q) {
   const size = rich(q) ? 1024 : 512; const cloth = fabrics(renderer, size); const rooms = interiors(renderer, size / 2);
-  return () => ({ cloth: cloth(), ...rooms(), paint: adverts(size) });
+  return () => ({ cloth: cloth(), ...rooms(), paint: adverts(size), fine: q.detail > 0.5 });
 }
 
 // art: what the function above gives.

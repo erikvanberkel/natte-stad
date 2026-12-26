@@ -13,8 +13,8 @@ const WAYS = 8; // sprays are sorted front to back for this many directions of v
 const STRIDE = 20;
 // Metres, for a plant of its normal size: within HUG cards follow the outline of the picture, within FULL a tree has all its leaves, within TWIGS all its twigs.
 const HUG = [15, 40]; const FULL = 26; const TWIGS = 17; // low plants, trees
-// Pieces of wood and the sides they have, thickest first: a level for every distance, and one for the shadows.
-const WOOD = [[[5, 24], [9, 12], [84, 6], [500, 3]], [[5, 14], [9, 9], [60, 5], [160, 3]], [[12, 8], [80, 3]], [[9, 5], [13, 3]]]; const WOOD_SHADE = [[10, 5], [16, 3]]; const pieces = (level) => level.reduce((n, [count]) => n + count, 0);
+// Pieces of wood and the sides they have, thickest first: a level for every distance, and one for the shadows. The first number covers a whole trunk: where the sides change, their edges do not meet.
+export const WOOD = [[[13, 24], [40, 12], [45, 6], [500, 3]], [[13, 14], [12, 9], [49, 5], [160, 3]], [[12, 8], [80, 3]], [[9, 5], [13, 3]]]; const WOOD_SHADE = [[10, 5], [16, 3]]; const pieces = (level) => level.reduce((n, [count]) => n + count, 0);
 const rgb = (hex) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; };
 const vec = (list) => list.map((v) => new THREE.Vector4(...v));
 
