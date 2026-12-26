@@ -88,12 +88,12 @@ export class VehicleView {
     if (this.camera) { this.camera.updateMatrixWorld(); VIEW.setFromProjectionMatrix(M.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse)); }
     for (const f of this.fleets.values()) f.list.length = 0; this.ground.length = 0; const flash = Math.floor(time * 7) % 2 ? 1 : 2; const night = U.night.value;
     for (const v of game.vehicles) {
-      let o = this.map.get(v); if (!o) { this.map.set(v, o = { ...state((v.id * 0.381966) % 1), body: new THREE.Matrix4(), lift: 0, lean: null, color: null, worn: 0, row: 0, broken: 0, moved: null, tilt: [(v.id * 0.618) % 1 - 0.5, (v.id * 0.283) % 1 - 0.5] }); o.lamp[3] = v.spec.bike ? 0 : v.spec.w / 2 - 0.1; const { hinge } = this.fleets.get(v.type); if (hinge) o.door.set(hinge, 2); }
+      let o = this.map.get(v); if (!o) { this.map.set(v, o = { ...state((v.id * 0.381966) % 1), body: new THREE.Matrix4(), lift: 0, lean: null, color: null, worn: 0, row: 0, broken: 0, moved: null, tilt: [(v.id * 0.618) % 1 - 0.5, (v.id * 0.283) % 1 - 0.5] }); const { hinge } = this.fleets.get(v.type); if (hinge) o.door.set(hinge, 2); }
       const { bike } = v.spec; const gone = v.wreck; const worn = v.dents.length + (gone ? 99 : 0);
       if (o.color !== v.color) { o.color = v.color; coat(v.color, o.paint); o.metal = metallic(C) ? 2 : 0; o.worn = -1; }
       if (o.worn !== worn) { o.worn = worn; const hits = v.dents; const hurt = gone || hits.length > 0; if (hurt && !o.row) o.row = dentRow(); o.more[2] = hurt ? o.row : 0; this.bend(v, o, hits, hurt && o.row ? crumple(o.row, v, hits) : null); }
       const kerb = v.grounded && !v.held && !v.sunk ? game.city.footHeight(v.x, v.z) - game.city.groundHeight(v.x, v.z) : 0; o.lift += (kerb - o.lift) * Math.min(1, 16 * dt);
-      const shake = v.driver && !bike ? Math.sin(time * 40 + v.id) * 0.003 : 0; const lean = v.driver || !v.asleep ? v.lean : 0.16; o.lean = o.lean === null || v.driver ? lean : o.lean + (lean - o.lean) * Math.min(1, 8 * dt); // on its stand, not in one go
+      const shake = v.driver && !bike ? Math.sin(time * 40 + v.id) * (0.003 + 0.0005 * v.spin) : 0; const lean = v.driver || !v.asleep ? v.lean : 0.16; o.lean = o.lean === null || v.driver ? lean : o.lean + (lean - o.lean) * Math.min(1, 8 * dt); // on its stand, not in one go
       // Wheels stand on the ground; the body leans, dives and bounces above them.
       P.set(v.x, v.y + o.lift + shake, v.z); o.matrix.compose(P, Q.setFromEuler(E.set(v.pitch, v.yaw, bike ? o.lean : 0)), ONE); if (bike) o.body.copy(o.matrix);
       else { // a burnt-out one has no tyres left and stands askew
@@ -101,7 +101,7 @@ export class VehicleView {
       }
       const lit = v.driver && v.alive && !v.wreck; const brake = v.driver && (v.brake > 0.05 || v.hand) && !v.wreck; o.paint[3] = o.metal + (v.own ? 1 : 0) - (v.siren ? 4 : 0);
       o.lamp[0] = lit ? 0.25 + 0.75 * night : 0; o.lamp[1] = (lit ? 0.15 + 0.5 * night : 0) + (brake ? 1 : 0); o.lamp[2] = (v.siren && !v.wreck ? flash : lit && (time * 1.4 + o.more[0]) % 1 < 0.55 ? signals(v) : 0) + (lit && v.vf < -0.4 ? 4 : 0) + o.broken * 8; o.own = v === game.player.vehicle;
-      o.door[0] = angle(v.openL); o.door[1] = angle(v.openR); o.move[3] = v.steerAngle; o.more[1] = v.wreck ? 2 : v.own ? 0.3 : 0.25 + 0.6 * ((v.id * 0.7548) % 1); o.more[3] = v.wheelSpin;
+      o.door[0] = angle(v.openL); o.door[1] = angle(v.openR); o.move[3] = v.steerAngle; o.more[1] = v.wreck ? 2 : v.own ? 0.3 : 0.25 + 0.6 * ((v.id * 0.7548) % 1); o.more[3] = v.wheelSpin; o.lamp[3] = v.rearSpin;
       this.show(v.type, o, Math.hypot(v.x - eye.x, v.y - eye.y, v.z - eye.z), [bike ? 0.4 : v.spec.w, v.spec.l, v.held || (!v.grounded && v.y > 0.5) ? 0 : bike ? 0.45 : 0.9, v.spec.h]);
     }
     game.trams.forEach((t, n) => this.tram(t, this.trams[n] ??= t.cars.map((_, k) => [state((n * 0.37 + k * 0.29 + 0.1) % 1, 0.25), state(), k]), eye, night));

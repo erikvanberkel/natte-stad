@@ -525,11 +525,12 @@ export class Game {
         if (!h) continue;
         const on = o === p && p.y > v.y + (v.spec.h ?? 3) - 0.6; const out = on ? Math.min(h.depth, 0.1) : h.depth; o.x += h.nx * out; o.z += h.nz * out; if (on) { const n = Math.min(0, p.vx * h.nx + p.vz * h.nz); p.vx -= n * h.nx; p.vz -= n * h.nz; p.vy = Math.max(0, p.vy); } // whoever lands on it slides off
         // Only the vehicle's own speed counts: walking into a parked car is not an accident.
-        const hit = v.vx * h.nx + v.vz * h.nz;
+        const w = v.spin ? v.w : 0; const vx = v.vx + w * (o.z - v.z); const vz = v.vz - w * (o.x - v.x); // the tail of a car that turns on the spot is faster than its middle
+        const hit = vx * h.nx + vz * h.nz;
         if (hit < 3.2 || o.down > 0) continue;
         const heavy = v.spec.bike ? 0.5 : 1;
         o.hp -= hit * 4 * heavy;
-        knock(o, v.vx * 0.75 + h.nx * 3, v.vz * 0.75 + h.nz * 3, 2 + hit * 0.22, o === p ? 1.3 : 3 + hit * 0.3, this);
+        knock(o, vx * 0.75 + h.nx * 3, vz * 0.75 + h.nz * 3, 2 + hit * 0.22, o === p ? 1.3 : 3 + hit * 0.3, this);
         this.fx.burst('stars', o.x, o.y + 1.4, o.z, 1);
         if (o === p) { p.hp += hit * 4 * heavy; p.hurt(hit * 2.4 * heavy, this); } else {
           say(o, 'hit', this, 0.4);

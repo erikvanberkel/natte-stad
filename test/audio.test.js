@@ -444,6 +444,11 @@ test('an engine is heard through the car around it, and never turns perfectly ev
   const way = drift.buffer.getChannelData(0); assert.ok(peak(way) <= 1 && peak(way) > 0.8 && seam(way) < 2); assert.ok([...drift.out].some((g) => g.out.has(revs.offset)), 'it drifts without the revs'); assert.ok(sway.v / speed.v > 0.002 && sway.v / speed.v < 0.015, `${((sway.v / speed.v) * 100).toFixed(1)}% up and down`);
 });
 
+test('burning rubber screeches as long as it lasts', () => {
+  const c = city((g) => { stand(g, 28); const v = park(g, 'sedan', 28); g.board(v); alone(g); }); c.run(1, {}); const level = () => c.heard('skid').reduce((s, q) => Math.max(s, c.ctx.level(q)), 0); assert.ok(level() < 0.01, 'a parked car screeches');
+  c.run(1.5, { my: 1, hand: true }); const loud = level(); assert.ok(loud > 0.2, `only ${loud.toFixed(2)}`); assert.ok(c.game.player.vehicle.speed < 0.2); c.run(0.8, { hand: true }); assert.ok(level() < loud * 0.05, 'it goes on');
+});
+
 test('switching cars switches engines', () => {
   const c = city((g) => { inCar('sport', 0)(g); alone(g); }); c.run(2, { my: 1 });
   const g = c.game; g.leave(); const v = g.addVehicle('truck', g.player.x, g.player.z, 0); v.keep = true; g.board(v); alone(g); c.run(2, { my: 1 });

@@ -16,7 +16,7 @@ export const K = { PLAIN: 0, PAINT: 1, LIVERY: 2, PLATE: 3, DECAL: 4, TYRE: 5, R
 export const DOOR = 32; // added to the kind of whatever is part of a front door
 const [NX, NY, NZ] = GRID;
 
-// iPaint: colour, style (1 stripes, 2 metallic, 3 both; 4 less while its siren is on). iLamp: headlights, tail lights (over 1 when braking), half the track (last), and in bits: 1, 2 what flashes left and right (blue lamps while
+// iPaint: colour, style (1 stripes, 2 metallic, 3 both; 4 less while its siren is on). iLamp: headlights, tail lights (over 1 when braking), how much further than the others the rear wheels have turned (last), and in bits: 1, 2 what flashes left and right (blue lamps while
 // its siren is on, or else indicators), 4 reversing, 8 to 64 broken lamps (front left, front right, rear left, rear right), 128 to 1024 broken windows (front, rear, left, right).
 // iMove: heave, dive, roll, steering angle. iMore: seed, dirt (2: burnt out), row of dents or 0, wheel spin. iDoor: how far the left and the right front door are open, in radians, and x and z of the hinge on the left. Bellows: iLamp stretch and bend over a crest, iMove.w bend in a curve.
 // Every number that a vertex hands on to the pixels costs more than working something out, so there are as few as possible.
@@ -46,7 +46,7 @@ const TURN = /* glsl */`
   if (kind == ${K.LIVERY}.) tint = aTint.rgb; if (blinks(int(kind), position)) tint = vec3(1., .25, .01);
   if (kind > 4.5 && kind < 9.5) {
     // uv: z of the axis to steer round, height of the axle, negative when it does not steer. Bicycle wheels stand aTint.a / 2 metres in front of that axis.
-    vec3 c = vec3(sign(position.x) * iLamp.w, abs(uv.y), uv.x); float s = iMore.w, low = iMore.y > 1.5 ? iMove.x : 0.; // burnt tyres are flat, and the body has come down with them
+    vec3 c = vec3(sign(position.x) * (iSize.x > 1. ? iSize.x * .5 - .1 : 0.), abs(uv.y), uv.x); float s = iMore.w + (uv.y < 0. ? iLamp.w : 0.), low = iMore.y > 1.5 ? iMove.x : 0.; // burnt tyres are flat, and the body has come down with them
     if (kind < 6.5) {
       c.z += aTint.a * .5; vec3 q = position - c; q.yz *= min(1., (c.y + low) / length(q.yz)); vAt.xyz = q; s *= .33 / c.y; q.yz = rot(q.yz, s); objectNormal.yz = rot(objectNormal.yz, s); gP = c + q; vAt.w = q.y / c.y;
     } else if (kind == ${K.CRANK}.) { gP.yz = c.yz + rot(position.yz - c.yz, s * ${GEAR}); objectNormal.yz = rot(objectNormal.yz, s * ${GEAR}); }

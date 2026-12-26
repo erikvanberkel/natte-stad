@@ -13,9 +13,10 @@ import { VehicleView, heliMesh } from './vehicles.js';
 import { PeopleView } from './people.js';
 import { craneRig } from './landmarks.js';
 import { PropsView } from './props.js';
-import { Rain, Particles, Lights, Skids } from './effects.js';
+import { Rain, Particles, Lights, Skids, tyreAt } from './effects.js';
 import { Markers } from './markers.js';
 import { StaticWorld, circleVs } from '../sim/collide.js';
+import { SPIN } from '../sim/vehicle.js';
 import { clamp, damp, lerp, smooth, wrapAngle } from '../core/util.js';
 import { S, WATER_Y } from '../world/layout.js';
 import { Chase, fovFor } from './chase.js';
@@ -225,7 +226,14 @@ export class View {
       if (Math.abs(v.x - c.x) > 120 || Math.abs(v.z - c.z) > 120) continue;
       const bx = v.x - v.sin * v.spec.l * 0.42; const bz = v.z - v.cos * v.spec.l * 0.42;
       if (U.wet.value > 0.6 && v.speed > 9 && v.grounded && !v.spec.bike && Math.random() < 0.55) for (const s of [-1, 1]) P.add(bx + v.cos * s * v.hx * 0.8, v.y + 0.25, bz - v.sin * s * v.hx * 0.8, v.vx * 0.35 + R(), 0.8 + v.speed * 0.035, v.vz * 0.35 + R(), 0.5, 0.3, 1.3 + v.speed * 0.03, [0.5, 0.57, 0.6], 0.1, 3);
-      if (v.slip > 2 && !v.spec.bike && v.grounded) P.add(bx + R(), v.y + 0.2, bz + R(), R(), 0.7, R(), 0.9, 0.5, 2.2, [0.5, 0.52, 0.54], 0.16, -0.3);
+      if (v.spin > 1) { // burning rubber: thick smoke, from one rear tyre and then the other, or mud where there is nothing to burn it on
+        const k = v.spin / SPIN; const mud = v.surf === S.GRASS || v.surf === S.YARD;
+        for (this.fume = (this.fume ?? 0) + (mud ? 3 : 0.4) * k; this.fume >= 1; this.fume--) {
+          const [x, z] = tyreAt(v, this.left = -(this.left ?? 1)); const back = -1 - Math.random() * 6 * k; const y = v.y + 0.15;
+          if (mud) P.add(x, y, z, v.sin * back + R() * 2, 1.5 + Math.random() * 3.5 * k, v.cos * back + R() * 2, 0.7, 0.16 + Math.random() * 0.2, 0.12, [0.16, 0.11, 0.06], 1, 11);
+          else P.add(x + R() * 0.3, y + 0.15, z + R() * 0.3, v.sin * back * 0.3 + R(), 1.2 + Math.random() * 0.5, v.cos * back * 0.3 + R(), 1.2 + Math.random() * 0.6, 0.45, 2.2 + Math.random(), [0.6, 0.61, 0.63], (0.3 + 0.2 * k) * (1 - 0.55 * this.rainNow), -0.35, 0.9);
+        }
+      } else if (v.slip > 2 && !v.spec.bike && v.grounded) P.add(bx + R(), v.y + 0.2, bz + R(), R(), 0.7, R(), 0.9, 0.5, 2.2, [0.5, 0.52, 0.54], 0.16, -0.3);
       const hurt = v.hp / v.spec.hp; if (!v.sunk && !v.spec.bike && (hurt < 0.4 || v.wreck) && Math.random() < (v.wreck ? 0.35 : 0.5 - hurt)) { const f = v.spec.l * 0.36; const x = v.x + v.sin * f; const z = v.z + v.cos * f; const k = v.wreck || hurt < 0.18 ? 0.05 : 0.3; P.add(x, v.y + 1, z, v.vx * 0.5 + R(), 1.6, v.vz * 0.5 + R(), 1.5, 0.4, 2.3, [k, k, k], 0.35, -1); if (hurt < 0.18 && !v.wreck) for (let q = 0; q < 2; q++) P.add(x + R(), v.y + 0.9, z + R(), v.vx * 0.8, 2, v.vz * 0.8, 0.4, 0.6, 0.15, [6, 2, 0.4], 0.7, -2, 1, true); }
       if (v.sunk && v.sunk < 5 && Math.random() < 0.4) P.add(v.x + R() * 3, WATER_Y, v.z + R() * 3, 0, 0.8, 0, 0.7, 0.15, 0.5, [0.6, 0.7, 0.72], 0.4, 1);
       if (v.jet) { const n = 5; for (let k = 0; k < n; k++) { const t = 0.42 + Math.random() * 0.06; const [f, h] = v.spec.jet; P.add(v.x + v.sin * f, v.y + h, v.z + v.cos * f, (v.jet.x - v.x - v.sin * f) / t * 0.9 + R() * 2, (v.jet.y - v.y - h) / t + 5 * t + R(), (v.jet.z - v.z - v.cos * f) / t * 0.9 + R() * 2, t, 0.2, 0.7, [0.62, 0.74, 0.8], 0.55, 10, 0.1); } }
@@ -245,7 +253,7 @@ export class View {
     for (const m of this.city.near) { const { ball, near = Infinity, far = -Infinity } = m.userData; const d = (Math.hypot(ball.center.x - c.position.x, ball.center.z - c.position.z) - ball.radius) / this.q.detail; m.visible = d < near && d >= far; }
     this.props.update(g, dt, g.fx);
     for (this.due = Math.min(2, (this.due ?? 0) + dt * 60); this.due >= 1; this.due--) this.emit(); // as much on a fast screen as on a slow one
-    this.particles.update(dt, this.pxH); this.markers.update(g, T, c.position, this.night); this.lights.update(g, this.props, this.night, c.position, T, dt, this.pxH, this.particles.flashes, this.vehicles); this.skids.update(g); this.rain.update(c, dt, this.rainNow, this.pxH);
+    this.particles.update(dt, this.pxH); this.markers.update(g, T, c.position, this.night); this.lights.update(g, this.props, this.night, c.position, T, dt, this.pxH, this.particles.flashes, this.vehicles); this.skids.update(g, dt); this.rain.update(c, dt, this.rainNow, this.pxH);
     const v = p.vehicle; this.head.intensity = v?.alive ? (v.spec.bike ? 25 : 65 * [-1, 1].filter((k) => this.vehicles.lamp(v, 'front', k)).length) * Math.max(0, this.night - 0.15) : 0; if (v) { this.head.position.set(v.x + v.sin * v.spec.l * 0.4, v.y + 0.9, v.z + v.cos * v.spec.l * 0.4); this.head.target.position.set(v.x + v.sin * 20, v.y - 0.3, v.z + v.cos * 20); }
     const h = g.police.heli; this.heli.visible = !!h; if (h) { this.heli.position.set(h.x, h.y, h.z); this.heli.rotation.set(0.12, h.yaw, 0, 'YXZ'); this.heli.userData.rotor.rotation.y = T * 34; }
     this.cable.update(g.crane, p.state === 'crane' && !g.cutscene ? this.cam.position : null);

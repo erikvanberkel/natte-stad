@@ -178,29 +178,40 @@ export class Lights {
   }
 }
 
-const SK = 900;
+// Where a rear tyre meets the road: x and z, on the left (1) or the right (-1).
+export const tyreAt = (v, side) => [v.x - v.sin * v.spec.l * 0.3 + v.cos * side * v.hx * 0.82, v.z - v.cos * v.spec.l * 0.3 - v.sin * side * v.hx * 0.82];
+
+// Rubber on the road: the marks of sliding and spinning tyres. The oldest make way for new ones.
+const SK = 6000;
 export class Skids {
   constructor(scene) {
-    const g = new THREE.BufferGeometry(); this.p = new Float32Array(SK * 18); this.a = new Float32Array(SK * 6); g.setAttribute('position', new THREE.BufferAttribute(this.p, 3)); g.setAttribute('al', new THREE.BufferAttribute(this.a, 1));
+    const g = new THREE.BufferGeometry(); this.p = new Float32Array(SK * 18); this.a = new Float32Array(SK * 6); g.setAttribute('position', new THREE.BufferAttribute(this.p, 3)); g.setAttribute('al', new THREE.BufferAttribute(this.a, 1)); g.setDrawRange(0, 0);
     this.o = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, vertexShader: 'attribute float al; varying float a; void main(){ a = al; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'varying float a; void main(){ gl_FragColor = vec4(.01, .01, .012, a); }' }));
-    this.o.layers.set(1); this.o.frustumCulled = false; scene.add(this.o); this.i = 0; this.last = new WeakMap();
+    this.o.layers.set(1); this.o.frustumCulled = false; scene.add(this.o); this.i = 0; this.n = 0; this.last = new WeakMap(); // of every car: where its tyres were, and the pieces that end there
   }
-  update(game) {
-    let dirty = false;
+  // Only what changed goes to the graphics card.
+  send(name, i, n) { const b = this.o.geometry.attributes[name]; b.addUpdateRange(i * n, n); b.needsUpdate = true; }
+  shade(i, dark) { this.a.fill(dark, i * 6, i * 6 + 6); this.send('al', i, 6); }
+  // A piece from a to b, 20 cm wide. Returns its number.
+  piece(a, b, dark) {
+    const dx = b[0] - a[0]; const dz = b[2] - a[2]; const l = Math.hypot(dx, dz) || 1; const nx = (-dz / l) * 0.1; const nz = (dx / l) * 0.1; const { i } = this;
+    const q = [[a[0] - nx, a[1], a[2] - nz], [a[0] + nx, a[1], a[2] + nz], [b[0] + nx, b[1], b[2] + nz], [b[0] - nx, b[1], b[2] - nz]];
+    [0, 1, 2, 0, 2, 3].forEach((c, j) => this.p.set(q[c], i * 18 + j * 3)); this.send('position', i, 18); this.shade(i, dark);
+    this.i = (i + 1) % SK; if (this.n < SK) this.o.geometry.setDrawRange(0, ++this.n * 6); return i;
+  }
+  update(game, dt) {
     for (const v of game.vehicles) {
-      const on = v.slip > 1.4 && v.grounded && !v.spec.bike && !v.sunk && v.speed > 3;
+      const burns = v.spin > 1; const on = v.grounded && !v.spec.bike && !v.sunk && (burns ? v.surf !== S.GRASS && v.surf !== S.YARD : v.slip > 1.4 && v.speed > 3); // spinning wheels dig into loose ground instead
       if (!on) { this.last.delete(v); continue; }
-      const y = v.y + game.city.footHeight(v.x, v.z) - game.city.groundHeight(v.x, v.z) + 0.025;
-      const now = [-1, 1].map((s) => [v.x - v.sin * v.spec.l * 0.3 + v.cos * s * v.hx * 0.82, y, v.z - v.cos * v.spec.l * 0.3 - v.sin * s * v.hx * 0.82]);
-      const was = this.last.get(v);
-      if (was && Math.hypot(now[0][0] - was[0][0], now[0][2] - was[0][2]) < 0.25) continue;
-      if (was) for (let k = 0; k < 2; k++) {
-        const a = was[k]; const b = now[k]; const dx = b[0] - a[0]; const dz = b[2] - a[2]; const l = Math.hypot(dx, dz) || 1; if (l > 4) continue; const nx = (-dz / l) * 0.1; const nz = (dx / l) * 0.1;
-        const q = [[a[0] - nx, a[1], a[2] - nz], [a[0] + nx, a[1], a[2] + nz], [b[0] + nx, b[1], b[2] + nz], [b[0] - nx, b[1], b[2] - nz]];
-        [0, 1, 2, 0, 2, 3].forEach((i, j) => this.p.set(q[i], this.i * 18 + j * 3)); this.a.fill(Math.min(0.5, v.slip * 0.09), this.i * 6, this.i * 6 + 6); this.i = (this.i + 1) % SK; dirty = true;
+      const up = v.y - game.city.groundHeight(v.x, v.z) + 0.025; const at = [-1, 1].map((s) => { const [x, z] = tyreAt(v, s); return [x, up + game.city.footHeight(x, z), z]; });
+      const was = this.last.get(v); const far = was ? Math.hypot(at[0][0] - was.at[0][0], at[0][2] - was.at[0][2]) : 0;
+      if (was && far < 0.25) { // the longer they spin in one place, the blacker it gets
+        if (burns && was.pieces) { was.dark = Math.min(0.85, was.dark + dt * 0.03 * v.spin); for (const i of was.pieces) this.shade(i, was.dark); }
+        continue;
       }
-      this.last.set(v, now);
+      let pieces = null; let dark = Math.min(0.5, v.slip * 0.09);
+      if (was) { if (far < 4) pieces = at.map((b, k) => this.piece(was.at[k], b, dark)); } else if (burns) { dark = 0.05; pieces = at.map(([x, y, z]) => this.piece([x - v.sin * 0.13, y, z - v.cos * 0.13], [x + v.sin * 0.13, y, z + v.cos * 0.13], dark)); }
+      this.last.set(v, { at, pieces, dark });
     }
-    if (dirty) { this.o.geometry.attributes.position.needsUpdate = true; this.o.geometry.attributes.al.needsUpdate = true; }
   }
 }

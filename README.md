@@ -23,6 +23,7 @@ Progress is saved in the browser after each chapter and each umbrella you find.
 - **Being chased?** Break line of sight. Nobody notices a cyclist, and an open umbrella makes you hard to spot.
 - **Fence or hedge in the way?** Run at it and jump.
 - **Want to slide?** Steer, pull the handbrake, then hold the car sideways with the throttle. Rear-wheel drive does it best: the Baron 300, the Zoef R, the vans.
+- **Want to burn rubber?** Stand still and hold the handbrake and W together. Steer, and the car spins round on the spot. Only rear-wheel drive can do it: the Baron 300, the taxi, the limousine, the Zoef R, vans and trucks. Sjaan's own car cannot.
 - **Want to fly?** Take a run at one of the five ramps. Two of them are on the quays.
 - **Story:** six chapters, ending at the controls of Crane 12.
 - **On the side:** 20 lost umbrellas, and snack deliveries for Rinus after chapter 2.

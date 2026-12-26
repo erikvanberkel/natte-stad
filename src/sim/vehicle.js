@@ -1,8 +1,10 @@
 // Arcade vehicle dynamics on a two-axle slip model, plus rigid collisions.
 import { clamp, damp, lerp, smooth } from '../core/util.js';
 import { boxVsBox, boxVsPoly, boxVsPost } from './collide.js';
-import { IDLE, stepEngine } from './engine.js';
+import { IDLE, SPIN, stepEngine } from './engine.js';
 import { S, WATER_Y } from '../world/layout.js';
+
+export { SPIN };
 
 const G = 9.8;
 // What the ground does to tyres: [grip, rolling drag in m/s2]. Anything else is road.
@@ -49,6 +51,7 @@ export class Vehicle {
     this.inertia = (s.mass * (s.w * s.w + s.l * s.l)) / 12 * 1.25;
     this.throttle = 0; this.brake = 0; this.steer = 0; this.hand = false;
     this.steerAngle = 0; this.wheelSpin = 0;
+    this.spin = 0; this.rearSpin = 0; // burning rubber: how fast the rear tyres slip over the road, and how much further than the others they have turned
     this.pitch = 0; this.lean = 0; // of the ground, and of a bicycle
     this.roll = 0; this.dive = 0; this.heave = 0; this.rollV = 0; this.diveV = 0; this.heaveV = 0; // of the body on its springs
     this.surf = S.ROAD; this.kerbs = [false, false]; this.bump = 0; this.scrape = 0;
@@ -93,7 +96,7 @@ export function stepVehicle(v, dt, city) {
     v.speed = Math.hypot(v.vx, v.vz);
     v.y -= (v.sunk < 2.5 ? 0.35 : 0.9) * dt;
     v.pitch = lerp(v.pitch, 0.35, dt);
-    v.throttle = 0;
+    v.throttle = 0; v.spin = v.slip = 0;
     return;
   }
   v.sin = Math.sin(v.yaw); v.cos = Math.cos(v.yaw);
@@ -114,12 +117,22 @@ export function stepVehicle(v, dt, city) {
     const mu = s.grip * grip * G;
     // Engine: strong low down, fading towards top speed.
     let push = 0;
+    // Handbrake and accelerator together, nearly standing still: the rear wheels spin and the car is held where it is (1: entirely).
+    // What counts is the speed of the front axle, because that is what the car then swings round.
+    const a = s.l * 0.3; // from the middle to either axle
+    const held = s.drive === 'r' && v.hand && th > 0 ? smooth(0.1, 0.4, th) * smooth(6.5, 4, Math.hypot(vf, vr - v.w * a)) : 0;
+    const slips = held * SPIN * (0.5 + 0.5 * th);
+    v.spin = damp(v.spin, slips, slips > v.spin ? 5 : th > 0 && !v.hand ? 2.5 : 12, dt); // pulling away they find their grip bit by bit
+    if (!held && v.spin < 0.05) v.spin = 0;
     if (th > 0) push = torque * th * s.acc * Math.max(0, 1 - (Math.max(vf, 0) / s.top) ** 1.7);
+    // At speed, with the wheel turned, the handbrake swings the car round. Straight on it holds the driven wheels, and is stronger than the engine.
+    const swings = Math.abs(v.steer) * clamp((speed - 3) / 3, 0, 1);
+    push *= s.drive === 'r' && v.hand ? swings * (1 - held) : 1;
     if (th < 0) push = th * s.acc * 0.7 * Math.max(0, 1 - (Math.max(-vf, 0) / (s.top * 0.28)) ** 2);
     const was = vf;
     vf += push * dt;
     // On its own the handbrake brakes. At speed, with the wheel turned, it swings the car round instead and the speed is kept.
-    const drags = v.hand ? mu * lerp(0.42, 0.06, Math.abs(v.steer) * clamp((speed - 3) / 3, 0, 1)) : 0;
+    const drags = v.hand ? mu * lerp(lerp(0.42, 0.06, swings), 1, held) : 0;
     const drag = 0.25 + soil + 0.0016 * vf * vf + br * mu * 0.95 + drags + (powered ? 0 : v.wreck ? 6 : 1.6) + (th === 0 && !br ? 1.1 : 0);
     vf = Math.abs(vf) <= drag * dt ? 0 : vf - Math.sign(vf) * drag * dt;
     v.ax = damp(v.ax, (vf - was) / dt, 10, dt);
@@ -136,10 +149,9 @@ export function stepVehicle(v, dt, city) {
     // The handbrake breaks the tail loose. Power on the rear wheels keeps it out, lifting off brings it back.
     if (v.hand && speed > 4) v.loose = 1;
     else if (rear && th > 0.5 && speed > 4 && (sliding > 0.2 || (useR > 0.5 && Math.abs(v.steer) > 0.5))) v.loose = damp(v.loose, rear * 0.75, 3, dt);
-    else v.loose = Math.max(0, v.loose - 2.2 * dt);
+    else v.loose = Math.max(held, v.loose - 2.2 * dt);
 
-    const wb = s.l * 0.6;
-    const a = wb / 2;
+    const wb = a * 2;
     const peak = s.bike ? 0.14 : 0.11;
     const lock = s.bike ? 0.7 : 0.62;
     const gf = mu * (0.5 - lift) * Math.sqrt(1 - useF * useF) * (1 - 0.15 * br) * (v.hand ? 1.15 / s.grip : 0.96);
@@ -151,8 +163,8 @@ export function stepVehicle(v, dt, city) {
     const [lo, hi] = s.bike ? [3, 8] : v.loose > 0.3 ? [0.5, 2] : [limit * 0.6, limit * 1.3];
     // So they do in reverse, as far as the tyres can hold it, unless the car is sliding or the handbrake is on.
     const dir = vf < 0 ? -1 : 1;
-    const slips = dir > 0 || v.hand ? 1 : smooth(0.25, 0.6, Math.abs(Math.atan2(vr, -vf)));
-    const blend = clamp((speed - lo) / (hi - lo), 0, 1) * slips;
+    const skids = dir > 0 || v.hand ? 1 : smooth(0.25, 0.6, Math.abs(Math.atan2(vr, -vf)));
+    const blend = clamp((speed - lo) / (hi - lo), 0, 1) * skids * (1 - held);
     const reach = dir > 0 ? lock : Math.min(lock, Math.atan((0.75 * mu * wb) / (vf * vf)));
     // The key asks for sideways force. Into a slide it asks for less the further round the car is,
     // so holding it settles at an angle instead of spinning.
@@ -161,6 +173,8 @@ export function stepVehicle(v, dt, city) {
     const skew = s.bike ? 0 : smooth(1, 3, speed) * smooth(0.09, 0.22, Math.abs(Math.atan2(vr, Math.abs(vf))));
     const settle = v.hand ? 0 : skew * (1 - Math.min(1, Math.abs(v.steer) * 2));
     const ask = (v.steer * (0.55 + 0.45 * Math.abs(v.steer)) * hold - dir * Math.sign(vr) * settle * 0.55) * peak;
+    // Spinning wheels push the tail aside as fast as the engine can, but no faster than the front wheels can hold on to the car.
+    const swing = v.steer * (v.spin / SPIN) ** 2 * Math.min((1.25 * s.acc) / (s.l * (s.turn ?? 1)), Math.sqrt((0.85 * mu) / a));
     let right = -v.w; // turn rate to the right
     let sr = 0;
     let scrub = 0;
@@ -183,9 +197,9 @@ export function stepVehicle(v, dt, city) {
       const path = (dir * (Ff + Fr) * Math.cos(b) - v.ax * Math.sin(b)) / Math.max(speed, 4);
       turn = lerp(turn, path * (1 - settle), 1 - Math.exp(-h * lerp(6 + speed * 0.4, v.hand ? 0.9 : 4, v.loose)));
       // With grip the back wheels do not slide, so the car swings round its rear axle. Ending a slide or a spin takes no more than the tyres can give.
-      const roll = ((vf * Math.tan(v.steerAngle)) / wb) * (1 - settle);
+      const roll = lerp(((vf * Math.tan(v.steerAngle)) / wb) * (1 - settle), swing, held);
       right = lerp(right + clamp(roll - right, -spin * h, spin * h), turn, blend);
-      vr += lerp(clamp((roll * a - vr) * Math.min(1, 14 * h), -mu * h, mu * h), (Ff + Fr) * h, blend);
+      vr += lerp(clamp((lerp(roll, -right, smooth(0, 0.2, held)) * a - vr) * Math.min(1, lerp(14, 60, held) * h), -mu * h, mu * h), (Ff + Fr) * h, blend);
       v.ay = blend * (Ff + Fr) + (1 - blend) * vf * right;
     }
     // A turned front wheel also pushes back a little. Leave that out, and a car held in a circle never stops.
@@ -193,17 +207,19 @@ export function stepVehicle(v, dt, city) {
     v.w = -right;
     v.slip = blend * Math.max(Math.abs(sr) - peak * 1.1, 0) * speed;
     if (br > 0.4 && speed > 9 && !s.bike) v.slip = Math.max(v.slip, 1.6);
+    v.slip = Math.max(v.slip, 0.45 * v.spin);
     v.lean = lerp(v.lean, clamp(vf * right * 0.055, -0.55, 0.55), 7 * dt);
     v.vx = fx * vf + rx * vr;
     v.vz = fz * vf + rz * vr;
   } else {
-    v.slip = 0; v.ax = 0; v.ay = 0;
+    v.slip = 0; v.ax = 0; v.ay = 0; v.spin = 0;
     v.w *= 1 - 0.4 * dt;
   }
   if (!s.bike) sway(v, dt);
   v.vf = vf;
   v.speed = speed;
   v.wheelSpin += (vf / 0.33) * dt;
+  v.rearSpin += v.spin * 2.4 * dt; // a little slower than they really turn, or in 60 pictures a second the spokes would seem to stand still
 
   v.x += v.vx * dt;
   v.z += v.vz * dt;
@@ -273,7 +289,7 @@ function sway(v, dt) {
 
 // Standing still, with the body level on its springs. Bicycles have none.
 const level = (v) => v.spec.bike || (Math.abs(v.roll) + Math.abs(v.dive) + Math.abs(v.heave) < 0.002 && Math.abs(v.rollV) + Math.abs(v.diveV) + Math.abs(v.heaveV) < 0.01);
-export const atRest = (v) => v.speed < 0.04 && Math.abs(v.w) < 0.02 && v.grounded && !v.sunk && level(v);
+export const atRest = (v) => !v.spin && v.speed < 0.04 && Math.abs(v.w) < 0.02 && v.grounded && !v.sunk && level(v);
 
 // Nobody left to run the siren and the water cannon, or no more reason to.
 export const hush = (v) => { v.siren = false; v.jet = null; };

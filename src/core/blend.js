@@ -2,7 +2,7 @@
 // puts everything that moves where it was at that moment, for drawing only, and puts it back afterwards.
 import { wrapAngle } from './util.js';
 
-const CAR = ['x', 'z', 'y', 'yaw', 'sin', 'cos', 'pitch', 'roll', 'dive', 'heave', 'lean', 'steerAngle', 'wheelSpin', 'openL', 'openR'];
+const CAR = ['x', 'z', 'y', 'yaw', 'sin', 'cos', 'pitch', 'roll', 'dive', 'heave', 'lean', 'steerAngle', 'wheelSpin', 'rearSpin', 'openL', 'openR'];
 const PERSON = ['x', 'z', 'y', 'yaw', 'phase'];
 const TRAM = ['x', 'z', 'y', 'yaw', 'sin', 'cos', 'pitch'];
 const SHOT = ['x', 'z', 'y'];

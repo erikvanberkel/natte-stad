@@ -267,7 +267,7 @@ export class Audio {
     }
     const slip = ground === null ? 0 : v.slip; const roll = ground === null ? 0 : speed; const slide = clamp(slip * 0.16, 0, 1); const thin = v?.spec.bike ? 0.4 : 1;
     this.bed('spray', rough ? 0 : wet * clamp(roll / 26, 0, 1.3) * thin, 0.75 + speed / 70); this.bed('road', clamp(roll / 30, 0, 1.2) * thin, 0.7 + speed / 60);
-    this.bed('skid', rough ? 0 : slide, 0.82 + Math.min(0.3, speed / 110)); this.bed('dirt', rough ? Math.max(slide, clamp(roll / 16, 0, 1) * 0.6) : 0, 0.8 + speed / 70);
+    this.bed('skid', rough ? 0 : slide, 0.82 + Math.min(0.3, speed / 110 + (v?.spin ?? 0) * 0.012)); this.bed('dirt', rough ? Math.max(slide, clamp(roll / 16, 0, 1) * 0.6) : 0, 0.8 + speed / 70);
     this.bed('scrape', v?.alive ? v.scrape : 0, 0.8 + speed / 60); this.bed('gears', car && car.gear < 0 ? clamp(speed / 6, 0, 1) : 0, 0.4 + speed / 7); this.bed('ticks', v?.spec.bike && v.throttle < 0.1 && speed > 1 ? 1 : 0, 0.3 + speed / 6);
   }
   // Crane 12: the trolley running out, the hook going up and down.

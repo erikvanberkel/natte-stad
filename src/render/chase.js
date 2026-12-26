@@ -10,12 +10,13 @@ export function fovFor(deg, aspect) {
 }
 
 export class Chase {
-  constructor() { this.spin = 0; this.grip = 0; this.push = 0; this.goal = null; }
+  constructor() { this.spin = 0; this.grip = 0; this.push = 0; this.goal = null; this.whirl = false; }
   // yaw and pitch: where the camera looks now. idle: seconds since the mouse last moved it.
   update(dt, v, yaw, pitch, idle) {
     const s = v.spec;
-    const follow = idle > 1 && v.speed > 2.5;
-    if (!follow) { this.spin = 0; this.grip = 0; this.goal = null; }
+    const whirl = this.whirl = v.hand && (v.spin > 2 || (this.whirl && v.speed < 6.5)); // turning on the spot, until it stands still: whoever chased that would get dizzy
+    const follow = idle > 1 && v.speed > 2.5 && !whirl;
+    if (!follow) { this.spin = idle > 1 && whirl ? this.spin * Math.exp(-7 * dt) : 0; yaw += this.spin * dt; this.grip = 0; this.goal = null; }
     // Small slices keep the motion the same whatever the frame rate.
     const n = Math.max(1, Math.ceil(dt * 120));
     const h = dt / n;
