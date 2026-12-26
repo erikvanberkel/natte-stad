@@ -1,8 +1,13 @@
 // Lane-following drivers for cars and cyclists, the trams, and population control.
 import { SPECS } from './vehicle.js';
+import { wayRound } from './pass.js';
+import { boxVsBox } from './collide.js';
 import { TUNNEL } from '../world/plan.js';
 import { clamp, dist, wrapAngle } from '../core/util.js';
 
+const CAREFUL = 6.5; // m/s, for going round something at ease
+const PATIENCE = 1.5; // seconds, before somebody who takes fright and finds no way out starts to push
+const RUSH = 1.7; // how much faster than usual somebody drives who takes fright
 const CAR_COLORS = [0x9aa3a8, 0x2b2f33, 0xe4e2da, 0x7a1f22, 0x1f3d5c, 0x5b6d5a, 0xb58a3a, 0x39474f, 0xc4c8c9, 0x46324a, 0xd2602c];
 const MIX = ['hatch', 'hatch', 'sedan', 'sedan', 'estate', 'suv', 'taxi', 'van', 'van', 'truck', 'sport'];
 export const colorFor = (type, rnd = Math.random) => ({ taxi: 0x24292c, wacht: 0xf2f4f3, wachtbus: 0xf2f4f3, spuit: 0xf2f4f3 }[type]
@@ -41,6 +46,8 @@ export class LaneDriver {
     this.think = Math.random() * 0.1;
     this.limit = this.cruise;
     this.panic = 0;
+    // Taxi drivers go round what stands in the way: so many metres beside the lane, to the right when positive, after backing up so far. held: how long they have stood behind something, shut: how long there has been no way out, ram: how long the push goes on before they back up for the next.
+    this.nimble = v.type === 'taxi'; this.side = 0; this.room = 0; this.held = 0; this.shut = 0; this.ram = 0; this.clear = false;
     this.enter(edge, from, at);
   }
   // Adds a street and the bend after it to the path. Points know the street's end (stop) and how fast a car may pass them (max).
@@ -52,6 +59,37 @@ export class LaneDriver {
     this.pts[this.pts.length - 1].stop = { n: l.to, e: edge, right: this.next.turn > 0.6 };
     this.pts.push(...bend(l, this.city.lane(this.next.e, l.to, this.next.e[off])));
     const P = this.pts; for (let k = Math.max(0, first - 1); k < P.length; k++) { P[k].max = k && k < P.length - 1 ? calm(P[k - 1], P[k], P[k + 1], this.bike) : 99; P[k].s = k ? P[k - 1].s + dist(P[k].x, P[k].z, P[k - 1].x, P[k - 1].z) : 0; }
+  }
+  // Point k of the path, or a place `side` metres to the right of it.
+  place(k, side) {
+    const P = this.pts; if (!side) return P[k]; const a = P[Math.max(0, k - 1)]; const b = P[Math.max(1, k)]; const d = dist(a.x, a.z, b.x, b.z) || 1; return { x: P[k].x - ((b.z - a.z) / d) * side, z: P[k].z + ((b.x - a.x) / d) * side };
+  }
+  // Where to steer for from a place near point i of the path, `side` metres beside it.
+  aim(v, i, speed, side) {
+    const look = this.bike ? 2.2 + speed * 0.3 : 3.2 + speed * 0.42; const P = this.pts; let k = i; let acc = dist(v.x, v.z, P[k].x, P[k].z);
+    while (k < P.length - 1 && acc < look) { acc += dist(P[k].x, P[k].z, P[k + 1].x, P[k + 1].z); k++; }
+    return this.place(k, side);
+  }
+  // Does what stands in front stay there? Not if the first of the queue waits its turn: for the lights, for whoever has right of way, for a tram or for somebody who crosses.
+  stays(o) {
+    const still = (q) => q?.spec && !q.tram && !q.barricade && Math.hypot(q.vx, q.vz) < 0.3;
+    for (let k = 0; k < 12 && still(o); k++) { if (!(o.ai instanceof LaneDriver)) return true; if (o.ai.atLight || !o.ai.blocked) return false; o = o.ai.blocked; } return false;
+  }
+  // Is there a way round whatever is in the way, and is it needed?
+  dodge(game) {
+    const { v, pts } = this; const scared = this.panic > 0; this.clear = false; if (this.room > 0) return; if (!scared) this.shut = 0;
+    // Without a fright only round what stays there, and not while the lights ahead are red.
+    const left = this.stays(this.blocked); this.held = left && v.speed < 0.5 && !this.atLight ? this.held + 0.1 : v.speed > 3 || !left ? 0 : this.held;
+    if (!scared && !this.side) { if (this.held < 2) return; for (let k = this.i, run = 0; k < pts.length && run < 35; k++) { if (k > this.i) run = pts[k].s - pts[this.i].s; const q = pts[k].stop; if (q && this.city.light(q.n, q.e, game.time) !== 'g') return; } }
+    // How fast it can go at each point, with the bends that follow.
+    const pace = []; for (let k = pts.length - 1; k >= this.i; k--) pace[k] = Math.min(pts[k].max, k < pts.length - 1 ? Math.sqrt(pace[k + 1] ** 2 + 4.4 * (pts[k + 1].s - pts[k].s)) : 99);
+    const way = wayRound(this, game, (k) => (scared ? RUSH * Math.min(this.cruise, pace[k]) : Math.min(CAREFUL, pace[k])), scared ? 6.5 : 11);
+    // No way out: how long already? After a while it pushes, and backs up for the next push when it gets no further.
+    if (way.side === null) {
+      if (!scared) return; if (this.shut < PATIENCE) { this.shut = way.wait || v.speed > 1 ? 0 : this.shut + 0.1; this.ram = 1; } else if (v.vf > 5) this.shut = 0; else { this.ram -= 0.1; if (this.ram < 0 && v.speed < 0.5) { this.back = 1; this.ram = 2; } }
+      return;
+    }
+    this.side = way.side; this.room = way.back; this.shut = 0; this.clear = this.side !== 0;
   }
   update(dt, game) {
     const v = this.v;
@@ -66,22 +104,15 @@ export class LaneDriver {
     if (this.pts[this.pts.length - 1].s - this.pts[this.i].s < 60) this.enter(this.next.e, this.to);
     if (this.i > 40) { this.pts.splice(0, 30); this.i -= 30; }
 
-    const look = this.bike ? 2.2 + v.speed * 0.3 : 3.2 + v.speed * 0.42;
-    let k = this.i;
-    let acc = dist(v.x, v.z, this.pts[k].x, this.pts[k].z);
-    while (k < this.pts.length - 1 && acc < look) {
-      acc += dist(this.pts[k].x, this.pts[k].z, this.pts[k + 1].x, this.pts[k + 1].z);
-      k++;
-    }
-    const t = this.pts[k];
+    const t = this.aim(v, this.i, v.speed, this.room > 0 ? 0 : this.side);
     const err = wrapAngle(Math.atan2(t.x - v.x, t.z - v.z) - v.yaw);
     v.steer = clamp(-err * 2.4, -1, 1);
 
     this.think -= dt;
     if (this.think <= 0) { this.think = 0.1; this.limit = this.assess(game); }
-    let want = this.panic > 0 ? this.limit * 1.7 : this.limit;
+    let want = this.panic > 0 ? this.limit * RUSH : this.limit;
     if (Math.abs(err) > 0.5) want = Math.min(want, 5);
-    this.panic = Math.max(0, this.panic - dt);
+    this.panic = Math.max(0, this.panic - (this.shut > 0 ? dt / 12 : dt)); // hardly anybody calms down while closed in
     const dv = want - v.vf;
     v.throttle = dv > 0.3 ? clamp(dv * 0.35, 0.12, this.bike ? 1 : 0.75) : 0;
     v.brake = dv < -0.6 ? clamp(-dv * 0.22, 0.1, 1) : want < 0.2 ? 0.6 : 0;
@@ -89,9 +120,17 @@ export class LaneDriver {
 
     if (v.speed > 3) this.wait = 0;
     if (v.speed < 0.5 && !this.atLight) this.stuck += dt; else this.stuck = Math.max(0, this.stuck - dt * 3);
-    // Nudge round a blockage: back up for a moment, then try again.
+    // Nudge round a blockage: back up for a moment, then try again. Not into somebody, unless closed in.
     if (this.stuck > 6) { this.back = 1.1; this.stuck = 2.5; }
+    if (this.back > 0 && !this.shut && !this.behind(game)) this.back = 0;
     if (this.back > 0) { this.back -= dt; v.brake = 0; v.throttle = -0.6; v.steer = -v.steer; }
+    else if (this.nimble && v.vf < 0) v.steer = -v.steer; // the nose turns the right way while it still rolls back
+    if (this.room > 0) { this.room -= Math.max(0, -v.vf) * dt; v.brake = 0; v.throttle = -0.6; }
+  }
+  // Is there room to back up a little?
+  behind(game) {
+    const { v } = this; const d = v.hz + 1.5; const room = { x: v.x - v.sin * d, z: v.z - v.cos * d, hx: v.hx + 0.4, hz: 1.5, sin: v.sin, cos: v.cos }; const full = (o) => o !== v && !o.hidden && Math.abs(o.x - v.x) < 12 && Math.abs(o.z - v.z) < 12 && !!boxVsBox(room, o);
+    return !game.vehicles.some(full) && !game.trams.some((t) => t.cars.some(full));
   }
   // Is anyone coming that has right of way at n, seen from street e?
   crossing(n, e, game) {
@@ -133,7 +172,7 @@ export class LaneDriver {
           if (gap < 26 && this.wait < 6 && this.crossing(n, e, game)) { limit = Math.min(limit, calmly); if (gap < 3) { this.atLight = true; this.wait += 0.1; } }
         }
       }
-      if (run < stopDist + 12) probes.push(p, run);
+      if (run < stopDist + 12) probes.push(this.place(k, this.side), run);
     }
     // Anything standing on the path ahead?
     this.blocked = null;
@@ -166,11 +205,13 @@ export class LaneDriver {
       const s = gap < 0.3 ? 0 : Math.sqrt(Math.max(0, lead) ** 2 + 2 * 3.4 * gap);
       if (s < limit) { limit = s; this.blocked = o; }
     };
-    for (const o of game.vehicles) look(o); for (const t of game.trams) t.cars.forEach(look);
+    const free = limit; for (const o of game.vehicles) look(o); for (const t of game.trams) t.cars.forEach(look);
+    const cars = limit; if (this.nimble) { this.dodge(game); if (this.clear) { limit = this.panic > 0 ? free : Math.min(free, CAREFUL); this.blocked = null; } }
     for (const p of game.peds) if (this.stuck < 4 && Math.abs(p.x - v.x) < 26 && Math.abs(p.z - v.z) < 26) check(p, 0.5, 0);
     const pl = game.player;
     if (!pl.vehicle && Math.abs(pl.x - v.x) < 30 && Math.abs(pl.z - v.z) < 30) check(pl, 0.6, 0);
-    if (this.panic > 0) limit = Math.max(limit, 7);
+    // Whoever takes fright pushes on through; a taxi driver only when there has been no other way out for a while.
+    if (this.panic > 0) { limit = Math.max(limit, 7); if (this.nimble && !this.clear && this.shut < PATIENCE) limit = Math.min(limit, cars / RUSH); }
     if (this.blocked && v.speed < 1 && !this.bike && Math.random() < 0.012 && !this.atLight) { v.horn = 0.5; }
     return limit;
   }
