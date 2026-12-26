@@ -176,7 +176,7 @@ export class View {
       }
       this.pull = D < (this.pull ?? D) || this.snap ? D : damp(this.pull, D, 4, dt);
       pos.set(at.x - fx * cp * this.pull, at.y + sp * this.pull, at.z - fz * cp * this.pull);
-      const floor = g.city.isWater(pos.x, pos.z) ? WATER_Y + 0.4 : g.city.groundHeight(pos.x, pos.z) + 0.35; if (p.y > -1 || !g.city.isWater(p.x, p.z)) pos.y = Math.max(pos.y, floor); else pos.y = Math.max(pos.y, WATER_Y + 0.4);
+      const floor = g.city.isWater(pos.x, pos.z) ? WATER_Y + 0.4 : g.city.groundHeight(pos.x, pos.z) + 0.35; if (p.y > -1) pos.y = Math.max(pos.y, floor); else pos.y = Math.max(pos.y, WATER_Y + 0.4);
       at.set(at.x + fx * cp * 10, at.y - sp * 10, at.z + fz * cp * 10); this.snap = false;
     }
     this.was = p.state;

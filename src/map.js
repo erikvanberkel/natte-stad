@@ -7,7 +7,7 @@ export const FIELD = '#33503f'; // the country round the city
 const PLOT = { park: '#3d6a4c', spriet: '#3d6a4c', rondeel: '#3d6a4c', zuid: '#40594a', oud: '#46585a', haven: '#525e61', depot: '#525e61', teil: '#566265' };
 const PLACES = [
   ['De Vette Meeuw', 104, 236], ["Fenna's workshop", -122, -134], ['Terminal', -290, 186], ['HavenBrein', 88, 160], ['Centraal', -22, -438], ['De Teil', 318, 388], ['Fireworks depot', 362, 138], ['Houseboat', -100, 50],
-  ['De Spriet', -388, -202], ['The Dice', 175, -152], ['Sint-Druppel', 84, -334], ['Stadswacht', -142, -214], ['Oude Kerk', -240, -194], ['Markthal', 101, -242], ['Sterplein', 216, -234],
+  ['De Spriet', -388, -202], ['The Dice', 175, -152], ['Sint-Druppel', 84, -334], ['Stadswacht', -142, -214], ['Oude Kerk', -240, -194], ['Markthal', 92, -241], ['Sterplein', 216, -234],
 ];
 
 export function cityMap(city) {

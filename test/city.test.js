@@ -111,7 +111,16 @@ test('every lost umbrella can be reached from a street', () => {
   }
 });
 
-test('footpaths stay dry, and no tree stands in a gate', () => {
+test('footpaths stay dry, and nothing stands in a gate', () => {
   for (const w of city.walks) for (let s = 0; s < w.len; s += 0.5) { const p = w.path.at(s); assert.ok(!city.isWater(p.x, p.z), `a footpath runs through the water at ${p.x.toFixed(1)},${p.z.toFixed(1)}`); }
-  for (const q of city.zones) for (const [[x, z]] of q.gates) for (const t of city.trees) assert.ok(Math.hypot(t.x - x, t.z - z) > 6, `a tree in the gate at ${x},${z}`);
+  for (const q of city.zones) for (const [a, b] of q.gates) for (const { x, z } of along([a, b].map(([x, z]) => ({ x, z })))) assert.ok(!hits(x, z, 4), `something in the gate at ${x.toFixed(0)},${z.toFixed(0)}`);
+});
+
+test('nothing solid stands over the building line', () => {
+  for (const c of city.colliders) if (c.poly && c.kind === 'building') for (const [x, z] of c.poly) assert.ok(city.front.at(x, z) > -0.9, `the building at ${c.x.toFixed(0)},${c.z.toFixed(0)} reaches ${(-city.front.at(x, z)).toFixed(1)} m over it at ${x.toFixed(0)},${z.toFixed(0)}`);
+});
+
+test('the pond is for wading', () => {
+  const p = city.landmarks.find((l) => l.kind === 'pond'); assert.ok(city.footHeight(p.x, p.z) < -0.3); const { footHeight } = city;
+  for (let k = 0; k < 40; k++) { let was = footHeight(p.x, p.z); for (let s = 0; s < 1.3; s += 0.01) { const h = footHeight(p.x + Math.cos(k) * p.rx * s, p.z + Math.sin(k) * p.rz * s); assert.ok(Math.abs(h - was) < 0.05, 'a step at the shore'); was = h; } assert.ok(was > 0.1, 'no shore'); }
 });

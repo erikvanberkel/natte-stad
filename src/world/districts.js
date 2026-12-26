@@ -113,7 +113,7 @@ export const DISTRICT = {
   },
   // A walk-through market hall under a great arch, on a square full of stalls.
   markt(c, b) {
-    const { x, z } = { x: 101, z: -246 }; const w = 56; const d = 58; for (const s of [-1, 1]) { const p = rect(x + s * 20, z, 16, d); c.paint(p, S.BUILDING); c.city.colliders.push({ poly: p, x: x + s * 20, z, top: 40, kind: 'building' }); }
+    const { x, z } = { x: 92, z: -245 }; const w = 56; const d = 58; for (const s of [-1, 1]) { const p = rect(x + s * 20, z, 16, d); c.paint(p, S.BUILDING); c.city.colliders.push({ poly: p, x: x + s * 20, z, top: 40, kind: 'building' }); }
     c.city.landmarks.push({ kind: 'markt', x, z, w, d, h: 34 }); c.claim(rect(x, z, w + 6, 84));
     for (let k = -2; k <= 2; k++) for (const s of [-1, 1]) c.prop('stall', x + s * 6.5, z + k * 10, s > 0 ? -Math.PI / 2 : Math.PI / 2, { solid: [3, 3, 2.6] });
     for (const q of c.row(b, { width: [9, 16], depth: 13, low: 7, gap: [[5, 9], 4] })) c.shopFront(c.building(q.poly, c.rng.int(4, 6) * 3.3 + 1, { walls: q.walls, front: q.front, color: c.rng.pick(BRICK), roof: c.rng.pick(['flat', 'mansard']) }), 0.9);
