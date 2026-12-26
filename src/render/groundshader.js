@@ -96,7 +96,7 @@ const COLOR = /* glsl */`
   float grime = st.x * .55 + st2.y * .45; a.color *= .74 + .5 * grime; a.color *= 1. - .13 * tracks; a.rough -= .1 * tracks;
   bool painted = kind == ${KIND.paint} || kind == ${KIND.yellow};
   if (kind != ${KIND.asphalt} && kind != ${KIND.cycle} && !painted && kind != ${KIND.rail}) a.color = mix(a.color, vec3(.045, .06, .02), a.gap * smoothstep(.45, .75, st2.z) * .55);
-  if (kind == ${KIND.grass} || kind == ${KIND.polder}) a.color = mix(a.color, a.color * vec3(1.5, 1.25, .7), smoothstep(.48, .7, st2.x) * .5) * (.75 + .5 * st.z);
+  if (kind == ${KIND.grass} || kind == ${KIND.polder}) a.color = mix(a.color, a.color * vec3(1.5, 1.25, .7), smoothstep(.48, .7, st2.x) * .5) * (.75 + .5 * st.z) * (1. + (vnoise(P * .21 + P.yx * vec2(.08, -.08)) * .4 + vnoise(P.yx * .83 + P * .31) * .32 + vnoise(P * 2.7) * .28 - .5) * .42 * smoothstep(8., 15., length(vViewPosition)) * smoothstep(1.2, .5, px)); // light and dark patches beyond the blades near by
   #ifndef OVER
     vec2 span = abs(g / uMapAt.zw - .5);
     if (kind == ${KIND.polder} && !road && w < -30. && (f > 30. || max(span.x, span.y) > .5)) { // beyond the dyke, away from the river

@@ -109,7 +109,7 @@ function patches(g, city, map) {
   // The tram runs through grass, and over paving where others cross or get on.
   const { path, nodes, stops, s0, s1 } = city.tram; const cuts = [[-9, s0], [s1, path.len + 9], ...nodes.map((n) => [n.s - n.n.r - 3, n.s + n.n.r + 3]), ...stops.map((s) => [s - 16, s + 16])].sort((a, b) => a[0] - b[0]); let from = cuts[0][1]; const deck = city.bridges[0];
   for (const [a, b] of cuts.slice(1)) { if (a > from) for (const [p, q] of clip(from, a, path.near(deck.x, deck.z - deck.reach).s, path.near(deck.x, deck.z + deck.reach).s)) { g.band(path, p, q, -3.25, 3.25, KIND.grass, 0.004); for (const s of [-1, 1]) g.band(path, p, q, s > 0 ? 3.25 : -3.45, s > 0 ? 3.45 : -3.25, KIND.kerb, 0.006); } from = Math.max(from, b); }
-  for (const t of city.trees) { const code = city.surface(t.x, t.z); if (code !== S.WALK && code !== S.PLAZA) continue; const [u, v] = map.way(t.x, t.z); const R = 0.62; g.flat([[-R, -R], [R, -R], [R, R], [-R, R]].map(([a, b]) => [t.x + a * u - b * v, t.z + a * v + b * u]), KIND.soil, y); }
+  for (const t of city.trees) { const code = city.surface(t.x, t.z); if (code !== S.WALK && code !== S.PLAZA) continue; const [u, v] = map.way(t.x, t.z); const R = 0.62; const kerb = city.kerb.at(t.x, t.z); const h = (s) => s * (city.kerb.at(t.x - s * 0.5 * v, t.z + s * 0.5 * u) < kerb ? Math.min(R, Math.max(0.36, kerb - 0.21)) : R); g.flat([[-R, h(-1)], [R, h(-1)], [R, h(1)], [-R, h(1)]].map(([a, b]) => [t.x + a * u - b * v, t.z + a * v + b * u]), KIND.soil, y); }
 }
 // The parts of [a, b] outside [p, q].
 const clip = (a, b, p, q) => [[a, Math.min(b, p)], [Math.max(a, q), b]].filter(([x, z]) => z - x > 1);

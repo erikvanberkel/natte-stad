@@ -108,7 +108,7 @@ export class TownLight {
     const round = (o, r) => Array.from({ length: 12 }, (_, i) => [o.x + Math.cos(i / 1.9099) * r, o.z + Math.sin(i / 1.9099) * r]);
     for (const b of city.buildings) put(b.poly, b.y + b.h, false);
     for (const o of city.colliders) if (o.kind === 'building' || o.kind === 'container') put(o.poly ?? (o.r ? round(o, o.r) : [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [o.x + a * o.hx * o.cos + b * o.hz * o.sin, o.z - a * o.hx * o.sin + b * o.hz * o.cos])), o.top, false);
-    for (const t of city.trees) put(round(t, 1.4 + 1.5 * t.s), 3.6 + 3 * t.s, true);
+    for (const t of city.trees) for (let k = 0; k < 6; k++) { const r = 1.4 + 1.5 * t.s; const a = k * 2.4 + t.seed * 40; const d = k ? r * 0.66 : 0; put(round({ x: t.x + Math.cos(a) * d, z: t.z + Math.sin(a) * d }, r * (k ? 0.34 : 0.42)), (8.75 + 1.75 * t.s) * (k ? 0.85 : 1), true); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('high', new THREE.Float32BufferAttribute(v, 2));
     const m = new THREE.ShaderMaterial({ vertexShader: 'attribute vec2 high; varying vec2 v; void main(){ v = high; gl_Position = vec4(position, 1.); }', fragmentShader: 'varying vec2 v; void main(){ gl_FragColor = vec4(v, 0., 1.); }', side: THREE.DoubleSide, depthTest: false, depthWrite: false, toneMapped: false, transparent: true, blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor });
     const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; const t = target(w, h); const was = this.r.getRenderTarget(); const c = this.r.getClearColor(new THREE.Color()); const a = this.r.getClearAlpha();
