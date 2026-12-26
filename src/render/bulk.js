@@ -1,5 +1,12 @@
 // What of a shape is in the way of somebody who walks: everything between knee and shoulder, as a few boxes seen from above.
 const LOW = 0.3; const HIGH = 1.55; const CELL = 0.1; const STEP = 0.045; // metres
+const FIXED = { y: 0, hit: false }; // what is built in one piece with the city is never knocked over
+
+// The same for something straight, from a to b ([x, z]) and that thick, between the heights y0 and y1, on ground that lies at `floor`. Null when it is in nobody's way.
+export function slab(a, b, thick, y0, y1, floor = 0.12) {
+  if (y1 < floor + LOW + 0.08 || y0 > floor + HIGH) return null; const l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 0.2) return null;
+  return { x: (a[0] + b[0]) / 2, z: (a[1] + b[1]) / 2, hx: l / 2, hz: thick / 2, yaw: Math.atan2(a[1] - b[1], b[0] - a[0]), top: y1 > floor + 2.05 ? 3 : y1, kind: 'thing', of: FIXED };
+}
 
 // g: the geometry of a thing, which stands at 0, 0. Gives boxes: the middle, half the size, and how high it reaches there.
 export function bulk(g) {

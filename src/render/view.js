@@ -85,7 +85,7 @@ export class View {
     this.solid = solidMaterial(); this.props = new PropsView(s, game.city, this.solid, this.q); game.clutter = new StaticWorld(this.props.stock.solids((x, z) => game.city.footHeight(x, z))); this.town = new TownLight(game.city, r, this.q, this.props.lamps);
     this.rainNow = 0.1; this.daylight(0); this.hand(s);
 
-    this.city = yield* buildCityMeshes(game.city, this.solid, this.q, this.art, (o) => this.hand(o));
+    this.city = yield* buildCityMeshes(game.city, this.solid, this.q, this.art, (o) => this.hand(o)); for (const c of this.city.solids) game.clutter.add(c);
     yield [0.46, 'Parking on the cycle path']; this.vehicles = new VehicleView(s, this.solid, this.q); this.hand(s);
     yield [0.55, 'Handing out raincoats']; this.people = new PeopleView(s, this.q); this.hand(s); s.add(this.city.root);
     yield [0.65, 'Opening the sluices'];

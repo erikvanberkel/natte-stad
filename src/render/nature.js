@@ -28,7 +28,7 @@ export function treeMeshes(city, solid, q, { green = pictures(q), stain } = {}) 
   for (const t of city.trees) plantTree(city, thicket, t);
   const tools = { city, thicket, yard: new Yard(skins), claims: new Claims(city) }; gardens(tools); parks(tools); const built = tools.yard.meshes(q.detail); thicket.settle();
   for (const m of [...thicket.group.children, ...built]) m.onBeforeRender = paint;
-  const out = [thicket.group, ...built]; if (q.detail > 0.5) out.push(lawn(city, tools.claims, foliage, thicket.sun, stain, q)); return out;
+  const out = [thicket.group, ...built]; if (q.detail > 0.5) out.push(lawn(city, tools.claims, foliage, thicket.sun, stain, q)); out.solid = tools.yard.solid; return out;
 }
 
 // A number between 0 and 1 for a place, that changes gradually: trees of a kind stand together.

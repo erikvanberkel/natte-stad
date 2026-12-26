@@ -18,11 +18,11 @@ function reach(city) { const g = city.blocks.filter((b) => b.kind === 'gracht');
 export function* buildCityMeshes(city, solid, q, art, hand) {
   const root = new THREE.Group(); const add = (...list) => { for (const o of list) { root.add(o); hand(o); } };
   const rng = makeRng(77);
-  const ch = new Chunks();
+  const ch = new Chunks(); const solids = []; const build = (list) => { solids.push(...list.solid); add(...list); }; // solid: what the player bumps into
 
   yield [0.2, 'Laying the streets, brick by brick']; const pave = art.paving(); const ground = buildGround(city, pave); add(ground);
-  yield [0.28, 'Leaning the houses against each other']; add(...buildingMeshes(houses(city), solid, q, art.houses()));
-  yield [0.34, 'Watering the trees']; add(...treeMeshes(city, solid, q, { green: art.green, stain: pave.stain }));
+  yield [0.28, 'Leaning the houses against each other']; build(buildingMeshes(houses(city), solid, q, art.houses()));
+  yield [0.34, 'Watering the trees']; build(treeMeshes(city, solid, q, { green: art.green, stain: pave.stain }));
   yield [0.39, 'Mooring the boats'];
   for (const c of city.containers) container(ch.at(c.x, c.z), c);
   for (const f of city.fences) fence(ch.at((f.x0 + f.x1) / 2, (f.z0 + f.z1) / 2), f);
@@ -50,5 +50,5 @@ export function* buildCityMeshes(city, solid, q, art, hand) {
   const ship = buildShip(solid, root, rng, hand);
   const near = [];
   root.traverse((m) => { const u = m.userData; if (!u.near && !u.far) return; const o = m.isInstancedMesh ? m : m.geometry; o.computeBoundingSphere(); u.ball = o.boundingSphere; near.push(m); });
-  return { root, water, ship, near };
+  return { root, water, ship, near, solids };
 }

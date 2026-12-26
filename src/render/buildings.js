@@ -46,10 +46,10 @@ export class Glow extends Iron {
 
 // Big shapes per 150 m, small ones per 75 m: those are only drawn from nearby.
 class Town {
-  constructor() { this.far = new Map(); this.near = new Map(); }
+  constructor() { this.far = new Map(); this.near = new Map(); this.solid = []; }
   at(x, z) {
     const get = (map, size, make) => { const k = `${Math.floor(x / size)},${Math.floor(z / size)}`; if (!map.has(k)) map.set(k, make()); return map.get(k); };
-    return { ...get(this.far, 150, () => ({ walls: new Walls(), big: new Solid(), paint: new Iron() })), ...get(this.near, 75, () => ({ small: new Solid(), iron: new Iron(), glow: new Glow() })) };
+    return { ...get(this.far, 150, () => ({ walls: new Walls(), big: new Solid(), paint: new Iron() })), ...get(this.near, 75, () => ({ small: new Solid(), iron: new Iron(), glow: new Glow() })), solid: this.solid };
   }
 }
 
@@ -76,7 +76,7 @@ export function buildingMeshes(city, solid, q, art) {
   for (const w of out.filter((o) => o.material === m.wall)) { const o = new THREE.Mesh(w.geometry, m.depth); o.renderOrder = -1; out.push(o); }
   for (const c of town.near.values()) { add(c.small, m.solid, 90); add(c.iron, m.iron, Math.max(160, 100 / q.detail)); add(c.glow, m.glow, 140); } // railings are never gone before 100 m
   for (const c of town.far.values()) add(c.paint, m.paint, 450); // after the ironwork, which others find by its shape
-  return out;
+  out.solid = town.solid; return out;
 }
 
 // High buildings are made of parts that stand on each other: they look alike, and only the last one ends in a crown.

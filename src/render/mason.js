@@ -1,5 +1,6 @@
 // Builds compact meshes for buildings: patches of wall (their windows are drawn by the shader), solid parts and ironwork.
 import * as THREE from 'three';
+import { slab as bulky } from './bulk.js';
 import { side } from '../world/shape.js';
 import { TAU } from '../core/util.js';
 
@@ -124,7 +125,9 @@ export class Walls extends Pile {
 // room: what is behind the glass, share: windows per room, drape: 0 none, 1 curtains, 2 blinds; eaves: shade along the top, shelter: shade at the top of every bay.
 export const LOOK = { cw: 1, ch: 1, w: 0, h: 0, lift: 0, deep: 0.12, rise: 0, lintel: 0, sill: true, bands: false, across: 1, up: 1, transom: 0, wood: 0.07, above: 1, apron: 0, bar: 0.02, cloth: 1, room: 0, share: 1, drape: 1, seed: 1, color: 0x8a5a44, frame: 0xece8dc, trim: 0xb9b2a2, eaves: 0, shelter: 0 };
 
-// One wall as you see it standing in front of it: u runs to the right, v up from the foot, w towards you.
+// One wall as you see it standing in front of it: u runs to the right, v up from the foot, w towards you. What stands out from it so far that somebody bumps into it goes to
+// c.solid, if there is one.
+const REACH = 0.3;
 export class Face {
   // a to b: a side of an outline in the order of shape.js, so b is the left-hand end.
   constructor(chunk, a, b, y, h) {
@@ -151,7 +154,9 @@ export class Face {
     const o = this.c.walls; const h = Math.hypot(v1 - v0, w1 - w0); const l = { ...look, cw: u1 - u0, ch: h }; const [out, up] = [(v1 - v0) / h, (w0 - w1) / h]; o.room(4, 6);
     for (const [u, v, w, i, j] of [[u0, v0, w0, 0, 1], [u1, v0, w0, 1, 1], [u1, v1, w1, 1, 0], [u0, v1, w1, 0, 0]]) { const [x, y, z] = this.at(u, v, w); o.put(x, y, z, this.nx * out, this.nz * out, i, j, l, up); } o.close(4); o.salt++;
   }
+  block(u0, v0, w0, u1, v1, w1) { if (!this.c.solid || w1 < REACH) return; const w = (w0 + w1) / 2; const [ax, , az] = this.at(u0, 0, w); const [bx, , bz] = this.at(u1, 0, w); const b = bulky([ax, az], [bx, bz], w1 - w0, this.y + v0, this.y + v1); if (b) this.c.solid.push(b); }
   box(o, u0, v0, w0, u1, v1, w1, s, skip = BACK, low = 1, high = 1) {
+    this.block(u0, v0, w0, u1, v1, w1);
     const { tx, tz, nx, nz } = this; const y0 = this.y + v0; const y1 = this.y + v1; const ax = this.ox + tx * u0; const az = this.oz + tz * u0; const bx = this.ox + tx * u1; const bz = this.oz + tz * u1;
     const fx = nx * w1; const fz = nz * w1; const gx = nx * w0; const gz = nz * w0;
     if (!(skip & FRONT)) o.quad(ax + fx, y0, az + fz, bx + fx, y0, bz + fz, bx + fx, y1, bz + fz, ax + fx, y1, az + fz, nx, 0, nz, s, low, high);
@@ -163,12 +168,13 @@ export class Face {
   }
   // A block on a footprint of points [u, w], from right to left as seen from the street. Open at the back unless it goes all the way round.
   prism(o, pts, v0, v1, s, round = false, low = 1) {
+    if (this.c.solid) { const [U, W] = [0, 1].map((k) => pts.map((p) => p[k])); this.block(Math.min(...U), v0, Math.min(...W), Math.max(...U), v1, Math.max(...W)); }
     const n = pts.length; for (let i = 0; i < (round ? n : n - 1); i++) { const [a, c] = pts[i]; const [b, d] = pts[(i + 1) % n]; this.poly(o, [[b, v0, d], [a, v0, c], [a, v1, c], [b, v1, d]], s, low); }
     this.poly(o, [...pts].reverse().map(([u, w]) => [u, v1, w]), s); this.poly(o, pts.map(([u, w]) => [u, v0, w]), s, low * 0.6);
   }
   // Flat convex shape, points [u, v, w].
   poly(o, pts, s, shade = 1) { o.poly(pts.map((p) => this.at(p[0], p[1], p[2])), s, shade); }
   bar(o, a, b, t, s, t2) { o.bar(this.at(...a), this.at(...b), t, s, t2); }
-  post(o, u, v, w, r0, r1, h, seg, s, cap) { const p = this.at(u, v, w); o.post(p[0], p[1], p[2], r0, r1, h, seg, s, cap); }
-  rail(a, b, h, s, pattern) { const p = this.at(...a); const q = this.at(...b); this.c.iron.sheet(p[0], p[1], p[2], q[0], q[1], q[2], h, s, pattern); }
+  post(o, u, v, w, r0, r1, h, seg, s, cap) { const r = Math.max(r0, r1) * 0.9; if (r > 0.1) this.block(u - r, v, w - r, u + r, v + h, w + r); const p = this.at(u, v, w); o.post(p[0], p[1], p[2], r0, r1, h, seg, s, cap); }
+  rail(a, b, h, s, pattern) { const p = this.at(...a); const q = this.at(...b); if (this.c.solid && pattern !== 6 && pattern !== 7 && Math.max(a[2], b[2]) > REACH) { const g = bulky([p[0], p[2]], [q[0], q[2]], 0.05, Math.min(p[1], q[1]), Math.max(p[1], q[1]) + h); if (g) this.c.solid.push(g); } this.c.iron.sheet(p[0], p[1], p[2], q[0], q[1], q[2], h, s, pattern); }
 }

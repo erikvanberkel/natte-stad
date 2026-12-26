@@ -57,7 +57,7 @@ export class Person {
         : { coat: pick(COATS), pants: pick(PANTS), skin: pick(SKIN), hair: pick(HAIR), hat: Math.random() < 0.25 ? 'beanie' : null, hatColor: pick(COATS), brolly: Math.random() < 0.55 ? pick(BROLLY) : null, scale: 0.92 + Math.random() * 0.16 };
     if (role in CASTING) this.look.voice = casting(role, this.look.hair);
     this.sayCool = 0;
-    this.stuck = 0;
+    this.stuck = 0; this.hop = 0; // hop: how high the thing is that she is jumping over
   }
   get up() { return this.down <= 0; }
 }
@@ -77,7 +77,7 @@ export function movePerson(p, mx, mz, dt, game, accel = 12) {
   p.z += p.vz * dt;
   world.query(p.x, p.z, 1.2, near);
   // Street furniture only exists where the city is drawn, and only the player minds it: the others keep to where nothing stands.
-  if (p === game.player && game.clutter) for (const c of game.clutter.query(p.x, p.z, 1.2, things)) if (!c.of.hit && p.y + 1.5 > c.of.y) near.push(c);
+  if (p === game.player && game.clutter) for (const c of game.clutter.query(p.x, p.z, 1.2, things)) if (!c.of.hit && p.y + 1.5 > c.of.y && !(p.airborne && c.top <= p.hop)) near.push(c);
   let bumped = false;
   for (const c of near) {
     if (p.y > c.top - 0.2 || (c.kind === 'rail' && p.y < -0.5)) continue;

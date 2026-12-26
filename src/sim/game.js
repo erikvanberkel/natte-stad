@@ -187,7 +187,7 @@ export class Game {
     if (p.act > 0.12) speed *= 0.45;
     const mx = l > 0.05 ? Math.sin(a) * speed * l : 0;
     const mz = l > 0.05 ? Math.cos(a) * speed * l : 0;
-    if (inp.jump && !p.airborne && !p.swim) { p.vy = 6.6; p.y += 0.36; p.airborne = true; }
+    if (inp.jump && !p.airborne && !p.swim) this.jump(p, l > 0.05 ? a : p.yaw, l > 0.05);
     if (p.brolly && p.airborne && p.vy < -2.2) p.vy = -2.2; // the umbrella floats you down
     const vy = p.vy;
     movePerson(p, mx, mz, dt, this, p.airborne ? 2.5 : p.swim ? 4 : 13);
@@ -531,6 +531,12 @@ export class Game {
       if (!p.vehicle && p.free && dist(c.x, c.z, p.x, p.z) < 1.1) { c.t = 0; p.money += c.n; this.fx.sound('coin'); this.fx.toast(`+ €${c.n}`); }
     }
     this.cash = this.cash.filter((c) => c.t > 0);
+  }
+  // Up, and over whatever stands right in front: a fence, a hedge or a railing of up to two metres. Until she lands, nothing that low stops her.
+  jump(p, yaw, on) {
+    const [dx, dz] = [Math.sin(yaw), Math.cos(yaw)]; const far = 0.6 + Math.hypot(p.vx, p.vz) * 0.2; p.hop = 0;
+    for (let d = 0.45; d < far; d += 0.4) { const [x, z] = [p.x + dx * d, p.z + dz * d]; for (const c of this.clutter?.query(x, z, 0.6, []) ?? []) if (!c.of.hit && c.top > p.hop && c.top < p.y + 2.05 && circleVs(x, z, 0.3, c)) p.hop = c.top; }
+    p.vy = Math.max(6.6, Math.sqrt(40 * Math.max(0, p.hop - p.y - 0.2))); p.y += 0.36; p.airborne = true; if (p.hop && on) { const v = Math.max(3.4, Math.hypot(p.vx, p.vz)); p.vx = dx * v; p.vz = dz * v; }
   }
   collect() {
     const p = this.player;
