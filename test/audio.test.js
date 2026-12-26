@@ -168,6 +168,11 @@ test('every line in the game has been recorded, and the game has the newest reco
   assert.ok(script().length > 400, `${script().length} lines`); // or the list itself has gone blind
 });
 
+test('the page to listen to the voices introduces everybody, with a line that they really say', () => {
+  const page = readFileSync(new URL('../voices/listen.html', import.meta.url), 'utf8'); const cast = Object.values(new Function(`return ${page.match(/const CAST = (\{[\s\S]*?\n\});/)[1]}`)()).flat();
+  assert.deepEqual(cast.map(([who]) => who).sort(), [...new Set(script().map((l) => l.who))].sort()); for (const [who, , , text] of cast) assert.ok(TAKES[who][text], `${who}: ${text}`);
+});
+
 test('nobody drawls and nobody gabbles', () => {
   for (const { who, text } of script()) { const t = TAKES[who][text]; assert.ok(t > 0.3 && t < 1.3 + text.length * 0.115 && t > text.length * 0.034, `${who} takes ${t} s to say "${text}"`); }
 });

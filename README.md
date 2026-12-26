@@ -41,7 +41,7 @@ npm test
 - `src/sim`: the game itself, with no graphics, so it runs in Node
 - `src/render`: Three.js meshes, materials, effects and camera
 - `src/audio`: every engine, effect and song is computed here, then placed around you and the voices by the mixer in `index.js`
-- `voices`: the recorded speech and how it is made; `npm run build` packs it into `dist/voices.js`
+- `voices`: the recorded speech and how it is made; `npm run build` packs it into `dist/voices.js`. Open `voices/listen.html` to hear every line
 - `test`: includes a bot that plays all six chapters
 
 Add `?debug` to the address to get the running game as `window.NS` in the console.

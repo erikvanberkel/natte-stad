@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The voices of Natte Stad</title>
+<style>
+:root { --ink: #10181d; --deep: #0a1014; --line: #2a3a43; --paper: #f4efe2; --dim: #aab4b1; --yellow: #f2b632; --coral: #f0776b; --teal: #3fb3a6; --face: "Bahnschrift", "DIN Alternate", "Roboto Condensed", "Arial Narrow", system-ui, sans-serif; color-scheme: dark; }
+* { box-sizing: border-box; margin: 0; }
+body { background: var(--ink); color: var(--paper); font: 500 17px/1.4 var(--face); }
+header, main { max-width: 1440px; margin: 0 auto; padding: 0 28px; }
+header { padding-top: 32px; padding-bottom: 36px; }
+h1 { font-size: 40px; line-height: 1.05; } h2 { font-size: 26px; line-height: 1.15; } h3 { font-size: 15px; color: var(--dim); font-weight: 600; margin: 20px 0 4px 14px; }
+header p { color: var(--dim); max-width: 62ch; margin: 8px 0 16px; }
+main { display: grid; grid-template-columns: 200px minmax(0, 1fr) 320px; gap: 36px; padding-bottom: 60px; align-items: start; }
+#cast, aside { position: sticky; top: 20px; max-height: calc(100vh - 40px); overflow: auto; } #cast h3:first-child { margin-top: 0; }
+button { font: inherit; color: inherit; background: none; border: 0; border-left: 4px solid transparent; cursor: pointer; text-align: left; }
+button:hover { background: #f2b6321c; } button:focus-visible { outline: 2px solid var(--yellow); outline-offset: -2px; }
+button:disabled { opacity: .45; cursor: default; }
+.main { background: var(--yellow); color: var(--ink); border: 0; padding: 10px 18px; font-weight: 700; } .main:hover:not(:disabled) { background: #ffcb55; } .main:focus-visible { outline-color: var(--paper); outline-offset: 2px; }
+#cast button { display: flex; justify-content: space-between; width: 100%; padding: 4px 10px; } #cast button i { font-style: normal; color: var(--coral); font-variant-numeric: tabular-nums; }
+#cast [aria-current=true] { border-color: var(--yellow); background: #f2b63226; }
+#head { position: sticky; top: 0; z-index: 1; background: var(--ink); padding: 20px 0 12px; margin-top: -20px; border-bottom: 1px solid var(--line); } #head div { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin-top: 12px; } #about { color: var(--dim); }
+#lines ul { list-style: none; padding: 0; } #lines li { display: grid; grid-template-columns: 1fr auto; border-bottom: 1px solid var(--line); }
+.say { padding: 9px 12px 9px 34px; position: relative; overflow: hidden; } .say::before { content: ''; position: absolute; left: 10px; top: 15px; border: solid transparent; border-width: 6px 0 6px 10px; border-left-color: var(--dim); } .on.say::before { border: 0; width: 10px; height: 12px; background: var(--yellow); }
+.on { border-color: var(--yellow); color: var(--yellow); } .on::after { content: ''; position: absolute; left: 0; bottom: 0; height: 2px; width: 100%; background: var(--yellow); transform-origin: left; animation: go var(--t, 0s) linear both; }
+@keyframes go { from { transform: scaleX(0); } }
+.mark { border: 0; color: var(--dim); padding: 6px 12px; font-size: 15px; white-space: nowrap; } .mark[aria-pressed=true] { color: var(--ink); background: var(--coral); font-weight: 700; }
+aside label { display: block; margin: 16px 0 6px; color: var(--dim); } textarea { width: 100%; font: 400 15px/1.4 var(--face); color: var(--paper); background: var(--deep); border: 1px solid var(--line); padding: 10px; resize: vertical; } textarea:focus-visible { outline: 2px solid var(--yellow); }
+#list { height: 260px; } #note { height: 84px; } #copy { margin-top: 14px; width: 100%; text-align: center; } #done { min-height: 1.4em; margin-top: 8px; color: var(--teal); }
+@media (max-width: 1080px) { main { grid-template-columns: 200px minmax(0, 1fr); } aside { position: static; max-height: none; grid-column: 1 / 3; } }
+@media (max-width: 680px) { main { grid-template-columns: minmax(0, 1fr); } #cast { position: static; max-height: none; } aside { grid-column: 1; } header, main { padding-left: 16px; padding-right: 16px; } }
+@media (prefers-reduced-motion: reduce) { .on::after { animation: none; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>The voices of Natte Stad</h1>
+  <p>Every line that is spoken in the game, as it was recorded. In the city the street, the rain and the echo come on top. Click a line to hear it, and mark what sounds wrong.</p>
+  <button class="main" id="tour">Hear everybody, one line each</button>
+</header>
+<main>
+  <nav id="cast" aria-label="Voices"></nav>
+  <section id="lines" aria-labelledby="name">
+    <div id="head"><h2 id="name"></h2><p id="about"></p><div><button class="main" id="all"></button><button class="mark" id="whole">The whole voice sounds wrong</button></div></div>
+    <ul></ul>
+  </section>
+  <aside>
+    <h2>What sounds wrong</h2>
+    <label for="note">In your own words, if you like</label><textarea id="note" placeholder="Too slow, too posh, sounds like a robot…"></textarea>
+    <label for="list">The list</label><textarea id="list" readonly></textarea>
+    <button class="main" id="copy">Copy the list</button><p id="done" role="status"></p>
+  </aside>
+</main>
+<script src="../dist/voices.js"></script>
+<script>
+// A voice, whose it is, what it should sound like, and a line that shows it.
+const CAST = {
+  'The story': [
+    ['S', 'Sjaan', 'Crane driver, about 60. Low, husky and dry.', 'They gave the software a name and me a tote bag.'],
+    ['R', 'Rinus', 'Runs the snack bar. Deep, warm, gravelly.', 'I might have something for you. Transport. Slightly greasy. Nobody asks what is in a drum if it smells bad enough.'],
+    ['F', 'Fenna', 'Redistributes bikes, 24. Quick and cheeky.', 'You are the crane lady! I built a key that opens any HavenBrein crane. Ten minutes ago a courier stole it.'],
+    ['K', 'Kees', 'The computer of the port. Smooth and polite.', 'Your position has been optimised. I am the optimisation. My name is Kees.'],
+    ['W', 'Van Weelde', 'The director. Plummy, and soon outraged.', 'My car! My company! My sandwiches were in there!'],
+  ],
+  'In the street': [
+    ['student', 'Student', 'About 22. Clear and sarcastic.', 'It is not rain, it is atmosphere.'],
+    ['nurse', 'Nurse', 'About 35. Warm, after a long shift.', 'You call this summer?'],
+    ['trader', 'Market trader', 'About 55. Low, strong and hoarse.', 'Eight euros for a coffee.'],
+    ['granny', 'Old woman', 'About 78. Thin and tart.', 'Personal space. Two metres. Tradition.'],
+    ['lad', 'Lad', 'About 20. Cheeky, a little nasal.', 'My bike! Well. A bike.'],
+    ['clerk', 'Office worker', 'About 40. Soft, precise and fussy.', 'That is going in the neighbourhood app!'],
+    ['docker', 'Dock worker', 'About 50. Rough, deep and tired.', 'They are building another tower.'],
+    ['grandpa', 'Old man', 'About 78. Creaky and grumbling.', 'I knew I should have stayed in Gouda!'],
+  ],
+  'The Stadswacht': [
+    ['sergeant', 'Sergeant', 'About 45. Firm, broad and official.', 'That is a fine. That is also a fine!'],
+    ['constable', 'Constable', 'About 30. Crisp and strict.', 'Stop! In a calm manner!'],
+    ['rookie', 'Rookie', 'About 22. Eager and unsure.', 'Halt! I am wearing the wrong shoes!'],
+  ],
+  'Guards at the port': [
+    ['porter', 'Porter', 'About 40. Very deep, slow and bored.', 'You got a visitor badge?'],
+    ['watch', 'Night watch', 'About 35. Hard, low and alert.', 'Kees said no humans!'],
+  ],
+};
+const TAPES = globalThis.VOICES ?? {}; const people = Object.values(CAST).flat(); const nameOf = (who) => people.find((p) => p[0] === who)?.[1] ?? who;
+for (const who in TAPES) if (!people.some((p) => p[0] === who)) { const p = [who, who, '', '']; people.push(p); (CAST.Others ??= []).push(p); } // somebody new
+const $ = (s) => document.querySelector(s); const make = (tag, props, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+
+// What is marked: 'R' for the whole voice of Rinus, 'R|Harder!' for one line. It is kept in this browser.
+const KEEP = 'natte-stad-voices'; let kept = {}; try { kept = JSON.parse(localStorage.getItem(KEEP)) ?? {}; } catch { /* then nothing is kept */ }
+const bad = new Set(kept.bad); $('#note').value = kept.note ?? '';
+const toggle = (key) => { if (!bad.delete(key)) bad.add(key); paint(); };
+
+// One line after another.
+const sound = new Audio(); let queue = []; let now = null; let rest = 0; let open = 'S';
+function start(list) { queue = list; step(); }
+function step() {
+  clearTimeout(rest); now = queue.shift() ?? null; sound.pause();
+  if (now) { if (now.who !== open) show(now.who); sound.src = `data:audio/ogg;base64,${TAPES[now.who][now.text]}`; sound.play().catch(() => {}); }
+  paint(); $('.on')?.scrollIntoView({ block: 'center' });
+}
+sound.onended = () => { rest = setTimeout(step, 400); };
+sound.onloadedmetadata = () => $('.on')?.style.setProperty('--t', `${sound.duration}s`);
+
+function show(who) {
+  open = who; const [, name, about] = people.find((p) => p[0] === who); $('#name').textContent = name; $('#about').textContent = about;
+  $('#lines ul').replaceChildren(...Object.keys(TAPES[who] ?? {}).map((text) => {
+    const say = make('button', { className: 'say', textContent: text, onclick: () => start(now?.who === who && now.text === text ? [] : [{ who, text }]) });
+    const li = make('li', {}, say, make('button', { className: 'mark', textContent: 'Sounds wrong', onclick: () => toggle(`${who}|${text}`) })); li.dataset.text = text; return li;
+  }));
+}
+function pick(who) { show(who); paint(); const top = $('#lines').getBoundingClientRect().top; if (top < 0 || top > innerHeight / 2) $('#lines').scrollIntoView(); }
+function report() {
+  const out = []; for (const [who, name] of people) {
+    const lines = Object.keys(TAPES[who] ?? {}).filter((t) => bad.has(`${who}|${t}`)); if (!lines.length && !bad.has(who)) continue;
+    out.push(`${name} (${who})${bad.has(who) ? ': the whole voice' : ''}`, ...lines.map((t) => `- ${t}`), '');
+  }
+  const note = $('#note').value.trim(); if (note) out.push(note); return out.length ? `Voices of Natte Stad that sound wrong\n\n${out.join('\n').trim()}\n` : '';
+}
+function paint() {
+  for (const b of document.querySelectorAll('#cast button')) { const who = b.dataset.who; b.setAttribute('aria-current', who === open); const n = [...bad].filter((k) => k.startsWith(`${who}|`)).length; b.querySelector('i').textContent = bad.has(who) ? 'all' : n || ''; }
+  for (const li of document.querySelectorAll('#lines li')) { li.firstChild.classList.toggle('on', now?.who === open && now.text === li.dataset.text); li.lastChild.setAttribute('aria-pressed', bad.has(`${open}|${li.dataset.text}`)); }
+  const n = Object.keys(TAPES[open] ?? {}).length; $('#all').textContent = queue.length && now ? 'Stop' : `Play all ${n} lines`; $('#tour').textContent = queue.length && now ? 'Stop' : 'Hear everybody, one line each'; $('#whole').setAttribute('aria-pressed', bad.has(open));
+  const text = report(); $('#list').value = text || 'Nothing yet.'; $('#copy').disabled = !text; $('#done').textContent = '';
+  try { localStorage.setItem(KEEP, JSON.stringify({ bad: [...bad], note: $('#note').value })); } catch { /* then nothing is kept */ }
+}
+
+for (const [group, list] of Object.entries(CAST)) $('#cast').append(make('h3', { textContent: group }), ...list.map(([who, name]) => { const b = make('button', { onclick: () => pick(who) }, name, make('i', {})); b.dataset.who = who; return b; }));
+const each = (who) => Object.keys(TAPES[who] ?? {}).map((text) => ({ who, text }));
+$('#all').onclick = () => start(queue.length && now ? [] : each(open));
+$('#tour').onclick = () => start(queue.length && now ? [] : people.flatMap(([who, , , line]) => { const all = each(who); return all.filter((l) => l.text === line).concat(all).slice(0, 1); }));
+$('#whole').onclick = () => toggle(open); $('#note').oninput = paint;
+$('#copy').onclick = async () => { const list = $('#list'); try { await navigator.clipboard.writeText(list.value); } catch { list.select(); document.execCommand('copy'); } $('#done').textContent = 'Copied.'; };
+show(open); paint(); if (!globalThis.VOICES) $('#about').textContent = 'There are no recordings here yet. Run "npm run build" first.';
+</script>
+</body>
+</html>
