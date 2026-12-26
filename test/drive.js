@@ -4,7 +4,7 @@ import { S } from '../src/world/layout.js';
 
 export const DT = 1 / 60;
 export const DEG = 180 / Math.PI;
-export const track = (surface = S.ROAD) => ({ groundHeight: () => 0, footHeight: () => 0, isWater: () => false, surface: () => surface });
+export const track = (surface = S.ROAD) => ({ groundHeight: () => 0, footHeight: () => 0, floorUnder: () => 0, isWater: () => false, surface: () => surface });
 
 export function car(type, speed = 0) {
   const v = new Vehicle(type, 0, 0, 0);

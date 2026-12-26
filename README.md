@@ -38,6 +38,7 @@ Progress is saved in the browser after each chapter and each umbrella you find.
 - **Want to slide?** Steer, pull the handbrake, then hold the car sideways with the throttle. Rear-wheel drive does it best: the Baron 300, the Zoef R, the vans.
 - **Want to burn rubber?** Stand still and hold the handbrake and W together. Steer, and the car spins round on the spot. Only rear-wheel drive can do it: the Baron 300, the taxi, the limousine, the Zoef R, vans and trucks. Sjaan's own car cannot.
 - **Want to fly?** Take a run at one of the five ramps. Two of them are on the quays.
+- **Want a view?** Take the lift up De Spriet, the tower west of the centre, and walk round the gallery at 90 metres. There is a quicker way down, but open your umbrella first. The lift does not go up while the Stadswacht is after you.
 - **Story:** six chapters, ending at the controls of Crane 12.
 - **On the side:** 20 lost umbrellas, and snack deliveries for Rinus after chapter 2.
 - **Runs slowly?** Choose a lighter picture under Settings, then reload.

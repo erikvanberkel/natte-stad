@@ -137,7 +137,7 @@ function steep(city, p, x, z) { const h = city ? city.groundHeight(p.x + x, p.z 
 // How the ground carries somebody who lies stretched out along (s, c): how far above p.y, how steep lengthwise, and how much the left side is up. They lie on what sticks up most; where the ground drops they stick out over it. What is higher than STEP is a ramp beside them.
 const BED = [0, 0, 0]; const ENDS = [0.4, 0.75, 1.1]; const SIDE = 0.3; const STEP = 0.35;
 function bed(city, p, s, c) {
-  const high = (along, left) => city.footHeight(p.x + s * along + c * left, p.z + c * along - s * left) - p.y; let top = -0.01; BED[1] = BED[2] = 0;
+  const high = (along, left) => city.floorUnder(p.x + s * along + c * left, p.z + c * along - s * left, p.y) - p.y; let top = -0.01; BED[1] = BED[2] = 0;
   for (const b of ENDS) { const l = high(-b, 0); if (l < STEP) for (const f of ENDS) { const h = high(f, 0); const y = (l * f + h * b) / (f + b); if (h < STEP && y > top) { top = y; BED[1] = (h - l) / (f + b); } } }
   const l = high(0, SIDE); const r = high(0, -SIDE); const y = (l + r) / 2; if (y > -0.01 && l < STEP && r < STEP) { top = Math.max(top, y); BED[2] = (l - r) / SIDE / 2; } BED[0] = Math.max(0, top);
 }

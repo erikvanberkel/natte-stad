@@ -6,6 +6,7 @@ import { Grid, Path, contours, even, heightAt, streetFields } from './fields.js'
 import { area, centre, inside, toSegment } from './shape.js';
 import { footpaths, navigation, network } from './nav.js';
 import { DISTRICT, GROUND, storyPlaces, terminal } from './districts.js';
+import { LOOKOUT } from './lookout.js';
 import { Front } from './lots.js';
 import { BRICK, PALE, Site } from './site.js';
 
@@ -92,6 +93,8 @@ function make(seed) {
   const decks = city.tram.platforms.flat(); const { ramp } = TRAM;
   const platform = (x, z) => { for (const d of decks) { if (Math.abs(x - d.x) > 17 || Math.abs(z - d.z) > 17) continue; const q = city.tram.path.near(x, z, d.from - ramp, d.to + ramp); const o = q.side * d.side; if (o > TRAM.deck[0] && o < TRAM.deck[1]) return CURB * clamp(Math.min(q.s - d.from, d.to - q.s) / ramp + 1, 0, 1); } return 0; }; // sloping down at both ends
   city.footHeight = (x, z) => { const g = city.groundHeight(x, z); return kerb.at(x, z) < 0 || (g !== 0 && !(Math.abs(z) < 90 && bridge(x, z))) ? g || platform(x, z) : g + CURB - bed(x, z); };
+  // The same for somebody at height y: up on the gallery of the lookout tower there is a second floor.
+  city.floorUnder = (x, z, y) => (y > LOOKOUT.floor - 0.8 && dist(x, z, LOOKOUT.x, LOOKOUT.z) < LOOKOUT.edge ? LOOKOUT.floor : city.footHeight(x, z));
   // True if nothing tall stands between two points.
   city.lineOfSight = (ax, az, bx, bz) => { const n = Math.ceil(dist(ax, az, bx, bz) / 2); for (let k = 1; k < n; k++) { const t = k / n; if (city.surface(ax + (bx - ax) * t, az + (bz - az) * t) === S.BUILDING) return false; } return true; };
   city.walkable = site.walkable;

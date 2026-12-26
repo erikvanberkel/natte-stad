@@ -9,6 +9,7 @@ import { stick } from '../src/input.js';
 import { SPECS } from '../src/sim/vehicle.js';
 import { wrapAngle } from '../src/core/util.js';
 import { straight } from './places.js';
+import { LOOKOUT, clearOf, hull } from '../src/world/lookout.js';
 
 const DEG = 180 / Math.PI;
 // A car that has turned by yaw(t) while driving at 15 m/s, as the camera sees it.
@@ -103,6 +104,17 @@ test('with a house or a quay right behind her the camera does not stand in it', 
     if (swim) assert.ok(c.y > 0 || city.wet.at(c.x, c.z) > 0, `in the quay at ${c.x.toFixed(1)}, ${c.z.toFixed(1)}`); else { world.query(c.x, c.z, 0.5, near); assert.ok(!near.some((o) => (o.kind ?? 'building') === 'building' && o.top > c.y && circleVs(c.x, c.z, 0.05, o)), `in a house at ${c.x.toFixed(1)}, ${c.z.toFixed(1)}`); }
   }
   assert.ok(walls > 300 && quays > 100, `${walls} walls and ${quays} quays`);
+});
+
+test('up the lookout tower the camera stays out of the wall, the floor and the roof, and so it does beside someone who falls', () => {
+  for (const aspect of [16 / 9, 32 / 9]) {
+    const { game, look } = eye(aspect); const p = game.player; let s = 5; const R = () => ((s = (s * 48271) % 2147483647) / 2147483647);
+    for (let i = 0; i < 3000; i++) {
+      const falls = i % 3 === 0; const a = R() * 6.283; const y = falls ? 3 + R() * 85 : LOOKOUT.floor; const r = falls ? hull(y) + p.r + R() * 4 : LOOKOUT.inner + p.r + R() * (LOOKOUT.rail - LOOKOUT.inner - 2 * p.r); Object.assign(p, { x: LOOKOUT.x + Math.sin(a) * r, z: LOOKOUT.z + Math.cos(a) * r, y, airborne: falls, vx: 0, vz: 0 });
+      const [yaw, pitch] = [R() * 6.283, -0.75 + R() * 1.95]; const c = look(yaw, pitch); const where = `she at ${r.toFixed(1)} m out and ${y.toFixed(1)} up, looks ${(yaw - a).toFixed(1)}, ${pitch.toFixed(1)}: camera at ${Math.hypot(c.x - LOOKOUT.x, c.z - LOOKOUT.z).toFixed(2)} out and ${c.y.toFixed(2)} up`;
+      assert.ok(clearOf(c.x, c.y, c.z) > 0.1, where); if (!falls) assert.ok(c.y > LOOKOUT.floor + 0.3, where);
+    }
+  }
 });
 
 test('a rocket goes off against a tower, however high it hits', () => {

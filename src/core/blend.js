@@ -36,7 +36,7 @@ export class Blend {
   apply(g, a) {
     each(g, (o, keys) => {
       const m = this.seen.get(o);
-      if (!m || m.step !== this.step || m.on !== o.vehicle || Math.abs(o.x - m.was[0]) > JUMP || Math.abs(o.z - m.was[1]) > JUMP) return;
+      if (!m || m.step !== this.step || m.on !== o.vehicle || Math.abs(o.x - m.was[0]) > JUMP || Math.abs(o.z - m.was[1]) > JUMP || Math.abs((o.y ?? 0) - m.was[2]) > JUMP && o.y !== undefined) return;
       for (let i = 0; i < keys.length; i++) {
         const k = keys[i];
         const now = m.now[i] = o[k];

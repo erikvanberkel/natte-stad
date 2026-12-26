@@ -1,6 +1,8 @@
 // Everyone on foot: passers-by, officers, guards. Knocked-out people get up again.
 import { circleVs } from './collide.js';
-import { damp, dampAngle, dist, wrapAngle } from '../core/util.js';
+import { aloft, keepOut, waitAt } from './lookout.js';
+import { offRoof, topAt } from './landing.js';
+import { apart, damp, dampAngle, dist, wrapAngle } from '../core/util.js';
 import { WATER_Y, S } from '../world/layout.js';
 
 const COATS = [0x2f3b46, 0x6b2f33, 0x39543f, 0xb08a3c, 0x7c8388, 0x22262a, 0xa85a3a, 0x3c5f80, 0x59406b, 0xd8d2c4, 0x1f5a56];
@@ -78,15 +80,17 @@ export function movePerson(p, mx, mz, dt, game, accel = 12) {
   // Street furniture only exists where the city is drawn, and only the player minds it: the others keep to where nothing stands.
   if (p === game.player && game.clutter) for (const c of game.clutter.query(p.x, p.z, 1.2, things)) if (!c.of.hit && p.y + 1.5 > c.of.y && !(p.airborne && c.top <= p.hop)) near.push(c);
   let bumped = false; let room = 0.15; // whoever lands in a hedge or on a bench slides off it
+  const flying = p === game.player && p.airborne; if (flying) offRoof(p, near, game);
   for (const c of near) {
-    if (p.y > c.top - 0.2 || (c.kind === 'rail' && p.y < -0.5)) continue;
+    if ((p.y > (flying ? topAt(c, p.x, p.z) : c.top) - 0.2 && c.kind !== 'edge') || (c.kind === 'rail' && p.y < -0.5)) continue; // the edge of the world has no top
     const h = circleVs(p.x, p.z, p.r, c);
     if (!h) continue;
-    const out = c.of ? Math.min(h.depth, room) : h.depth; if (c.of) room -= out; p.x += h.nx * out; p.z += h.nz * out;
+    const slow = c.of || (flying && h.depth > 0.25); const out = slow ? Math.min(h.depth, room) : h.depth; if (slow) room -= out; p.x += h.nx * out; p.z += h.nz * out;
     const vn = p.vx * h.nx + p.vz * h.nz;
     if (vn < 0) { p.vx -= vn * h.nx; p.vz -= vn * h.nz; }
     bumped = true;
   }
+  keepOut(p);
   const speed = Math.hypot(p.vx, p.vz);
   p.gait = speed;
   p.phase += speed * dt * (speed > 3 ? 1.9 : 2.5);
@@ -103,10 +107,11 @@ export function movePerson(p, mx, mz, dt, game, accel = 12) {
     // Reached a quay: haul out.
     p.swim = false; p.y = 0; p.vy = 0;
   }
-  const g = city.footHeight(p.x, p.z);
+  const g = city.floorUnder(p.x, p.z, p.y);
   p.vy -= 20 * dt;
   p.y += p.vy * dt;
   if (p.y <= g) { p.y = p.y < g - 0.3 ? g : damp(p.y, g, 25, dt); p.vy = 0; p.airborne = false; } else if (p.y - g < 0.35 && p.vy <= 0) { p.y = damp(p.y, g, 18, dt); p.airborne = false; p.vy = 0; } else p.airborne = true;
+  if (!p.airborne) { p.hop = 0; p.slide = null; }
   return bumped;
 }
 
@@ -117,7 +122,7 @@ export function knock(p, vx, vz, up, secs, game) {
   p.down = Math.max(p.down, secs);
   p.fallYaw = Math.atan2(vx, vz);
   p.state = 'down'; p.act = 0; if (p.entering) p.entering = null; // a fall ends a blow and a step into a car
-  game.fx.sound('thud', p.x, p.z);
+  game.fx.sound('thud', p.x, p.z, 1, p.y);
 }
 
 export function say(p, kind, game, chance = 1) {
@@ -251,8 +256,8 @@ export function updateHunter(p, dt, game) {
   if (p.down > 0 || p.swim) { updatePed(p, dt, game); return; }
   const t = game.player;
   const guard = p.role === 'guard';
-  const d = dist(p.x, p.z, t.x, t.z);
-  const hostile = t.free && (guard ? p.alert > 0 : game.heat.level > 0);
+  const d = t.state === 'lift' ? 99 : apart(p, t); // through the glass of a lift nobody gets hold of her
+  const up = !guard && aloft(t); const hostile = (t.free || up) && (guard ? p.alert > 0 : game.heat.level > 0);
   if (guard) {
     if (t.free && d < (t.brolly ? 7 : 15) && game.city.lineOfSight(p.x, p.z, t.x, t.z) && game.guardsActive) { if (!(p.alert > 0)) say(p, 'guard', game); p.alert = 9; }
     p.alert = Math.max(0, (p.alert ?? 0) - dt);
@@ -262,12 +267,12 @@ export function updateHunter(p, dt, game) {
   let speed = 1.6;
   if (hostile) {
     const see = guard || game.heat.known;
-    gx = see ? t.x : game.heat.last.x; gz = see ? t.z : game.heat.last.z;
+    ({ x: gx, z: gz } = up ? waitAt(p, game.queue = (game.queue ?? 0) + 1) : see ? t : game.heat.last);
     speed = guard ? 5.4 : 5.9;
     say(p, guard ? 'guard' : 'officer', game, 0.004);
     if (t.vehicle && t.vehicle.speed > 6 && p.car?.alive && !p.car.barricade && dist(p.x, p.z, p.car.x, p.car.z) < 25) { gx = p.car.x; gz = p.car.z; if (dist(p.x, p.z, gx, gz) < 3.4) { p.gone = true; p.car.crew = (p.car.crew ?? 0) + 1; p.car.driver ??= game.makeDriver(p.car); return; } }
     const reach = t.vehicle ? t.vehicle.hx + 1.5 : 1.25;
-    if (d < reach + 0.4) {
+    if (d < reach + 0.4 && Math.abs(t.y - p.y) < 2) {
       speed = d < reach * 0.8 ? 0 : speed;
       if (guard || (game.heat.level >= 3 && !t.vehicle)) {
         if (p.cool <= 0 && !t.vehicle) { p.cool = 1.1; p.act = 0.35; p.actKind = 'punch'; t.hurt(guard ? 12 : 9, game, (t.x - p.x) / d, (t.z - p.z) / d); }

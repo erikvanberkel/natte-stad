@@ -7,7 +7,9 @@ import { LaneDriver, Tram, Population } from './traffic.js';
 import { Person, movePerson, knock, say, scare, updatePed, updateHunter, populatePeds } from './people.js';
 import { Heat, Police } from './police.js';
 import { Story } from './missions.js';
-import { clamp, damp, dampAngle, dist } from '../core/util.js';
+import { atDoor, atGlass, enter, railAhead, ride } from './lookout.js';
+import { shutIn } from './landing.js';
+import { apart, clamp, damp, dampAngle, dist } from '../core/util.js';
 
 export const NO_FX = new Proxy({}, { get: () => () => {} });
 export const ITEMS = [
@@ -37,7 +39,7 @@ class Player extends Person {
     this.aiming = false; this.aim = { x: 0, y: 0, z: 1 };
     this.safe = 0;
   }
-  get free() { return !this.out && this.state !== 'crane' && this.state !== 'scene'; }
+  get free() { return !this.out && this.state !== 'crane' && this.state !== 'lift' && this.state !== 'scene'; }
   hurt(n, game, nx = 0, nz = 0) {
     if (!this.free || this.safe > 0 || game.cutscene) return;
     this.hp -= n; this.sinceHurt = 0;
@@ -67,6 +69,7 @@ export class Game {
     this.prompt = null; this.cutscene = null; this.timer = null; this.meter = null;
     this.objective = null; this.waypoint = null; this.markers = [];
     this.crane = { x: CRANE.x, z: CRANE.z, hook: 14, sx: 0, sz: 0, svx: 0, svz: 0, vx: 0, vz: 0, load: null };
+    this.lift = null; // the ride up or down the lookout tower: { up, t: seconds, k: how far up }
     this.stats = { crashes: 0, jump: 0, distance: 0 };
     this.guardsActive = false; this.peace = false;
     if (save) Object.assign(this.player, { money: save.money, ammo: { ...save.ammo } });
@@ -111,7 +114,7 @@ export class Game {
     const p = this.player;
 
     if (this.cutscene) inp = { ...inp, mx: 0, my: 0, attack: false, aim: false, enter: false, use: false, jump: false, hand: true, run: false, brolly: false, frozen: true };
-    if (p.out) this.updateOut(dt); else if (p.state === 'crane') this.updateCrane(dt, inp); else if (p.vehicle) this.drive(dt, inp); else this.walk(dt, inp);
+    if (p.out) this.updateOut(dt); else if (p.state === 'crane') this.updateCrane(dt, inp); else if (p.state === 'lift') ride(this, dt); else if (p.vehicle) this.drive(dt, inp); else this.walk(dt, inp);
     p.safe = Math.max(0, p.safe - dt);
     p.held = Math.max(0, p.held - dt);
     p.sinceHurt = (p.sinceHurt ?? 9) + dt;
@@ -180,10 +183,12 @@ export class Game {
       if (e.t > boardTime(v)) this.board(v);
       return;
     }
+    const high = p.airborne ? Math.max(p.high ?? p.y, p.y) : p.y; const float = () => { if (p.brolly && p.airborne && p.vy < -2.2) p.vy = -2.2; }; // the umbrella floats you down
+    const landed = (vy) => { p.high = high; if (p.airborne && !p.slide) return; if (vy < -13 && !p.swim) this.fall(vy); if (!p.airborne && high > p.y + 5) this.shut = shutIn(this, p.x, p.z); };
     if (p.down > 0) {
-      movePerson(p, 0, 0, dt, this);
-      if (!p.airborne) p.down -= dt;
-      return;
+      float(); const vy = p.vy; movePerson(p, 0, 0, dt, this);
+      if (!p.airborne || p.brolly) p.down -= dt; // under an umbrella there is time to recover
+      landed(vy); return;
     }
     const l = Math.min(1, Math.hypot(inp.mx, inp.my));
     const a = inp.yaw + Math.atan2(-inp.mx, inp.my);
@@ -195,10 +200,9 @@ export class Game {
     const mx = l > 0.05 ? Math.sin(a) * speed * l : 0;
     const mz = l > 0.05 ? Math.cos(a) * speed * l : 0;
     if (inp.jump && !p.airborne && !p.swim) this.jump(p, l > 0.05 ? a : p.yaw, l > 0.05);
-    if (p.brolly && p.airborne && p.vy < -2.2) p.vy = -2.2; // the umbrella floats you down
-    const vy = p.vy;
+    float(); const vy = p.vy;
     movePerson(p, mx, mz, dt, this, p.airborne ? 2.5 : p.swim ? 4 : 13);
-    if (!p.airborne && vy < -13 && !p.swim) { p.hurt((-vy - 12) * 6, this); knock(p, p.vx, p.vz, 1, 1, this); }
+    landed(vy);
     p.act = Math.max(0, p.act - dt);
     if (p.aiming || p.act > 0) p.yaw = dampAngle(p.yaw, inp.yaw, 18, dt);
     else if (p.gait > 0.4) p.yaw = dampAngle(p.yaw, Math.atan2(p.vx, p.vz), 12, dt);
@@ -210,7 +214,7 @@ export class Game {
     if (inp.attack && p.act <= 0 && !p.swim) this.attack();
     // Someone you walk into has something to say about it.
     for (const o of this.peds) {
-      if (o.down > 0 || Math.abs(o.x - p.x) > 1 || Math.abs(o.z - p.z) > 1) continue;
+      if (o.down > 0 || Math.abs(o.x - p.x) > 1 || Math.abs(o.z - p.z) > 1 || Math.abs(o.y - p.y) > 2) continue;
       const d = dist(o.x, o.z, p.x, p.z);
       if (d < 0.64 && d > 0.01) {
         const k = (0.64 - d) / d;
@@ -218,6 +222,12 @@ export class Game {
         if (o.role === 'ped') { if (p.gait > 6 && Math.random() < 0.06) { knock(o, p.vx * 0.7, p.vz * 0.7, 1.5, 1.4, this); } say(o, 'bump', this, 0.25); }
       }
     }
+    if (this.shut && !this.prompt && !p.airborne) {
+      if (dist(p.x, p.z, this.shut.x, this.shut.z) < 3) this.shut = null; else { this.prompt = { key: 'E', text: 'Ask to be let out' }; if (inp.use) { this.letOut(); return; } }
+    }
+    const lift = this.prompt ? null : atDoor(p); // whoever has work for you goes first
+    if (lift === 'up' && this.heat.level > 0) this.prompt = { key: '!', text: 'Lose the Stadswacht first' };
+    else if (lift) { this.prompt = { key: 'E', text: `Take the lift ${lift}` }; if (inp.use) { this.prompt = null; enter(this, lift === 'up'); return; } }
     const v = this.nearestVehicle();
     if (v && !p.airborne) {
       this.ride = v.locked ? null : v; // within reach, whatever the prompt is about
@@ -353,7 +363,7 @@ export class Game {
     const s = Math.sin(p.yaw);
     const c = Math.cos(p.yaw);
     for (const o of this.peds) {
-      if (o.down > 0) continue;
+      if (o.down > 0 || Math.abs(o.y - p.y) > 3) continue;
       const dx = o.x - p.x;
       const dz = o.z - p.z;
       const d = Math.hypot(dx, dz);
@@ -368,7 +378,7 @@ export class Game {
       this.heat.crime(o.role === 'officer' ? 1 : o.role === 'guard' ? 0 : 0.3, o.x, o.z, this, o.role === 'officer');
       this.alarm(p.x, p.z, 14);
     }
-    for (const v of this.vehicles) if (v.alive && !v.spec.bike && circleVs(p.x + s, p.z + c, 0.5, { ...v, r: undefined })) { this.damage(v, long ? 5 : 2); this.fx.sound('dent', v.x, v.z); if (v.driver && v.ai) v.ai.panic = 5; break; }
+    for (const v of this.vehicles) if (v.alive && !v.spec.bike && Math.abs(v.y - p.y) < 3 && circleVs(p.x + s, p.z + c, 0.5, { ...v, r: undefined })) { this.damage(v, long ? 5 : 2); this.fx.sound('dent', v.x, v.z); if (v.driver && v.ai) v.ai.panic = 5; break; }
   }
   throwBanger() {
     const p = this.player;
@@ -404,12 +414,12 @@ export class Game {
         const h = dt / n;
         if (s.kind === 'knaller') s.vy -= 16 * h; else if (s.kind === 'pijl') { s.vy -= 2 * h; }
         s.x += s.vx * h; s.y += s.vy * h; s.z += s.vz * h;
-        const g = this.city.isWater(s.x, s.z) ? WATER_Y : this.city.footHeight(s.x, s.z);
+        const g = this.city.isWater(s.x, s.z) ? WATER_Y : this.city.floorUnder(s.x, s.z, s.y);
         const wall = this.world.query(s.x, s.z, 0.4, []).some((c) => s.y < c.top && c.kind !== 'edge' && circleVs(s.x, s.z, 0.12, c));
         const car = this.vehicles.find((v) => !v.sunk && Math.abs(v.x - s.x) < 5 && Math.abs(v.z - s.z) < 5 && s.y < v.y + v.spec.h && s.y > v.y && circleVs(s.x, s.z, 0.1, { ...v, r: undefined }));
         if (s.kind === 'knaller') {
           if (s.y < g + 0.06) { s.y = g + 0.06; s.vy = Math.abs(s.vy) * 0.35; s.vx *= 0.7; s.vz *= 0.7; if (this.city.isWater(s.x, s.z)) { s.done = true; this.fx.burst('splash', s.x, WATER_Y, s.z, 0.3); } }
-          if (wall) { s.x -= s.vx * h * 2; s.z -= s.vz * h * 2; s.vx *= -0.35; s.vz *= -0.35; }
+          if (wall || atGlass(s)) { s.x -= s.vx * h * 2; s.z -= s.vz * h * 2; s.vx *= -0.35; s.vz *= -0.35; }
         } else if (s.kind === 'pellet') {
           if (wall || (car && car !== p.vehicle)) s.done = true;
           else if (car && car === p.vehicle) { this.damage(car, 1.6); s.done = true; this.fx.burst('spark', s.x, s.y, s.z, 0.3); } else if (!p.vehicle && dist(s.x, s.z, p.x, p.z) < 0.55 && Math.abs(s.y - p.y - 1) < 1) { p.hurt(7, this, s.vx / 42, s.vz / 42); s.done = true; }
@@ -426,16 +436,16 @@ export class Game {
   explode(x, y, z, size, mine, colour) {
     const R = 6.5 * size;
     this.fx.burst(colour ? 'firework' : 'explosion', x, y, z, size);
-    this.fx.sound('boom', x, z, size);
+    this.fx.sound('boom', x, z, size, y);
     const p = this.player;
     this.fx.shake(clamp(1.2 - dist(x, z, p.x, p.z) / 40, 0, 0.8) * size);
     for (const o of this.peds) {
-      const d = dist(o.x, o.z, x, z);
+      const d = apart(o, { x, y, z });
       if (d < R) { o.hp -= 40; const k = (1 - d / R) * 9 + 3; if (o.down <= 0 || o.airborne) knock(o, ((o.x - x) / (d || 1)) * k, ((o.z - z) / (d || 1)) * k, 4, 6, this); if (o.role === 'officer') this.heat.crime(mine ? 0.8 : 0, x, z, this, mine); } else if (d < 40) scare(o, x, z, 9, this);
     }
     if (!p.vehicle && p.free) { const d = dist(p.x, p.z, x, z); if (d < R && Math.abs(p.y - y) < 5) { p.hurt(38 * (1 - d / R) * size, this); knock(p, ((p.x - x) / (d || 1)) * 6, ((p.z - z) / (d || 1)) * 6, 4, 1.2, this); } }
     for (const v of this.vehicles) {
-      const d = Math.max(0, dist(v.x, v.z, x, z) - v.hx);
+      const d = Math.max(0, apart(v, { x, y, z }) - v.hx);
       if (d > R || v.sunk || v.held) continue;
       const f = (1 - d / R);
       const l = dist(v.x, v.z, x, z) || 1;
@@ -524,7 +534,7 @@ export class Game {
         if (o === p && p.y > v.y + (v.spec.h ?? 3) - 0.3) continue;
         const h = circleVs(o.x, o.z, o.r, { x: v.x, z: v.z, hx: v.hx, hz: v.hz, sin: v.sin, cos: v.cos });
         if (!h) continue;
-        const on = o === p && p.y > v.y + (v.spec.h ?? 3) - 0.6; const out = on ? Math.min(h.depth, 0.1) : h.depth; o.x += h.nx * out; o.z += h.nz * out; if (on) { const n = Math.min(0, p.vx * h.nx + p.vz * h.nz); p.vx -= n * h.nx; p.vz -= n * h.nz; p.vy = Math.max(0, p.vy); } // whoever lands on it slides off
+        const on = o === p && p.y > v.y + (v.spec.h ?? 3) - 0.6; const out = on ? Math.min(h.depth, 0.1) : h.depth; o.x += h.nx * out; o.z += h.nz * out; if (on) { const n = Math.min(0, p.vx * h.nx + p.vz * h.nz); p.vx -= n * h.nx; p.vz -= n * h.nz; const { vy } = p; p.vy = Math.max(0, vy); if (vy < -13) this.fall(vy); } // whoever lands on it slides off
         // Only the vehicle's own speed counts: walking into a parked car is not an accident.
         const w = v.spin ? v.w : 0; const vx = v.vx + w * (o.z - v.z); const vz = v.vz - w * (o.x - v.x); // the tail of a car that turns on the spot is faster than its middle
         const hit = vx * h.nx + vz * h.nz;
@@ -547,7 +557,7 @@ export class Game {
     const p = this.player;
     for (const c of this.cash) {
       c.t -= dt;
-      if (!p.vehicle && p.free && dist(c.x, c.z, p.x, p.z) < 1.1) { c.t = 0; p.money += c.n; this.fx.sound('coin'); this.fx.toast(`+ €${c.n}`); }
+      if (!p.vehicle && p.free && dist(c.x, c.z, p.x, p.z) < 1.1 && p.y < this.city.footHeight(c.x, c.z) + 3) { c.t = 0; p.money += c.n; this.fx.sound('coin'); this.fx.toast(`+ €${c.n}`); }
     }
     this.cash = this.cash.filter((c) => c.t > 0);
   }
@@ -555,13 +565,21 @@ export class Game {
   jump(p, yaw, on) {
     const [dx, dz] = [Math.sin(yaw), Math.cos(yaw)]; const far = 0.6 + Math.hypot(p.vx, p.vz) * 0.2; p.hop = 0;
     for (let d = 0.45; d < far; d += 0.4) { const [x, z] = [p.x + dx * d, p.z + dz * d]; for (const c of this.clutter?.query(x, z, 0.6, []) ?? []) if (!c.of.hit && c.top > p.hop && c.top < p.y + 2.05 && circleVs(x, z, 0.3, c)) p.hop = c.top; }
+    p.hop = Math.max(p.hop, railAhead(p, dx, dz, far));
     p.vy = Math.max(6.6, Math.sqrt(40 * Math.max(0, p.hop - p.y - 0.2))); p.y += 0.36; p.airborne = true; if (p.hop && on) { const v = Math.max(3.4, Math.hypot(p.vx, p.vz)); p.vx = dx * v; p.vz = dz * v; }
+  }
+  // Down from high up, at so many metres per second.
+  fall(vy) { const p = this.player; p.hurt((-vy - 12) * 6, this); knock(p, p.vx, p.vz, 1, 1, this); }
+  // Through the house of whoever lives round the courtyard, to the street.
+  letOut() {
+    const { player: p, shut } = this; Object.assign(p, { x: shut.x, z: shut.z, y: this.city.footHeight(shut.x, shut.z), yaw: shut.yaw, vx: 0, vz: 0, vy: 0, brolly: false }); this.shut = this.prompt = null;
+    this.fx.sound('door'); this.fx.moved(); this.fx.toast('Out through somebody\'s kitchen. Shoes off, please.');
   }
   collect() {
     const p = this.player;
     if (!p.free) return;
     for (const u of this.city.umbrellas) {
-      if (this.found.has(u.id) || dist(u.x, u.z, p.x, p.z) > (p.vehicle ? 2.4 : 1.4) || p.y < -1) continue;
+      if (this.found.has(u.id) || dist(u.x, u.z, p.x, p.z) > (p.vehicle ? 2.4 : 1.4) || p.y < -1 || p.y > this.city.footHeight(u.x, u.z) + 3) continue;
       this.found.add(u.id);
       p.money += 50;
       this.fx.sound('collect');
@@ -605,7 +623,7 @@ export class Game {
   teleport(x, z, yaw = 0) {
     const p = this.player;
     if (p.vehicle) this.leave();
-    Object.assign(p, { x, z, y: 0.12, vx: 0, vz: 0, vy: 0, yaw, swim: false, down: 0, entering: null });
+    Object.assign(p, { x, z, y: 0.12, vx: 0, vz: 0, vy: 0, yaw, swim: false, down: 0, entering: null, slide: null, high: 0 }); this.shut = null; if (p.state === 'lift') p.state = 'foot'; this.lift = null;
     for (const v of this.vehicles) if (!v.keep) v.gone = true;
     this.vehicles = this.vehicles.filter((v) => !v.gone);
     this.population.parked.clear();

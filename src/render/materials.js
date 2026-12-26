@@ -12,6 +12,7 @@ export const U = {
   me: { value: new THREE.Vector4(0, 0, 0, 0) }, // where the player is, and how much the water moves there
   mirrorMatrix: { value: new THREE.Matrix4() },
   mirrorOn: { value: 1 },
+  lift: { value: -1 }, // how high the lift of the lookout tower is while Sjaan rides in it, or -1
 };
 
 export const NOISE = /* glsl */`

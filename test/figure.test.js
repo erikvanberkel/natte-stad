@@ -61,7 +61,7 @@ test('climbing out of the water goes up in front of the wall and then over the e
 
 test('whoever falls beside something high stays on the street', () => {
   const beside = { side: (x) => (x > 0.25 ? 1.2 : 0), 'other side': (x) => (x < -0.25 ? 1.2 : 0), head: (x, z) => (z > 0.6 ? 0.9 : 0), feet: (x, z) => (z < -0.6 ? 0.9 : 0) };
-  for (const [name, high] of Object.entries(beside)) for (const fallYaw of [0, Math.PI]) { const f = figure(person({ down: 9, fallYaw }), SEEDS[0], { city: { footHeight: high, groundHeight: () => 0 } }); for (let i = 0; i < 90; i++) f.step(); const y = f.at(HIPS, rest(HIPS))[1]; assert.ok(y < 0.3, `${name}: lies ${y} m above the street`); }
+  for (const [name, high] of Object.entries(beside)) for (const fallYaw of [0, Math.PI]) { const f = figure(person({ down: 9, fallYaw }), SEEDS[0], { city: { footHeight: high, floorUnder: high, groundHeight: () => 0 } }); for (let i = 0; i < 90; i++) f.step(); const y = f.at(HIPS, rest(HIPS))[1]; assert.ok(y < 0.3, `${name}: lies ${y} m above the street`); }
 });
 
 test('a blow in a jump leaves the legs where they were', () => {
@@ -72,7 +72,7 @@ test('a blow in a jump leaves the legs where they were', () => {
 test('whoever lies across a kerb or on a bridge lies on it, and feet and the shadow under them follow a slope', () => {
   const grounds = { kerb: (x, z) => (z > 0.2 ? 0.12 : 0), 'kerb behind': (x, z) => (z < -0.3 ? 0.12 : 0), up: (x, z) => 0.17 * z, down: (x, z) => -0.17 * z, aside: (x) => 0.17 * x };
   for (const [name, high] of Object.entries(grounds)) {
-    const city = { footHeight: high, groundHeight: name.startsWith('kerb') ? () => 0 : high }; const deep = (f, points) => Math.min(...Object.entries(points).flatMap(([, [bone, at]]) => SIDES.map((side) => { const [x, y, z] = f.at(bone, at, side); return y - high(x, z); })));
+    const city = { footHeight: high, floorUnder: high, groundHeight: name.startsWith('kerb') ? () => 0 : high }; const deep = (f, points) => Math.min(...Object.entries(points).flatMap(([, [bone, at]]) => SIDES.map((side) => { const [x, y, z] = f.at(bone, at, side); return y - high(x, z); })));
     for (const seed of SEEDS) for (const fallYaw of [0, Math.PI, 1.3]) { const p = person({ y: high(0, 0), down: 9, fallYaw }); const f = figure(p, seed, { city }); for (let i = 0; i < 90; i++) f.step(); const low = deep(f, OUTSIDE); assert.ok(low > -0.08, `${name}: lies ${low} deep, fallen towards ${fallYaw}`); }
     if (name.startsWith('kerb')) continue; const p = person({ gait: 1.5, vz: 1.5 }); const f = figure(p, SEEDS[0], { city }); for (let t = 0; t < 3; t += DT) { p.z += 1.5 * DT; p.y = high(p.x, p.z); p.phase += 1.5 * DT * 2.5; f.step(); const low = deep(f, SOLE); if (t > 0.5) assert.ok(low > -0.07, `${name}: a foot ${low} deep`); }
     const { gx, gz, ground } = f.actor; for (const [x, z] of [[0.5, 0.5], [-0.5, 0.5]]) assert.ok(Math.abs(ground + gx * x + gz * z - high(p.x + x, p.z + z)) < 0.01, `${name}: the shadow lies askew`);

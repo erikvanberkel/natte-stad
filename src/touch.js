@@ -10,12 +10,12 @@ const AGAINST = { gas: 'brake', brake: 'gas', up: 'down', down: 'up' };
 const past = (v, dead, full) => Math.sign(v) * clamp((Math.abs(v) - dead) / (full - dead), 0, 1) || 0;
 
 // What the fingers are working at the moment.
-export const modeOf = (p) => (p.state === 'crane' ? 'crane' : !p.vehicle ? 'foot' : p.vehicle.spec.bike ? 'bike' : 'car');
+export const modeOf = (p) => (p.state === 'crane' || p.state === 'lift' ? p.state : !p.vehicle ? 'foot' : p.vehicle.spec.bike ? 'bike' : 'car');
 // Which buttons there are. hit: what the one for her hands is called, or null; siren: there is one; ride: there is something to get into that the prompt says nothing about.
 export function pads(g) {
   const p = g.player; const mode = modeOf(p); const { id } = ITEMS[p.item]; const foot = mode === 'foot'; const has = g.has(p.item);
   const hit = id === 'knaller' && has ? 'throw' : !foot ? null : id === 'pijl' && has ? (p.brolly ? 'fire' : 'aim') : 'hit';
-  return { mode, hit: mode === 'crane' ? null : hit, siren: !!p.vehicle?.spec.police, ride: foot && !!g.ride && g.prompt?.key !== 'F' };
+  return { mode, hit: mode === 'crane' || mode === 'lift' ? null : hit, siren: !!p.vehicle?.spec.police, ride: foot && !!g.ride && g.prompt?.key !== 'F' };
 }
 
 export class Touch {

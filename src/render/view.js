@@ -16,9 +16,12 @@ import { PropsView } from './props.js';
 import { Rain, Particles, Lights, Skids, tyreAt } from './effects.js';
 import { Markers } from './markers.js';
 import { StaticWorld, circleVs } from '../sim/collide.js';
+import { aloft } from '../sim/lookout.js';
 import { SPIN } from '../sim/vehicle.js';
 import { clamp, damp, lerp, smooth, wrapAngle } from '../core/util.js';
 import { S, WATER_Y } from '../world/layout.js';
+import { LOOKOUT, clearOf } from '../world/lookout.js';
+import { roofTop } from '../world/roofline.js';
 import { Chase, fovFor } from './chase.js';
 import { SHEET, release, rich } from './thrift.js';
 import { ratioFor } from './sharpness.js';
@@ -167,8 +170,12 @@ export class View {
       const lean = clamp(wrapAngle(this.yaw - Math.PI), -0.7, 0.7); this.yaw = Math.PI + lean; this.pitch = clamp(this.pitch, -0.1, 0.8);
       const want = [c.x + 4.6 - lean * 7, 27 - (0.8 - this.pitch) * 7, c.z + 14]; this.seat ??= want; this.seat = this.seat.map((q, i) => damp(q, want[i], 4, dt));
       pos.set(...this.seat); at.set(lerp(c.x, hx, 0.6), Math.max(-1, c.hook - 2.5), hz); fov = 58; this.cut = false;
+    } else if (p.state === 'lift') {
+      // Through her own eyes. She stands as far back as she can, or every crossbar would flash by right in front of her.
+      if (this.cut || this.was !== 'lift') { this.yaw = 0; this.pitch = 0.2; } this.cut = false; this.yaw = clamp(wrapAngle(this.yaw), -1.1, 1.1); this.pitch = clamp(this.pitch, -0.4, 1); const cp = Math.cos(this.pitch);
+      pos.set(p.x, p.y + 1.7, p.z - 0.34); at.set(pos.x + Math.sin(this.yaw) * cp * 10, pos.y - Math.sin(this.pitch) * 10, pos.z + Math.cos(this.yaw) * cp * 10);
     } else {
-      if (this.cut) { this.yaw = p.yaw; this.pitch = 0.16; this.snap = true; }
+      if (this.cut || this.was === 'lift') { this.yaw = p.yaw; this.pitch = 0.16; this.snap = true; }
       this.cut = false;
       const aim = p.aiming && !v; let dist = 4.3; let h = 1.62; let side = 0.35;
       if (v) {
@@ -186,18 +193,19 @@ export class View {
       this.side = damp(this.side ?? side, side, 10, dt); this.reach = this.snap ? dist : damp(this.reach ?? dist, dist, aim ? 12 : 5, dt); this.high = damp(this.high ?? h, h, 9, dt);
       // Over her right shoulder, unless there is a wall or a quay: then straight behind her, at once, and back slowly.
       const near = this._n ??= []; const wall = (c) => c.kind !== 'rail' && c.kind !== 'fence' && c.kind !== 'tree' && c.kind !== 'ramp'; const quay = (x, y, z) => p.y < -1 && y < 0.4 && g.city.wet.at(x, z) < 0.28;
-      const eye = this.eyeY + this.high; const inside = (o) => { const x = px - fz * o; const z = pz + fx * o; return quay(x, eye, z) || near.some((c) => c.top > eye - 0.3 && wall(c) && circleVs(x, z, 0.28, c)); };
+      const eye = this.eyeY + this.high; const up = aloft(p); const deck = LOOKOUT.floor + 0.35; const tower = (x, y, z) => clearOf(x, up ? Math.max(y, deck) : y, z) < 0.28 || (up && clearOf(x, y + 0.3, z) < 0); // the lookout tower is not the same all the way up
+      const inside = (o) => { const x = px - fz * o; const z = pz + fx * o; return quay(x, eye, z) || tower(x, eye, z) || near.some((c) => c.top > eye - 0.3 && wall(c) && circleVs(x, z, 0.28, c)); };
       let out = this.side; if (out > 0.01) { g.world.query(px, pz, 1, near); while (out > 0 && inside(out)) out -= 0.03; } out = this.out = Math.min(Math.max(0, out), damp(this.out ?? out, this.side, 8, dt));
       at.set(px - fz * out, eye, pz + fx * out);
       // Keep walls out of the shot.
       let D = this.reach;
       for (let q = 0.4; q <= this.reach + 0.3; q += 0.35) {
         const x = at.x - fx * cp * q; const z = at.z - fz * cp * q; const yy = at.y + sp * q;
-        g.world.query(x, z, 0.4, near); if (quay(x, yy, z) || near.some((c) => c.top > yy - 0.3 && wall(c) && circleVs(x, z, 0.28, c))) { D = Math.max(0.5, q - 0.5); break; }
+        g.world.query(x, z, 0.4, near); if (quay(x, yy, z) || tower(x, yy, z) || near.some((c) => c.top > yy - 0.3 && wall(c) && circleVs(x, z, 0.28, c))) { D = Math.max(0.5, q - 0.5); break; }
       }
       this.pull = D < (this.pull ?? D) || this.snap ? D : damp(this.pull, D, 4, dt);
       pos.set(at.x - fx * cp * this.pull, at.y + sp * this.pull, at.z - fz * cp * this.pull); if (!v) this.free(pos, wall);
-      const floor = g.city.isWater(pos.x, pos.z) ? WATER_Y + 0.4 : g.city.groundHeight(pos.x, pos.z) + 0.35; if (p.y > -1) pos.y = Math.max(pos.y, floor); else pos.y = Math.max(pos.y, WATER_Y + 0.4);
+      const floor = up ? deck : g.city.isWater(pos.x, pos.z) ? WATER_Y + 0.4 : g.city.groundHeight(pos.x, pos.z) + 0.35; if (p.y > -1) pos.y = Math.max(pos.y, floor); else pos.y = Math.max(pos.y, WATER_Y + 0.4);
       at.set(at.x + fx * cp * 10, at.y - sp * 10, at.z + fz * cp * 10); this.snap = false;
     }
     this.was = p.state;
@@ -214,6 +222,8 @@ export class View {
   free(pos, wall) {
     const g = this.game; const near = this._n; const R = 0.2; g.world.query(pos.x, pos.z, R, near);
     for (const c of near) { const h = c.top > pos.y - 0.3 && wall(c) && circleVs(pos.x, pos.z, R, c); if (h) { pos.x += h.nx * h.depth; pos.z += h.nz * h.depth; } }
+    for (const c of near) if (c.house && c.top <= pos.y - 0.3 && circleVs(pos.x, pos.z, 0, c)) pos.y = Math.max(pos.y, roofTop(c.house, pos.x, pos.z) + 0.4); // above the tiles, not in the attic
+    const gap = clearOf(pos.x, pos.y, pos.z) - R; if (gap < 0) { const x = pos.x - LOOKOUT.x; const z = pos.z - LOOKOUT.z; const l = Math.hypot(x, z) || 1; pos.x -= (x / l) * gap; pos.z -= (z / l) * gap; }
     const { wet } = g.city; for (let k = 0; k < 3 && g.player.y < -1 && pos.y < 0.4 && wet.at(pos.x, pos.z) < R; k++) {
       const a = wet.at(pos.x + 0.5, pos.z) - wet.at(pos.x - 0.5, pos.z); const b = wet.at(pos.x, pos.z + 0.5) - wet.at(pos.x, pos.z - 0.5); const l = (R + 0.01 - wet.at(pos.x, pos.z)) / (Math.hypot(a, b) || 1); pos.x += a * l; pos.z += b * l;
     }
@@ -223,7 +233,7 @@ export class View {
     const g = this.game; const p = g.player; const c = this.cam; const o = c.position; const d = c.getWorldDirection(this._d ??= new THREE.Vector3()); let t = Math.max(2.4, (p.x - o.x) * d.x + (p.y + 1.45 - o.y) * d.y + (p.z - o.z) * d.z + 0.6); const near = this._n ??= [];
     for (; t < 90; t += 0.6) {
       const x = c.position.x + d.x * t; const y = c.position.y + d.y * t; const z = c.position.z + d.z * t;
-      if (y < g.city.groundHeight(x, z)) break; g.world.query(x, z, 0.3, near); if (near.some((q) => q.top > y && q.kind !== 'edge' && circleVs(x, z, 0.1, q))) break;
+      if (y < g.city.groundHeight(x, z) || (y > 20 && y < g.city.floorUnder(x, z, y))) break; g.world.query(x, z, 0.3, near); if (near.some((q) => q.top > y && q.kind !== 'edge' && circleVs(x, z, 0.1, q))) break;
       if (g.targets.some((m) => m.hp > 0 && Math.hypot(m.x - x, m.z - z) < 0.9 && y < m.h + 1.2)) break;
       if (g.vehicles.some((v) => Math.abs(v.x - x) < 4 && Math.abs(v.z - z) < 4 && y < v.y + v.spec.h && circleVs(x, z, 0.1, { ...v, r: undefined }))) break;
     }
@@ -251,16 +261,18 @@ export class View {
     for (const s of g.shots) if (s.kind === 'pijl') { for (let k = 0; k < 2; k++) P.add(s.x, s.y, s.z, R(), R(), R(), 0.7, 0.2, 0.8, [0.3, 0.3, 0.32], 0.3, -0.4); P.add(s.x, s.y, s.z, R() * 2, R() * 2, R() * 2, 0.3, 0.14, 0.03, [9, 4, 1], 1, 3, 1, true); }
   }
   update(dt, inp) {
-    const g = this.game; U.time.value += dt; const T = U.time.value; const me = g.player; U.me.value.set(me.x, me.y, me.z, damp(U.me.value.w, me.vehicle || me.y > -0.05 ? 0 : 0.35 + Math.min(me.gait, 2) * 0.35, 4, dt));
+    const g = this.game; U.time.value += dt; const T = U.time.value; const me = g.player; U.me.value.set(me.x, me.y, me.z, damp(U.me.value.w, me.vehicle || me.y > -0.05 ? 0 : 0.35 + Math.min(me.gait, 2) * 0.35, 4, dt)); U.lift.value = me.state === 'lift' ? me.y : -1;
     this.daylight(dt); this.follow(dt, inp);
     const c = this.cam; const p = g.player; const f = this.mode === 'title' ? { x: 40, y: 0, z: -40 } : g.cutscene ? { x: g.cutscene.tx, z: g.cutscene.tz } : p;
     // The shadow box follows in whole texels along the rows of its own map, so that edges do not crawl. They are counted from a point near the player, or the turning sun would shift them.
     const texel = NEAR / this.q.shadow; const ahead = this.mode === 'title' ? 0 : 26; const sx = f.x + Math.sin(this.yaw) * ahead; const sz = f.z + Math.cos(this.yaw) * ahead; const gx = Math.round(f.x / 32) * 32; const gz = Math.round(f.z / 32) * 32;
-    const at = this.sun.target.position.set(sx, 0, sz); const X = (this._sx ??= new THREE.Vector3()).set(this.dir.z, 0, -this.dir.x).normalize(); const Y = (this._sy ??= new THREE.Vector3()).crossVectors(this.dir, X);
-    for (const a of [X, Y]) { const d = (sx - gx) * a.x + (sz - gz) * a.z; at.addScaledVector(a, Math.round(d / texel) * texel - d); }
+    const sy = f === p && p.y > 6 ? p.y : 0; // whoever is high up has their own shadow there, not one on the street
+    const at = this.sun.target.position.set(sx, sy, sz); const X = (this._sx ??= new THREE.Vector3()).set(this.dir.z, 0, -this.dir.x).normalize(); const Y = (this._sy ??= new THREE.Vector3()).crossVectors(this.dir, X);
+    for (const a of [X, Y]) { const d = (sx - gx) * a.x + sy * a.y + (sz - gz) * a.z; at.addScaledVector(a, Math.round(d / texel) * texel - d); }
     this.sun.position.copy(at).addScaledVector(this.dir, 400); this.sky.position.copy(c.position);
     this.vehicles.update(g, dt, T, c.position); this.people.update(g, T, this.rainNow > 0.2 ? this.rainNow : 0, c.position, this.vehicles, this.mouth);
-    for (const m of this.city.near) { const { ball, near = Infinity, far = -Infinity } = m.userData; const d = (Math.hypot(ball.center.x - c.position.x, ball.center.z - c.position.z) - ball.radius) / this.q.detail; m.visible = d < near && d >= far; }
+    const over = Math.max(0, c.position.y - 30); // from high above, what is straight below is far away as well
+    for (const m of this.city.near) { const { ball, near = Infinity, far = -Infinity } = m.userData; const d = (Math.hypot(ball.center.x - c.position.x, Math.max(0, over - Math.max(0, ball.center.y)), ball.center.z - c.position.z) - ball.radius) / this.q.detail; m.visible = d < near && d >= far; }
     this.props.update(g, dt, g.fx);
     for (this.due = Math.min(2, (this.due ?? 0) + dt * 60); this.due >= 1; this.due--) this.emit(); // as much on a fast screen as on a slow one
     this.particles.update(dt, this.pxH); this.markers.update(g, T, c.position, this.night); this.lights.update(g, this.props, this.night, c.position, T, dt, this.pxH, this.particles.flashes, this.vehicles); this.skids.update(g, dt); this.rain.update(c, dt, this.rainNow, this.pxH);

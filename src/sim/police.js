@@ -2,7 +2,8 @@
 import { hush } from './vehicle.js';
 import { Person } from './people.js';
 import { LaneDriver, colorFor } from './traffic.js';
-import { clamp, damp, dist, wrapAngle } from '../core/util.js';
+import { aloft } from './lookout.js';
+import { apart, clamp, damp, dist, wrapAngle } from '../core/util.js';
 import { S } from '../world/layout.js';
 
 export class Heat {
@@ -33,10 +34,10 @@ export class Heat {
     const bike = p.vehicle?.spec.bike;
     // Cyclists and people under umbrellas are practically invisible in this town.
     const range = p.vehicle ? (bike ? 24 : 75) : p.brolly ? 17 : 48;
-    this.seen = false;
-    const look = (x, z, r) => { if (!this.seen && dist(x, z, p.x, p.z) < r && game.city.lineOfSight(x, z, p.x, p.z)) this.seen = true; };
-    for (const v of game.vehicles) if (v !== p.vehicle && v.spec.police && v.alive && v.driver) look(v.x, v.z, range);
-    for (const o of game.peds) if (o.role === 'officer' && o.down <= 0) look(o.x, o.z, range);
+    this.seen = aloft(p); // there is one way down from the lookout tower, and they wait there
+    const look = (o, r) => { if (!this.seen && apart(o, p) < r && game.city.lineOfSight(o.x, o.z, p.x, p.z)) this.seen = true; };
+    for (const v of game.vehicles) if (v !== p.vehicle && v.spec.police && v.alive && v.driver) look(v, range);
+    for (const o of game.peds) if (o.role === 'officer' && o.down <= 0) look(o, range);
     const h = game.police.heli;
     if (h && h.time > 0 && dist(h.x, h.z, p.x, p.z) < (p.brolly || bike ? 12 : 45) && p.y > -0.5) this.seen = true;
     if (this.seen) { this.unseen = 0; this.last = { x: p.x, z: p.z }; } else {
@@ -149,7 +150,7 @@ export class PoliceDriver {
     const p = game.player;
     const t = p.vehicle ?? p;
     const [tip] = v.spec.jet; const reach = v.jet ? 0.6 : 0.35; v.jet = null; // its barrel points straight ahead, and once it sprays it does not stop at every swerve
-    if (!known || d > 30 || !p.free || Math.abs(wrapAngle(Math.atan2(t.x - v.x - v.sin * tip, t.z - v.z - v.cos * tip) - v.yaw)) > reach || !game.city.lineOfSight(v.x, v.z, t.x, t.z)) return;
+    if (!known || d > 30 || apart(v, t) > 30 || !p.free || Math.abs(wrapAngle(Math.atan2(t.x - v.x - v.sin * tip, t.z - v.z - v.cos * tip) - v.yaw)) > reach || !game.city.lineOfSight(v.x, v.z, t.x, t.z)) return;
     v.jet = { x: t.x, y: t.y + 0.8, z: t.z };
     const nx = (t.x - v.x) / d;
     const nz = (t.z - v.z) / d;

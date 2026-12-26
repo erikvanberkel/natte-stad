@@ -54,7 +54,7 @@ const stand = (p, v, x, z) => Object.assign(p, { x: v.x + v.cos * x + v.sin * z,
 
 test('while she runs to the door and gets in she stays on the ground, also on a slope', () => {
   for (const [type, z] of [['hatch', 0], ['truck', -4.4]]) {
-    const { g, p, v, run } = street(type); const at = (x, zz) => ((x - v.x) * v.sin + (zz - v.z) * v.cos) * 0.15; g.city = Object.assign(Object.create(g.city), { groundHeight: at, footHeight: at }); run(0.2); stand(p, v, v.hx + 0.6, z); p.y = at(p.x, p.z); g.step(DT, F()); assert.ok(p.entering);
+    const { g, p, v, run } = street(type); const at = (x, zz) => ((x - v.x) * v.sin + (zz - v.z) * v.cos) * 0.15; g.city = Object.assign(Object.create(g.city), { groundHeight: at, footHeight: at, floorUnder: at }); run(0.2); stand(p, v, v.hx + 0.6, z); p.y = at(p.x, p.z); g.step(DT, F()); assert.ok(p.entering);
     while (p.entering) { run(DT); if (p.entering) assert.ok(Math.abs(p.y - at(p.x, p.z)) < 0.08, `${type}: ${(p.y - at(p.x, p.z)).toFixed(2)} m above the ground`); }
   }
 });

@@ -69,7 +69,7 @@ export class Site {
   row(b, o) { return lots(b.front, { room: this.room, built: (x, z) => this.built(x, z), ...o }, this.rng); }
   building(poly, h, o = {}) {
     const [x, z] = centre(poly); const b = { poly, walls: poly.map(() => 'street'), front: 0, x, z, y: 0, h, style: 'brick', roof: 'flat', color: 0x8a5a44, seed: Math.floor(this.rng.next() * 1e4), shop: false, solid: true, ...o };
-    this.city.buildings.push(b); if (b.solid) this.paint(poly, S.BUILDING); this.city.colliders.push({ poly, x, z, top: b.y + h, kind: 'building' });
+    this.city.buildings.push(b); if (b.solid) this.paint(poly, S.BUILDING); this.city.colliders.push({ poly, x, z, top: b.y + h, kind: 'building', house: b });
     return b;
   }
   // A tower on a plinth, in one of four shapes.

@@ -166,7 +166,7 @@ export class Audio {
   play(name, at = null, vol = 1, rate = 1) {
     const s = SOUNDS[name]; if (!s || !this.live) return; const now = this.c.currentTime; if (now - (this.last[name] ?? -1) < 0.045) return;
     const b = this.buf(`${name} ${Math.floor(Math.random() * s.n)}`); if (!b) return; const [near, far] = CARRY[name] ?? [13, 110];
-    const h = at ? hear(this.ear, { y: this.ear.y, ...at, near, far, hidden: this.shut(at.x, at.z) ? 1 : 0 }) : { ...HERE, gain: 1, rate: 1 }; const loud = vol * h.gain * (DESK[name] ?? 1); if (loud < 0.008) return;
+    const h = at ? hear(this.ear, { ...at, y: this.ear.y < 20 ? this.ear.y : at.y ?? (Math.hypot(at.x - this.ear.x, at.z - this.ear.z) > 3 ? 1 : this.ear.y), near, far, hidden: this.shut(at.x, at.z) ? 1 : 0 }) : { ...HERE, gain: 1, rate: 1 }; const loud = vol * h.gain * (DESK[name] ?? 1); if (loud < 0.008) return;
     this.last[name] = now; if (name === 'start') this.crank = now + 0.55;
     const d = at ? Math.hypot(at.x - this.ear.x, at.z - this.ear.z) : 0; // a far bang arrives after its flash
     this.once(b, loud, h, FRONT.has(name) ? this.front : this.world, now + (d > 25 ? Math.min(1.5, d / 340) : 0), rate * h.rate * (FRONT.has(name) ? 1 : 0.95 + Math.random() * 0.1)).name = name;
@@ -236,7 +236,7 @@ export class Audio {
     const loud = playing ? (line ? 0.5 : 1) : 0; knobs.world.to(loud, loud && knobs.world.v ? 0.2 : 0.05); knobs.talk.to(playing ? 1 : 0, 0.03); knobs.air.to(playing && !line ? 1 : 0.7, 0.2); knobs.pane.to(car && playing ? SHUT : OPEN, 0.09); knobs.send.to(0.04 + this.around * 0.3, 0.3);
 
     this.weather(game, p, car, rain, playing);
-    if (playing) { this.driving(game, v, car, rain); this.crane(game.crane, p.state === 'crane'); this.others(game, p, v, rain); this.walking(game, p); }
+    if (playing) { this.driving(game, v, car, rain); this.crane(game.crane, p.state === 'crane', game.lift); this.others(game, p, v, rain); this.walking(game, p); }
 
     // The radio plays in cars, the title screen gets the slow station, and trouble brings its own band.
     const title = view.mode === 'title'; const station = title ? 0 : this.station; const { level, seen, unseen } = game.heat;
@@ -244,11 +244,11 @@ export class Audio {
     this.radio.update(tune, this.vol.music * (line ? 0.24 : 1) * (title ? 1.4 : playing ? 1 : 0.35));
   }
   weather(game, p, car, rain, playing) {
-    const open = p.brolly && !car && playing; const day = smooth(5, 8, game.clock) * (1 - smooth(20, 23.5, game.clock));
+    const open = p.brolly && !car && playing; const day = smooth(5, 8, game.clock) * (1 - smooth(20, 23.5, game.clock)); const high = playing ? smooth(10, 80, p.y) : 0; // up the lookout tower there is more wind and less town
     this.bed('rain', rain * (car && playing ? 0.45 : open ? 0.7 : 1), 1, this.air); this.bed('roof', car && playing ? rain : 0); this.bed('canopy', open ? rain : 0);
-    this.bed('city', (0.45 + 0.55 * day) * (1 - this.water * 0.6), 1, this.air); this.bed('quay', this.water, 1, this.air);
-    this.bed('wind', 0.12 + this.water * 0.2 + (playing && p.vehicle ? clamp(p.vehicle.speed / 45, 0, 1) ** 2 * 1.1 : 0), 1, this.air);
-    if (day > 0.3 && this.every('gull', 9, 26) && Math.abs(p.z) < 230) { const a = Math.random() * 6.3; const d = 14 + Math.random() * 40; this.play('gull', { x: this.ear.x + Math.sin(a) * d, z: this.ear.z + Math.cos(a) * d, y: 20 }); }
+    this.bed('city', (0.45 + 0.55 * day) * (1 - this.water * 0.6) * (1 - high * 0.5), 1, this.air); this.bed('quay', this.water * (1 - high), 1, this.air);
+    this.bed('wind', 0.12 + this.water * 0.2 + high * 0.4 + (playing && p.vehicle ? clamp(p.vehicle.speed / 45, 0, 1) ** 2 * 1.1 : 0), 1, this.air);
+    if (day > 0.3 && this.every('gull', 9, 26) && Math.abs(p.z) < 230) { const a = Math.random() * 6.3; const d = 14 + Math.random() * 40; this.play('gull', { x: this.ear.x + Math.sin(a) * d, z: this.ear.z + Math.cos(a) * d, y: Math.max(20, this.ear.y + 5) }); }
     if (this.every('ship', 60, 150)) this.play('ship', { x: this.ear.x + (Math.random() < 0.5 ? -1 : 1) * 260, z: 0 }, 1, 0.9 + Math.random() * 0.25);
   }
   // Your own vehicle: engine, tyres, bodywork.
@@ -270,10 +270,11 @@ export class Audio {
     this.bed('skid', rough ? 0 : slide, 0.82 + Math.min(0.3, speed / 110 + (v?.spin ?? 0) * 0.012)); this.bed('dirt', rough ? Math.max(slide, clamp(roll / 16, 0, 1) * 0.6) : 0, 0.8 + speed / 70);
     this.bed('scrape', v?.alive ? v.scrape : 0, 0.8 + speed / 60); this.bed('gears', car && car.gear < 0 ? clamp(speed / 6, 0, 1) : 0, 0.4 + speed / 7); this.bed('ticks', v?.spec.bike && v.throttle < 0.1 && speed > 1 ? 1 : 0, 0.3 + speed / 6);
   }
-  // Crane 12: the trolley running out, the hook going up and down.
-  crane(c, on) {
-    const run = clamp((c.moving - 0.15) / 5, 0, 1); const hoist = clamp(Math.abs(c.hook - (this.hook ?? c.hook)) / Math.max(this.dt, 1e-3) / 5, 0, 1); this.hook = c.hook;
-    this.bed('winch', on ? Math.max(run, hoist * 0.8) : 0, 0.75 + run * 0.4);
+  // Crane 12: the trolley running out, the hook going up and down. And the lift of the lookout tower, fastest halfway.
+  crane(c, on, lift) {
+    const run = on ? clamp((c.moving - 0.15) / 5, 0, 1) : 0; const hoist = clamp(Math.abs(c.hook - (this.hook ?? c.hook)) / Math.max(this.dt, 1e-3) / 5, 0, 1); this.hook = c.hook;
+    const fast = lift ? Math.sin(Math.PI * lift.k) : 0;
+    this.bed('winch', on ? Math.max(run, hoist * 0.8) : fast * 0.6, 0.75 + run * 0.4 + fast * 0.5);
   }
   // Everybody else.
   others(game, p, mine, rain) {
@@ -301,7 +302,7 @@ export class Audio {
   walking(game, p) {
     let near = 0; const tread = (o, vol) => {
       if (o.airborne || o.swim || o.down > 0 || o.gait < 1) return; const left = (this.feet.get(o) ?? 0) - o.gait * this.dt; if (left > 0) { this.feet.set(o, left); return; } this.feet.set(o, 0.72 + o.gait * 0.13);
-      const on = game.city.surface(o.x, o.z); this.play(on === S.GRASS ? 'grass' : on === S.YARD ? 'gravel' : on === S.BRIDGE ? 'deck' : 'step', o === p ? null : { x: o.x, z: o.z }, vol * (0.6 + o.gait * 0.09));
+      const on = game.city.surface(o.x, o.z); this.play(on === S.GRASS ? 'grass' : on === S.YARD ? 'gravel' : on === S.BRIDGE ? 'deck' : 'step', o === p ? null : { x: o.x, y: o.y, z: o.z }, vol * (0.6 + o.gait * 0.09));
     };
     if (!p.vehicle && !p.out) tread(p, 1);
     for (const o of game.peds) if (near < 4 && Math.abs(o.x - this.ear.x) < 14 && Math.abs(o.z - this.ear.z) < 14) { near++; tread(o, o.role === 'ped' ? 0.7 : 1.1); }

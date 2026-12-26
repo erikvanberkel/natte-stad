@@ -1,6 +1,7 @@
 // What each kind of block looks like. c is the Site to build on, b the block: { id, front, x, z, x0, x1, z0, z1, area }.
 import { S } from './surface.js';
 import { CRANE, POI } from './plan.js';
+import { LOOKOUT } from './lookout.js';
 import { centre, rect, side, toSegment } from './shape.js';
 import { BRICK, PALE } from './site.js';
 import { dist } from '../core/util.js';
@@ -98,7 +99,7 @@ export const DISTRICT = {
   },
   // A slim observation tower on a lawn, with old houses along the canal side.
   spriet(c, b) {
-    const { city, rng } = c; const x = -388; const z = -228; c.paint(c.round(x, z, 15), S.PLAZA); c.city.yards.push({ poly: c.round(x, z, 15), kind: 'plaza' }); c.claim(c.round(x, z, 34)); c.post(x, z, 6, 150, { kind: 'building' }); city.landmarks.push({ kind: 'spriet', x, z });
+    const { city, rng } = c; const { x, z } = LOOKOUT; c.paint(c.round(x, z, 15), S.PLAZA); c.city.yards.push({ poly: c.round(x, z, 15), kind: 'plaza' }); c.claim(c.round(x, z, 34)); c.post(x, z, LOOKOUT.hall, 150, { kind: 'building' }); city.landmarks.push({ kind: 'spriet', x, z });
     for (const [px, pz] of [[-440, -225], [-390, -170]]) { const p = b.front.at(b.front.near(px, pz)); c.path([[p.x, p.z], [x, z]], 4); }
     for (const q of c.row(b, { width: [5.5, 8.5], depth: 11, low: 6.5, gap: [[6, 10], 3.2], room: (p, max) => (p.x > -345 ? c.room(p, max) : 0) })) c.shopFront(c.building(q.poly, rng.int(3, 4) * 3.2 + 1.2, { walls: q.walls, front: q.front, style: q.c ? 'brick' : 'canal', roof: q.c ? 'mansard' : 'gable', color: rng.pick(BRICK) }), 0.2);
     for (let k = 0; k < 60; k++) { const p = c.spot(b, 3, 99, 2); if (p && city.surface(p.x, p.z) === S.GRASS && dist(p.x, p.z, x, z) > 26) c.tree(p.x, p.z, rng.range(0.9, 1.6)); }

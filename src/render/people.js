@@ -63,7 +63,7 @@ export class PeopleView {
     crowd.end(); this.player(game, time, rain, cars, story, open); this.shade.end(); this.rows.sent(crowd.used);
   }
   player(game, time, rain, cars, story, open) {
-    const p = game.player; const a = this.me; const v = p.vehicle; const L = p.look; const d = this.rows.data; const frame = v ? cars.frame(v) : null; const inside = v && !v.spec.bike; const shown = p.state !== 'crane' && (!v || (frame && !v.wreck && (inside ? SEATS : BIKES)[v.type])); this.shown = shown ? 1 : 0; if (!shown) return;
+    const p = game.player; const a = this.me; const v = p.vehicle; const L = p.look; const d = this.rows.data; const frame = v ? cars.frame(v) : null; const inside = v && !v.spec.bike; const shown = p.state !== 'crane' && p.state !== 'lift' && (!v || (frame && !v.wreck && (inside ? SEATS : BIKES)[v.type])); this.shown = shown ? 1 : 0; if (!shown) return;
     const thing = ITEMS[p.item].id; const item = !v && HELD[thing] ? thing : null; const talk = story === 'Sjaan' && !!game.cutscene; const other = game.cutscene ? game.peds.find((q) => q.name && (q.name === story || talk)) : null;
     const umbrella = p.brolly && !inside && p.down <= 0 ? L.brolly : null; const hood = L.hat === 'hood' && rain > 0 && !umbrella && !inside;
     a.update(p, { city: game.city, time, umbrella, hood, item, talk, vehicle: v, frame, glance: other ? glance(p, other, 14) : 0, rate: 240 }); a.write(d, 0); const up = a.hood > HALF;

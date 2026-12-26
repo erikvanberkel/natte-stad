@@ -13,6 +13,8 @@ export const damp = (a, b, rate, dt) => lerp(a, b, 1 - Math.exp(-rate * dt));
 // Seconds from one frame to the next, times in ms. A frame can carry a time from before the click that started the game; that counts as no time at all.
 export const elapsed = (now, last) => clamp((now - last) / 1000, 0, 0.1);
 export const dist = (ax, az, bx, bz) => Math.hypot(ax - bx, az - bz);
+// How far two things that also have a height are apart. The city is flat, so height only counts from 4 metres on: at the top of a tower, not on a kerb or a bridge.
+export const apart = (a, b) => Math.hypot(a.x - b.x, a.z - b.z, Math.max(0, Math.abs(a.y - b.y) - 4));
 export const wrapAngle = (a) => {
   a = (a + Math.PI) % TAU;
   return a < 0 ? a + Math.PI : a - Math.PI;

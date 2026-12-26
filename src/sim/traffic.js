@@ -209,7 +209,7 @@ export class LaneDriver {
     const cars = limit; if (this.nimble) { this.dodge(game); if (this.clear) { limit = this.panic > 0 ? free : Math.min(free, CAREFUL); this.blocked = null; } }
     for (const p of game.peds) if (this.stuck < 4 && Math.abs(p.x - v.x) < 26 && Math.abs(p.z - v.z) < 26) check(p, 0.5, 0);
     const pl = game.player;
-    if (!pl.vehicle && Math.abs(pl.x - v.x) < 30 && Math.abs(pl.z - v.z) < 30) check(pl, 0.6, 0);
+    if (!pl.vehicle && Math.abs(pl.y - v.y) < 4 && Math.abs(pl.x - v.x) < 30 && Math.abs(pl.z - v.z) < 30) check(pl, 0.6, 0);
     // Whoever takes fright pushes on through; a taxi driver only when there has been no other way out for a while.
     if (this.panic > 0) { limit = Math.max(limit, 7); if (this.nimble && !this.clear && this.shut < PATIENCE) limit = Math.min(limit, cars / RUSH); }
     if (this.blocked && v.speed < 1 && !this.bike && Math.random() < 0.012 && !this.atLight) { v.horn = 0.5; }
@@ -267,7 +267,7 @@ export class Tram {
       }
     };
     for (const o of game.vehicles) if (!o.spec.bike || o.driver) block(o, o.hx + 0.2);
-    if (!game.player.vehicle) block(game.player, 0.5);
+    if (!game.player.vehicle && game.player.y < game.city.groundHeight(game.player.x, game.player.z) + 4) block(game.player, 0.5);
     // And for the tram in front, which is 31 metres long.
     for (const q of game.trams) if (q !== this && q.dir === dir && ahead(q.s) > 0) want = Math.min(want, Math.sqrt(Math.max(0, 2 * 2.4 * (ahead(q.s) - 36))));
     this.bell -= dt;
@@ -297,7 +297,7 @@ export class Population {
     const d = dist(x, z, p.x, p.z);
     if (d < min) return false;
     if (d > 165) return true;
-    if (!g.city.lineOfSight(p.x, p.z, x, z)) return true;
+    if (p.y < 20 && !g.city.lineOfSight(p.x, p.z, x, z)) return true; // from high up you look over the houses
     // Behind the camera is fine as well.
     return d > 60 && (x - p.x) * g.view.x + (z - p.z) * g.view.z < -0.2 * d;
   }
