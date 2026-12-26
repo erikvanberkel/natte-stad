@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { LAND, ROAD, groundMaterial } from './groundshader.js';
 import { KIND } from './paving.js';
 import { groundMap } from './groundmap.js';
+import { GRATE, LID, wear } from './wear.js';
 import { bridgeHeight, simple } from '../world/layout.js';
 import { CRANE } from '../world/plan.js';
 import { Grid, Path, contours, even } from '../world/fields.js';
@@ -26,11 +27,12 @@ class Patches {
     this.poly(pts, at, kind, [ux, 0, uz], UP, faces(poly));
   }
   // A band along a path from s0 to s1, between a and b metres right of it, over bridges if need be.
-  band(path, s0, s1, a, b, kind, y, { step = 3, high = null, down = 0 } = {}) {
+  // across: what the pattern counts as metres across, if not the distance from the path.
+  band(path, s0, s1, a, b, kind, y, { step = 3, high = null, down = 0, across = (d) => d } = {}) {
     const n = Math.max(1, Math.ceil((s1 - s0) / step)); const row = Array.from({ length: n + 1 }, (_, i) => { const s = s0 + ((s1 - s0) * i) / n; const p = path.at(s, a); const q = path.at(s, b); return { s, p, q, h: y + (high ? high(p.z) : 0) }; });
     for (let i = 0; i < n; i++) {
       const [e, f] = [row[i], row[i + 1]]; const T = [e.p.dx, 0, e.p.dz]; let N = UP; if (high && Math.abs(f.h - e.h) > 1e-4) { const l = Math.hypot(f.s - e.s, f.h - e.h); N = [(-e.p.dx * (f.h - e.h)) / l, (f.s - e.s) / l, (-e.p.dz * (f.h - e.h)) / l]; }
-      this.poly([[e.p.x, e.h, e.p.z], [f.p.x, f.h, f.p.z], [f.q.x, f.h - down, f.q.z], [e.q.x, e.h - down, e.q.z]], [[e.s, a], [f.s, a], [f.s, b], [e.s, b]], kind, T, N, [[0, 2, 1], [0, 3, 2]]);
+      this.poly([[e.p.x, e.h, e.p.z], [f.p.x, f.h, f.p.z], [f.q.x, f.h - down, f.q.z], [e.q.x, e.h - down, e.q.z]], [[e.s, across(a)], [f.s, across(a)], [f.s, across(b)], [e.s, across(b)]], kind, T, N, [[0, 2, 1], [0, 3, 2]]);
     }
   }
   // Upright, from the ground line up: the front looks to the left of the way from p to q.
@@ -70,7 +72,7 @@ export function buildGround(city, pave) {
   const base = new THREE.Mesh(g, groundMaterial({ map, city, pave })); base.receiveShadow = true; base.layers.set(1); base.frustumCulled = false; root.add(base);
 
   // Upright things and decks hide what is behind them; patches on the ground never fight with it for depth.
-  const up = new Patches(); const on = new Patches(); const body = groundMaterial({ pave, over: true }); Object.assign(body, { depthWrite: true, polygonOffset: false }); const thin = groundMaterial({ pave, over: true });
+  const up = new Patches(); const on = new Patches(); const body = groundMaterial({ map, pave, over: true }); Object.assign(body, { depthWrite: true, polygonOffset: false }); const thin = groundMaterial({ map, pave, over: true });
   for (const r of land) for (const l of [r.pts, ...r.holes]) { let s = 0; for (let i = 0; i < l.length; i++) { const a = l[i]; const b = l[(i + 1) % l.length]; const x = (a[0] + b[0]) / 2; const z = (a[1] + b[1]) / 2; if (kerb.at(x, z) < 0.3 && wet.at(x, z) < -0.5) up.wall(a, b, -0.02, CURB, s, KIND.kerb + DRY); s += dist(...a, ...b); } }
   // Quay walls: brick along the canals, stone along the river, concrete at the terminal.
   for (const l of contours(wet)) { const pts = simple(l.closed ? [...l.pts, l.pts[0]] : l.pts, 0.04); let s = 0; for (let i = 0; i < pts.length - 1; i++) { const [a, b] = [pts[i + 1], pts[i]]; const d = dist(...a, ...b); const z = (a[1] + b[1]) / 2; const x = (a[0] + b[0]) / 2; const kind = kerb.at(x, z) < 6 ? KIND.brick : z > 0 && x < -160 && x > -425 ? KIND.slabs : KIND.setts; up.wall(a, b, -5, CURB, -s, kind + DRY); s += d; } }
@@ -78,14 +80,15 @@ export function buildGround(city, pave) {
   // Where a deck begins, land and street both stop half a metre short of its corners.
   for (const b of city.bridges) for (const s of [-1, 1]) for (const t of [-1, 1]) { const x = b.x + s * b.half; const z = (d) => b.z + t * (b.reach + d); up.flat([[x - 1.2, z(-0.2)], [x + 1.2, z(-0.2)], [x + 1.2, z(1.2)], [x - 1.2, z(1.2)]], KIND.cycle + DRY, -0.02); }
   dyke(up, city);
-  patches(on, city, map); marks(on, city);
+  patches(on, city, map); worn(on, city); marks(on, city);
   const solid = up.mesh(body); const flat = on.mesh(thin); flat.renderOrder = 1; root.add(solid, flat); root.userData.map = map; return root;
 }
 
 // The road over a bridge, kerb to kerb, with a footway on either side.
 function bridgeDeck(g, b) {
   const path = new Path([[b.x, b.z - b.reach], [b.x, b.z + b.reach]]); const o = { step: 4, high: (z) => bridgeHeight(z - b.z) }; const L = path.len; const tram = b.half > 8;
-  const band = (from, to, kind, y = 0.004) => { for (const s of [-1, 1]) { const [p, q] = s > 0 ? [from, to] : [-to, -from]; g.band(path, 0, L, p, q, kind + DRY, y, o); } };
+  const kerb = { ...o, across: (d) => Math.abs(d) - b.half }; // asphalt wears by its distance to the kerb, as it does on land
+  const band = (from, to, kind, y = 0.004) => { for (const s of [-1, 1]) { const [p, q] = s > 0 ? [from, to] : [-to, -from]; g.band(path, 0, L, p, q, kind + DRY, y, kind === KIND.asphalt || kind === KIND.cycle ? kerb : o); } };
   band(b.half + 0.16, b.deck, KIND.tiles, CURB); band(b.half, b.half + 0.16, KIND.kerb, CURB); band(b.half - 2.1, b.half, KIND.cycle); band(tram ? 3.4 : 0, b.half - 2.1, KIND.asphalt); if (tram) band(0, 3.4, KIND.slabs);
   for (const s of [-1, 1]) for (let z = -b.reach; z < b.reach; z += 4) { const y0 = bridgeHeight(z); const y1 = bridgeHeight(z + 4); const x = b.x + s * b.half; const q = [[x, y0, b.z + z], [x, y1, b.z + z + 4], [x, y1 + CURB, b.z + z + 4], [x, y0 + CURB, b.z + z]]; g.poly(q, [[z, 0], [z + 4, 0], [z + 4, CURB], [z, CURB]], KIND.kerb + DRY, [0, 0, 1], [-s, 0, 0], s > 0 ? [[0, 1, 2], [0, 2, 3]] : [[0, 2, 1], [0, 3, 2]]); }
 }
@@ -119,6 +122,16 @@ function patches(g, city, map) {
 }
 // The parts of [a, b] outside [p, q].
 const clip = (a, b, p, q) => [[a, Math.min(b, p)], [Math.max(a, q), b]].filter(([x, z]) => z - x > 1);
+
+// Repairs, tar and ironwork, under the painted lines.
+const OUTLINE = { lid: Array.from({ length: 20 }, (_, i) => [Math.cos(i * 0.1 * Math.PI) * LID, Math.sin(i * 0.1 * Math.PI) * LID]), grate: [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [a * GRATE.long, b * GRATE.wide]) };
+function worn(g, city) {
+  const { bands, irons } = wear(city); for (const b of bands) g.band(b.path, b.from, b.to, b.a, b.b, KIND[b.kind], 0.004, { across: (d) => Math.abs(d) - b.half });
+  for (const { x, z, yaw, kind } of irons) { // the middle of the pattern is at 0.4, 0.4
+    const u = Math.sin(yaw); const v = Math.cos(yaw); const line = OUTLINE[kind]; const flat = line.map(([a, b]) => [x + a * u - b * v, z + a * v + b * u]);
+    g.poly(flat.map(([p, q]) => [p, 0.006, q]), line.map(([a, b]) => [a + 0.4, b + 0.4]), KIND[kind], [u, 0, v], UP, faces(flat));
+  }
+}
 
 // ---- painted lines and rails ----
 function marks(g, city) {

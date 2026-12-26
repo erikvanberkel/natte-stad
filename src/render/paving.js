@@ -1,9 +1,10 @@
-// Paving patterns, drawn once by the graphics card: relief, brightness per stone and joints, for a square of 2.4 metres that repeats.
+// Paving patterns, drawn once by the graphics card: relief, brightness per stone and joints, for a square of 2.4 metres that repeats, and what wears them down.
 import * as THREE from 'three';
 import { paint, painter } from './painter.js';
 
 // Layers of the pattern texture.
-const ASPHALT = 0; const TILES = 1; const KEPER = 2; const BRICK = 3; const SETTS = 4; const SLABS = 5; const GRASS = 6; const GRAVEL = 7; const STONE = 8; const LAYERS = 9;
+const ASPHALT = 0; const TILES = 1; const KEPER = 2; const BRICK = 3; const SETTS = 4; const SLABS = 5; const GRASS = 6; const GRAVEL = 7; const STONE = 8; const LID = 9; const GRATE = 10; const LAYERS = 11;
+export const LAYER = { TILES, KEPER, BRICK, STONE, LID };
 // What can lie on the ground. scale: how much larger than life the pattern is; lo, hi: colours of the darkest and the lightest stone;
 // rough: when dry; soak: how much rain it holds; turn: whether the pattern follows the kerb.
 const KINDS = {
@@ -27,6 +28,13 @@ const KINDS = {
   soil: { layer: GRAVEL, lo: 0x241d17, hi: 0x4d3f31, rough: 0.96, soak: 0.1 },
   polder: { layer: GRASS, scale: 3, lo: 0x2c3617, hi: 0x7f8c4b, rough: 0.97, soak: 0 },
   lot: { layer: BRICK, lo: 0x3b3a3a, hi: 0x5f5d5b, rough: 0.82, soak: 0.95 },
+  // Repairs and iron, see wear.js. The numbers of the kinds above are in use elsewhere: more go below.
+  fresh: { layer: ASPHALT, lo: 0x17181a, hi: 0x3a3b3d, rough: 0.8, soak: 0.95 },
+  aged: { layer: ASPHALT, lo: 0x2f3133, hi: 0x626466, rough: 0.9, soak: 1 },
+  redfresh: { layer: ASPHALT, lo: 0x521a14, hi: 0x9c382a, rough: 0.82, soak: 0.95 },
+  tar: { layer: ASPHALT, lo: 0x0d0d0e, hi: 0x1f1f20, rough: 0.5, soak: 0.35 },
+  lid: { layer: LID, scale: 1 / 3, lo: 0x1c1c1c, hi: 0x565553, rough: 0.5, soak: 0.55, metal: 0.55 },
+  grate: { layer: GRATE, scale: 1 / 3, lo: 0x181818, hi: 0x504f4d, rough: 0.55, soak: 0.5, metal: 0.55 },
 };
 export const KIND = Object.fromEntries(Object.keys(KINDS).map((k, i) => [k, i]));
 export const KIND_COUNT = Object.keys(KINDS).length;
@@ -52,7 +60,7 @@ const NOISE = /* glsl */`
   vec2 block(vec2 q, vec2 s, float joint, float wear, float seed){ vec2 e = min(q, s - q); float r = min(min(s.x, s.y) * .12, .02); vec2 c = max(r - e, 0.); float d = min(min(e.x, e.y), r - length(c) + 0.); d += (seed - .5) * joint * .5; return vec2(smoothstep(joint * .4, joint * .4 + wear, d), 1. - smoothstep(joint * .35, joint * .75, d)); }`;
 // What each layer looks like at u. o: height (metres), brightness of the stone, joint.
 const PATTERN = {
-  [ASPHALT]: /* glsl */`vec3 p = pebbles(u, vec2(250.), .9); vec3 q = pebbles(u + .31, vec2(120.), .9); float s = smoothstep(.55, .1, p.x) * step(.25, p.z), t = smoothstep(.5, .15, q.x) * step(.55, q.z); float b = fbm(u, vec2(5.)); o = vec3((s * .5 + t * .8) * .0022 + b * .001, .28 + .2 * b + s * (p.z - .35) * .55 + t * (q.z - .5) * .5, (1. - max(s, t)) * .35);`,
+  [ASPHALT]: /* glsl */`vec3 p = pebbles(u, vec2(250.), .9); vec3 q = pebbles(u + .31, vec2(120.), .9); float s = smoothstep(.55, .1, p.x) * step(.25, p.z), t = smoothstep(.5, .15, q.x) * step(.55, q.z); float b = fbm(u, vec2(5.)); vec3 c = pebbles(u + .17, vec2(74.), .95); float l = smoothstep(.42, .16, c.x) * step(.7, c.z); o = vec3((s * .5 + t * .9 + l * 1.1) * .0026 + b * .001, .24 + .26 * b + s * (p.z - .35) * .6 + t * (q.z - .45) * .75 + l * (c.z - .72) * 1.1, (1. - max(max(s, t), l)) * .5);`,
   [TILES]: /* glsl */`vec2 g = u * 8.; g.x += .5 * mod(floor(g.y), 2.); vec2 i = floor(g), n = vec2(8.); float r = h1(i, n), r2 = h1(i + 31., n); vec2 b = block(fract(g) * .3, vec2(.3), .006, .006, speck); vec2 l = fract(g) - .5; float worn = fbm(u, vec2(7.)); o = vec3(b.x * .004 + (r - .5) * l.x * .004 + (r2 - .5) * l.y * .004 + speck * .0007, .45 + (r - .5) * .55 + (speck - .5) * .4 + (worn - .5) * .5, b.y);`,
   [KEPER]: /* glsl */`
       vec2 g = u * 24., c = floor(g), f = fract(g); float k = mod(c.x - c.y, 4.); vec2 i = c, s = vec2(1, 2), q = f;
@@ -80,6 +88,14 @@ const PATTERN = {
     float a = .34 * (h1(vec2(i, j), n) - .5), b0 = 1. + .34 * (h1(vec2(i + 1., j), n) - .5); if (fx < a) { i -= 1.; b0 = 1. + a; a = .34 * (h1(vec2(i, j), n) - .5); fx += 1.; } else if (fx > b0) { i += 1.; fx -= 1.; a = b0 - 1.; b0 = 1. + .34 * (h1(vec2(i + 1., j), n) - .5); }
     vec2 s = vec2((b0 - a) * uSize / N, uSize / rows), q = vec2((fx - a) * uSize / N, fract(y) * s.y); float r = h1(vec2(i, j) + 3., n), r2 = h1(vec2(i, j) + 8., n); vec2 b = block(q, s, .007, .007, speck); vec2 l = q / s - .5; float vein = fbm(u + r, vec2(5., 11.));
     o = vec3(b.x * .004 + (r2 - .5) * l.x * .004 + speck * .0008, .45 + (r - .5) * .7 + (vein - .5) * .5 + (speck - .5) * .22, b.y);`,
+  // Ironwork, in the middle of its square: a round lid in its frame, with studs that feet and tyres keep bright, and a drain with its bars across the street.
+  [LID]: /* glsl */`
+    vec2 c = (u - .5) * uSize; float r = length(c); vec2 g = abs(fract(c / .046) - .5); float stud = smoothstep(.36, .27, max(g.x, g.y)) * step(r, .222), rim = smoothstep(.236, .241, r) * smoothstep(.268, .263, r), frame = smoothstep(.279, .284, r) * smoothstep(.322, .317, r);
+    float hole = smoothstep(.004, 0., max(abs(abs(c.x) - .19) - .012, abs(c.y) - .026)), up = max(max(stud, rim), frame) * (1. - hole), rust = fbm(u, vec2(9.));
+    o = vec3(up * .004 + speck * .0006, .12 + up * (.3 + .35 * speck) + (rust - .5) * .5, max(1. - up, hole) * mix(.55, 1., max(hole, max(smoothstep(.005, .002, abs(r - .2735)), smoothstep(.322, .33, r)))));`,
+  [GRATE]: /* glsl */`
+    vec2 c = (u - .5) * uSize, q = abs(c); float slot = max(q.y - .108, abs(fract(c.x / .062) - .5) * .062 - .0155), hole = smoothstep(.003, -.001, slot) * step(q.x, .186), seam = smoothstep(.004, .001, abs(max(q.x - .19, q.y - .124))), rust = fbm(u, vec2(11.));
+    float up = (1. - hole) * (1. - seam); o = vec3(up * .008 + speck * .0006, (.16 + up * (.18 + .35 * speck) + (rust - .5) * .5) * (1. - hole), max(hole, seam));`,
 };
 const stoneShader = (k) => /* glsl */`${NOISE}
   vec3 pattern(vec2 u){ vec3 o = vec3(0.); float speck = noise(u, vec2(420.)) * .6 + noise(u + .3, vec2(210.)) * .4; ${PATTERN[k]}
@@ -92,11 +108,31 @@ const stoneShader = (k) => /* glsl */`${NOISE}
 const STAIN = /* glsl */`${NOISE}
   void main(){ vec2 p = vUv; gl_FragColor = vec4(fbm(p, vec2(4.)), fbm(p + .5, vec2(9.)), fbm(p + .21, vec2(23.)), noise(p, vec2(61.)) * .6 + noise(p + .4, vec2(127.)) * .4); }`;
 
-// Returns the function that paints them and gives { stone: the patterns, stain: slow noise for dirt, wear and puddles }.
-export function paving(renderer, size = 1024) {
+// What time does to a street, for a square of 12 metres that repeats. r: how far the nearest long crack is, up to 25 cm; g: the nearest hair crack, up to 6 cm; b: drips and spots; a: light and dark.
+// A distance stays sharp however large it is drawn, and far away it blurs into no crack at all.
+const SCARS = /* glsl */`${NOISE}
+  // Distance to the edges of irregular cells, of which only some have cracked.
+  float web(vec2 u, vec2 n, float some){
+    vec2 p = u * n, i = floor(p), f = fract(p), mg = vec2(0.), mr = vec2(0.); float a = 9., d = 9.;
+    for (int y = -uOne; y <= uOne; y++) for (int x = -uOne; x <= uOne; x++) { vec2 g = vec2(x, y), r = g + h2(i + g, n) - f; float q = dot(r, r); if (q < a) { a = q; mr = r; mg = g; } }
+    for (int y = -2 * uOne; y <= 2 * uOne; y++) for (int x = -2 * uOne; x <= 2 * uOne; x++) { vec2 g = mg + vec2(x, y), r = g + h2(i + g, n) - f; if (dot(mr - r, mr - r) < 1e-5) continue; vec2 e = mod(i + mg, n) + mod(i + g, n); if (h1(e, vec2(997.)) < some) d = min(d, dot(.5 * (mr + r), normalize(r - mr))); }
+    return d / n.x * 12.;
+  }
+  void main(){
+    vec2 u = vUv, w = u + (vec2(noise(u, vec2(17.)), noise(u + .3, vec2(17.))) - .5) * .034 + (vec2(noise(u + .6, vec2(75.)), noise(u + .1, vec2(75.))) - .5) * .0062 + (vec2(noise(u + .8, vec2(260.)), noise(u + .2, vec2(260.))) - .5) * .0016;
+    vec3 p = pebbles(u, vec2(44.), 1.), q = pebbles(u + .4, vec2(120.), 1.); float spots = max(smoothstep(.34, .2, p.x / (.4 + p.z)) * step(.72, p.z), smoothstep(.4, .2, q.x) * step(.86, q.z) * .8);
+    gl_FragColor = vec4(web(w, vec2(4.), .55) / .25, web(w, vec2(46.), .8) / .06, spots, fbm(u, vec2(22.)));
+  }`;
+// How the ground slopes where the third picture of STAIN, laid over 17.3 metres, says it has sunk.
+const SLOPE = /* glsl */`${NOISE}
+  void main(){ float e = 1. / 256., h = fbm(vUv, vec2(4.)); gl_FragColor = vec4(vec2(fbm(vUv + vec2(e, 0.), vec2(4.)) - h, fbm(vUv + vec2(0., e), vec2(4.)) - h) / e / 12. + .5, h, 1.); }`;
+
+// Returns the function that paints them and gives { stone: the patterns, stain: slow noise for dirt, wear and puddles, years: that same noise, cracks and spots, and which way the ground leans }. fine: whether there is time for every single stone.
+export function paving(renderer, size = 1024, fine = true) {
   const o = { minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, generateMipmaps: true, depthBuffer: false, anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()) };
   const stone = new THREE.WebGLArrayRenderTarget(size, size, LAYERS, o); const stain = new THREE.WebGLRenderTarget(512, 512, { ...o, anisotropy: 1 });
-  const own = () => ({ uOne: { value: 1 }, uSize: { value: 2.4 } }); // one small shader per pattern
-  const work = painter(renderer, [...Array.from({ length: LAYERS }, (_, k) => [paint(stoneShader(k), own()), stone, k]), [paint(STAIN, own()), stain]]);
-  return () => { work(); return { stone: stone.texture, stain: stain.texture }; };
+  const years = new THREE.WebGLArrayRenderTarget(size, size, 3, { ...o, anisotropy: Math.min(4, o.anisotropy) }); // together, because a shader can look at sixteen pictures and no more
+  const own = (k) => ({ uOne: { value: 1 }, uSize: { value: k === LID || k === GRATE ? 0.8 : 2.4 } }); // one small shader per pattern
+  const work = painter(renderer, [...Array.from({ length: LAYERS }, (_, k) => [paint(stoneShader(k), own(k)), stone, k]), [paint(STAIN, own()), stain], ...[STAIN, SCARS, SLOPE].map((p, k) => [paint(p, own()), years, k])]);
+  return () => { work(); return { stone: stone.texture, stain: stain.texture, years: years.texture, fine }; };
 }

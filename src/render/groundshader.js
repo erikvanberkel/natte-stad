@@ -2,7 +2,7 @@
 // patches on top of it (painted lines, rails, car parks, quay walls) bring their own kind of paving along.
 import * as THREE from 'three';
 import { NOISE, U } from './materials.js';
-import { KIND, KIND_COUNT, kindUniforms } from './paving.js';
+import { KIND, KIND_COUNT, LAYER, kindUniforms } from './paving.js';
 import { PERIOD } from './groundmap.js';
 import { WORLD } from '../world/surface.js';
 
@@ -29,12 +29,13 @@ function plots(city) {
 
 const HEAD = /* glsl */`
   varying vec3 vW; varying vec4 vMir; flat varying float vKind;
-  uniform float uTime, uWet, uRain, uMirrorOn; uniform sampler2D uMirror; uniform highp sampler2DArray uStone; uniform sampler2D uStain;
+  uniform float uTime, uWet, uRain, uMirrorOn; uniform sampler2D uMirror; uniform highp sampler2DArray uStone; uniform mediump sampler2DArray uYears; // slow noise, scars, slopes
   uniform vec4 uKind[${KIND_COUNT}]; uniform vec2 uTurn[${KIND_COUNT}]; uniform vec3 uLo[${KIND_COUNT}], uHi[${KIND_COUNT}];
+  uniform sampler2D uAround; uniform vec4 uMapAt;
   #ifdef OVER
     varying vec2 vAt; varying vec3 vAlong;
   #else
-    uniform sampler2D uField, uStreet, uEdge, uAround; uniform vec4 uPlot[${PLOTS * 2}], uMapAt;
+    uniform sampler2D uField, uStreet, uEdge; uniform vec4 uPlot[${PLOTS * 2}];
     // Metres along and across, read from the four nearest places so that the courses run on smoothly. Where those do not belong together the nearest one counts.
     vec2 follow(sampler2D map, vec2 g, out vec2 T) {
       vec2 c = clamp(floor(g), vec2(0.), uMapAt.zw - 2.), f = g - c, n = step(.5, f); ivec2 i = ivec2(c); vec4 q[4];
@@ -45,7 +46,7 @@ const HEAD = /* glsl */`
     }
   #endif
   ${NOISE}
-  float gPud, gRough, gSoak, gMetal, gShade; vec2 gRip, gTilt;
+  float gPud, gRough, gSoak, gMetal, gShade; vec2 gRip, gTilt, gLie = vec2(0.);
   vec2 ripples(vec2 p) {
     vec2 sum = vec2(0.);
     for (int k = 0; k < 2; k++) {
@@ -61,14 +62,35 @@ const HEAD = /* glsl */`
     vec4 d = textureGrad(uStone, vec3(at * z, K.x), vec2(dot(dx, T), dot(dx, N)) * z, vec2(dot(dy, T), dot(dy, N)) * z);
     vec2 q = d.xy * 2. - 1.; Stone s; s.tilt = T * q.x + N * q.y; s.color = mix(uLo[k], uHi[k], d.z) * (1. - .5 * d.w); s.rough = K.z; s.soak = K.w; s.metal = uTurn[k].y; s.gap = d.w; return s;
   }
-  float cover(float d) { return clamp(.5 - d / max(fwidth(d), 1e-4), 0., 1.); }`;
+  float cover(float d) { return clamp(.5 - d / max(fwidth(d), 1e-4), 0., 1.); }
+  // A line w metres wide at d metres from its middle. Thinner than a pixel it grows fainter instead of thinner, so that it does not shimmer.
+  float line(float d, float w, float px) { float s = max(px, .004); return clamp(.5 - (d - w * .5) / s, 0., 1.) * min(1., w / s); }
+  #ifdef FINE
+    float h1(vec2 p, vec2 n) { p = mod(p, n); vec3 q = fract(vec3(p.xyx) * vec3(.1031, .1030, .0973) + .17); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+    // From \`at\` to the middle of the stone it lies in, for the patterns of paving.js where that is easily told.
+    vec2 middle(int layer, vec2 at) {
+      if (layer == ${LAYER.TILES}) { vec2 g = at / .3; g.x += .5 * mod(floor(g.y), 2.); return (.5 - fract(g)) * .3; }
+      if (layer == ${LAYER.BRICK}) { vec2 g = at / vec2(.2, .1); g.x += .5 * mod(floor(g.y), 2.); return (.5 - fract(g)) * vec2(.2, .1); }
+      if (layer == ${LAYER.KEPER}) { vec2 g = at / .1, c = floor(g), q = fract(g), s = vec2(1., 2.); float k = mod(c.x - c.y, 4.); if (k < .5) s = vec2(2., 1.); else if (k < 1.5) { s = vec2(2., 1.); q.x += 1.; } else if (k < 2.5) q.y += 1.; return (s * .5 - q) * .1; }
+      if (layer == ${LAYER.STONE}) {
+        float y = at.y / .4, j = mod(floor(y), 6.), x = at.x / .8 + h1(vec2(j, 5.), vec2(6., 99.)), i = floor(x), f = x - i; vec2 n = vec2(3., 6.);
+        float a = .34 * (h1(vec2(i, j), n) - .5), b = 1. + .34 * (h1(vec2(i + 1., j), n) - .5); if (f < a) { i -= 1.; b = 1. + a; a = .34 * (h1(vec2(i, j), n) - .5); f += 1.; } else if (f > b) { i += 1.; f -= 1.; a = b - 1.; b = 1. + .34 * (h1(vec2(i + 1., j), n) - .5); }
+        return vec2(((a + b) * .5 - f) * .8, (.5 - fract(y)) * .4);
+      }
+      return vec2(0.);
+    }
+  #endif`;
 
 const COLOR = /* glsl */`
   vec2 P = vW.xz, dPx = dFdx(P), dPy = dFdy(P); float px = max(length(dPx), length(dPy)); gShade = 1.;
-  vec4 st = texture2D(uStain, P / 71.), st2 = texture2D(uStain, P / 17.3 + .31); float low = 0., tracks = 0., leaves = 0.;
+  vec4 st = texture(uYears, vec3(P / 71., 0.)), st2 = texture(uYears, vec3(P / 17.3 + .31, 0.)); float low = 0., tracks = 0., leaves = 0., mid = 9.; // mid: metres from the middle of the lane
+  vec4 sc = texture(uYears, vec3(P / 12., 1.));
   Stone a;
   #ifdef OVER
-    int kind = int(mod(vKind + .5, 64.)); bool dry = vKind > 63.5; a = lay(kind, vAt, vec2(1., 0.), dFdx(vAt), dFdy(vAt));
+    int kind = int(mod(vKind + .5, 64.)); bool dry = vKind > 63.5; a = lay(kind, vAt, vec2(1., 0.), dFdx(vAt), dFdy(vAt)); 
+    // Asphalt on a bridge and repairs know how far from the kerb they lie, so that tracks and puddles run on over them.
+    if ((kind == ${KIND.asphalt} || kind == ${KIND.fresh} || kind == ${KIND.aged}) && vAt.y < 0.) mid = abs(vAt.y + 4.1); if (kind >= ${KIND.fresh} && kind <= ${KIND.redfresh}) low = smoothstep(1.4, .1, -vAt.y);
+    if (!dry && vW.y < .06) leaves = texture2D(uAround, (P - uMapAt.xy + .5) / uMapAt.zw).g;
   #else
     bool dry = false; bool road = vKind > -1.5; vec2 g = P - uMapAt.xy;
     vec4 F = texture2D(uField, (g + .5) / uMapAt.zw); float k = road ? min(F.x, -.001) : max(F.x, .001), f = F.y, m = F.z, w = F.w;
@@ -80,12 +102,14 @@ const COLOR = /* glsl */`
     if (road) {
       kA = kB = ${KIND.keper}; PUT(${KIND.asphalt}, cover(m)) PUT(${KIND.cycle}, cover(max(m, -2.1 - m)))
       PUT(${KIND.gutter + KERB_}, cover(-.24 - k))
-      low = smoothstep(1.4, .1, -k); tracks = m < 0. ? smoothstep(.5, .12, abs(abs(-m - 4.1) - .78)) : 0.;
+      low = smoothstep(1.4, .1, -k); mid = m < 0. ? abs(m + 4.1) : abs(k + 3.05);
     } else {
       kA = kB = int(p0.z + .5); PUT(int(p1.x + .5) + ${PLOT_}, cover(-f)) PUT(int(p1.z + .5) + ${PLOT_}, cover(p0.w > .5 ? -max(f - 17., -w - 26.) : p1.y - f))
       PUT(${KIND.coping + WATER_}, cover(-.6 - w)) PUT(${KIND.kerb + KERB_}, cover(k - .17))
     }
-    #define LAY(C_) lay(C_ & 63, uTurn[C_ & 63].x < .5 ? P : (C_ & ${PLOT_}) != 0 ? vec2(dot(P, p0.xy), dot(P, vec2(-p0.y, p0.x))) : (C_ & ${KERB_}) != 0 ? vec2(s, k) : (C_ & ${WATER_}) != 0 ? vec2(s, w) : way, uTurn[C_ & 63].x < .5 ? vec2(1., 0.) : (C_ & ${PLOT_}) != 0 ? p0.xy : C_ > 127 ? E : T, dPx, dPy)
+    #define AT(C_) (uTurn[C_ & 63].x < .5 ? P : (C_ & ${PLOT_}) != 0 ? vec2(dot(P, p0.xy), dot(P, vec2(-p0.y, p0.x))) : (C_ & ${KERB_}) != 0 ? vec2(s, k) : (C_ & ${WATER_}) != 0 ? vec2(s, w) : way)
+    #define RUN(C_) (uTurn[C_ & 63].x < .5 ? vec2(1., 0.) : (C_ & ${PLOT_}) != 0 ? p0.xy : C_ > 127 ? E : T)
+    #define LAY(C_) lay(C_ & 63, AT(C_), RUN(C_), dPx, dPy)
     a = LAY(kB);
     if (mixAB < 1.) { Stone b = LAY(kA); a.color = mix(b.color, a.color, mixAB); a.tilt = mix(b.tilt, a.tilt, mixAB); a.rough = mix(b.rough, a.rough, mixAB); a.soak = mix(b.soak, a.soak, mixAB); a.gap = mix(b.gap, a.gap, mixAB); }
     int kind = kB & 63;
@@ -93,9 +117,52 @@ const COLOR = /* glsl */`
     vec4 ar = texture2D(uAround, (g + .5) / uMapAt.zw); gShade = 1. - .62 * ar.r; leaves = ar.g;
   #endif
   // Dirt and wear, larger than any stone. Asphalt is worn smooth where the wheels go, joints collect moss.
-  float grime = st.x * .55 + st2.y * .45; a.color *= .74 + .5 * grime; a.color *= 1. - .13 * tracks; a.rough -= .1 * tracks;
-  bool painted = kind == ${KIND.paint} || kind == ${KIND.yellow};
-  if (kind != ${KIND.asphalt} && kind != ${KIND.cycle} && !painted && kind != ${KIND.rail}) a.color = mix(a.color, vec3(.045, .06, .02), a.gap * smoothstep(.45, .75, st2.z) * .55);
+  float grime = st.x * .55 + st2.y * .45; a.color *= .74 + .5 * grime;
+  bool painted = kind == ${KIND.paint} || kind == ${KIND.yellow}, black = kind == ${KIND.asphalt} || kind == ${KIND.aged}, red = kind == ${KIND.cycle};
+  float blot = sc.a - .5, busy = .5 + .5 * smoothstep(.34, .6, st.z + blot * .3); tracks = smoothstep(.46, .08, abs(mid - .78 + blot * .16)) * busy;
+  // Stones that were taken up and put back, stones of another batch, stones that have sunk. Each is one thing or the other, never half.
+  #if defined(FINE) && !defined(OVER)
+    int layer = int(uKind[kind].x + .5); vec2 to = vec2(0.); if (layer > 0 && px < .16) to = middle(layer, AT(kB)) * smoothstep(.16, .07, px);
+    if (layer == ${LAYER.TILES} || layer == ${LAYER.BRICK} || layer == ${LAYER.KEPER} || layer == ${LAYER.STONE}) {
+      vec2 R = RUN(kB), C = P + R * to.x + vec2(-R.y, R.x) * to.y, i = floor(C / 7.); float near = smoothstep(.12, .04, px), h = h12(i + 5.), h2 = h12(i + 23.); vec4 own = textureLod(uYears, vec3(C / 9.1, 0.), 0.);
+      vec2 d = C - (i + .32 + .36 * vec2(h12(i + 41.), h12(i + 67.))) * 7., q = abs(vec2(dot(d, R), dot(d, vec2(-R.y, R.x)))); float w_ = max(px * .5, .004), again = h < .5 ? (1. - smoothstep(-w_, w_, max(q.x - mix(.5, 2., h2), q.y - mix(.45, 1.1, fract(h2 * 7.))))) * smoothstep(.6, .2, px) : 0.;
+      a.color *= 1. + (own.w - .5) * .75 * near; a.color *= mix(vec3(1.), mix(vec3(.62, .68, .74), vec3(1.42, 1.3, 1.14), step(.5, fract(h * 19.))), again * .85); a.color = mix(a.color, vec3(.2, .17, .12), a.gap * again * .55);
+      if (layer == ${LAYER.TILES} || layer == ${LAYER.STONE}) { float loose = smoothstep(.66, .7, own.w) * near; a.tilt += (own.yz - .5) * .9 * loose; float split = smoothstep(.27, .25, own.w) * line(sc.r * .25 + .0, .006, px); a.color *= 1. - .7 * split * near; }
+    }
+  #endif
+  // Asphalt: worn pale where the wheels go, dark with oil between them, cracked, and here and there a crack filled with tar.
+  float crack = 0., tar = 0.;
+  if (black || red || (painted && vW.y < .06)) {
+    float weak = st.z * .55 + st2.y * .45; float open_ = smoothstep(.455, .52, weak + tracks * .02); crack = step(.02, open_) * line(sc.r * .25, (.016 + .014 * blot) * open_, px); // they end in a point
+    if (black) { float full = smoothstep(.47, .5, st.y) * smoothstep(.43, .48, weak); tar = step(.05, full) * line(sc.r * .25, (.07 + .06 * blot) * full, px); crack *= 1. - tar; }
+    #ifdef FINE
+      { float net = smoothstep(.5, .6, st2.x * .6 + st.w * .1 + st2.z * .3 + (tracks + low) * .06); crack = max(crack, step(.02, net) * line(sc.g * .06, .006 * net, px)); }
+    #endif
+  }
+  if (black || red) {
+    a.color *= 1. + blot * .5 + (st.x - .5) * .7 + (st.w - .5) * .22; float oil = smoothstep(.6, .05, mid + blot * .3) * (.45 + .55 * smoothstep(.4, .6, st2.y));
+    if (red) { float faded = smoothstep(.36, .64, st.x * .5 + st.w * .3 + st2.w * .2 + blot * .3); a.color = mix(a.color, vec3(.2, .11, .088), faded * .5); }
+    a.color = mix(a.color, a.color * 1.24 + .008, tracks); a.rough -= .16 * tracks; a.color *= 1. - .36 * oil; a.color *= 1. - .6 * sc.b * max(oil, .12); a.rough -= .15 * sc.b * oil;
+  } else if (kind == ${KIND.keper}) { a.color *= 1. + blot * .35 + (st.x - .5) * .5; a.color *= 1. - .3 * tracks; a.color *= 1. - .12 * smoothstep(.5, .1, mid) * busy; a.rough -= .14 * tracks; a.color = mix(a.color, vec3(.2, .165, .115), a.gap * smoothstep(.4, .6, st.y) * (1. - tracks) * .6); }
+  a.color = mix(a.color * (1. - .8 * crack), vec3(.011, .011, .012), tar); a.rough = mix(a.rough, .42, tar); a.soak = mix(a.soak, .35, tar); a.tilt *= 1. - .8 * tar; a.gap = max(a.gap * (1. - tar), crack);
+  if (kind == ${KIND.lid} || kind == ${KIND.grate}) a.color = mix(a.color, vec3(.13, .06, .03), smoothstep(.45, .7, st2.w + blot * .5) * .18);
+  // Sand and soot along the kerb, moss where nobody walks: in the joints, up against the fronts and behind the kerb stones.
+  #ifndef OVER
+    float still_ = 0.; if (road) { float dirt = smoothstep(.75, .02, -k) * clamp(.35 + blot * 1.6, 0., 1.); a.color = mix(a.color, vec3(.062, .052, .04), dirt * .62); still_ = smoothstep(.55, .1, -k); }
+    else if (p0.w < .5 && kind != ${KIND.grass} && kind != ${KIND.gravel}) {
+      still_ = max(smoothstep(-.42, -.03, f) * smoothstep(.5, .1, f) * smoothstep(.5, .7, ar.r), smoothstep(.15, .2, k) * smoothstep(.42, .2, k) * .7); float spill = smoothstep(.52, .68, st2.z * .5 + st.y * .5 + blot * .25); a.color *= 1. - .3 * spill; a.color *= 1. - .24 * sc.b * smoothstep(.48, .62, st2.y);
+      a.color = mix(a.color, a.color * vec3(.62, .6, .5), still_ * .7);
+      #ifdef FINE
+        if (px < .02 && kind != ${KIND.kerb}) { // chewing gum
+          vec2 q = P * 2.7, i = floor(q); float r = h12(i + 9.); if (r < .3) { float g_ = length(fract(q) - .25 - .5 * vec2(h12(i + 51.), h12(i + 77.))) / 2.7 - .011 - .03 * r; a.color = mix(a.color, r < .17 ? vec3(.06, .058, .055) : vec3(.36, .35, .32), clamp(.5 - g_ / max(px, .003), 0., 1.) * .7 * smoothstep(.02, .008, px)); }
+        }
+      #endif
+    }
+    if (still_ > .01) { vec4 fine_ = textureGrad(uYears, vec3(P / 1.7, 0.), dPx / 1.7, dPy / 1.7); float weed = smoothstep(.515, .555 + px * 3., (fine_.z * .4 + fine_.w * .25 + st2.z * .2 + st.w * .15 + a.gap * .1) - (1. - still_) * .16); a.color = mix(a.color, vec3(.04, .055, .018) * (.4 + fine_.w * 1.3), weed * .8); a.rough = mix(a.rough, .95, weed); a.gap *= 1. - weed; }
+  #endif
+  // The ground is nowhere quite level.
+  gLie = (texture(uYears, vec3(P / 17.3 + .31, 2.)).xy - .5) * (kind == ${KIND.grass} || kind == ${KIND.polder} || kind == ${KIND.rail} ? 0. : uKind[kind].x < .5 ? .16 : .26);
+  if (uKind[kind].x > .5 && uKind[kind].x < ${LAYER.LID}. - .5) a.color = mix(a.color, vec3(.045, .06, .02), a.gap * smoothstep(.45, .75, st2.z) * .55);
   if (kind == ${KIND.grass} || kind == ${KIND.polder}) a.color = mix(a.color, a.color * vec3(1.5, 1.25, .7), smoothstep(.48, .7, st2.x) * .5) * (.75 + .5 * st.z) * (1. + (vnoise(P * .21 + P.yx * vec2(.08, -.08)) * .4 + vnoise(P.yx * .83 + P * .31) * .32 + vnoise(P * 2.7) * .28 - .5) * .42 * smoothstep(8., 15., length(vViewPosition)) * smoothstep(1.2, .5, px)); // light and dark patches beyond the blades near by
   #ifndef OVER
     vec2 span = abs(g / uMapAt.zw - .5);
@@ -108,7 +175,6 @@ const COLOR = /* glsl */`
   #endif
   if (painted) { float worn = smoothstep(.62, .3, st2.w + (a.gap - .15) * .6); a.color = mix(vec3(.1), a.color, .55 + .45 * worn); }
   // Leaves: a few in every handbreadth, wherever trees drop them. Some have lobes, like those of a plane tree, others end in a point.
-  #ifndef OVER
   if (leaves > .02) {
     float fade = smoothstep(.09, .03, px); a.color = mix(a.color, vec3(.24, .12, .03), leaves * .1 * (1. - fade));
     if (fade > 0.) for (int q = 0; q < 2; q++) {
@@ -123,16 +189,16 @@ const COLOR = /* glsl */`
       a.color = mix(a.color, leaf, c); a.tilt = mix(a.tilt, X * sign(v.x) * .24 + u * .8, c); a.rough = mix(a.rough, .62, c); a.soak = mix(a.soak, .3, c); a.gap *= 1. - c;
     }
   }
-  #endif
   // Water stands in the gutter, in the tracks and wherever the ground has sunk a little.
-  float sunk = st.y * .5 + st2.x * .5; gSoak = a.soak * uWet; gPud = dry ? 0. : smoothstep(.6, .7, sunk + low * .13 + tracks * .03) * smoothstep(.3, .75, a.soak) * uWet; gPud = max(gPud, dry ? 0. : a.gap * gSoak * .5 * smoothstep(.5, .7, sunk));
-  a.color *= mix(1., .56, gSoak * .85) * mix(1., .8, gPud); gRough = mix(a.rough, mix(.4 + .2 * (a.rough - .8), .05, gPud), gSoak); gMetal = a.metal; gTilt = a.tilt * (1. - gPud);
+  float sunk = st.y * .5 + st2.x * .5; gSoak = a.soak * uWet; gPud = dry ? 0. : smoothstep(.6, .7, sunk + low * .13 + tracks * .06 - tar * .1) * smoothstep(.3, .75, a.soak) * uWet; gPud = max(gPud, dry ? 0. : a.gap * gSoak * .5 * smoothstep(.5, .7, sunk));
+  a.color *= mix(1., .56, gSoak * .85) * mix(1., .8, gPud); gRough = mix(a.rough, mix(.4 + .2 * (a.rough - .8), .05, gPud), gSoak); gMetal = a.metal; gTilt = a.tilt * (1. - gPud); gLie *= 1. - gPud;
   diffuseColor.rgb = a.color;`;
 
-export function groundMaterial({ map = null, city = null, pave, over = false }) {
+export function groundMaterial({ map, city = null, pave, over = false }) {
   const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 }); if (over) Object.assign(m, { defines: { ...m.defines, OVER: '' }, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-  const own = { ...kindUniforms(), uStone: { value: pave.stone }, uStain: { value: pave.stain } };
-  if (!over) Object.assign(own, { uField: { value: map.field }, uStreet: { value: map.street }, uEdge: { value: map.edge }, uAround: { value: map.around }, uPlot: { value: plots(city) }, uMapAt: { value: new THREE.Vector4(WORLD.minX, WORLD.minZ, map.w, map.h) } });
+  const own = { ...kindUniforms(), uStone: { value: pave.stone }, uYears: { value: pave.years } };
+  if (pave.fine) m.defines = { ...m.defines, FINE: '' };
+  Object.assign(own, { uAround: { value: map.around }, uMapAt: { value: new THREE.Vector4(WORLD.minX, WORLD.minZ, map.w, map.h) } }); if (!over) Object.assign(own, { uField: { value: map.field }, uStreet: { value: map.street }, uEdge: { value: map.edge }, uPlot: { value: plots(city) } });
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, { uTime: U.time, uWet: U.wet, uRain: U.rain, uMirror: U.mirror, uMM: U.mirrorMatrix, uMirrorOn: U.mirrorOn }, own);
     s.vertexShader = s.vertexShader
@@ -154,16 +220,16 @@ export function groundMaterial({ map = null, city = null, pave, over = false }) 
       .replace('#include <normal_fragment_maps>', `
         float fade = 1. / (1. + length(vViewPosition) * .05); gRip = gPud > .02 && uRain > .02 ? ripples(P) * uRain * gPud * fade : vec2(0.);
         #ifdef OVER
-          vec3 along = normalize(vAlong), across = normalize(cross(along, transformDirectionByInverseViewMatrix(normalize(vNormal), viewMatrix))); vec3 lean = along * gTilt.x + across * gTilt.y;
+          vec3 up = transformDirectionByInverseViewMatrix(normalize(vNormal), viewMatrix), along = normalize(vAlong), across = normalize(cross(along, up)); vec3 lean = along * gTilt.x + across * gTilt.y; gLie *= step(.7, up.y); // walls stand straight
         #else
           vec3 lean = vec3(gTilt.x, 0., gTilt.y);
         #endif
-        normal = normalize(normal + (viewMatrix * vec4(lean * 1.15 + vec3(gRip.x, 0., gRip.y) * .35, 0.)).xyz);`)
+        lean += vec3(gLie.x, 0., gLie.y); normal = normalize(normal + (viewMatrix * vec4(lean * 1.15 + vec3(gRip.x, 0., gRip.y) * .35, 0.)).xyz);`)
       .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= gShade; reflectedLight.indirectSpecular *= gShade; reflectedLight.directDiffuse *= mix(1., gShade, .35);')
       .replace('#include <opaque_fragment>', `
         if (uMirrorOn > .5 && !dry && gSoak > .06) {
           vec3 V = normalize(vViewPosition); float ndv = clamp(dot(normalize(vNormal), V), 0., 1.), fres = .035 + .965 * pow(1. - ndv, 5.), d = 1. - gPud;
-          vec2 uvm = vMir.xy / vMir.w, wob = gTilt * .035 + gRip * .012 + (st2.zw - .5) * .012 * d; float sm = mix(.004, .05, d); vec3 r = vec3(0.);
+          vec2 uvm = vMir.xy / vMir.w, wob = gTilt * .035 + gLie * .13 + gRip * .012 + (st2.zw - .5) * .012 * d; float sm = mix(.004, .05, d); vec3 r = vec3(0.);
           // Rough wet paving smears lights downwards, puddles stay sharp.
           float blur = log2(max(.25 * sm * float(textureSize(uMirror, 0).y), 1.)); for (int q = -4; q < 5; q++) r += min(textureLod(uMirror, uvm + wob + vec2(0., float(q) * .25 * sm), blur).rgb, vec3(1.6));
           outgoingLight = mix(outgoingLight, r / 9. * mix(1., gShade, .5), clamp(mix(fres * .72 + .035, fres * 1.1 + .13, gPud), 0., .9) * gSoak);
