@@ -71,7 +71,9 @@ const C = THREE.ShaderChunk; const sunny = 'getDirectionalLightInfo( directional
 if (!C.lights_fragment_begin.includes(sunny) || !C.lights_fragment_begin.includes(first)) throw new Error('light.js does not fit this version of three.js');
 const lines = (...parts) => `${parts.join('\n')}\n`; const inHaze = (text) => lines('#ifdef USE_FOG', text, '#endif');
 C.fog_pars_vertex = inHaze('varying vec3 vAway;'); C.fog_vertex = inHaze('vAway = (vec4(mvPosition.xyz, 0.) * viewMatrix).xyz;');
-C.fog_pars_fragment = inHaze(`varying vec3 vAway; uniform float uSolid;${HAZE}`); C.fog_fragment = ''; C.opaque_fragment = lines(C.opaque_fragment, AIRY);
+C.fog_pars_fragment = inHaze(`varying vec3 vAway; uniform float uSolid;${HAZE}`); C.fog_fragment = '';
+// At the edge of a thin shape the graphics card also works out points that lie just outside it, and there a colour can run below zero.
+C.opaque_fragment = lines('outgoingLight = max(outgoingLight, vec3(0.));', C.opaque_fragment, AIRY);
 C.lights_pars_begin = lines(C.lights_pars_begin, HEAD); C.lights_fragment_begin = lines(C.lights_fragment_begin.replace(first, lines(first, PLACE)).replace(sunny, lines(sunny, 'directLight.color *= tSun;')), LAMPS); C.lights_fragment_end = lines(AMBIENT, C.lights_fragment_end);
 // The maps and colours must be the very same for all of them, and onBeforeCompile is where a material can be handed those. It is wrapped
 // here, whatever a material does with it, instead of asking each of them to join.

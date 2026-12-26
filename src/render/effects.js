@@ -33,7 +33,7 @@ export class Rain {
           c = vec4(lightAt(p + cam, cam), 1.) * (.3 * amount * step(at.w, amount * 1.1) * min(1., .0042 / wide) * smoothstep(19., 9., d) * smoothstep(.7, 2.2, d)); c.a *= .4;
           gl_Position = projectionMatrix * viewMatrix * vec4(p + cam + normalize(cross(fall, p)) * wide * position.x - fall * .024 * position.y, 1.);
         }`,
-      fragmentShader: `varying vec2 q; varying vec4 c; void main() { gl_FragColor = c * ((1. - q.x * q.x) * smoothstep(0., .2, q.y) * (1. - q.y) * 1.7); }` }));
+      fragmentShader: `varying vec2 q; varying vec4 c; void main() { gl_FragColor = c * (max(1. - q.x * q.x, 0.) * smoothstep(0., .2, q.y) * max(1. - q.y, 0.) * 1.7); }` }));
     const s = new THREE.BufferGeometry(); this.at = new Float32Array(SPLASHES * 4).fill(-99); s.setAttribute('position', new THREE.BufferAttribute(new Float32Array(SPLASHES * 3), 3)); s.setAttribute('at', new THREE.BufferAttribute(this.at, 4).setUsage(THREE.DynamicDrawUsage));
     this.drops = new THREE.Points(s, new THREE.ShaderMaterial({ ...wet, uniforms: this.uniforms,
       vertexShader: `attribute vec4 at; uniform float uTime, px; uniform vec3 cam; varying float age; varying vec4 c; ${LIGHT}

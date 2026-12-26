@@ -126,7 +126,7 @@ export function waterMaterial(wave, map, kind, pond, city) {
           #ifdef RIVER
             if (hull < 1e3) sky = mix(paint * UPRIGHT(out_), sky, smoothstep(${TOP} - .16, ${TOP} + .02, hull * r.y));
           #endif
-          float face = max(dot(-to, n), .06); outgoingLight = mix(outgoingLight, sky, (.045 + .955 * pow(1. - face, 4.2)) * (1. - gWeed));
+          float face = clamp(dot(-to, n), .06, 1.); outgoingLight = mix(outgoingLight, sky, (.045 + .955 * pow(1. - face, 4.2)) * (1. - gWeed));
         }
         #include <opaque_fragment>`);
   };

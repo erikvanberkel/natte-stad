@@ -4,7 +4,9 @@ import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { U } from './materials.js';
 
 const half = { type: THREE.HalfFloatType };
-const pass = (fragmentShader, uniforms, extra) => new THREE.ShaderMaterial({ vertexShader: 'varying vec2 u; void main(){ u = uv; gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: `varying vec2 u; ${fragmentShader}`, uniforms, depthTest: false, depthWrite: false, ...extra });
+// Light below zero, or no number at all, counts as none: a single pixel of it would spread through the glow, and blind the eyes for good.
+const SANE = 'vec3 sane(vec3 c, float most) { return mix(vec3(0.), min(c, vec3(most)), greaterThan(c, vec3(0.))); }';
+const pass = (fragmentShader, uniforms, extra) => new THREE.ShaderMaterial({ vertexShader: 'varying vec2 u; void main(){ u = uv; gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: `varying vec2 u; ${SANE} ${fragmentShader}`, uniforms, depthTest: false, depthWrite: false, ...extra });
 
 export class Post {
   // samples: for smooth edges. levels: how far light spills, 0 for not at all.
@@ -14,7 +16,7 @@ export class Post {
     const from = () => ({ map: { value: null }, px: { value: new THREE.Vector2() } });
     // A quarter of the size, and only what is brighter than white. A single very bright pixel counts for less, or it would flicker.
     this.bright = pass(`uniform sampler2D map; uniform vec2 px;
-      vec4 f(vec2 d) { vec3 c = min(texture2D(map, u + d * px).rgb, vec3(30.)); float l = max(c.r, max(c.g, c.b)), s = clamp(l - .6, 0., .8); s = max(s * s / 1.6, l - 1.); return vec4(c * s / max(l, 1e-3), 1.) / (1. + s); }
+      vec4 f(vec2 d) { vec3 c = sane(texture2D(map, u + d * px).rgb, 30.); float l = max(c.r, max(c.g, c.b)), s = clamp(l - .6, 0., .8); s = max(s * s / 1.6, l - 1.); return vec4(c * s / max(l, 1e-3), 1.) / (1. + s); }
       void main() { vec4 s = f(vec2(-1.)) + f(vec2(1., -1.)) + f(vec2(-1., 1.)) + f(vec2(1.)); gl_FragColor = vec4(s.rgb / s.a, 1.); }`, from());
     this.down = pass(`uniform sampler2D map; uniform vec2 px; vec3 f(float x, float y) { return texture2D(map, u + vec2(x, y) * px).rgb; }
       void main() { vec3 near = f(-1., -1.) + f(1., -1.) + f(-1., 1.) + f(1., 1.), mid = f(-2., 0.) + f(2., 0.) + f(0., -2.) + f(0., 2.), far = f(-2., -2.) + f(2., -2.) + f(-2., 2.) + f(2., 2.);
@@ -24,12 +26,12 @@ export class Post {
     // Eyes get used to the light: one pixel holds how bright the picture is (as a logarithm, the sky counting for less) and follows it.
     this.eyes = [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { ...half, depthBuffer: false })); this.seen = new THREE.Vector3(1e6); this.at = 0;
     this.look = pass(`uniform sampler2D map, was; uniform float follow, time;
-      void main() { float sum = 0., n = 0.; for (int k = 0; k < 96; k++) { vec2 p = fract(float(k) * vec2(.7549, .5698) + time * vec2(7.31, 3.77)); float w = 1.5 - p.y; sum += w * log(dot(min(texture2D(map, p).rgb, vec3(4.)), vec3(.3, .59, .11)) + .004); n += w; }
+      void main() { float sum = 0., n = 0.; for (int k = 0; k < 96; k++) { vec2 p = fract(float(k) * vec2(.7549, .5698) + time * vec2(7.31, 3.77)); float w = 1.5 - p.y; sum += w * log(dot(sane(texture2D(map, p).rgb, 4.), vec3(.3, .59, .11)) + .004); n += w; }
         gl_FragColor = vec4(mix(texture2D(was, vec2(.5)).r, sum / n, follow)); }`, { map: { value: null }, px: { value: new THREE.Vector2() }, was: { value: null }, follow: { value: 1 }, time: U.time });
     // lift: below 1 it brings out what is in the shade, as eyes do by day. most: how far eyes can open. hurt: red at the edges. grey: how far you are gone.
     this.last = pass(`uniform sampler2D map, spill; uniform vec2 px; uniform float time, glow, hurt, grey, lift; varying float vEye; float h(vec2 p) { return fract(sin(dot(p, vec2(12.9, 78.2))) * 43758.5); }
       void main() {
-        vec3 c = texture2D(map, u).rgb; if (px.x > 0.) c += (texture2D(spill, u + px * vec2(.5, .5)).rgb + texture2D(spill, u + px * vec2(-.5, .5)).rgb + texture2D(spill, u + px * vec2(.5, -.5)).rgb + texture2D(spill, u - px * .5).rgb) * .25 * glow; gl_FragColor = vec4(c * vEye, 1.);
+        vec3 c = sane(texture2D(map, u).rgb, 6e4); if (px.x > 0.) c += (texture2D(spill, u + px * vec2(.5, .5)).rgb + texture2D(spill, u + px * vec2(-.5, .5)).rgb + texture2D(spill, u + px * vec2(.5, -.5)).rgb + texture2D(spill, u - px * .5).rgb) * .25 * glow; gl_FragColor = vec4(c * vEye, 1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
         c = pow(gl_FragColor.rgb, vec3(lift)); float l = dot(c, vec3(.3, .59, .11)); vec2 q = u - .5; c = mix(vec3(l), c, 1.16); c = mix(c, c * c * (3. - 2. * c), .3); c = mix(c, c * vec3(.94, 1., 1.06), smoothstep(.5, 0., l) * .7); c = mix(c, c * vec3(1.04, 1., .95), smoothstep(.4, .9, l));

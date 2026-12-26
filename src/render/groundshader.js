@@ -116,7 +116,7 @@ const COLOR = /* glsl */`
       float r = h12(i + 41.), r2 = h12(i + 83.), an = r * 6.283, d, rib; vec2 Y = vec2(sin(an), cos(an)), X = vec2(Y.y, -Y.x); u -= (vec2(r2, h12(i + 17.)) - .5) * .13; if (dot(u, u) > .19) continue;
       vec2 v = vec2(dot(u, X), dot(u, Y));
       if (r2 > .45) { v.y += .06; float k = abs(atan(v.x, v.y)), lobe = abs(fract(k / .98 + .5) - .5) * 2.; d = length(v) - mix(.33, .19, pow(lobe, .75)) * mix(1., .5, k / 3.1416) - .011 * sin(k * 23.); rib = lobe * .49 * length(v); }
-      else { float t = clamp((v.y + .3) / .62, 0., 1.); d = abs(v.x) - .16 * pow(sin(3.1416 * pow(t, .72)), .9) - .006 * sin(v.y * 95.); rib = min(abs(v.x), abs(fract((v.y - abs(v.x) * .9) * 11.) - .5) / 11. + .006); }
+      else { float t = clamp((v.y + .3) / .62, 0., 1.); d = abs(v.x) - .16 * pow(max(sin(3.1416 * pow(t, .72)), 0.), .9) - .006 * sin(v.y * 95.) + max(v.y - .32, 0.); rib = min(abs(v.x), abs(fract((v.y - abs(v.x) * .9) * 11.) - .5) / 11. + .006); }
       d = min(d, max(abs(v.x + .3 * v.y * v.y) - .011, max(v.y, -.37 - v.y))); float c = clamp(.5 - d / (px * big * 1.5 + .004), 0., 1.) * fade; // with its stalk
       vec3 leaf = r2 * 7. - floor(r2 * 7.) < .5 ? mix(vec3(.42, .26, .04), vec3(.30, .11, .02), r) : mix(vec3(.17, .10, .045), vec3(.24, .2, .04), step(.6, r));
       leaf *= (1. + .45 * smoothstep(.018, .005, rib) * smoothstep(.02, .006, px)) * mix(.62, 1.08, smoothstep(0., -.07, d)) * (.8 + .4 * st2.z); a.color *= 1. - .45 * smoothstep(.05, 0., d) * fade;

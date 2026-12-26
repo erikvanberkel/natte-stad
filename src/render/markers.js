@@ -83,9 +83,9 @@ const mark = () => new THREE.ShaderMaterial({
   fragmentShader: /* glsl */`
     varying vec2 p; uniform vec3 tint; uniform float wide, plumb, uTime;
     void main() {
-      float r = length(p), a = atan(p.y, p.x) / 6.2832, w = max(fwidth(r), .001), wave = fract(uTime * .45);
+      float r = length(p), a = atan(p.y, p.x) / 6.2832, w = max(fwidth(r), .001), wave = fract(uTime * .45), ring = (r - wide * wave) / (.12 * wide);
       #define LINE(at, half_) (1. - smoothstep(half_, half_ + w * 1.5, abs(r - (at))))
-      float v = LINE(wide, .035) + .55 * LINE(wide * .84, .022) * smoothstep(.0, .06, abs(fract(a * 12. + uTime * .12) - .5) - .16) + .4 * (1. - wave) * exp(-pow((r - wide * wave) / (.12 * wide), 2.)) + .1 * smoothstep(wide, wide * .3, r);
+      float v = LINE(wide, .035) + .55 * LINE(wide * .84, .022) * smoothstep(.0, .06, abs(fract(a * 12. + uTime * .12) - .5) - .16) + .4 * (1. - wave) * exp(-ring * ring) + .1 * smoothstep(wide, wide * .3, r);
       if (plumb > .5) v = LINE(wide, .03) + LINE(wide * .55, .03) + (1. - smoothstep(.02, .02 + w, min(abs(p.x), abs(p.y)))) * step(r, wide);
       v = min(v, 1.) * step(r, wide * 1.12); gl_FragColor = vec4(tint * v * 1.5, v * .55);
     }`,
@@ -94,7 +94,7 @@ const mark = () => new THREE.ShaderMaterial({
 const curtain = () => new THREE.ShaderMaterial({
   transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { tint: { value: new THREE.Color() }, uTime: U.time },
   vertexShader: 'varying vec2 q; void main() { q = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-  fragmentShader: `varying vec2 q; uniform vec3 tint; uniform float uTime; void main() { float s = .72 + .28 * sin(q.x * 75.4 + uTime * .9) * sin(q.x * 31.4 - uTime * .6); gl_FragColor = vec4(tint * (pow(1. - q.y, 2.6) * s * .42), 1.); }`,
+  fragmentShader: `varying vec2 q; uniform vec3 tint; uniform float uTime; void main() { float s = .72 + .28 * sin(q.x * 75.4 + uTime * .9) * sin(q.x * 31.4 - uTime * .6); gl_FragColor = vec4(tint * (pow(max(1. - q.y, 0.), 2.6) * s * .42), 1.); }`,
 });
 
 export class Markers {
