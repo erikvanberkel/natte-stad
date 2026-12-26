@@ -166,15 +166,18 @@ export class View {
       }
       if (aim) { dist = 1.75; side = 0.62; h = 1.66; fov = 50; }
       if (p.out) { dist = 5 + p.out.t; this.pitch = damp(this.pitch, 0.9, 1, dt); this.yaw += dt * 0.25; }
+      // Getting in or out she is somewhere else at once, in a truck by metres. The camera takes a third of a second for it.
+      if (this.on !== v) { this.on = v; const x = this.px - p.x; const z = this.pz - p.z; this.hop = !this.snap && x * x + z * z < 36 ? [x, z, 0] : null; }
+      const hop = this.hop; let px = p.x; let pz = p.z; if (hop) { hop[2] += dt; const k = 1 - smooth(0, 0.35, hop[2]); px += hop[0] * k; pz += hop[1] * k; if (!k) this.hop = null; } this.px = px; this.pz = pz;
       const back = inp.behind ? Math.PI : 0; const y = this.yaw + back; const cp = Math.cos(this.pitch); const sp = Math.sin(this.pitch);
       const fx = Math.sin(y); const fz = Math.cos(y); const rise = p.y + (v && v.y < 0.02 ? 0.05 : 0);
       this.eyeY = this.snap ? rise : damp(this.eyeY ?? rise, rise, v ? 10 : 14, dt);
       this.side = damp(this.side ?? side, side, 10, dt); this.reach = this.snap ? dist : damp(this.reach ?? dist, dist, aim ? 12 : 5, dt); this.high = damp(this.high ?? h, h, 9, dt);
       // Over her right shoulder, unless there is a wall or a quay: then straight behind her, at once, and back slowly.
       const near = this._n ??= []; const wall = (c) => c.kind !== 'rail' && c.kind !== 'fence' && c.kind !== 'tree' && c.kind !== 'ramp'; const quay = (x, y, z) => p.y < -1 && y < 0.4 && g.city.wet.at(x, z) < 0.28;
-      const eye = this.eyeY + this.high; const inside = (o) => { const x = p.x - fz * o; const z = p.z + fx * o; return quay(x, eye, z) || near.some((c) => c.top > eye - 0.3 && wall(c) && circleVs(x, z, 0.28, c)); };
-      let out = this.side; if (out > 0.01) { g.world.query(p.x, p.z, 1, near); while (out > 0 && inside(out)) out -= 0.03; } out = this.out = Math.min(Math.max(0, out), damp(this.out ?? out, this.side, 8, dt));
-      at.set(p.x - fz * out, eye, p.z + fx * out);
+      const eye = this.eyeY + this.high; const inside = (o) => { const x = px - fz * o; const z = pz + fx * o; return quay(x, eye, z) || near.some((c) => c.top > eye - 0.3 && wall(c) && circleVs(x, z, 0.28, c)); };
+      let out = this.side; if (out > 0.01) { g.world.query(px, pz, 1, near); while (out > 0 && inside(out)) out -= 0.03; } out = this.out = Math.min(Math.max(0, out), damp(this.out ?? out, this.side, 8, dt));
+      at.set(px - fz * out, eye, pz + fx * out);
       // Keep walls out of the shot.
       let D = this.reach;
       for (let q = 0.4; q <= this.reach + 0.3; q += 0.35) {

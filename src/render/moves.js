@@ -1,6 +1,7 @@
 // What people do, as postures: walking under an umbrella, falling, swimming, fighting, talking, cycling, driving.
 // Places are in metres from the feet, for somebody of 1.75 m: x to the left, y up, z ahead.
 import { clamp, lerp } from '../core/util.js';
+import { angle, BOARDING } from '../sim/doors.js';
 import { smooth } from './bones.js';
 import { ankle, arm, BEND, CP, CR, CURL, CW, DX, FLEX, HOLD, HP, HR, HW, HX, HY, HZ, IK, LB, leg, LK, LP, LS, LW, LX, LY, LZ, NP, NR, NW, PINCH, SHRUG, SP, SR, stand, SW, TX, walk, WIDE } from './pose.js';
 import { BIKES, GEAR, grip, pedal, SEATS } from './seats.js';
@@ -206,15 +207,33 @@ export function inCar(t, a, v, k, c) {
     foot(t, i, m * hips[0] + 0.1 + (i ? -0.02 : 0.05), hips[1] - deep, hips[2] + far, -0.55 + gas, 0.12, 0, 0.12);
   }
 }
+// A place on a vehicle, as somebody beside it has it: x to their left, y above their feet, z ahead; and with far = 0 a direction. k: metres to the measures of their body.
+const PLACE = [0, 0, 0]; const EDGE = [0, 0, 0]; const REACH = [0, 0, 0];
+function beside(o, p, v, x, y, z, k, far = 1) { const s = sin(p.yaw); const c = cos(p.yaw); const wx = v.cos * x + v.sin * z + (v.x - p.x) * far; const wz = v.cos * z - v.sin * x + (v.z - p.z) * far; o[0] = (wx * c - wz * s) * k; o[1] = (y + (v.y - p.y) * far) * k; o[2] = (wx * s + wz * c) * k; return o; }
+// Takes hold of a front door l metres behind its hinge. m: 1 for the left hand, -1 for the right one.
+function holdOf(t, i, w, p, v, side, l, y, k, r) {
+  if (w <= 0.001) return; const m = i ? -1 : 1; const a = angle(side > 0 ? v.openL : v.openR); const s = sin(a); const c = cos(a); const q = beside(PLACE, p, v, side * (v.hx + l * s), y, v.spec.door[0] - l * c, k); const bar = beside(EDGE, p, v, -side * s, 0, c, 1, 0); const dir = beside(REACH, p, v, -side * c, -0.45, -s, 1, 0);
+  bar[0] *= m; dir[0] *= m; grasp(t, i, w, m * q[0], q[1], q[2], bar, dir, r, LOW, 0.8, 0.6);
+}
+// Bends somebody so that their head stays below `high` (above their feet). w: how much of that.
+const FOLD = [[HP, 0.45], [SP, 0.32], [CP, 0.23]]; const TALL = 0.9; // from the hips up, with some air
+export function duck(t, high, w) { const room = (high - 0.95 - t[HY]) / TALL; if (room >= 1) return; const lean = Math.acos(max(0.25, room)); const more = (lean - t[HP] - t[SP] - t[CP]) * w; if (more > 0) for (const [i, part] of FOLD) t[i] += more * part; if (more > 0) t[NP] += more * 0.45; }
+// Under the feet of whoever drives this.
+const floorOf = (s) => s.y - lerp(0.2, 0.44, smooth(0.6, 1.3, s.y)) - 0.03;
+// Getting into a car: a hand on the handle that goes along with the door, the other one on its edge; then one foot in, head down, and towards the seat. Whoever is still running up reaches out once the door is near. The rest is up to the actor, once she drives.
+function intoCar(t, a, p, v, side, time) {
+  const k = 1 / a.root.s; const s = SEATS[v.type]; const inner = side > 0 ? RIGHT : LEFT; const outer = 1 - inner; const m = inner ? -1 : 1; const reach = smooth(0, BOARDING.reach, time) * smooth(1.1, 0.6, Math.abs((p.x - v.x) * v.sin + (p.z - v.z) * v.cos - v.spec.door[1])); const go = smooth(BOARDING.step - 0.05, BOARDING.car, time); const [front, back] = v.spec.door; const high = s.handle[1];
+  const turn = (1 - go) * reach; const low = clamp(1 - high, 0, 0.35); trunk(t, m * 0.08 * turn, -(0.02 + 0.2 * low) * turn, 0.05 * turn, (0.1 + 0.7 * low) * turn, m * 0.3 * turn, -m * (0.1 + 0.4 * low) * turn, (0.12 + 0.4 * low) * turn, 0.1 * turn, m * 0.2 * turn); look(t, 0.3 * reach, m * 0.7 * turn);
+  if (go > 0) { const [x, y, z] = beside(PLACE, p, v, side * s.x, s.y, s.z, k); t[HX] += (x * 0.6 - t[HX]) * go; t[HY] += (lerp(0, y + 0.07 - 0.95, 0.85) - t[HY]) * smooth(0, 0.62, go); t[HZ] += (z * (s.step ? 0.2 : 0.6) + (s.step ? 0.2 : 0) - t[HZ]) * go; t[HR] += m * 0.35 * sin(PI * go); duck(t, (v.y + v.spec.h - 0.12 - p.y) * k, smooth(0, 0.3, go)); } // the hips first, the head after them
+  holdOf(t, inner, reach * (1 - smooth(0.26, 0.38, time)), p, v, side, front - s.handle[0], high, k, 0.02); holdOf(t, outer, smooth(0.3, 0.46, time), p, v, side, (front - back) * 0.8, high + 0.12, k, 0.03);
+  // Up a step first, where there is one; then the other foot over the sill.
+  const down = s.step ? smooth(BOARDING.out - 0.05, BOARDING.step + 0.15, time) : 0; if (down > 0) { const [x, y, z] = beside(PLACE, p, v, side * (v.hx - 0.02), s.step[1], s.step[0] - 0.08, k); const l = leg(outer, 0); mix(t, l + LX, x, down); mix(t, l + LY, y + 0.11 + 0.1 * sin(PI * down), down); mix(t, l + LZ, z, down); }
+  if (go > 0) { const [x, y, z] = beside(PLACE, p, v, side * (s.x + 0.06), floorOf(s), s.z + 0.42, k); const l = leg(inner, 0); const f = smooth(0, 0.8, go); mix(t, l + LX, x, f); mix(t, l + LY, y + 0.085, f); t[l + LY] += 0.2 * sin(PI * f); mix(t, l + LZ, z, f); }
+}
 // Reaching for the door handle, ducking in; or taking hold of handlebar and saddle, and lifting a leg. u: 0 to 1.
 export function boarding(t, a, p, c, u) {
-  stand(t, c.time, a.style); const e = p.entering; const inside = e.side > 0 ? 1 : 0; const d = smooth(0.35, 1, u); const m = inside ? -1 : 1; const v = e.v;
-  if (v.spec.bike) {
-    const b = BIKES[v.type]; const far = v.hx + 0.2; const up = smooth(0.2, 1, u); trunk(t, m * 0.1 * up, -0.05, 0.02, 0.22, m * 0.25, -m * 0.12 * up, 0.16, 0.08); look(t, 0.3, m * 0.4);
-    hand(t, 1 - inside, 1, b.grip[0] - far, b.grip[1] + 0.04, b.grip[2] - 0.05, [m * 0.5, -0.4, 0.75], [-0.6, 0.2, 0.7], 0.8, 0.6, RIDING); hand(t, inside, 1, far - 0.05, b.saddle[1] + 0.05, b.saddle[2] + 0.02, [0.9, -0.3, 0.2], [-0.2, 0.1, 1], 0.45, 0.3, RIDING);
-    foot(t, 1 - inside, 0.02, 0.085, 0, 0, 0.1); foot(t, inside, 0.16 + 0.12 * up, 0.085 + 0.3 * up, -0.12 - 0.3 * up, 0.7 * up, 0.1, 0, 0.2); return;
-  }
-  const low = v.spec.h < 1.7 ? 0.26 : -0.12;
-  trunk(t, 0, -low * d, 0.03 * d, 0.35 * d, -m * 0.5 * d, m * 0.1 * d, 0.25 * d, 0.1 * d); look(t, 0.2 * d, -m * 0.6 * (1 - d * 0.5));
-  hand(t, inside, 1 - d * 0.4, 0.42, 0.98 + d * 0.25, 0.12 + 0.1 * d, [0.8, -0.1, 0.5], [0, 0.9, 0.2], 0.7, 0.4); foot(t, inside, 0.12 + 0.3 * d, 0.085 + 0.24 * sin(d * PI * 0.8), 0.05 * d, 0, 0.1);
+  stand(t, c.time, a.style); const e = p.entering; const inside = e.side > 0 ? 1 : 0; const m = inside ? -1 : 1; const v = e.v; if (!v.spec.bike) { intoCar(t, a, p, v, e.side, e.t); return; }
+  const b = BIKES[v.type]; const far = v.hx + 0.2; const up = smooth(0.2, 1, u); trunk(t, m * 0.1 * up, -0.05, 0.02, 0.22, m * 0.25, -m * 0.12 * up, 0.16, 0.08); look(t, 0.3, m * 0.4);
+  hand(t, 1 - inside, 1, b.grip[0] - far, b.grip[1] + 0.04, b.grip[2] - 0.05, [m * 0.5, -0.4, 0.75], [-0.6, 0.2, 0.7], 0.8, 0.6, RIDING); hand(t, inside, 1, far - 0.05, b.saddle[1] + 0.05, b.saddle[2] + 0.02, [0.9, -0.3, 0.2], [-0.2, 0.1, 1], 0.45, 0.3, RIDING);
+  foot(t, 1 - inside, 0.02, 0.085, 0, 0, 0.1); foot(t, inside, 0.16 + 0.12 * up, 0.085 + 0.3 * up, -0.12 - 0.3 * up, 0.7 * up, 0.1, 0, 0.2);
 }

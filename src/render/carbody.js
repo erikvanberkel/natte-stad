@@ -2,6 +2,7 @@
 import { Patch, cross, curve, long, mix3, outline, smax, steps, unit } from './carskin.js';
 import { K } from './paint.js';
 import { BLACK, PLASTIC, RUBBER, facing, reach } from './fittings.js';
+import { lined } from './doorway.js';
 import { lerp, smooth } from '../core/util.js';
 
 // u: 0 middle of the nose, 1 front wheel, 2 rear wheel, 3 middle of the tail. v: the line, whole numbers lie on it.
@@ -100,39 +101,43 @@ export function body(out, t, lod = 0) {
   f.bands?.forEach(([poly, k], i) => { bit['own' + i] = c.cut(face(poly, k), [...span(poly).slice(0, 2), -1, 9]); }); if (f.bogie && !rough) { const [z0, z1, y] = f.bogie; const o = outline([[z0, -1], [z1, -1], [z1, y], [z0, y]], 0.1); bit.bogie = c.cut((p) => o(p[2], p[1]), [1, 2, -1, 3]); }
   if (f.cowl && !rough) bit.cowl = c.cut((p, u, v) => smax((f.cowl - v) * 0.2, (u - 0.66) * 0.9, 0.04), [-1, 1.2, 4.2, 6.6]); // plastic between bonnet and windscreen
   if (t.livery) bit.livery = c.cut((p, u) => Math.max(Math.abs(p[1] - (t.livery[0] + t.livery[1]) / 2) - (t.livery[1] - t.livery[0]) / 2, (Math.abs(u - 1.52) - 0.86) * 1.2), [0.5, 2.6, 1, 5]);
+  let hung = 0; const SIDE = [0.9, 2.6, -1, 9]; // the front door, which can open; those of a tram do not
   if (lod < 2) {
-    f.doors.forEach(([poly, k, near = [0.9, 2.6, -1, 9]], i) => c.line(flat(2, 1, poly, k), i % 2, near));
+    f.doors.forEach(([poly, k, near = SIDE], i) => { const inside = c.line(flat(2, 1, poly, k), i % 2, near); if (!i && !f.panes) hung = inside; });
     if (f.bonnet) { const o = flat(0, 2, f.bonnet); c.line((p, u, v) => smax(o(p), (v - (f.cowl ?? 5.7)) * 0.25, 0.02), 0, [-1, 1.5, 2.6, 6]); }
     if (f.gate) { const o = flat(0, t.lid ? 2 : 1, f.gate); c.line(t.lid ? (p) => smax(o(p), t.lid - p[1], 0.03) : o, 0, t.lid ? [2, 4, 1, 6] : [2, 4, 1, t.cabover ? 9 : 8.3]); } // a spoiler hides its upper edge
     for (const poly of f.bumper) c.line(face(poly, 0.05), 1, span(poly));
   }
-  c.tidy(near ? 2 : 1);
+  c.tidy(near ? 2 : 1); const split = (p, bit) => (skin, pass, o, more) => { p.emit(skin, (m) => !(m & bit) && pass(m), o, more); if (bit) skin.door(() => p.emit(skin, (m) => m & bit && pass(m), o, more)); }; const emit = split(c, hung); // what lies in the door goes along with it
   // Which finish a piece gets: the first of these that it lies in.
   const order = ['arch', 'recess', 'bogie', 'clear', 'seal', 'pane', 'frame', 'post', 'side', 'sideRim', 'screen', 'screenRim', 'rear', 'rearRim', 'lamp', 'tail', 'clad', 'cowl', 'livery', 'band', 'grille', 'intake', 'fog', 'skirt', 'own0', 'own1', 'own2']; const memo = new Map(); const rank = (m) => { let k = memo.get(m); if (k === undefined) memo.set(m, k = order[order.findIndex((n) => m & bit[n])] ?? 'paint'); return k; }; const is = (...k) => (m) => k.includes(rank(m));
   const clear = lod < 2 ? glass : solid; const rim = bit.sideRim ?? bit.side;
-  c.emit(solid, (m) => is('paint')(m) || (is('post')(m) && !(m & rim)), PAINT); c.emit(solid, (m) => is('post')(m) && m & rim, BLACK); c.emit(solid, is('skirt', 'band', 'clad', 'cowl', 'seal'), LOW);
-  if (t.livery) c.emit(solid, is('livery'), { ...PAINT, kind: K.LIVERY, paint: 0, color: (Math.round(t.livery[0] / 4 * 255) << 16) | (Math.round(t.livery[1] / 4 * 255) << 8) | Math.round(t.livery[2] * 255) });
-  c.emit(solid, is('sideRim'), RUBBER); c.emit(solid, is('screenRim', 'rearRim', 'frame'), BLACK); const wiped = (name) => { const o = t.pane ?? GLASS; const long = name !== 'side' && reach(t, name === 'rear'); return long ? { ...o, paint: s.at(...(name === 'rear' ? [3, 6.12] : [0.6, 5.9]))[1] / 4, reach: long } : o; }; // for the clean arcs that wipers leave
-  for (const name of ['side', 'screen', 'rear']) c.emit(clear, is(name), lod < 2 ? wiped(name) : FAR, { hold: [6.3, 7.7] }); if (f.panes) c.emit(clear, is('pane'), lod < 2 ? t.pane : LIT);
-  f.bands?.forEach(([, , color], i) => c.emit(solid, is('own' + i), { ...PAINT, paint: 0, color })); if (f.bogie) c.wall(solid, is('bogie'), (p) => [p[0] - 0.45, p[1], p[2]], WELL);
+  emit(solid, (m) => is('paint')(m) || (is('post')(m) && !(m & rim)), PAINT); emit(solid, (m) => is('post')(m) && m & rim, BLACK); emit(solid, is('skirt', 'band', 'clad', 'cowl', 'seal'), LOW);
+  if (t.livery) emit(solid, is('livery'), { ...PAINT, kind: K.LIVERY, paint: 0, color: (Math.round(t.livery[0] / 4 * 255) << 16) | (Math.round(t.livery[1] / 4 * 255) << 8) | Math.round(t.livery[2] * 255) });
+  emit(solid, is('sideRim'), RUBBER); emit(solid, is('screenRim', 'rearRim', 'frame'), BLACK); const wiped = (name) => { const o = t.pane ?? GLASS; const long = name !== 'side' && reach(t, name === 'rear'); return long ? { ...o, paint: s.at(...(name === 'rear' ? [3, 6.12] : [0.6, 5.9]))[1] / 4, reach: long } : o; }; // for the clean arcs that wipers leave
+  for (const name of ['side', 'screen', 'rear']) emit(clear, is(name), lod < 2 ? wiped(name) : FAR, { hold: [6.3, 7.7] }); if (f.panes) emit(clear, is('pane'), lod < 2 ? t.pane : LIT);
+  f.bands?.forEach(([, , color], i) => emit(solid, is('own' + i), { ...PAINT, paint: 0, color })); if (f.bogie) c.wall(solid, is('bogie'), (p) => [p[0] - 0.45, p[1], p[2]], WELL);
   if (bit.arch) c.wall(solid, (m) => m & bit.arch, (p) => [Math.min(p[0] - 0.05, s.W - 0.3), p[1], p[2]], WELL);
   const sink = (d) => (p, n) => [p[0] - n[0] * d, p[1] - n[1] * d, p[2] - n[2] * d];
-  if (bit.recess) { c.wall(solid, is('recess'), sink(0.028), { ...PAINT, ao: 0.6 }); c.emit(solid, is('recess'), { ...PAINT, ao: 0.75 }, { move: sink(0.028) }); } // for the number plate
+  if (bit.recess) { c.wall(solid, is('recess'), sink(0.028), { ...PAINT, ao: 0.6 }); emit(solid, is('recess'), { ...PAINT, ao: 0.75 }, { move: sink(0.028) }); } // for the number plate
   if (rough) { // lamps, grille and air intake are flat pieces laid on the skin
     const from = solid.size; const start = solid.i.length; const on = (u, y) => s.spot(u, y, 0.07).elements.slice(12, 15); for (const [k, o] of [['lamp', f.face.lamp && dimmed(t, s, 0.07)], ['tail', { ...TAIL, color: 0x9c0c08 }]]) if (f.face[k]) solid.quad(...f.face[k][0].map(([u, y]) => on(u, y)), o);
     for (const k of ['grille', 'intake']) if (f.face[k]) { const [us, ys] = [0, 1].map((i) => f.face[k][0].map((q) => q[i])); const lo = Math.min(...ys); const hi = Math.max(...ys); solid.sheet((u, v) => on(u, lo + (hi - lo) * v), steps(0, Math.max(...us), 3), [0, 1], k === 'grille' && t.trim?.chrome ? CHROMED : { ...WELL, ao: 0.6 }); }
     solid.mirror(from, start); return s;
   }
-  if (lod < 2) { c.wall(solid, is('lamp'), sink(0.06), { color: 0x2b2e31, rough: 0.35, metal: 0.5, ao: 0.7 }); c.emit(solid, is('lamp'), { color: 0x4b5054, rough: 0.25, metal: 0.8, ao: 0.6 }, { move: sink(0.06) }); c.emit(glass, is('lamp'), COVER); } else if (bit.lamp) c.emit(solid, is('lamp'), { ...dimmed(t, s), rough: 0.1, ao: 0.8 });
+  if (lod < 2) { c.wall(solid, is('lamp'), sink(0.06), { color: 0x2b2e31, rough: 0.35, metal: 0.5, ao: 0.7 }); emit(solid, is('lamp'), { color: 0x4b5054, rough: 0.25, metal: 0.8, ao: 0.6 }, { move: sink(0.06) }); emit(glass, is('lamp'), COVER); } else if (bit.lamp) emit(solid, is('lamp'), { ...dimmed(t, s), rough: 0.1, ao: 0.8 });
   if (near) {
-    c.wall(solid, is('tail'), sink(0.03), { color: 0x400808, rough: 0.4 }); c.emit(solid, is('tail'), { ...TAIL, color: 0xa00c08 }, { move: sink(0.03) }); c.emit(glass, is('tail'), { color: 0x9a120c, rough: 0.04, ao: 0.3 });
-    if (bit.clear) { c.wall(solid, is('clear'), sink(0.03), { color: 0x59605f, rough: 0.3 }); c.emit(solid, is('clear'), REVERSE, { move: sink(0.03) }); c.emit(glass, is('clear'), COVER); }
-    for (const k of ['grille', 'intake', 'fog']) if (bit[k]) { c.wall(solid, is(k), sink(0.05), { ...PLASTIC, ao: 0.3 }); c.emit(solid, is(k), WELL, { move: sink(0.05) }); }
-  } else { c.emit(solid, is('tail'), { ...TAIL, color: 0x9c0c08 }); if (bit.clear) c.emit(solid, is('clear'), REVERSE); c.emit(solid, is('grille'), lod > 1 && t.trim?.chrome ? CHROMED : { ...WELL, ao: 0.5 }); c.emit(solid, is('intake', 'fog'), { ...WELL, ao: 0.5 }); }
+    c.wall(solid, is('tail'), sink(0.03), { color: 0x400808, rough: 0.4 }); emit(solid, is('tail'), { ...TAIL, color: 0xa00c08 }, { move: sink(0.03) }); emit(glass, is('tail'), { color: 0x9a120c, rough: 0.04, ao: 0.3 });
+    if (bit.clear) { c.wall(solid, is('clear'), sink(0.03), { color: 0x59605f, rough: 0.3 }); emit(solid, is('clear'), REVERSE, { move: sink(0.03) }); emit(glass, is('clear'), COVER); }
+    for (const k of ['grille', 'intake', 'fog']) if (bit[k]) { c.wall(solid, is(k), sink(0.05), { ...PLASTIC, ao: 0.3 }); emit(solid, is(k), WELL, { move: sink(0.05) }); }
+  } else { emit(solid, is('tail'), { ...TAIL, color: 0x9c0c08 }); if (bit.clear) emit(solid, is('clear'), REVERSE); emit(solid, is('grille'), lod > 1 && t.trim?.chrome ? CHROMED : { ...WELL, ao: 0.5 }); emit(solid, is('intake', 'fog'), { ...WELL, ao: 0.5 }); }
   if (lod < 2) { // the inside of roof, pillars and doors, seen through the windows: a copy with a coarser grid
-    const l = new Patch(s.at, us(lod + 1), () => (lod ? [5.9, 7, 8, 9, 10] : [5.9, 6.3, 7, 7.7, 8.3, 9, 10]), t.lining ? 0.004 : 0.008); const cab = f.cab ? l.cut((p) => f.cab - p[2], [0, 1.3, 5.8, 9]) : 0; const post = posts(l);
+    const l = new Patch(s.at, us(lod + 1), () => (lod ? [5.9, 7, 8, 9, 10] : [5.9, 6.3, 7, 7.7, 8.3, 9, 10]), t.lining ? 0.004 : 0.008); const cab = f.cab ? l.cut((p) => f.cab - p[2], [0, 1.3, 5.8, 9]) : 0; const post = posts(l); const gate = hung ? l.cut(flat(2, 1, ...f.doors[0]), SIDE) : 0;
     const open = f.panes ? all(f.panes, l) : l.cut(inner(side, -0.006), S1) | l.cut(inner(screen, 0.024), S0) | (f.blind ? 0 : l.cut(inner(rear, 0.024), S2)); l.tidy(1);
-    for (const [o, where] of [[t.lining ?? LINER, 0], ...(cab ? [[WELL, cab]] : [])]) l.emit(solid, (m) => (!(m & open) || m & post) && (m & cab) === where, o, { flip: true, move: sink(0.02) });
+    for (const [o, where] of [[t.lining ?? LINER, 0], ...(cab ? [[WELL, cab]] : [])]) split(l, gate)(solid, (m) => (!(m & open) || m & post) && (m & cab) === where, o, { flip: true, move: sink(0.02) });
+  }
+  if (hung) { // the edge of the door, and that of the opening it leaves
+    const door = (m) => m & hung && !(m & bit.arch); const o = { ...PAINT, ao: 0.6 }; const thick = (m) => rank(m) !== 'side'; c.wall(solid, door, lined(s), o, false, thick); solid.door(() => c.wall(solid, (m) => !door(m), lined(s), o, false, thick)); // but not where it runs across glass
   }
   return s;
 }

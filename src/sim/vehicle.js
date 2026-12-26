@@ -11,20 +11,20 @@ const ROAD = [1, 0];
 
 // Invented makes only. w/l/h in metres, acc in m/s2, top in m/s.
 // drive: front, rear or all wheels. turn: how hard the car is to swing round. gears: 5 unless given.
-// soft: how far the body leans on its springs. engine: which one you hear, see audio/engines.js.
+// door: how far ahead of the middle the front doors begin and end. soft: how far the body leans on its springs. engine: which one you hear, see audio/engines.js.
 export const SPECS = {
-  hatch: { name: 'Tuffer Kleintje', w: 1.72, l: 3.7, h: 1.5, mass: 950, acc: 7, top: 36, grip: 1.35, drive: 'f', turn: 0.9, soft: 1.2, engine: 'three', hp: 100 },
-  sedan: { name: 'Baron 300', w: 1.84, l: 4.6, h: 1.45, mass: 1350, acc: 7.8, top: 42, grip: 1.4, drive: 'r', turn: 0.82, engine: 'four', hp: 120 },
-  estate: { name: 'Baron Combi', w: 1.84, l: 4.8, h: 1.5, mass: 1450, acc: 7.2, top: 40, grip: 1.36, drive: 'f', turn: 0.95, soft: 1.1, engine: 'four', hp: 125 },
-  suv: { name: 'Dijkgraaf', w: 1.98, l: 4.7, h: 1.85, mass: 1900, acc: 7.2, top: 39, grip: 1.3, drive: 'a', soft: 1.35, engine: 'six', hp: 150 },
-  sport: { name: 'Zoef R', w: 1.92, l: 4.3, h: 1.2, mass: 1200, acc: 12, top: 56, grip: 1.75, drive: 'r', turn: 0.9, gears: 6, soft: 0.55, engine: 'sport', hp: 100 },
-  taxi: { name: 'Baron Taxi', w: 1.84, l: 4.6, h: 1.45, mass: 1400, acc: 8, top: 43, grip: 1.42, drive: 'r', turn: 0.82, engine: 'diesel', hp: 120 },
-  van: { name: 'Sjouwer', w: 2.0, l: 5.4, h: 2.35, mass: 2200, acc: 6.2, top: 35, grip: 1.22, drive: 'r', turn: 1.15, soft: 1.5, engine: 'diesel', hp: 160 },
-  truck: { name: 'Sjouwer XXL', w: 2.4, l: 7.6, h: 3.1, mass: 5200, acc: 5, top: 30, grip: 1.15, drive: 'r', turn: 1.25, gears: 6, soft: 1.3, engine: 'truck', hp: 260 },
-  limo: { name: 'Baron Directie', w: 1.9, l: 5.6, h: 1.45, mass: 1900, acc: 7.6, top: 42, grip: 1.36, drive: 'r', turn: 1.05, gears: 6, soft: 1.45, engine: 'six', hp: 160 },
-  wacht: { name: 'Stadswacht', w: 1.86, l: 4.7, h: 1.5, mass: 1550, acc: 9.6, top: 48, grip: 1.6, drive: 'a', turn: 0.9, gears: 6, soft: 0.8, engine: 'five', hp: 150, police: true },
-  wachtbus: { name: 'Stadswacht bus', w: 2.1, l: 5.6, h: 2.5, mass: 2900, acc: 8, top: 42, grip: 1.4, drive: 'a', turn: 1.1, soft: 1.35, engine: 'diesel', hp: 260, police: true },
-  spuit: { name: 'Waterkanon', w: 2.5, l: 7.8, h: 3.2, mass: 7500, acc: 6, top: 32, grip: 1.25, drive: 'a', turn: 1.3, gears: 6, soft: 1.2, engine: 'truck', hp: 420, police: true, jet: [2.6, 3.1] }, // jet: how far in front of its middle the water leaves, and how high
+  hatch: { name: 'Tuffer Kleintje', w: 1.72, l: 3.7, h: 1.5, door: [0.64, -0.57], mass: 950, acc: 7, top: 36, grip: 1.35, drive: 'f', turn: 0.9, soft: 1.2, engine: 'three', hp: 100 },
+  sedan: { name: 'Baron 300', w: 1.84, l: 4.6, h: 1.45, door: [0.74, -0.3], mass: 1350, acc: 7.8, top: 42, grip: 1.4, drive: 'r', turn: 0.82, engine: 'four', hp: 120 },
+  estate: { name: 'Baron Combi', w: 1.84, l: 4.8, h: 1.5, door: [0.8, -0.25], mass: 1450, acc: 7.2, top: 40, grip: 1.36, drive: 'f', turn: 0.95, soft: 1.1, engine: 'four', hp: 125 },
+  suv: { name: 'Dijkgraaf', w: 1.98, l: 4.7, h: 1.85, door: [0.74, -0.3], mass: 1900, acc: 7.2, top: 39, grip: 1.3, drive: 'a', soft: 1.35, engine: 'six', hp: 150 },
+  sport: { name: 'Zoef R', w: 1.92, l: 4.3, h: 1.2, door: [0.56, -0.72], mass: 1200, acc: 12, top: 56, grip: 1.75, drive: 'r', turn: 0.9, gears: 6, soft: 0.55, engine: 'sport', hp: 100 },
+  taxi: { name: 'Baron Taxi', w: 1.84, l: 4.6, h: 1.45, door: [0.74, -0.3], mass: 1400, acc: 8, top: 43, grip: 1.42, drive: 'r', turn: 0.82, engine: 'diesel', hp: 120 },
+  van: { name: 'Sjouwer', w: 2.0, l: 5.4, h: 2.35, door: [1.52, 0.62], mass: 2200, acc: 6.2, top: 35, grip: 1.22, drive: 'r', turn: 1.15, soft: 1.5, engine: 'diesel', hp: 160 },
+  truck: { name: 'Sjouwer XXL', w: 2.4, l: 7.6, h: 3.1, door: [3.12, 2.0], mass: 5200, acc: 5, top: 30, grip: 1.15, drive: 'r', turn: 1.25, gears: 6, soft: 1.3, engine: 'truck', hp: 260 },
+  limo: { name: 'Baron Directie', w: 1.9, l: 5.6, h: 1.45, door: [1.24, 0.21], mass: 1900, acc: 7.6, top: 42, grip: 1.36, drive: 'r', turn: 1.05, gears: 6, soft: 1.45, engine: 'six', hp: 160 },
+  wacht: { name: 'Stadswacht', w: 1.86, l: 4.7, h: 1.5, door: [0.8, -0.25], mass: 1550, acc: 9.6, top: 48, grip: 1.6, drive: 'a', turn: 0.9, gears: 6, soft: 0.8, engine: 'five', hp: 150, police: true },
+  wachtbus: { name: 'Stadswacht bus', w: 2.1, l: 5.6, h: 2.5, door: [1.57, 0.66], mass: 2900, acc: 8, top: 42, grip: 1.4, drive: 'a', turn: 1.1, soft: 1.35, engine: 'diesel', hp: 260, police: true },
+  spuit: { name: 'Waterkanon', w: 2.5, l: 7.8, h: 3.2, door: [3.22, 2.1], mass: 7500, acc: 6, top: 32, grip: 1.25, drive: 'a', turn: 1.3, gears: 6, soft: 1.2, engine: 'truck', hp: 420, police: true, jet: [2.6, 3.1] }, // jet: how far in front of its middle the water leaves, and how high
   fiets: { name: 'Fiets', w: 0.5, l: 1.8, h: 1.1, mass: 95, acc: 5.5, top: 11.5, grip: 1.7, hp: 40, bike: true },
   bakfiets: { name: 'Bakfiets', w: 0.85, l: 2.4, h: 1.1, mass: 140, acc: 4.6, top: 10, grip: 1.6, hp: 60, bike: true },
 };
@@ -62,6 +62,7 @@ export class Vehicle {
     this.burn = 0; this.wreck = false; this.sunk = 0;
     this.siren = false; this.jet = null; this.horn = 0; this.dents = []; this.asleep = false;
     this.locked = false; this.gone = false;
+    this.openL = 0; this.openR = 0; this.hold = [0, 0]; this.room = [1, 1]; // the front doors, see doors.js
   }
   get alive() { return !this.wreck && !this.sunk; }
 }

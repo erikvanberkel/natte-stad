@@ -13,17 +13,18 @@ import { streetTexture } from './surroundings.js';
 // somebody at the wheel behind it: uv.y says where (see driver in fittings.js). INSIDE lies behind windows, and so does the CREW, which is not in a cab whose lamps are out.
 // A WIPER sweeps over the glass when it rains and somebody drives. The STAND of a bicycle folds up under who rides it.
 export const K = { PLAIN: 0, PAINT: 1, LIVERY: 2, PLATE: 3, DECAL: 4, TYRE: 5, RIM: 6, FORK: 7, CRANK: 8, PEDAL: 9, BELLOWS: 10, HEAD: 11, DAY: 12, TAIL: 13, BRAKE: 14, BLUE: 15, BACK: 16, NIGHT: 17, SIGN: 18, ON: 19, PANE: 20, INSIDE: 21, CREW: 22, WIPER: 23, STAND: 24 };
+export const DOOR = 32; // added to the kind of whatever is part of a front door
 const [NX, NY, NZ] = GRID;
 
 // iPaint: colour, style (1 stripes, 2 metallic, 3 both; 4 less while its siren is on). iLamp: headlights, tail lights (over 1 when braking), half the track (last), and in bits: 1, 2 what flashes left and right (blue lamps while
 // its siren is on, or else indicators), 4 reversing, 8 to 64 broken lamps (front left, front right, rear left, rear right), 128 to 1024 broken windows (front, rear, left, right).
-// iMove: heave, dive, roll, steering angle. iMore: seed, dirt (2: burnt out), row of dents or 0, wheel spin. Bellows: iLamp stretch and bend over a crest, iMove.w bend in a curve.
+// iMove: heave, dive, roll, steering angle. iMore: seed, dirt (2: burnt out), row of dents or 0, wheel spin. iDoor: how far the left and the right front door are open, in radians, and x and z of the hinge on the left. Bellows: iLamp stretch and bend over a crest, iMove.w bend in a curve.
 // Every number that a vertex hands on to the pixels costs more than working something out, so there are as few as possible.
 const PASS = /* glsl */`
   varying vec4 vAt; varying vec3 vPat; // vAt: place on the vehicle, and how far it is dented. vPat: uv, and how much light gets there.
-  flat varying uvec4 vWhole; // what is the same for a whole triangle: colour; roughness, metal, paint and kind; seed, dirt, style and direction of the vehicle; how bright it shines, or for what does not: 1 when somebody drives it, 2 on the side of a broken window`;
+  flat varying uvec4 vWhole; // what is the same for a whole triangle: colour; roughness, metal, paint and kind; seed, dirt and style of the vehicle, and its direction, or that of a door that stands open, so that scratches stay where they are; how bright it shines, or for what does not: 1 when somebody drives it, 2 on the side of a broken window`;
 const VERT = /* glsl */`
-  attribute vec4 aTint, aFin, iPaint, iLamp, iMove, iMore, iSize;
+  attribute vec4 aTint, aFin, iPaint, iLamp, iMove, iMore, iSize, iDoor;
   uniform float uNight, uTime, uRain; uniform sampler2DArray uDents; vec3 gP;
   vec2 rot(vec2 a, float t) { float c = cos(t), s = sin(t); return vec2(a.x * c - a.y * s, a.x * s + a.y * c); }
   // How far crashes pushed this point out of place, and how scraped it is there (see dents.js). Read a little out of line, or folds would follow the grid.
@@ -40,7 +41,7 @@ const VERT = /* glsl */`
     return k == ${K.HEAD} ? on * 7. + aTint.a * step(.01, iLamp.x) * 1.2 : k == ${K.DAY} ? step(.01, iLamp.x) * (2.2 + 2. * on) : k == ${K.TAIL} ? iLamp.y * 1.1 + stop * 4. : k == ${K.BRAKE} ? stop * 6. : k == ${K.BLUE} ? (iPaint.w < -.5 && flashes(at) ? 9. : 0.) : k == ${K.BACK} ? float(bits >> 2 & 1) * 3. : k == ${K.NIGHT} ? uNight * .8 : k == ${K.SIGN} ? .25 + .9 * uNight : aTint.a > .5 ? 14. * step(.92, fract(uTime * .8 + at.z * .1)) : 4.;
   }`;
 const TURN = /* glsl */`
-  float kind = floor(aFin.w * 255. + .5); vec3 own = pow(aTint.rgb, vec3(2.2)), tint = own; vPat = vec3(uv, aFin.z); vAt = vec4(position, 0.); gP = position;
+  float kind = floor(aFin.w * 255. + .5); bool hung = kind > ${DOOR - 1}.5; float swing = 0.; if (hung) { kind -= ${DOOR}.; swing = position.x > 0. ? iDoor.x : -iDoor.y; } vec3 own = pow(aTint.rgb, vec3(2.2)), tint = own; vPat = vec3(uv, aFin.z); vAt = vec4(position, 0.); gP = position;
   if (kind == ${K.PAINT}. || kind == ${K.DECAL}.) tint = mix(own, iPaint.rgb * (kind == ${K.DECAL}. ? vec3(1.) : own), aTint.a);
   if (kind == ${K.LIVERY}.) tint = aTint.rgb; if (blinks(int(kind), position)) tint = vec3(1., .25, .01);
   if (kind > 4.5 && kind < 9.5) {
@@ -62,11 +63,12 @@ const TURN = /* glsl */`
     if (kind == ${K.STAND}. && iLamp.x > 0.) gP.yz = uv.yx + rot(gP.yz - uv.yx, 1.5); // uv: its hinge
     if (iMore.z > .5) { vec3 a = normalize(cross(normal, abs(normal.y) > .9 ? vec3(1., 0., 0.) : vec3(0., 1., 0.))), b = cross(normal, a); vec4 d = dent(gP); objectNormal = normalize(cross(a * .05 + dent(gP + a * .05).xyz - d.xyz, b * .05 + dent(gP + b * .05).xyz - d.xyz)); gP += d.xyz; vAt.w = d.w; }
     if (kind == ${K.CREW}. && iLamp.x == 0. || kind == ${K.NIGHT}. && aTint.a > .32 && aTint.a < .5 && fract(sin(aTint.a * 900. + iMore.x * 70.) * 437.58) > .6) gP = vec3(0.); // an empty cab, and seats in a tram that nobody took
+    if (hung) { vec2 h = vec2(sign(position.x) * iDoor.z, iDoor.w); gP.xz = h + rot(gP.xz - h, swing); objectNormal.xz = rot(objectNormal.xz, swing); }
     gP.xy = rot(gP.xy, iMove.z); objectNormal.xy = rot(objectNormal.xy, iMove.z); gP.yz = rot(gP.yz, iMove.y); objectNormal.yz = rot(objectNormal.yz, iMove.y); gP.y += iMove.x;
   }
-  uvec3 c10 = uvec3(sqrt(min(tint, 1.)) * 1023. + .5); uvec4 f8 = uvec4(vec4(aFin.xy, aTint.a, aFin.w) * 255. + .5);
+  uvec3 c10 = uvec3(sqrt(min(tint, 1.)) * 1023. + .5); uvec4 f8 = uvec4(vec4(aFin.xy, aTint.a, kind / 255.) * 255. + .5);
   vWhole = uvec4(c10.r | c10.g << 10 | c10.b << 20, f8.x | f8.y << 8 | f8.z << 16 | f8.w << 24,
-    uint(iMore.x * 255. + .5) | uint(iMore.y * 100. + .5) << 8 | uint(iPaint.w + 4.5) << 16 | uint(fract(atan(instanceMatrix[2].x, instanceMatrix[2].z) * .15915494) * 8191.) << 19, kind > ${K.BELLOWS}.5 && kind < ${K.ON}.5 ? floatBitsToUint(shine(int(kind), position)) :
+    uint(iMore.x * 255. + .5) | uint(iMore.y * 100. + .5) << 8 | uint(iPaint.w + 4.5) << 16 | uint(fract((atan(instanceMatrix[2].x, instanceMatrix[2].z) - swing) * .15915494) * 8191.) << 19, kind > ${K.BELLOWS}.5 && kind < ${K.ON}.5 ? floatBitsToUint(shine(int(kind), position)) :
     uint(iLamp.x > 0.) | uint(int(iLamp.z + .5) >> (abs(normal.x) > abs(normal.z) * 1.6 ? position.x > 0. ? 9 : 10 : normal.z > 0. ? 7 : 8) & 1) << 1);`;
 const UNPACK = /* glsl */`
   {

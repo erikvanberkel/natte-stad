@@ -8,6 +8,7 @@ import { SKIN, body } from './carbody.js';
 import { CHROME, PAINT, PLASTIC, STEEL, badge, cabin, driver, lightBar, mirrors, plate, sticker, wipers } from './fittings.js';
 import { wheel } from './wheels.js';
 import { SEATS } from './seats.js';
+import { frontDoor, hinge, sides } from './doorway.js';
 
 // Per line: z at the nose, where it is full width, where the tail begins, and at the tail; half width in front, middle, back;
 // how square the nose and tail are seen from above; height at US; and how round the bend is in front, at the side and behind.
@@ -40,7 +41,7 @@ const CARS = {
       bumper: [[[-1, 0], [0.67, 0], [0.67, 0.6], [-1, 0.6]], [[2.34, 0], [4, 0], [4, 0.545], [2.34, 0.545]]],
     },
     wheels: { look: 'seven', rim: 0.67 }, cabin: { rows: [-0.98] },
-    trim: { lamps: [[0.52, 0.67, 0.043], [0.39, 0.655, 0.03]], fogs: [[0.58, 0.36, 0.028]], drl: [[0.31, 0.607], [0.58, 0.627]], tails: [[[2.44, 0.895], [2.6, 0.905]], [[2.44, 0.83], [2.6, 0.835]], [[2.43, 0.655], [2.6, 0.64]]], slats: [[0.627, 0.2], [0.33, 0.4], [0.39, 0.4]], mirror: [0.8, 0.98, 0.56], handles: [[-0.42, 0.8]], plates: [0.42, 0.69], badge: ['tuffer', 0.7, 0.86], name: ['kleintje', -0.4, 0.84], spoiler: [0.13, 0.03], exhaust: [-0.42, 0.375], reflex: 0.43, aerial: 1 },
+    trim: { lamps: [[0.52, 0.67, 0.043], [0.39, 0.655, 0.03]], fogs: [[0.58, 0.36, 0.028]], drl: [[0.31, 0.607], [0.58, 0.627]], tails: [[[2.44, 0.895], [2.6, 0.905]], [[2.44, 0.83], [2.6, 0.835]], [[2.43, 0.655], [2.6, 0.64]]], slats: [[0.627, 0.2], [0.33, 0.4], [0.39, 0.4]], mirror: [0.8, 0.98, 0.56], handles: [SEATS.hatch.handle], plates: [0.42, 0.69], badge: ['tuffer', 0.7, 0.86], name: ['kleintje', -0.4, 0.84], spoiler: [0.13, 0.03], exhaust: [-0.42, 0.375], reflex: 0.43, aerial: 1 },
   },
   sedan: {
     w: 1.84, l: 4.6, h: 1.45, arch: 0.365, deck: 2.12, bow: [0.045, 0, 0.012], glass: [0.035, 0.03, 0.03], g: [[0, 0.7, 1, 1.2, 1.34, 2, 2.4, 3], [0, 0.42, 0.6, 0.7, 1.02, 1.965, 2.42, 3]], lid: 0.56,
@@ -67,7 +68,7 @@ const CARS = {
       bumper: [[[-1, 0], [0.7, 0], [0.7, 0.59], [-1, 0.59]], [[2.3, 0], [4, 0], [4, 0.55], [2.3, 0.55]]],
     },
     wheels: { look: 'ten', rim: 0.7 }, cabin: { rows: [-0.98] },
-    trim: { lamps: [[0.58, 0.675, 0.042], [0.46, 0.665, 0.036]], drl: [[0.36, 0.612], [0.64, 0.638]], tails: [[[2.38, 0.83], [2.67, 0.835]], [[2.39, 0.72], [2.67, 0.725]]], slats: [[0.54, 0.2], [0.575, 0.21], [0.61, 0.215], [0.645, 0.22], [0.68, 0.225], [0.31, 0.52]], mirror: [0.88, 0.98, 0.66], handles: [[-0.18, 0.79], [-1.02, 0.82]], plates: [0.42, 0.74], badge: ['baron', 0.765, 0.905], name: ['baron300', -0.46, 0.64], exhaust: [-0.5, 0.35, 0.5], reflex: 0.41, fin: [1.44, -0.95], chrome: true },
+    trim: { lamps: [[0.58, 0.675, 0.042], [0.46, 0.665, 0.036]], drl: [[0.36, 0.612], [0.64, 0.638]], tails: [[[2.38, 0.83], [2.67, 0.835]], [[2.39, 0.72], [2.67, 0.725]]], slats: [[0.54, 0.2], [0.575, 0.21], [0.61, 0.215], [0.645, 0.22], [0.68, 0.225], [0.31, 0.52]], mirror: [0.88, 0.98, 0.66], handles: [SEATS.sedan.handle, [-1.02, 0.82]], plates: [0.42, 0.74], badge: ['baron', 0.765, 0.905], name: ['baron300', -0.46, 0.64], exhaust: [-0.5, 0.35, 0.5], reflex: 0.41, fin: [1.44, -0.95], chrome: true },
   },
   suv: {
     w: 1.98, l: 4.7, h: 1.85, wheel: 0.38, arch: 0.435, deck: 4, bow: [0.05, 0, 0], glass: [0.03, 0.025, 0.02], g: [[0, 0.7, 1, 1.22, 1.38, 2, 2.4, 3], [0, 0.42, 0.6, 0.7, 1.02, 1.95, 2.42, 3]],
@@ -94,7 +95,7 @@ const CARS = {
       bumper: [[[-1, 0], [0.72, 0], [0.72, 0.8], [-1, 0.8]], [[2.3, 0], [4, 0], [4, 0.73], [2.3, 0.73]]],
     },
     clad: 0.045, wheels: { look: 'five', rim: 0.68, w: 0.24 }, cabin: { rows: [-1.02], floor: 0.4 },
-    trim: { lamps: [[0.62, 0.935, 0.045], [0.5, 0.925, 0.04]], fogs: [[0.65, 0.55, 0.03]], drl: [[0.43, 0.875], [0.68, 0.895]], tails: [[[2.41, 1.1], [2.54, 1.1]], [[2.41, 1.03], [2.54, 1.03]], [[2.4, 0.83], [2.54, 0.83]]], slats: [[0.8, 0.31], [0.845, 0.32], [0.89, 0.33], [0.935, 0.34], [0.53, 0.52]], mirror: [0.95, 1.24, 0.66], handles: [[-0.16, 1.02], [-1.12, 1.05]], plates: [0.68, 0.94], badge: ['dijk', 0.865, 1.1, { paint: 0, color: 0x0b0c0d }], name: ['dijkgraaf', -0.45, 0.8], spoiler: [0.14, 0.035], exhaust: [-0.55, 0.5, 0.55], reflex: 0.6, fin: [1.835, -1.5], rails: [8.62], chrome: true },
+    trim: { lamps: [[0.62, 0.935, 0.045], [0.5, 0.925, 0.04]], fogs: [[0.65, 0.55, 0.03]], drl: [[0.43, 0.875], [0.68, 0.895]], tails: [[[2.41, 1.1], [2.54, 1.1]], [[2.41, 1.03], [2.54, 1.03]], [[2.4, 0.83], [2.54, 0.83]]], slats: [[0.8, 0.31], [0.845, 0.32], [0.89, 0.33], [0.935, 0.34], [0.53, 0.52]], mirror: [0.95, 1.24, 0.66], handles: [SEATS.suv.handle, [-1.12, 1.05]], plates: [0.68, 0.94], badge: ['dijk', 0.865, 1.1, { paint: 0, color: 0x0b0c0d }], name: ['dijkgraaf', -0.45, 0.8], spoiler: [0.14, 0.035], exhaust: [-0.55, 0.5, 0.55], reflex: 0.6, fin: [1.835, -1.5], rails: [8.62], chrome: true },
   },
   sport: {
     w: 1.92, l: 4.3, h: 1.2, arch: 0.37, deck: 2.05, bow: [0.05, 0, 0.02], glass: [0.035, 0.03, 0.03], g: [[0, 0.7, 1, 1.18, 1.34, 2, 2.4, 3], [0, 0.42, 0.58, 0.69, 1.02, 2.02, 2.42, 3]], lid: 0.62,
@@ -121,7 +122,7 @@ const CARS = {
       bumper: [[[-1, 0], [0.7, 0], [0.7, 0.44], [-1, 0.44]], [[2.3, 0], [4, 0], [4, 0.6], [2.3, 0.6]]],
     },
     wheels: { look: 'twin', rim: 0.76, w: 0.22, color: 0x959b9f, brake: 0xd8b21c }, cabin: { rows: [], floor: 0.17, cloth: { color: 0x4a1210, rough: 0.6 } },
-    trim: { lamps: [[0.6, 0.522, 0.032], [0.7, 0.55, 0.026]], drl: [[0.45, 0.468], [0.7, 0.528]], tails: [[[2.34, 0.735], [2.69, 0.75]]], slats: [[0.25, 0.36]], mirror: [0.88, 0.83, 0.5], handles: [[-0.5, 0.66]], plates: [0.375, 0.555], badge: ['zoef', 0.515, 0.72], name: ['zoefr', -0.27, 0.727, 0x090a0b], wing: [1.42, 1.0, -1.98], exhaust: [-0.4, 0.34, 0.4], reflex: 0.4 },
+    trim: { lamps: [[0.6, 0.522, 0.032], [0.7, 0.55, 0.026]], drl: [[0.45, 0.468], [0.7, 0.528]], tails: [[[2.34, 0.735], [2.69, 0.75]]], slats: [[0.25, 0.36]], mirror: [0.88, 0.83, 0.5], handles: [SEATS.sport.handle], plates: [0.375, 0.555], badge: ['zoef', 0.515, 0.72], name: ['zoefr', -0.27, 0.727, 0x090a0b], wing: [1.42, 1.0, -1.98], exhaust: [-0.4, 0.34, 0.4], reflex: 0.4 },
   },
 };
 CARS.van = {
@@ -148,7 +149,7 @@ CARS.van = {
     bumper: [[[-1, 0], [0.68, 0], [0.68, 0.68], [-1, 0.68]], [[2.3, 0], [4, 0], [4, 0.5], [2.3, 0.5]]],
   },
   wheels: { look: 'steel', rim: 0.6, w: 0.22, color: 0x9a9fa3 }, cabin: { rows: [], floor: 0.5, dash: { y: 1.27, z: 1.84 }, wall: 0.5 },
-  trim: { lamps: [[0.63, 0.905, 0.055], [0.74, 0.96, 0.04]], drl: [[0.5, 0.825], [0.74, 0.88]], tails: [[[2.5, 0.84], [2.5, 1.0]], [[2.5, 1.06], [2.5, 1.24]]], slats: [[0.76, 0.41], [0.82, 0.42], [0.88, 0.43], [0.47, 0.5]], mirror: [0.95, 1.36, 1.42], mirrors: PLASTIC, tall: 1.6, handles: [[0.74, 1.12], [0.44, 1.12]], plates: [0.56, 0.62], badge: ['sjouwer', 0.98, 1.02], name: ['sjouwerxl', -0.45, 1.2], rail: [1.2, 0.5, -1.95], hinges: [0.8, 1.15, 1.9], flaps: true, letters: [['firm', -1.58, 1.66, 1.76, 0.667]], behind: ['firm', 0.375, 1.66, 0.6, 0.227] },
+  trim: { lamps: [[0.63, 0.905, 0.055], [0.74, 0.96, 0.04]], drl: [[0.5, 0.825], [0.74, 0.88]], tails: [[[2.5, 0.84], [2.5, 1.0]], [[2.5, 1.06], [2.5, 1.24]]], slats: [[0.76, 0.41], [0.82, 0.42], [0.88, 0.43], [0.47, 0.5]], mirror: [0.95, 1.36, 1.42], mirrors: PLASTIC, tall: 1.6, handles: [SEATS.van.handle, [0.44, 1.12]], plates: [0.56, 0.62], badge: ['sjouwer', 0.98, 1.02], name: ['sjouwerxl', -0.45, 1.2], rail: [1.2, 0.5, -1.95], hinges: [0.8, 1.15, 1.9], flaps: true, letters: [['firm', -1.58, 1.66, 1.76, 0.667]], behind: ['firm', 0.375, 1.66, 0.6, 0.227] },
 };
 const change = (t, o) => ({ ...t, ...o, parts: { ...t.parts, ...o.parts, face: { ...t.parts.face, ...o.parts?.face } }, trim: { ...t.trim, ...o.trim } });
 {
@@ -164,7 +165,7 @@ const change = (t, o) => ({ ...t, ...o, parts: { ...t.parts, ...o.parts, face: {
       doors: [[[[0.76, 0.25], [0.8, 0.5], [0.79, 0.8], [0.74, 0.94], [0.16, 1.425], [-0.313, 1.43], [-0.195, 0.25]], 0.05], [[[-0.195, 0.25], [-0.313, 1.43], [-1.12, 1.42], [-1.26, 0.96], [-1.26, 0.84], [-0.99, 0.25]], 0.05]],
       bonnet: [[-1, 2.3], [0.48, 2.27], [0.66, 2.1], [0.76, 1.7], [0.79, 1], [0.79, 0.7], [-1, 0.7]], gate: [[-1, 0.57], [0.56, 0.57], [0.66, 0.96], [0.62, 1.2], [0.42, 1.65], [-1, 1.65]] },
     wheels: { look: 'five', rim: 0.7 }, cabin: { rows: [-0.98] },
-    trim: { tails: [[[2.4, 0.915], [2.55, 0.915]], [[2.39, 0.87], [2.56, 0.87]], [[2.38, 0.735], [2.6, 0.735]]], mirror: [0.88, 0.98, 0.72], handles: [[-0.13, 0.79], [-1.06, 0.82]], name: ['combi', -0.45, 0.61], fin: [1.48, -1.5], rails: [8.62], spoiler: [0.1, 0.028] } });
+    trim: { tails: [[[2.4, 0.915], [2.55, 0.915]], [[2.39, 0.87], [2.56, 0.87]], [[2.38, 0.735], [2.6, 0.735]]], mirror: [0.88, 0.98, 0.72], handles: [SEATS.estate.handle, [-1.06, 0.82]], name: ['combi', -0.45, 0.61], fin: [1.48, -1.5], rails: [8.62], spoiler: [0.1, 0.028] } });
   CARS.wacht = change(CARS.estate, { w: 1.86, l: 4.7, lines: CARS.estate.lines.map(([z, w, n, y, r]) => [z.map((k) => k * 4.7 / 4.8), w.map((k) => k * 1.86 / 1.84), n, y, r]), livery: [0.5, 0.8, 0.52], wheels: { look: 'steel', rim: 0.7, color: 0x24272a }, trim: { name: ['wacht', 0, 0.62], letters: [['wacht', (y) => -0.17 - 0.1 * y, 0.395, 1.34, 0.165]], rails: undefined, bar: [1.5, -0.1], chrome: false } });
   const { van } = CARS;
   CARS.wachtbus = change(van, {
@@ -173,7 +174,7 @@ const change = (t, o) => ({ ...t, ...o, parts: { ...t.parts, ...o.parts, face: {
       doors: [[[[1.46, 0.36], [1.55, 0.8], [1.57, 1.28], [1.5, 1.45], [1.12, 2.18], [0.66, 2.22], [0.66, 0.36]], 0.06], [[[0.58, 0.36], [0.58, 2.24], [-0.73, 2.24], [-0.73, 0.36]], 0.05]],
       bonnet: van.parts.bonnet.map(([x, z]) => [x * 1.05, z * 1.037]), gate: van.parts.gate.map(([x, y]) => [x * 1.05, y > 2 ? y + 0.12 : y]) },
     cabin: { rows: [-0.5, -1.4], floor: 0.5, dash: { y: 1.3, z: 1.91 } }, wheels: { look: 'steel', rim: 0.6, w: 0.24, color: 0x24272a },
-    trim: { mirror: [1, 1.42, 1.48], name: ['wacht', 0, 1.36], badge: ['crest', 0.98, 1.62], bar: [2.47, 0.7], wide: 1.25, rail: [1.24, 0.52, -2.05], letters: [['wacht', -0.075, 0.635, 1.2, 0.155]], behind: undefined, handles: [[0.78, 1.24], [0.42, 1.24]] } });
+    trim: { mirror: [1, 1.42, 1.48], name: ['wacht', 0, 1.36], badge: ['crest', 0.98, 1.62], bar: [2.47, 0.7], wide: 1.25, rail: [1.24, 0.52, -2.05], letters: [['wacht', -0.075, 0.635, 1.2, 0.155]], behind: undefined, handles: [SEATS.wachtbus.handle, [0.42, 1.24]] } });
   CARS.limo = change(sedan, {
     w: 1.9, l: 5.6, lines: sedan.lines.map(([z, w, n, y, r]) => [Array.from({ length: 4 }, (_, i) => (z[i] === undefined ? undefined : i < 2 ? z[i] + 0.5 : z[i] - 0.5)), w.map((k) => k * 1.9 / 1.84), n, y, r]), g: [[0, 0.7, 1, 1.18, 1.3, 2, 2.4, 3], [0, 0.42, 0.6, 0.7, 1.02, 1.98, 2.42, 3]],
     parts: { posts: [1.18, 2.36], bposts: [[0.2, -0.08, 0.04], [-0.72, 0, 0.07], [-1.5, -0.24, 0.014]], win: { side: [6.1, 7.8, 0.05, 0.2] },
@@ -181,7 +182,7 @@ const change = (t, o) => ({ ...t, ...o, parts: { ...t.parts, ...o.parts, face: {
       doors: [[[[1.2, 0.25], [1.24, 0.5], [1.23, 0.8], [1.18, 0.94], [0.6, 1.39], [0.18, 1.395], [0.22, 0.94], [0.22, 0.25]], 0.05], [[[-0.62, 0.25], [-0.62, 0.94], [-0.66, 1.395], [-1.48, 1.38], [-1.7, 0.96], [-1.7, 0.84], [-1.3, 0.25]], 0.05]],
       bonnet: sedan.parts.bonnet.map(([x, z]) => [x, z + 0.5]), gate: sedan.parts.gate.map(([x, z]) => [x, z - 0.5]) },
     wheels: { look: 'fan', rim: 0.72 }, cabin: { rows: [-1.42], cloth: { color: 0x8d7f68, rough: 0.7 } },
-    trim: { slats: [], bars: 9, mirror: [0.91, 0.98, 1.16], handles: [[0.34, 0.79], [-1.5, 0.82]], name: ['directie', -0.46, 0.64], fin: [1.44, -1.4], exhaust: null } });
+    trim: { slats: [], bars: 9, mirror: [0.91, 0.98, 1.16], handles: [SEATS.limo.handle, [-1.5, 0.82]], name: ['directie', -0.46, 0.64], fin: [1.44, -1.4], exhaust: null } });
 }
 
 const M = (x, y, z) => new THREE.Matrix4().makeTranslation(x, y, z); const OUT = new THREE.Matrix4().makeRotationY(-Math.PI / 2); // turned parts have x for an axis: this points it at z
@@ -195,10 +196,11 @@ export function car(type, lod) {
   const line = (u0, y0, u1, y1, n = near ? 6 : 3) => steps(0, 1, n).map((k) => [u0 + (u1 - u0) * k, y0 + (y1 - y0) * k]);
   const tail = (x) => steps(2.4, 3, 60).find((u) => s.at(u, 2)[0] < Math.abs(x)) ?? 3; // where on the tail that is
   const pair = (fn) => { const a = solid.size; const b = solid.i.length; fn(); solid.mirror(a, b); };
+  const gate = frontDoor(t); out.hinge = hinge(t, s); const hang = (z, y, fn) => { if (lod < 2 && gate.d(z, y) < 0) solid.door(fn); else fn(); }; // what sits on the front door
   // Lettering on the sides follows the body. [drawing, z of its middle or the gap between two doors that runs there, height, width, height]
   const on = (z, y, out) => { let q = z; for (let i = 0; ; i++) { const e = s.spot(s.uz(q), y, out).elements; if (i > 2) return e; q += z - e[14]; } }; const [cols, rows, up] = [[12, 6, 0.003], [8, 3, 0.006], [3, 2, 0.012], [1, 1, 0.03]][lod];
   for (const [n, z, y, w, h] of f.letters ?? []) for (const k of [1, -1]) for (const [u0, u1, e] of z.call && lod < 2 ? [[0, 0.5, 0.006], [0.5, 1, -0.006]] : [[0, 1, 0]]) {
-    const [a, b, c, d] = art(n); solid.sheet((u, v) => { const q = y + (v - 0.5) * h; const m = on((z.call ? z(q) : z) + k * (w * (0.5 - u) + e), q, up); return [m[12] * k, m[13], m[14]]; }, steps(u0, u1, cols), steps(0, 1, rows), { ...SKIN, kind: K.DECAL }, (u, v) => [a + (c - a) * u, b + (d - b) * v]);
+    const [a, b, c, d] = art(n); hang((z.call ? z(y) : z) + k * w * (0.5 - (u0 + u1) / 2), y, () => solid.sheet((u, v) => { const q = y + (v - 0.5) * h; const m = on((z.call ? z(q) : z) + k * (w * (0.5 - u) + e), q, up); return [m[12] * k, m[13], m[14]]; }, steps(u0, u1, cols), steps(0, 1, rows), { ...SKIN, kind: K.DECAL }, (u, v) => [a + (c - a) * u, b + (d - b) * v]));
   }
   // The same on a door at the back, given in x and height. Where that is on the skin, and which way it looks there:
   const back = (x, y, out) => { let e; let t = 0.2; for (let k = 0; k < 5; k++) { e = s.spot(3 - t, y, out).elements; t = Math.min(0.69, t * Math.abs(x) / Math.max(e[12], 1e-6)); } const q = x < 0 ? -1 : 1; return [[e[12] * q, e[13], e[14]], [e[8] * q, e[9], e[10]]]; };
@@ -215,15 +217,16 @@ export function car(type, lod) {
     if (z > 0 && !t.cabover) return; // the bonnet hides the rest
     solid.quad([p, top, a], [I, top, a], [I, top, b], [q, top, b], UNDER); solid.quad([I - e, 0.2, a], [I - e, 0.2, b], [I - e, top, b], [I - e, top, a], UNDER); solid.quad([q, 0.2, b], [q, top, b], [I, top, b], [I, 0.2, b], UNDER); solid.quad([p, 0.2, a], [I, 0.2, a], [I, top, a], [p, top, a], UNDER);
     solid.quad([I - 2 * e, 0.2, b], [I - 2 * e, 0.2, a], [I - 2 * e, top, a], [I - 2 * e, top, b], UNDER); solid.quad([q, top + e, b], [I, top + e, b], [I, top + e, a], [p, top + e, a], UNDER); })); // the last two are what one sees from the seats
-  const belt = s.at(1.44, 6)[1]; if (lod < 2) { cabin(solid, { S, W, belt, ...t.cabin }, lod); doors(solid, t, s, belt, lod); }
+  const belt = s.at(1.44, 6)[1]; if (lod < 2) { cabin(solid, { S, W, belt, ...t.cabin }, lod); shelves(solid, t, s, belt); const { floor = 0 } = t.cabin; const top = Math.max(0.265, floor); if (floor > 0.3) solid.box(0, floor - 0.02, (zF + zR) / 2, W * 2 - 0.2, 0.04, zF - zR - A * 2 + 0.02, 0, UNDER);
+    sides(solid, t, s, lod, { u0: s.uz(zF - A - 0.02), u1: s.uz(t.cabin.wall ?? zR - s.arches[1][2] - 0.06), floor: [t.lines[0][1][1] - 0.04, top], cloth: t.cabin.cloth }); }
   if (t.cabin.wall) { const z = t.cabin.wall; const half = (y) => s.spot(s.uz(z), y).elements[12] - 0.03; solid.sheet((u, y) => [u * half(y), y, z], [-1, 0, 1], steps(0.35, 2.03, 7), { color: 0x74787b, rough: 0.8, ao: 0.6, kind: K.INSIDE }); } // between cab and load
-  const [mx, my, mz] = f.mirror; const door = s.spot(s.uz(mz), my - 0.035).elements[12]; mirrors(solid, Math.min(mx, door + 0.035), my, mz, lod, 1, f.mirrors ?? PAINT, f.tall, door);
+  const [mx, my, mz] = f.mirror; const door = s.spot(s.uz(mz), my - 0.035).elements[12]; hang(Math.min(mz, gate.span(my)[0] - 0.01), my, () => mirrors(solid, Math.min(mx, door + 0.035), my, mz, lod, 1, f.mirrors ?? PAINT, f.tall, door)); // its foot is on the door
   plate(solid, s.spot(0, f.plates[0], 0.014), type === 'taxi', lod); plate(solid, s.spot(3, f.plates[1], lod < 2 && t.parts.face.recess ? -0.013 : 0.014), type === 'taxi', lod);
   if (f.flaps) pair(() => solid.box(W - 0.12, 0.3, zR - s.arches[0][2] - 0.05, 0.22, 0.34, 0.012, 0.005, UNDER));
   if (f.rail) { const [y, a, b] = f.rail; strip(line(s.uz(a), y, s.uz(b), y, lod > 1 ? 4 : 10), 0.004, 0.014, { ...PLASTIC, ao: 0.6 }, lod > 1 ? 4 : 6); }
   lights(out, f, lod); if (lod > 1) { driver(solid, S); return out; }
   if (f.hinges) pair(() => f.hinges.forEach((y) => { const e = s.spot(2.52, y, 0.004).elements; solid.box(e[12] - 0.03, e[13], e[14] - 0.004, 0.13, 0.05, 0.02, 0.006, PAINT); })); if (f.hinges) { const [p] = back(-0.1, 1.05, 0.006); solid.pillow(...p, 0.05, 0.22, 0.035, PLASTIC, { e: 0.6, fine: 0.7 }); }
-  for (const [z, y] of f.handles) pair(() => { const e = s.spot(s.uz(z), y, 0.012).elements; solid.pillow(e[12] - 0.012, e[13], e[14], 0.012, 0.055, 0.17, { ...PLASTIC, ao: 0.6 }, { e: 0.6, fine: 0.6 }); solid.pillow(e[12], e[13] + 0.008, e[14], 0.028, 0.026, 0.2, f.chrome ? CHROME : PAINT, { e: 0.55, fine: 0.7 }); });
+  for (const [z, y] of f.handles) hang(z, y, () => pair(() => { const e = s.spot(s.uz(z), y, 0.012).elements; solid.pillow(e[12] - 0.012, e[13], e[14], 0.012, 0.055, 0.17, { ...PLASTIC, ao: 0.6 }, { e: 0.6, fine: 0.6 }); solid.pillow(e[12], e[13] + 0.008, e[14], 0.028, 0.026, 0.2, f.chrome ? CHROME : PAINT, { e: 0.55, fine: 0.7 }); }));
   if (f.spoiler) { // the roof runs on over the rear window
     const [deep, drop] = f.spoiler; const us = steps(2.42, 3, near ? 12 : 5); const root = (u) => s.at(u, 8.72); const foot = (u) => s.at(u, 7.8); const tip = (u) => { const p = s.at(u, 8); const k = smooth(2.42, 2.62, u); return [p[0] * (1 + 0.01 * k), p[1] + drop * k, p[2] - (0.015 + deep) * k]; }; const low = (u) => { const p = tip(u); return [p[0], p[1] - 0.004 - 0.018 * smooth(2.42, 2.5, u), p[2]]; }; const mix = (a, b, k) => a.map((c, i) => c + (b[i] - c) * k);
     pair(() => { solid.sheet((u, v) => { const p = s.at(u, 8 + 0.72 * v); p[1] += 0.003; return mix(p, mix(tip(u), root(u), v), smooth(2.42, 2.66, u)); }, us, [0, 0.12, 0.3, 0.5, 0.75, 1], PAINT); solid.sheet((u, v) => mix(low(u), tip(u), v), us, [0, 1], PAINT); solid.sheet((u, v) => mix(foot(u), low(u), v), us, [0, 1], { ...PAINT, ao: 0.45 });
@@ -233,7 +236,7 @@ export function car(type, lod) {
   if (f.chrome) { const g = t.parts.face.grille[0].slice(1, 3); const [lo, hi] = [g[0][1], g[1][1]]; strip([...line(0, lo, g[0][0], lo, 5), ...line(g[0][0], lo, g[1][0], hi, 3).slice(1), ...line(g[1][0], hi, 0.001, hi, 5).slice(1)], -0.003, 0.011, CHROME); }
   if (f.bars) for (let k = 0; k < f.bars; k++) { const g = t.parts.face.grille[0]; const u = (k + 0.5) / f.bars; strip(line(g[1][0] * u + 1e-3, g[1][1], g[2][0] * u + 1e-3, g[2][1], 2), near ? 0.014 : -0.002, 0.0055, CHROME, 5); }
   // Bright strip under the side windows.
-  if (f.chrome) pair(() => solid.tube(steps(t.parts.posts[0] + 0.06, t.parts.posts[1] - 0.05, near ? 20 : 7).map((u) => { const p = s.at(u, 6.02); return [p[0] + 0.004, p[1] + 0.004, p[2]]; }), 0.0065, CHROME, 5));
+  if (f.chrome) { const [a, d] = [t.parts.posts[0] + 0.06, t.parts.posts[1] - 0.05]; const [b, c] = gate.span(belt).map((z) => { let [q, r] = [a, d]; for (let i = 0; i < 14; i++) { const m = (q + r) / 2; if (s.at(m, 6.02)[2] > z) q = m; else r = m; } return q; }); const run = (u0, u1) => solid.tube(steps(u0, u1, Math.max(1, Math.round((u1 - u0) / (d - a) * (near ? 20 : 7)))).map((u) => { const p = s.at(u, 6.02); return [p[0] + 0.004, p[1] + 0.004, p[2]]; }), 0.0065, CHROME, 5); pair(() => { run(a, b); solid.door(() => run(b, c)); run(c, d); }); }
   if (f.fin) pair(() => solid.sheet((u, v) => [(0.021 - 0.015 * v) * Math.sin(Math.PI * u) ** 0.6, f.fin[0] - 0.02 + 0.075 * v, f.fin[1] + 0.09 - 0.15 * v ** 0.8 - u * (0.17 - 0.13 * v ** 0.8)], steps(0, 1, near ? 8 : 4), steps(0, 1, near ? 5 : 2), PAINT)); // the aerial leans back like a shark's fin
   if (f.rails) pair(() => { const v = f.rails[0]; const at = (u, up) => { const p = s.at(u, v); return [p[0], p[1] + up, p[2]]; }; solid.tube([at(1.36, -0.01), at(1.4, 0.04), ...steps(1.45, 2.24, 8).map((u) => at(u, 0.05)), at(2.29, 0.04), at(2.33, -0.01)], 0.013, f.chrome ? CHROME : PLASTIC, near ? 8 : 5); });
   if (f.wing) { // a slim aerofoil that bends down at its ends and stands on two blades
@@ -262,14 +265,9 @@ export function car(type, lod) {
   return out;
 }
 
-// The sides from within, up to the windows, with an armrest on each door. They pass over the rear wheels.
-function doors(solid, t, s, belt, lod) {
-  const from = solid.size; const start = solid.i.length; const low = (z) => { const [, y, r] = s.arches[1]; const d = Math.abs(z - s.zR) / (r + 0.05); return Math.max(t.lines[0][3][3] + 0.08, d < 1 ? y + (r + 0.05) * Math.sqrt(1 - d * d) : 0); };
-  const cloth = { rough: 0.95, ao: 0.6, color: 0x24272b, kind: K.INSIDE, ...t.cabin.cloth }; const top = { color: 0x1b1d20, rough: 0.8, ao: 0.7, kind: K.INSIDE }; const [a, b] = [s.zF - s.arches[0][2] - 0.02, t.cabin.wall ?? s.zR - s.arches[1][2] - 0.06]; const n = lod ? 7 : 14;
-  const zs = steps(b, a, n); const foot = zs.map((z) => { let p = 0; let q = 6; for (let i = 0; i < 12; i++) { const m = (p + q) / 2; if (s.at(s.uz(z), m)[1] < low(z)) p = m; else q = m; } return p; });
-  solid.sheet((k, v) => { const i = Math.min(n - 1, Math.floor(k)); const f = foot[i] + (foot[i + 1] - foot[i]) * (k - i); const p = s.at(s.uz(b + (a - b) * k / n), f + (6 - f) * v); return [p[0] - 0.035 - 0.03 * Math.min(1, (1 - v) * 4), p[1], p[2]]; }, steps(0, n, n), [0, 0.3, 0.6, 0.72, 0.8, 0.92, 1], (k, v) => (v < 0.75 ? cloth : top));
-  for (const [poly] of t.parts.doors) { const z = (Math.max(...poly.map((p) => p[0])) + Math.min(...poly.map((p) => p[0]))) / 2 - 0.05; if (z > b) solid.pillow(s.spot(s.uz(z), belt - 0.27).elements[12] - 0.09, belt - 0.27, z, 0.08, 0.055, 0.5, top, { e: 0.5, fine: 0.5 }); }
-  solid.mirror(from, start);
+// What lies in a car at the height of its windows.
+function shelves(solid, t, s, belt) {
+  const cloth = { rough: 0.95, ao: 0.6, color: 0x24272b, kind: K.INSIDE, ...t.cabin.cloth }; const top = { color: 0x1b1d20, rough: 0.8, ao: 0.7, kind: K.INSIDE };
   // Level floors between z and z1 that reach the body on both sides: in front of the dashboard, and over the boot.
   const half = (z) => { const f = z > s.zF; const u = f || z < s.zR ? steps(f ? 0 : 2, f ? 1 : 3, 40).find((q) => s.at(q, 5.9)[2] < z) ?? 3 : s.uz(z); return Math.max(0.02, s.at(u, 5.9)[0] - 0.05); }; const shelf = (z, z1, y, o) => solid.sheet((u, v) => { const q = z + (z1 - z) * v; return [-u * half(q) * Math.sign(z1 - z), y, q]; }, [-1, 1], steps(0, 1, 6), o);
   if (t.cabin.dash) shelf(t.cabin.dash.z - 0.1, s.at(0, 5.9)[2] - 0.03, s.at(0, 5.98)[1] - 0.02, top); if (t.cabin.wall) return;

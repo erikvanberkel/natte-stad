@@ -1,5 +1,6 @@
 // Smooth, indexed meshes for vehicles: grids stretched over a shape and cut along curves, tubes, turned parts, rounded boxes.
 import * as THREE from 'three';
+import { DOOR } from './paint.js';
 
 const V = new THREE.Vector3(); const N3 = new THREE.Matrix3();
 export const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -33,9 +34,10 @@ export function outline(pts, k = 0.03) {
 
 // Finish of a surface: color, rough, metal, kind (see paint.js), paint (1: takes the colour of the vehicle), ao (0 to 1).
 export class Skin {
-  constructor() { this.size = 0; this.i = []; this.m = null; this.room(512); }
+  constructor() { this.size = 0; this.i = []; this.m = null; this.hung = 0; this.room(512); }
   room(n) { this.max = n; for (const [k, w, A] of [['p', 3, Float32Array], ['n', 3, Float32Array], ['u', 2, Float32Array], ['c', 4, Uint8Array], ['f', 4, Uint8Array]]) { const a = new A(n * w); if (this[k]) a.set(this[k]); this[k] = a; } }
   // Everything added inside fn is moved by this matrix.
+  door(fn) { this.hung = DOOR; fn(this); this.hung = 0; return this; } // and this belongs to a front door
   place(m, fn) { const was = this.m; this.m = was ? was.clone().multiply(m) : m; fn(this); this.m = was; return this; }
   // u, v: texture coordinates, or on paint the distance to the nearest shut lines.
   vert(p, n, o, u = 9, v = 9) {
@@ -43,7 +45,7 @@ export class Skin {
     if (this.m) { V.set(p[0], p[1], p[2]).applyMatrix4(this.m); p = [V.x, V.y, V.z]; V.set(n[0], n[1], n[2]).applyMatrix3(N3.getNormalMatrix(this.m)); n = [V.x, V.y, V.z]; }
     const i = this.size++; if (i >= this.max) this.room(this.max * 2); const a = i * 3; const b = i * 4; const l = 1 / (Math.sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]) || 1);
     this.p[a] = p[0]; this.p[a + 1] = p[1]; this.p[a + 2] = p[2]; this.n[a] = n[0] * l; this.n[a + 1] = n[1] * l; this.n[a + 2] = n[2] * l; this.u[i * 2] = u; this.u[i * 2 + 1] = v;
-    this.c[b] = c >> 16 & 255; this.c[b + 1] = c >> 8 & 255; this.c[b + 2] = c & 255; this.c[b + 3] = (o.paint ?? 0) * 255; this.f[b] = (o.rough ?? 0.7) * 255; this.f[b + 1] = (o.metal ?? 0) * 255; this.f[b + 2] = (o.ao ?? 1) * 255; this.f[b + 3] = o.kind ?? 0;
+    this.c[b] = c >> 16 & 255; this.c[b + 1] = c >> 8 & 255; this.c[b + 2] = c & 255; this.c[b + 3] = (o.paint ?? 0) * 255; this.f[b] = (o.rough ?? 0.7) * 255; this.f[b + 1] = (o.metal ?? 0) * 255; this.f[b + 2] = (o.ao ?? 1) * 255; this.f[b + 3] = (o.kind ?? 0) + this.hung;
     return i;
   }
   tri(a, b, c) { if (a !== b && b !== c && a !== c) this.i.push(a, b, c); }
@@ -193,8 +195,8 @@ export class Patch {
   mark(f, T = this.T) { const bit = 1 << this.n++; for (const t of T) if (f(t) < 0) t[3] |= bit; return bit; }
   // A band of half width w round the line f = 0, however narrow.
   band(f, w, near) { const a = this.cut((p, u, v) => f(p, u, v) - w, near); const b = this.cut((p, u, v) => -f(p, u, v) - w, near); return this.mark((t) => (t[3] & a && t[3] & b ? -1 : 1)); }
-  // A shut line: cut here too, and every point remembers how far away the nearest one is. Lines that meet go on different channels.
-  line(f, channel = 0, near = ALL) { this.cut(f, near); this.lines[channel].push([f, near]); }
+  // A shut line: cut here too, and every point remembers how far away the nearest one is. Lines that meet go on different channels. Returns what cut() does.
+  line(f, channel = 0, near = ALL) { this.lines[channel].push([f, near]); return this.cut(f, near); }
   // The way the skin faces at u, v.
   facing(u, v) {
     const [u0, u1, v0, v1] = this.lim; const e = 0.005; const { at } = this; const a = Math.max(u0, u - e); const b = Math.min(u1, u + e); const n = cross(sub(at(b, v), at(a, v)), sub(at(u, Math.min(v1, v + e)), at(u, Math.max(v0, v - e))));
@@ -227,10 +229,10 @@ export class Patch {
     for (const t of this.pieces(pass)) if (flip) skin.tri(get(t[0]), get(t[2]), get(t[1])); else skin.tri(get(t[0]), get(t[1]), get(t[2]));
     if (!single) skin.mirror(from, start);
   }
-  // Walls that run inward from the edge of the pieces that pass: panel thickness, lamp pockets, wheel wells. move: where the edge ends up.
-  wall(skin, pass, move, o, single = false) {
+  // Walls that run inward from the edge of the pieces that pass: panel thickness, lamp pockets, wheel wells. move: where the edge ends up. thick: which pieces have such a wall at all.
+  wall(skin, pass, move, o, single = false, thick = () => true) {
     const from = skin.size; const start = skin.i.length; const [u0, u1, v0, v1] = this.lim; const { U, V, P } = this; const T = this.pieces(pass); for (const t of T) for (let e = 0; e < 3; e++) edges.add(t[e], t[(e + 1) % 3], 0);
-    const open = []; for (const t of T) for (let e = 0; e < 3; e++) { const a = t[e]; const b = t[(e + 1) % 3]; if (edges.find(b, a) < 0) open.push([a, b]); } edges.clear();
+    const open = []; for (const t of T) if (thick(t[3])) for (let e = 0; e < 3; e++) { const a = t[e]; const b = t[(e + 1) % 3]; if (edges.find(b, a) < 0) open.push([a, b]); } edges.clear();
     const rim = (i, w, x) => Math.abs(w[i] - x) < 1e-9; const rims = open.filter(([a, b]) => ![[U, u0], [U, u1], [V, v0], [V, v1]].some(([w, x]) => rim(a, w, x) && rim(b, w, x)));
     const to = new Map(); const end = (i) => { if (!to.has(i)) to.set(i, move(P[i], this.normal(i))); return to.get(i); };
     const face = rims.map(([a, b]) => unit(cross(sub(P[b], P[a]), sub(end(a), P[a])))); const by = new Map(); rims.forEach((e, k) => { for (const i of e) by.set(i, [...(by.get(i) ?? []), k]); });

@@ -86,6 +86,14 @@ test('a shot from the hip goes where you look, also with a van right behind her'
   }
 });
 
+test('the camera glides along when she gets into a truck and out of it', () => {
+  for (const type of ['truck', 'van', 'hatch', 'fiets']) {
+    const { game, view, look } = eye(); game.police.update = () => {}; game.trams = []; const at = straight(game.city, 80, 6); const p = game.player; const v = game.addVehicle(type, at.x, at.z, at.yaw); v.keep = true; const z = (v.spec.door?.[1] ?? 0) - 0.1; const x = v.hx + 0.5; Object.assign(p, { x: v.x + v.cos * x + v.sin * z, z: v.z - v.sin * x + v.cos * z, y: 0.12 }); look(at.yaw, 0.16);
+    const c = view.cam.position; let last = c.clone(); let most = 0; const go = (secs, keys = {}) => { for (let i = 0; i < secs * 60; i++) { game.step(1 / 60, { mx: 0, my: 0, yaw: view.yaw, ...(i ? {} : keys) }); view.follow(1 / 60, {}); most = Math.max(most, c.distanceTo(last)); last.copy(c); } };
+    go(2, { enter: true }); assert.equal(p.vehicle, v, type); go(1.5, { enter: true }); assert.equal(p.vehicle, null, type); assert.ok(most < 0.5, `${type}: the camera jumps ${most.toFixed(2)} m`);
+  }
+});
+
 test('with a house or a quay right behind her the camera does not stand in it', () => {
   const { game, look } = eye(32 / 9); const { city, world, player: p } = game; let s = 11; const R = () => ((s = (s * 48271) % 2147483647) / 2147483647); const near = []; let walls = 0; let quays = 0;
   for (let i = 0; i < 200000 && walls + quays < 600; i++) {

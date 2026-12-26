@@ -2,7 +2,7 @@
 // puts everything that moves where it was at that moment, for drawing only, and puts it back afterwards.
 import { wrapAngle } from './util.js';
 
-const CAR = ['x', 'z', 'y', 'yaw', 'sin', 'cos', 'pitch', 'roll', 'dive', 'heave', 'lean', 'steerAngle', 'wheelSpin'];
+const CAR = ['x', 'z', 'y', 'yaw', 'sin', 'cos', 'pitch', 'roll', 'dive', 'heave', 'lean', 'steerAngle', 'wheelSpin', 'openL', 'openR'];
 const PERSON = ['x', 'z', 'y', 'yaw', 'phase'];
 const TRAM = ['x', 'z', 'y', 'yaw', 'sin', 'cos', 'pitch'];
 const SHOT = ['x', 'z', 'y'];
@@ -22,13 +22,13 @@ function each(g, fn) {
 
 export class Blend {
   constructor() { this.seen = new WeakMap(); this.moved = []; this.step = 0; }
-  // Call right before every simulation step.
+  // Call right before every simulation step. on: what somebody drives; getting in or out they are elsewhere at once, and the pictures make a movement of it (see Actor).
   capture(g) {
     this.step++;
     each(g, (o, keys) => {
       let m = this.seen.get(o);
       if (!m) this.seen.set(o, m = { o, keys, step: 0, was: new Float64Array(keys.length), now: new Float64Array(keys.length) });
-      m.step = this.step;
+      m.step = this.step; m.on = o.vehicle;
       for (let i = 0; i < keys.length; i++) m.was[i] = o[keys[i]];
     });
   }
@@ -36,7 +36,7 @@ export class Blend {
   apply(g, a) {
     each(g, (o, keys) => {
       const m = this.seen.get(o);
-      if (!m || m.step !== this.step || Math.abs(o.x - m.was[0]) > JUMP || Math.abs(o.z - m.was[1]) > JUMP) return;
+      if (!m || m.step !== this.step || m.on !== o.vehicle || Math.abs(o.x - m.was[0]) > JUMP || Math.abs(o.z - m.was[1]) > JUMP) return;
       for (let i = 0; i < keys.length; i++) {
         const k = keys[i];
         const now = m.now[i] = o[k];

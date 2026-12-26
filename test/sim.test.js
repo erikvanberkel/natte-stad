@@ -214,7 +214,7 @@ test('getting in and out of a car works from every side', () => {
     const v = g.car;
     Object.assign(g.player, { x: v.x + dx * v.cos + dz * v.sin, z: v.z - dx * v.sin + dz * v.cos });
     g.step(DT, { ...idle(), enter: true });
-    for (let i = 0; i < 60; i++) g.step(DT, idle());
+    for (let i = 0; i < 100; i++) g.step(DT, idle()); // from the nose or the tail she runs to the door first
     assert.equal(g.player.vehicle, v);
     g.step(DT, { ...idle(), enter: true });
     assert.equal(g.player.vehicle, null);

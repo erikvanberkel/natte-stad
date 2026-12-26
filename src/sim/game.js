@@ -2,6 +2,7 @@
 import { buildCity, POI, WATER_Y, CRANE, S } from '../world/layout.js';
 import { StaticWorld, circleVs } from './collide.js';
 import { Vehicle, stepVehicle, steerInput, collideStatic, collideVehicles, atRest, hush } from './vehicle.js';
+import { BOARDING, boardTime, holdDoor, makeRoom, spot, stepDoors } from './doors.js';
 import { LaneDriver, Tram, Population } from './traffic.js';
 import { Person, movePerson, knock, say, scare, updatePed, updateHunter, populatePeds } from './people.js';
 import { Heat, Police } from './police.js';
@@ -16,6 +17,7 @@ export const ITEMS = [
   { id: 'pijl', name: 'Drainpipe rockets' },
 ];
 
+const RUN = 7; // metres a second
 const LOOK = { coat: 0xf2b632, pants: 0x22303c, skin: 0xe8bd98, hair: 0x8f9296, hat: 'hood', brolly: 0xe5532d };
 
 class Player extends Person {
@@ -123,9 +125,9 @@ export class Game {
 
     for (const t of this.trams) t.update(dt, this);
     for (const v of this.vehicles) {
-      v.horn = Math.max(0, v.horn - dt);
+      v.horn = Math.max(0, v.horn - dt); const heard = stepDoors(v, dt); if (heard) this.fx.sound(heard, v.x, v.z);
       if (v.held) continue;
-      if (v.ai && v.driver && v.alive && v !== p.vehicle) v.ai.update(dt, this);
+      if (v.ai && v.driver && v.alive && v !== p.vehicle && v !== p.entering?.v) v.ai.update(dt, this);
       if (v.asleep && !v.driver) { if (v.speed < 0.05 && !v.burn) continue; }
       stepVehicle(v, dt, this.city);
       v.asleep = !v.driver && atRest(v);
@@ -165,12 +167,17 @@ export class Game {
     const p = this.player;
     if (p.entering) {
       const e = p.entering;
-      e.t += dt;
-      const v = e.v;
-      p.x = damp(p.x, v.x - v.cos * -e.side * (v.hx + 0.2), 9, dt);
-      p.z = damp(p.z, v.z + v.sin * -e.side * (v.hx + 0.2), 9, dt);
+      const { v, side } = e; const { door } = v.spec;
+      if (v.gone || !v.alive) { p.entering = null; return; }
+      const ground = this.city.footHeight(p.x, p.z); if (!p.swim && Math.abs(ground - p.y) < 1) p.y = damp(p.y, ground, 40, dt);
+      v.throttle = 0; v.brake = 1; if (door && !e.t && this.fetch(p, e, dt)) return; e.t += dt; p.gait = p.vx = p.vz = 0;
+      // Behind the door while it opens, then into the opening.
+      const to = !door ? spot(v, side, 0.2, 0) : e.t < BOARDING.step ? spot(v, side, 0.4, door[1] - 0.15) : spot(v, side, 0.1, door[1] + 0.35);
+      const near = Math.min(1 - Math.exp(-9 * dt), (RUN * dt) / Math.max(dist(p.x, p.z, to.x, to.z), 1e-6)); p.x += (to.x - p.x) * near; p.z += (to.z - p.z) * near; // never faster than she runs
       p.yaw = dampAngle(p.yaw, v.yaw, 10, dt);
-      if (v.gone || v.wreck) p.entering = null; else if (e.t > (v.spec.bike ? 0.25 : 0.5)) this.board(v);
+      if (door && e.t > BOARDING.reach) { makeRoom(v, side, (x, z) => this.empty(v, x, z)); holdDoor(v, side, dt); } // the car may have rolled on, or what stood beside it
+      if (v.driver && e.t > BOARDING.out) { this.jack(v, side); v.ai = null; }
+      if (e.t > boardTime(v)) this.board(v);
       return;
     }
     if (p.down > 0) {
@@ -181,7 +188,7 @@ export class Game {
     const l = Math.min(1, Math.hypot(inp.mx, inp.my));
     const a = inp.yaw + Math.atan2(-inp.mx, inp.my);
     p.aiming = inp.aim && !p.brolly;
-    let speed = p.swim ? 2.4 : p.aiming ? 1.7 : inp.run ? 7 : 3.9;
+    let speed = p.swim ? 2.4 : p.aiming ? 1.7 : inp.run ? RUN : 3.9;
     if (p.brolly) speed *= 0.86;
     if (p.held > 0) speed *= 0.62;
     if (p.act > 0.12) speed *= 0.45;
@@ -215,12 +222,13 @@ export class Game {
     if (v && !p.airborne) {
       this.prompt ??= { key: 'F', text: v.locked ? 'Locked' : v.driver ? `Borrow ${v.spec.name}, against advice` : v.own ? 'Your trusty Tuffer' : `Take ${v.spec.name}` };
       if (inp.enter && !v.locked) {
-        const side = (v.x - p.x) * v.cos - (v.z - p.z) * v.sin > 0 ? -1 : 1;
+        const left = (p.x - v.x) * v.cos - (p.z - v.z) * v.sin; let side = left < 0 ? -1 : 1; const { door } = v.spec;
+        // From in front or behind she takes the other side if there is no room to stand on this one.
+        if (door && Math.abs(left) < v.hx) { const room = (s) => [0.1, 0.4, 0.65].every((out) => { const q = spot(v, s, out, door[1] - 0.15); return this.empty(v, q.x, q.z); }); if (!room(side) && room(-side)) side = -side; }
         p.entering = { v, t: 0, side };
-        p.brolly = false;
-        this.fx.sound('door', p.x, p.z);
-        if (v.driver) this.jack(v);
-        v.throttle = 0; v.brake = 1; v.ai = null;
+        p.brolly = false; p.act = 0; v.jet = null;
+        if (!door) { this.fx.sound('door', p.x, p.z); if (v.driver) this.jack(v); }
+        v.throttle = 0; v.brake = 1; if (!v.driver) v.ai = null; // or else once the driver is out
       }
     }
   }
@@ -247,13 +255,28 @@ export class Game {
     }
     return best;
   }
-  jack(v) {
-    const o = new Person(v.x - v.cos * (v.hx + 1), v.z + v.sin * (v.hx + 1), v.spec.police ? 'officer' : 'ped');
+  // Runs to the front door of a car, along its side and not through it. Returns false once she is almost there: she reaches for the handle on the last stretch.
+  fetch(p, e, dt) {
+    const { v, side } = e; const x = side * ((p.x - v.x) * v.cos - (p.z - v.z) * v.sin); const z = (p.x - v.x) * v.sin + (p.z - v.z) * v.cos; const back = v.spec.door[1] - 0.15; const clear = x > v.hx + 0.2; const end = v.hz + 0.1;
+    if (clear && Math.abs(z - back) < 1.7) return false; e.ran = (e.ran ?? 0) + dt; if (e.ran > 4) { p.entering = null; return true; }
+    // From in front or behind she first goes round the corner.
+    const to = clear ? spot(v, side, Math.max(0.4, x - v.hx - 0.5), back) : spot(v, side, 0.4, Math.abs(z) > end - 0.05 ? Math.sign(z) * end : z); const d = dist(p.x, p.z, to.x, to.z); const go = Math.min(1, (RUN * dt) / Math.max(d, 1e-6));
+    p.yaw = dampAngle(p.yaw, Math.atan2(to.x - p.x, to.z - p.z), 14, dt); p.x += (to.x - p.x) * go; p.z += (to.z - p.z) * go; p.vx = p.vz = 0; p.gait = RUN; p.phase += RUN * dt * 1.9; return true;
+  }
+  // Is there nothing in this place beside v that a door would hit?
+  empty(v, x, z) {
+    const hits = (w) => w?.query(x, z, 1, []).some((c) => v.y < c.top && !c.of?.hit && circleVs(x, z, 0.1, c));
+    return !hits(this.world) && !hits(this.clutter) && !this.vehicles.some((o) => o !== v && Math.abs(o.x - x) < 9 && Math.abs(o.z - z) < 9 && Math.abs(o.y - v.y) < 2 && circleVs(x, z, 0.1, { ...o, r: undefined }));
+  }
+  // Pulls the driver out, on this side.
+  jack(v, side = -1) {
+    const { door } = v.spec; const at = door ? spot(v, side, 0.6, (door[0] + door[1]) / 2) : spot(v, side, 1, 0);
+    const o = new Person(at.x, at.z, v.spec.police ? 'officer' : 'ped');
     o.look = v.driver.look; o.y = v.y;
     if (v.spec.police) o.car = null;
     this.peds.push(o);
     v.driver = null; v.running = true; hush(v);
-    knock(o, -v.cos * 2.5, v.sin * 2.5, 1.5, 1.6, this);
+    knock(o, v.cos * side * 2.5, -v.sin * side * 2.5, 1.5, 1.6, this);
     o.sayCool = 0;
     say(o, v.spec.bike ? 'bike' : 'jack', this);
     this.heat.crime(v.spec.police ? 1.2 : v.spec.bike ? 0.15 : 0.55, v.x, v.z, this, v.spec.police);
@@ -275,16 +298,16 @@ export class Game {
     if (!v) return;
     p.vehicle = null; p.state = 'foot';
     v.driver = null; v.throttle = 0; v.steer = 0; v.hand = false; hush(v);
-    const spots = [[1, 0], [-1, 0], [0, -1], [0, 1]];
-    // Left is the driver's side here. Rather not in a hedge, but never in a wall.
-    const at = spots.map(([s, f]) => ({ x: v.x + v.cos * s * (v.hx + 0.55) + v.sin * f * (v.hz + 0.6), z: v.z - v.sin * s * (v.hx + 0.55) + v.cos * f * (v.hz + 0.6) }));
+    const spots = [[1, 0], [-1, 0], [0, -1], [0, 1]]; const { door } = v.spec;
+    // Left is the driver's side here, and beside a car she stands just behind the door. Rather not in a hedge, but never in a wall.
+    const at = spots.map(([s, f]) => ({ side: s, ...(s ? spot(v, s, 0.55, door ? door[1] - 0.2 : 0) : { x: v.x + v.sin * f * (v.hz + 0.6), z: v.z + v.cos * f * (v.hz + 0.6) }) }));
     const free = (w, { x, z }) => !w?.query(x, z, 1, []).some((c) => v.y < c.top && !c.of?.hit && circleVs(x, z, 0.35, c)); const dry = at.filter((q) => free(this.world, q));
     const put = dry.find((q) => free(this.clutter, q)) ?? dry[0] ?? { x: v.x, z: v.z };
     p.x = put.x; p.z = put.z; p.y = v.sunk ? Math.max(v.y, WATER_Y) : v.y + 0.1;
     p.vx = v.vx * 0.5; p.vz = v.vz * 0.5; p.vy = 0; p.yaw = v.yaw; p.swim = false;
     if (thrown) knock(p, thrown.x, thrown.z, 4, 1.1, this);
     else if (v.speed > 9) { knock(p, v.vx * 0.8, v.vz * 0.8, 1.5, 1.1, this); p.hurt(v.speed * 0.9, this); }
-    this.fx.sound('door', p.x, p.z);
+    if (door && put.side && v.alive && !thrown) { makeRoom(v, put.side, (x, z) => this.empty(v, x, z)); holdDoor(v, put.side, 0.45); } else this.fx.sound('door', p.x, p.z);
   }
 
   // ---------------------------------------------------------------- driving
@@ -596,7 +619,7 @@ export class Game {
   enterCrane() {
     const p = this.player;
     if (p.vehicle) this.leave();
-    p.state = 'crane'; p.brolly = false;
+    p.state = 'crane'; p.brolly = false; p.entering = null;
     Object.assign(this.crane, { x: CRANE.x, z: CRANE.z - 8, hook: 14, sx: 0, sz: 0, svx: 0, svz: 0, vx: 0, vz: 0, load: null });
   }
   leaveCrane() {

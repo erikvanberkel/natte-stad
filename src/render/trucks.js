@@ -8,6 +8,7 @@ import { body } from './carbody.js';
 import { CHROME, PAINT, PLASTIC, badge, cabin, driver, lightBar, mirrors, plate, sticker, wipers } from './fittings.js';
 import { wheel } from './wheels.js';
 import { SEATS } from './seats.js';
+import { hinge, sides } from './doorway.js';
 import { SPECS } from '../sim/vehicle.js';
 
 const M = (x, y, z) => new THREE.Matrix4().makeTranslation(x, y, z); const OUT = new THREE.Matrix4().makeRotationY(-Math.PI / 2);
@@ -45,7 +46,7 @@ const TRUCKS = {
 TRUCKS.spuit.cab.livery = [1.02, 1.42, 0.62]; TRUCKS.spuit.cab.parts.face.grille = [[[-1, 1], [0.46, 1], [0.5, 1.34], [-1, 1.34]], 0.05];
 
 export function truck(type, lod) {
-  const t = TRUCKS[type]; const out = { solid: new Skin(), glass: new Skin() }; const { solid } = out; const s = body(out, t.cab, lod); const near = !lod; const W = t.cab.w / 2; const nose = t.l / 2; const back = -nose; const S = SEATS[type]; const spuit = type === 'spuit';
+  const t = TRUCKS[type]; const out = { solid: new Skin(), glass: new Skin() }; const { solid } = out; const s = body(out, t.cab, lod); out.hinge = hinge(t.cab, s); const near = !lod; const W = t.cab.w / 2; const nose = t.l / 2; const back = -nose; const S = SEATS[type]; const spuit = type === 'spuit';
   const pair = (fn) => { const a = solid.size; const b = solid.i.length; fn(); solid.mirror(a, b); };
   const box = (x, y, z, w, h, d, o, r = 0.012) => solid.box(x, y, z, w, h, d, r, o);
   const axles = [0.31 * t.l, -0.3 * t.l]; out.lamps = [s.spot(0.5, 0.71, 0.06).elements.slice(12, 15), [W * 0.66 + 0.06, 0.72, back - 0.02], spuit && [0.5, 2.8, s.zF]]; if (lod > 1) driver(solid, S);
@@ -56,10 +57,10 @@ export function truck(type, lod) {
   for (const z of axles) solid.tube([[-W + 0.2, 0.495, z], [W - 0.2, 0.495, z]], 0.075, FRAME, lod ? 5 : 10); box(0, 0.62, nose - 1.2, W * 1.4, 0.5, 1.9, { ...FRAME, ao: 0.3 });
   pair(() => { solid.place(M(W - 0.14, 0.495, axles[1]), () => solid.turn([[0.15, 0.56], [0.15, 0.6], [-0.44, 0.6], [-0.44, 0.56]], { ...PLASTIC, ao: 0.7 }, lod ? 8 : 18, 0.75, 1.25)); box(W - 0.28, 0.36, axles[1] - 0.6, 0.5, 0.46, 0.016, FRAME, 0.004); });
   // The cab: floor, seats, sun visor, mirrors on arms, steps, grab rails, lamps.
-  if (lod < 2) cabin(solid, { S, W: W - 0.08, belt: 1.7, floor: 0.98, dash: { y: 1.72, z: nose - 0.22 }, rows: [] }, lod); box(0, 1.02, nose - 1.1, W * 1.7, 0.05, 1.7, FRAME); box(0, 1.75, nose - 1.99, W * 1.8, 1.4, 0.03, { ...FRAME, color: 0x3a3c3e });
+  if (lod < 2) cabin(solid, { S, W: W - 0.08, belt: 1.7, floor: 0.98, dash: { y: 1.72, z: nose - 0.22 }, rows: [] }, lod); if (lod < 2) sides(solid, t.cab, s, lod, { u0: 0.8, u1: 2, floor: [W * 0.85, 1.045] }); box(0, 1.02, nose - 1.1, W * 1.7, 0.05, 1.7, FRAME); box(0, 1.75, nose - 1.99, W * 1.8, 1.4, 0.03, { ...FRAME, color: 0x3a3c3e });
   mirrors(solid, W + 0.02, 2.02, nose - 0.5, lod, 1.15, PLASTIC, 2.5); if (lod < 2) { mirrors(solid, W + 0.02, 1.62, nose - 0.5, lod, 0.9, PLASTIC, 1.2); pair(() => solid.tube([[W - 0.14, 2.42, nose - 0.62], [W + 0.12, 2.36, nose - 0.5], [W + 0.13, 1.56, nose - 0.49], [W - 0.03, 1.5, nose - 0.55]], 0.014, PLASTIC, 6)); }
   const visor = (u, v) => { const p = s.at(Math.min(0.62, u), 7.9); return [p[0], p[1] - v * 0.24, p[2] + 0.06 + v * 0.13]; }; if (!spuit) pair(() => { const us = steps(0, 0.62, lod ? 4 : 10); solid.sheet((u, v) => visor(u, 1 - v), us, [0, 1], { color: 0x14181a, rough: 0.15 }); solid.sheet((u, v) => visor(u, v), us, [0, 1], { color: 0x14181a, rough: 0.4 }); });
-  if (lod < 2) pair(() => { for (const u of [0.13, 0.42]) { const p = s.at(u, 8.75); solid.pillow(p[0], p[1] + 0.012, p[2], 0.12, 0.035, 0.06, AMBER, { fine: 0.5 }); } solid.tube([[W - 0.03, 1.1, nose - 1.86], [W + 0.03, 1.15, nose - 1.86], [W + 0.03, 1.95, nose - 1.86], [W - 0.07, 2.0, nose - 1.86]], 0.013, CHROME, 6); box(W - 0.06, 0.62, nose - 0.64, 0.14, 0.05, 0.3, FRAME); const h = s.spot(s.uz(nose - 1.7), 1.36, 0.014).elements; solid.pillow(h[12], h[13], h[14], 0.03, 0.045, 0.2, PLASTIC, { fine: 0.6 }); });
+  if (lod < 2) pair(() => { for (const u of [0.13, 0.42]) { const p = s.at(u, 8.75); solid.pillow(p[0], p[1] + 0.012, p[2], 0.12, 0.035, 0.06, AMBER, { fine: 0.5 }); } solid.tube([[W - 0.03, 1.1, nose - 1.86], [W + 0.03, 1.15, nose - 1.86], [W + 0.03, 1.95, nose - 1.86], [W - 0.07, 2.0, nose - 1.86]], 0.013, CHROME, 6); box(W - 0.06, S.step[1], S.step[0], 0.14, 0.05, 0.3, FRAME); const h = s.spot(s.uz(S.handle[0]), S.handle[1], 0.014).elements; solid.door(() => solid.pillow(h[12], h[13], h[14], 0.03, 0.045, 0.2, PLASTIC, { fine: 0.6 })); });
   const strip = (y0, a, b, d, r, o) => { const p = steps(a, b, 6).map((u) => { const e = s.spot(u, y0, d).elements; return [e[12], e[13], e[14]]; }); solid.tube(a ? p : [...p.slice(1).reverse().map(([x, y, z]) => [-x, y, z]), ...p], r, o, 6); };
   if (lod < 2) {
     for (const [u, y, r] of t.cab.bulbs) pair(() => solid.place(s.spot(u, y, -0.05).multiply(OUT), () => { solid.turn(near ? [[0.03, 0.001], [0.026, r * 0.5], [0.014, r * 0.85], [0, r]] : [[0.03, 0.001], [0, r]], HEAD, near ? 20 : 8); solid.turn(near ? [[0, r], [0.014, r * 1.06], [0.01, r * 1.18], [-0.03, r * 1.25]] : [[0, r], [0.012, r * 1.15], [-0.03, r * 1.25]], CHROME, near ? 20 : 8); }));

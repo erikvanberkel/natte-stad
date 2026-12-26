@@ -4,6 +4,7 @@ import { smooth, wrapAngle } from '../core/util.js';
 import { U } from './materials.js';
 import { carMaterial, glassMaterial, shadeMaterial, slimMaterial } from './paint.js';
 import { crumple, dentRow, freeRow, wheelSize } from './dents.js';
+import { angle } from '../sim/doors.js';
 import { car } from './cars.js';
 import { truck } from './trucks.js';
 import { bike } from './bikes.js';
@@ -18,8 +19,8 @@ const LAMPS = { front: 0, rear: 1, blue: 2 }; // see car() in cars.js
 const CAB = { van: 0.2, truck: 1.6, spuit: 1.7 }; // behind this z their sides have no windows
 const SHADE = 110; // and how far away a vehicle out of sight can still throw a shadow into view
 // What the shaders know of a vehicle: name, how many numbers, and where they start (see paint.js).
-const STATE = [['instanceMatrix', 16, 0], ['iPaint', 4, 16], ['iLamp', 4, 20], ['iMove', 4, 24], ['iMore', 4, 28], ['iSize', 4, 32]]; const WIDE = 36;
-const state = (...more) => { const data = new Float32Array(WIDE); const part = (i) => data.subarray(i, i + 4); const matrix = new THREE.Matrix4(); matrix.elements = data.subarray(0, 16); data.set(more, 28); return { data, matrix, d: 0, last: 0, own: false, paint: part(16), lamp: part(20), move: part(24), more: part(28) }; };
+const STATE = [['instanceMatrix', 16, 0], ['iPaint', 4, 16], ['iLamp', 4, 20], ['iMove', 4, 24], ['iMore', 4, 28], ['iSize', 4, 32], ['iDoor', 4, 36]]; const WIDE = 40;
+const state = (...more) => { const data = new Float32Array(WIDE); const part = (i) => data.subarray(i, i + 4); const matrix = new THREE.Matrix4(); matrix.elements = data.subarray(0, 16); data.set(more, 28); return { data, matrix, d: 0, last: 0, own: false, paint: part(16), lamp: part(20), move: part(24), more: part(28), door: part(36) }; };
 
 // Meshes that share their instances: list[from] up to list[to].
 class Level {
@@ -31,7 +32,7 @@ class Level {
 class Fleet {
   constructor(view, scene, build, lods) {
     this.list = []; this.far = this.seen = 0; this.limits = LIMITS.slice(4 - lods).map((m, i) => Math.max(m * view.q.detail, i === 1 ? CLEAR : 0)); // levels: the simplest first
-    this.levels = Array.from({ length: lods }, (_, i) => { const s = build(lods - 1 - i); this.lamps = s.lamps; const parts = [[s.solid.build(), carMaterial(), -0.3 - i / 100, i ? 1 : 0]]; if (s.glass?.size) parts.push([s.glass.build(), glassMaterial(), 2, 1]); return new Level(scene, parts); });
+    this.levels = Array.from({ length: lods }, (_, i) => { const s = build(lods - 1 - i); this.lamps = s.lamps; this.hinge = s.hinge; const parts = [[s.solid.build(), carMaterial(), -0.3 - i / 100, i ? 1 : 0]]; if (s.glass?.size) parts.push([s.glass.build(), glassMaterial(), 2, 1]); return new Level(scene, parts); });
     const all = this.levels[0].meshes[0]; all.castShadow = true; all.customDepthMaterial = SLIM; all.onBeforeShadow = () => { all.count = this.list.length; };
     all.onBeforeRender = (r, s, camera) => { if (camera.layers.isEnabled(1)) { view.camera = camera; all.count = this.far; } else all.count = this.seen; };
   }
@@ -87,7 +88,7 @@ export class VehicleView {
     if (this.camera) { this.camera.updateMatrixWorld(); VIEW.setFromProjectionMatrix(M.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse)); }
     for (const f of this.fleets.values()) f.list.length = 0; this.ground.length = 0; const flash = Math.floor(time * 7) % 2 ? 1 : 2; const night = U.night.value;
     for (const v of game.vehicles) {
-      let o = this.map.get(v); if (!o) { this.map.set(v, o = { ...state((v.id * 0.381966) % 1), body: new THREE.Matrix4(), lift: 0, lean: null, color: null, worn: 0, row: 0, broken: 0, moved: null, tilt: [(v.id * 0.618) % 1 - 0.5, (v.id * 0.283) % 1 - 0.5] }); o.lamp[3] = v.spec.bike ? 0 : v.spec.w / 2 - 0.1; }
+      let o = this.map.get(v); if (!o) { this.map.set(v, o = { ...state((v.id * 0.381966) % 1), body: new THREE.Matrix4(), lift: 0, lean: null, color: null, worn: 0, row: 0, broken: 0, moved: null, tilt: [(v.id * 0.618) % 1 - 0.5, (v.id * 0.283) % 1 - 0.5] }); o.lamp[3] = v.spec.bike ? 0 : v.spec.w / 2 - 0.1; const { hinge } = this.fleets.get(v.type); if (hinge) o.door.set(hinge, 2); }
       const { bike } = v.spec; const gone = v.wreck; const worn = v.dents.length + (gone ? 99 : 0);
       if (o.color !== v.color) { o.color = v.color; coat(v.color, o.paint); o.metal = metallic(C) ? 2 : 0; o.worn = -1; }
       if (o.worn !== worn) { o.worn = worn; const hits = v.dents; const hurt = gone || hits.length > 0; if (hurt && !o.row) o.row = dentRow(); o.more[2] = hurt ? o.row : 0; this.bend(v, o, hits, hurt && o.row ? crumple(o.row, v, hits) : null); }
@@ -100,7 +101,7 @@ export class VehicleView {
       }
       const lit = v.driver && v.alive && !v.wreck; const brake = v.driver && (v.brake > 0.05 || v.hand) && !v.wreck; o.paint[3] = o.metal + (v.own ? 1 : 0) - (v.siren ? 4 : 0);
       o.lamp[0] = lit ? 0.25 + 0.75 * night : 0; o.lamp[1] = (lit ? 0.15 + 0.5 * night : 0) + (brake ? 1 : 0); o.lamp[2] = (v.siren && !v.wreck ? flash : lit && (time * 1.4 + o.more[0]) % 1 < 0.55 ? signals(v) : 0) + (lit && v.vf < -0.4 ? 4 : 0) + o.broken * 8; o.own = v === game.player.vehicle;
-      o.move[3] = v.steerAngle; o.more[1] = v.wreck ? 2 : v.own ? 0.3 : 0.25 + 0.6 * ((v.id * 0.7548) % 1); o.more[3] = v.wheelSpin;
+      o.door[0] = angle(v.openL); o.door[1] = angle(v.openR); o.move[3] = v.steerAngle; o.more[1] = v.wreck ? 2 : v.own ? 0.3 : 0.25 + 0.6 * ((v.id * 0.7548) % 1); o.more[3] = v.wheelSpin;
       this.show(v.type, o, Math.hypot(v.x - eye.x, v.y - eye.y, v.z - eye.z), [bike ? 0.4 : v.spec.w, v.spec.l, v.held || (!v.grounded && v.y > 0.5) ? 0 : bike ? 0.45 : 0.9, v.spec.h]);
     }
     game.trams.forEach((t, n) => this.tram(t, this.trams[n] ??= t.cars.map((_, k) => [state((n * 0.37 + k * 0.29 + 0.1) % 1, 0.25), state(), k]), eye, night));

@@ -2,19 +2,20 @@
 // Vehicles are built around these numbers and people are posed on them, so change them here for both.
 
 // Hips of the driver, how far the back rest leans (radians), and the steering wheel: centre, radius and tilt from upright.
+// handle: how far ahead and how high that of the front door is; step: the same of what one climbs up by, if the cab is that high.
 export const SEATS = {
-  hatch: { x: 0.35, y: 0.55, z: -0.18, recline: 0.3, wheel: [0.35, 0.93, 0.36], rim: 0.18, tilt: 0.45 },
-  sedan: { x: 0.38, y: 0.47, z: -0.12, recline: 0.38, wheel: [0.38, 0.84, 0.44], rim: 0.18, tilt: 0.42 },
-  estate: { x: 0.38, y: 0.48, z: -0.08, recline: 0.36, wheel: [0.38, 0.85, 0.48], rim: 0.18, tilt: 0.42 },
-  suv: { x: 0.41, y: 0.78, z: -0.1, recline: 0.28, wheel: [0.41, 1.16, 0.45], rim: 0.19, tilt: 0.5 },
-  sport: { x: 0.38, y: 0.32, z: -0.3, recline: 0.55, wheel: [0.38, 0.68, 0.3], rim: 0.17, tilt: 0.35 },
-  taxi: { x: 0.38, y: 0.47, z: -0.12, recline: 0.38, wheel: [0.38, 0.84, 0.44], rim: 0.18, tilt: 0.42 },
-  limo: { x: 0.4, y: 0.48, z: 0.42, recline: 0.38, wheel: [0.4, 0.85, 0.98], rim: 0.18, tilt: 0.42 },
-  wacht: { x: 0.38, y: 0.48, z: -0.08, recline: 0.34, wheel: [0.38, 0.85, 0.48], rim: 0.18, tilt: 0.42 },
-  van: { x: 0.52, y: 0.98, z: 0.98, recline: 0.15, wheel: [0.52, 1.36, 1.5], rim: 0.21, tilt: 0.85 },
-  wachtbus: { x: 0.54, y: 1.02, z: 1.06, recline: 0.15, wheel: [0.54, 1.4, 1.58], rim: 0.21, tilt: 0.85 },
-  truck: { x: 0.62, y: 1.42, z: 2.35, recline: 0.12, wheel: [0.62, 1.8, 2.88], rim: 0.24, tilt: 0.95 },
-  spuit: { x: 0.62, y: 1.42, z: 2.45, recline: 0.12, wheel: [0.62, 1.8, 2.98], rim: 0.24, tilt: 0.95 },
+  hatch: { x: 0.35, y: 0.55, z: -0.18, recline: 0.3, wheel: [0.35, 0.93, 0.36], rim: 0.18, tilt: 0.45, handle: [-0.42, 0.8] },
+  sedan: { x: 0.38, y: 0.47, z: -0.12, recline: 0.38, wheel: [0.38, 0.84, 0.44], rim: 0.18, tilt: 0.42, handle: [-0.18, 0.79] },
+  estate: { x: 0.38, y: 0.48, z: -0.08, recline: 0.36, wheel: [0.38, 0.85, 0.48], rim: 0.18, tilt: 0.42, handle: [-0.13, 0.79] },
+  suv: { x: 0.41, y: 0.78, z: -0.1, recline: 0.28, wheel: [0.41, 1.16, 0.45], rim: 0.19, tilt: 0.5, handle: [-0.16, 1.02] },
+  sport: { x: 0.38, y: 0.32, z: -0.3, recline: 0.55, wheel: [0.38, 0.68, 0.3], rim: 0.17, tilt: 0.35, handle: [-0.5, 0.66] },
+  taxi: { x: 0.38, y: 0.47, z: -0.12, recline: 0.38, wheel: [0.38, 0.84, 0.44], rim: 0.18, tilt: 0.42, handle: [-0.18, 0.79] },
+  limo: { x: 0.4, y: 0.48, z: 0.42, recline: 0.38, wheel: [0.4, 0.85, 0.98], rim: 0.18, tilt: 0.42, handle: [0.34, 0.79] },
+  wacht: { x: 0.38, y: 0.48, z: -0.08, recline: 0.34, wheel: [0.38, 0.85, 0.48], rim: 0.18, tilt: 0.42, handle: [-0.13, 0.79] },
+  van: { x: 0.52, y: 0.98, z: 0.98, recline: 0.15, wheel: [0.52, 1.36, 1.5], rim: 0.21, tilt: 0.85, handle: [0.74, 1.12] },
+  wachtbus: { x: 0.54, y: 1.02, z: 1.06, recline: 0.15, wheel: [0.54, 1.4, 1.58], rim: 0.21, tilt: 0.85, handle: [0.78, 1.24] },
+  truck: { x: 0.62, y: 1.42, z: 2.35, recline: 0.12, wheel: [0.62, 1.8, 2.88], rim: 0.24, tilt: 0.95, handle: [2.1, 1.36], step: [3.16, 0.62] },
+  spuit: { x: 0.62, y: 1.42, z: 2.45, recline: 0.12, wheel: [0.62, 1.8, 2.98], rim: 0.24, tilt: 0.95, handle: [2.2, 1.36], step: [3.26, 0.62] },
 };
 
 // Top of the saddle, middle of the cranks and their length, the left grip, and the steering axis at grip height.

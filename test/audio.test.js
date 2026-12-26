@@ -371,7 +371,7 @@ test('a car taken from its driver is still running, a parked one has to be start
     const c = city((g) => { stand(g, 28, 2); alone(g); const v = park(g, 'sedan', 28); if (taken) v.driver = g.makeDriver(v); });
     c.run(0.2); const v = c.game.vehicles[0]; const gaps = []; let started = false;
     c.run(0.05, { enter: true }); assert.ok(c.game.player.entering, 'not getting in');
-    for (let k = 0; k < 60; k++) { c.run(STEP); if (c.game.player.vehicle === v) { gaps.push(c.engines().length === 0); started ||= [...c.ctx.sources].some((s) => s.name === 'start'); } }
+    for (let k = 0; k < 90; k++) { c.run(STEP); if (c.game.player.vehicle === v) { gaps.push(c.engines().length === 0); started ||= [...c.ctx.sources].some((s) => s.name === 'start'); } }
     assert.ok(gaps.length > 10, 'never got in'); return { silent: gaps.filter(Boolean).length * STEP, started };
   };
   const parked = heardAfter(false); assert.ok(parked.started && parked.silent > 0.3, JSON.stringify(parked));
