@@ -231,7 +231,7 @@ export class View {
     this.cable.update(g.crane, p.state === 'crane' ? this.cam.position : null);
     this.city.ship.position.y = WATER_Y + Math.sin(T * 0.5) * 0.12;
     this.hurt = Math.max(0, this.hurt - dt * 1.4);
-    const { glow, lift, hurt, grey } = this.post.set; lift.value = lerp(0.84, 1, smooth(0, 0.7, this.night)); hurt.value = this.hurt; grey.value = damp(grey.value, p.out ? 0.85 : 0, 3, dt); glow.value = 0.1 + this.night * 0.12;
+    const { glow, lift, hurt, grey, most } = this.post.set; lift.value = lerp(0.84, 1, smooth(0, 0.7, this.night)); hurt.value = this.hurt; grey.value = damp(grey.value, p.out ? 0.85 : 0, 3, dt); glow.value = 0.1 + this.night * 0.12; most.value = lerp(1.9, 1.2, smooth(0, 0.6, this.night));
   }
   reflect() {
     const c = this.cam; const m = this.mirrorCam; const y = 0.06; const d = c.getWorldDirection(this._d ??= new THREE.Vector3());
