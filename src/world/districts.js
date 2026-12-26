@@ -11,7 +11,7 @@ const SOUTH = Math.PI; // rect() looks north by itself
 // Ground of a block: [from this many metres behind the building line, kind], inner ones last.
 export const GROUND = {
   oud: [[0, S.PLAZA], [12.5, S.GRASS]], centrum: [[0, S.PLAZA]], kop: [[0, S.PLAZA]], zuid: [[0, S.GRASS]], haven: [[0, S.YARD]], depot: [[0, S.YARD]], park: [[0, S.GRASS]], spriet: [[0, S.GRASS]], dobbel: [[0, S.PLAZA]],
-  markt: [[0, S.PLAZA]], station: [[0, S.PLAZA]], teil: [[0, S.PARKING]], ster: [[0, S.PLAZA]], rondeel: [[0, S.PLAZA], [2.5, S.GRASS]], kerk: [[0, S.PLAZA]], gracht: [[0, S.PLAZA]], terminal: [[0, S.YARD]],
+  markt: [[0, S.PLAZA]], station: [[0, S.PLAZA]], teil: [[0, S.PARKING]], ster: [[0, S.PLAZA]], rondeel: [[0, S.PLAZA], [2.5, S.GRASS]], kerk: [[0, S.PLAZA]], gracht: [[0, S.PLAZA]],
 };
 
 // Places the story needs. They go first, so that the rows of houses leave room for them.
@@ -83,7 +83,7 @@ export const DISTRICT = {
   // Sheds and stacks of containers.
   haven(c, b) {
     const { rng } = c;
-    for (const q of c.row(b, { width: [18, 34], depth: 20, low: 10, back: 3, gap: [[1, 3], 9], corner: false })) c.building(q.poly, rng.range(7, 12), { walls: q.walls.map((w) => (w === 'party' ? 'side' : w)), front: q.front, style: 'shed', roof: rng.pick(['saw', 'saw', 'gable', 'flat']), color: rng.pick([0x5f7277, 0x8a8f8c, 0x7b5548, 0x3f5a66, 0xa39a86]) });
+    for (const q of c.row(b, { width: [18, 34], depth: 20, low: 10, back: 3, gap: [[1, 3], 9], corner: false })) c.building(q.poly, rng.range(7, 12), { walls: q.walls, front: q.front, style: 'shed', roof: rng.pick(['saw', 'saw', 'gable', 'flat']), color: rng.pick([0x5f7277, 0x8a8f8c, 0x7b5548, 0x3f5a66, 0xa39a86]) });
     for (let k = 0; k < 30; k++) { const p = c.spot(b, 9, 99, 6); if (!p) break; const n = rng.int(2, 4); const yaw = c.facing(p.x, p.z) + (rng.chance(0.4) ? Math.PI / 2 : 0); const room = rect(p.x, p.z, n * 2.6 + 7, 19, yaw); if (c.fits(room, 3)) { c.stack(p.x, p.z, n, rng.int(1, 3), yaw); c.claim(room); } }
   },
   depot(c, b) { DISTRICT.haven(c, b); },

@@ -97,6 +97,18 @@ test('with a house or a quay right behind her the camera does not stand in it', 
   assert.ok(walls > 300 && quays > 100, `${walls} walls and ${quays} quays`);
 });
 
+test('a rocket goes off against a tower, however high it hits', () => {
+  const { game } = eye(); const { city, world, player: p } = game; game.vehicles = []; game.peds = []; const high = city.buildings.filter((b) => b.poly && b.y > 1 && b.y < 10 && b.h > 12); let shots = 0; let booms = []; game.explode = (...at) => booms.push(at);
+  for (const b of high) b.poly.forEach((a, i) => {
+    const c = b.poly[(i + 1) % b.poly.length]; const l = Math.hypot(c[0] - a[0], c[1] - a[1]); if (l < 6) return; const [mx, mz] = [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2]; const out = Math.sign((mx - b.x) * (c[1] - a[1]) - (mz - b.z) * (c[0] - a[0])); const [nx, nz] = [((c[1] - a[1]) / l) * out, ((a[0] - c[0]) / l) * out];
+    const y = Math.min(b.y + b.h / 2, 24); const from = [mx + nx * 16, 1.45, mz + nz * 16]; const d = [mx - from[0], y - from[1], mz - from[2]]; const far = Math.hypot(...d); const near = [];
+    const clear = Array.from({ length: 46 }, (_, k) => 0.02 + k * 0.02).every((t) => { const [x, h, z] = from.map((v, k) => v + d[k] * t); world.query(x, z, 0.4, near); return !near.some((o) => h < o.top + 1.5 && circleVs(x, z, 0.4, o)); }); if (!clear || city.isWater(from[0], from[2])) return;
+    Object.assign(p, { x: from[0], y: 0, z: from[2] }); p.ammo.pijl = 9; p.aim = { x: d[0] / far, y: d[1] / far, z: d[2] / far }; game.shots = []; booms = []; game.fireRocket(); for (let k = 0; k < 200 && !booms.length; k++) game.updateShots(1 / 60);
+    shots++; assert.ok(booms.length && Math.hypot(booms[0][0] - mx, booms[0][2] - mz) < 2.5, `a rocket flies into the tower at ${b.x.toFixed()}, ${b.z.toFixed()}`);
+  });
+  assert.ok(shots > 20, `only ${shots} shots`);
+});
+
 test('a gamepad stick starts from zero at the edge of its dead zone', () => {
   assert.equal(stick(0.15), 0, 'a worn stick that does not quite come back would take over from the keyboard'); assert.equal(stick(-0.15), 0);
   assert.ok(stick(0.18) > 0 && stick(0.18) < 0.05, `jumps to ${stick(0.18)}`);

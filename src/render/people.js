@@ -70,7 +70,7 @@ export class PeopleView {
     d[ROW.pick] = inside ? SEATS[v.type].y : 0; d[ROW.pick + G.hat] = up ? HAT.hoodUp : HAT.hoodDown; d[ROW.pick + G.held] = a.brolly ? OPEN : HELD[item] ?? 0;
     if (this.look !== L) { this.look = L; for (const [slot, hex] of [[0, flesh(L.skin)], [1, mix(L.hair, 0x85715c, 0.6)], [2, L.coat], [4, L.pants], [8, L.brolly]]) paint(d, 0, slot, hex); }
     // How much rain falls on her, the shade of the hood, blinking; gaze, mouth and smile; eyes, brows and skin.
-    const blink = Math.max(0, 1 - Math.abs(((time * 0.27) % 1) * 40 - 1)); d.set([inside ? 0 : 1 - a.open, a.hood, p.down > 1.2 ? 1 : blink, a.open, a.eyes, 0, open(p, talk) ?? (p.act > 0 || p.airborne ? 0.5 : 0), 0.4, 0.15, 0.21, 0.25, 0, 0.0014, 0.85, 0.0006, 0.62, 0.62, 0, 0.9, a.ground], ROW.state); if (!v && !p.swim && !a.away && a.stood - a.ground < 0.3) { this.shade.add(0); slope(d, 0, p, a); }
+    const blink = Math.max(0, 1 - Math.abs(((time * 0.27) % 1) * 40 - 1)); d.set([inside ? 0 : 1 - a.open, a.hood, p.down > 1.2 ? 1 : blink, a.open, a.eyes, 0, open(p, talk) ?? (p.act > 0 || p.airborne ? 0.5 : 0), 0.4, 0.15, 0.21, 0.25, 0, 0.0014, 0.85, 0.0006, 0.62, 0.62, 0, 0.9, a.ground], ROW.state); if (!v && !p.swim && a.stood - a.root.y < 0.3) { this.shade.add(0); slope(d, 0, p, a); }
   }
 }
 // How far to the left of somebody's nose another person is, if they are close and not behind.

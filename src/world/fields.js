@@ -57,7 +57,7 @@ export class Grid {
   }
 }
 // Two distances into one, with the corner between them rounded off with radius r.
-export const round = (a, b, r) => (a >= r && b >= r ? Math.min(a, b) : Math.max(r, Math.min(a, b)) - Math.hypot(Math.max(r - a, 0), Math.max(r - b, 0)));
+const round = (a, b, r) => (a >= r && b >= r ? Math.min(a, b) : Math.max(r, Math.min(a, b)) - Math.hypot(Math.max(r - a, 0), Math.max(r - b, 0)));
 
 const FAR = 34;
 // Distance to the kerb (negative on the road) and to the line where the fronts stand, for streets with { path, half, walk, closed }.

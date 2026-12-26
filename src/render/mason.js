@@ -50,7 +50,7 @@ export function skin(color, cloth = 0, rough = 0.8, metal = 0, glow = 0) {
   const s = { color, r: color >> 16, g: (color >> 8) & 255, b: color & 255, cloth, rough: Math.round(rough * 255), metal: Math.round(metal * 255), glow: glow === 0 ? 0 : glow > 0 ? Math.min(127, glow * 32) : 128 + Math.min(127, -glow * 32) };
   list.push([s, cloth, rough, metal, glow]); return s;
 }
-export const FRONT = 1; export const RIGHT = 2; export const LEFT = 4; export const TOP = 8; export const BOTTOM = 16; export const BACK = 32;
+export const FRONT = 1; const RIGHT = 2; export const LEFT = 4; export const TOP = 8; export const BOTTOM = 16; export const BACK = 32;
 const HEAPED = [[-0.35, 0.45], [0.55, 0.85]];
 
 export class Solid extends Pile {
@@ -90,7 +90,8 @@ export class Solid extends Pile {
     let dx = b[0] - a[0]; let dy = b[1] - a[1]; let dz = b[2] - a[2]; const l = Math.hypot(dx, dy, dz) || 1; dx /= l; dy /= l; dz /= l;
     let sx = -dz; let sz = dx; const m = Math.hypot(sx, sz); if (m < 0.05) { sx = 1; sz = 0; } else { sx /= m; sz /= m; }
     const ux = -sz * dy; const uy = sz * dx - sx * dz; const uz = sx * dy; const S = t / 2; const V = t2 / 2; const P = (p, i, j) => [p[0] + sx * S * i + ux * V * j, p[1] + uy * V * j, p[2] + sz * S * i + uz * V * j];
-    for (const [i, j, k, q] of [[1, -1, 1, 1], [1, 1, -1, 1], [-1, 1, -1, -1], [-1, -1, 1, -1]]) this.poly([P(a, i, j), P(a, k, q), P(b, k, q), P(b, i, j)], s);
+    for (const [i, j, k, q] of [[1, -1, 1, 1], [1, 1, -1, 1], [-1, 1, -1, -1], [-1, -1, 1, -1]]) this.poly([P(b, i, j), P(b, k, q), P(a, k, q), P(a, i, j)], s);
+    this.poly([P(a, 1, -1), P(a, 1, 1), P(a, -1, 1), P(a, -1, -1)], s); this.poly([P(b, -1, -1), P(b, -1, 1), P(b, 1, 1), P(b, 1, -1)], s);
   }
 }
 

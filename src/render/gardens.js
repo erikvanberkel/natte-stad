@@ -5,6 +5,7 @@ import { toSegment } from '../world/shape.js';
 import { CURB, S } from '../world/surface.js';
 import { SKIN, skinShader } from './bark.js';
 import { slab as bulky } from './bulk.js';
+import { homeDoor, flatBays } from './parts.js';
 
 // Surfaces: which picture, its two colours, how rough it is when dry.
 const look = (skin, a, b, rough = 0.92) => ({ skin, a, b, rough });
@@ -124,6 +125,7 @@ export function gardens(tools) {
   for (const b of city.buildings) {
     const f = wallFrame(b, b.front); const m = f.at(f.W / 2, 1); if (city.surface(...m) !== S.GRASS || f.W < 3.5) continue; if (b.style === 'house') frontGarden(tools, b, f); else forecourt(tools, b, f);
   }
+  for (const b of city.buildings) if (b.style === 'flat') { const f = wallFrame(b, b.front); tools.claims.take(f, 0, f.W, 0, 3.5, 1); } // people go in there
   for (const b of city.buildings) if (b.style === 'house') { const k = b.walls?.indexOf('back') ?? -1; if (k >= 0) backGarden(tools, b, wallFrame(b, k)); }
   for (const t of city.trees) treePit(tools, t);
 }
@@ -171,7 +173,7 @@ function plant(t, f, rng, kind, u, w, size, [u0, u1, w0, w1], o = {}) {
 
 function frontGarden(t, b, f) {
   const { city, claims, once } = t; const rng = seedOf(b, 5); const { W } = f; const D = (u) => toStreet(city, ...f.at(u, 0), f.nx, f.nz); const mid = D(W / 2); if (mid < 1.3 || mid > 6.5) return;
-  const left = b.seed % 2 === 0; const dw = Math.min(1.9, W * 0.34); const door = left ? dw / 2 : W - dw / 2; const half = rng.range(0.5, 0.62); const p0 = clamp(door - half, 0.08, W); const p1 = clamp(door + half, 0, W - 0.08); const line = (off) => (u) => D(u) - off; const across = (u0, u1, off) => { const n = Math.max(1, Math.round((u1 - u0) / 1.5)); return Array.from({ length: n + 1 }, (_, i) => { const u = lerp(u0, u1, i / n); return f.at(u, D(u) - off); }); };
+  const { left, door } = homeDoor(b, W); const half = rng.range(0.5, 0.62); const p0 = clamp(door - half, 0.08, W); const p1 = clamp(door + half, 0, W - 0.08); const line = (off) => (u) => D(u) - off; const across = (u0, u1, off) => { const n = Math.max(1, Math.round((u1 - u0) / 1.5)); return Array.from({ length: n + 1 }, (_, i) => { const u = lerp(u0, u1, i / n); return f.at(u, D(u) - off); }); };
   // The side of the garden without the door: from g0 to g1.
   const [g0, g1] = left ? [p1 + 0.06, W] : [0, p0 - 0.06]; const other = left ? [0, p0] : [p1, W]; const kind = rng.pick(['hedge', 'hedge', 'hedge', 'wall', 'wall', 'paved', 'paved', 'gravel', 'picket', 'picket', 'wild', 'iron']); const wood = rng.chance(0.62) ? 'privet' : 'copper';
   const path = rng.pick([LOOK.tile, LOOK.tile, LOOK.tileDark, LOOK.clinker, LOOK.clinker, LOOK.clinkerDark]); slab(t, f, p0, p1, 0, line(-0.02), G + 0.018, path, path.skin === SKIN.BRICK && rng.chance(0.5)); claims.take(f, p0, p1, 0, mid); for (const u of [p0, p1]) t.yard.bar(f.at(u, 0.5), f.at(u, D(u)), 0.055, G - 0.05, G + 0.04, LOOK.concrete, { foot: 1 });
@@ -209,7 +211,7 @@ function frontGarden(t, b, f) {
 function forecourt(t, b, f) {
   const { city, yard, claims } = t; const n = b.poly.length; const rng = seedOf(b, 6); const pairs = []; const out = (k) => { const g = wallFrame(b, k); return { g, d: (u) => toStreet(city, ...g.at(u, 0), g.nx, g.nz) }; }; const open = (k) => { const { g, d } = out(k); return city.surface(...g.at(g.W / 2, 0.9)) === S.GRASS && d(g.W / 2) < 5.6; };
   if (b.style === 'flat') {
-    const { d } = out(b.front); const box = [0, f.W, 0, Math.min(...[0.1, 0.5, 0.9].map((k) => d(f.W * k)))]; const bays = Math.max(2, Math.round(f.W / 3.3)); const bay = f.W / bays; const door = bays > 3 ? bays >> 1 : 0;
+    const { d } = out(b.front); const box = [0, f.W, 0, Math.min(...[0.1, 0.5, 0.9].map((k) => d(f.W * k)))]; const { m, middle: door } = flatBays(f.W); const bay = f.W / m;
     for (let i = 0; i < Math.round(f.W / 1.9); i++) { const u = (i + rng.range(0.3, 0.7)) * 1.9; if (u < (door - 2.4) * bay || u > (door + 2) * bay) plant(t, f, rng, rng.pick(['laurel', 'shrub', 'box', 'hydrangea']), u, rng.range(1, 1.6), rng.range(0.7, 1), box, { free: true, reach: 60 }); } return;
   }
   // Walk round the building the way the street sees it, from right to left, and join wall and building line.

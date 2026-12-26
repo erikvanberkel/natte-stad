@@ -54,6 +54,21 @@ test('over the edge of a quay a coat keeps hanging, and out of the water somebod
   assert.ok(most < 0.4, `the hips go up ${most} m in one picture`); assert.ok(Math.abs(last - rest(HIPS)[1]) < 0.08, 'she does not stand on the quay');
 });
 
+test('climbing out of the water goes up in front of the wall and then over the edge', () => {
+  const EDGE = 0.5; const p = person({ swim: true, y: -3.25 }); const f = figure(p); for (let i = 0; i < 90; i++) f.step(); Object.assign(p, { swim: false, y: 0, z: 1 }); let inside = 0;
+  for (let i = 0; i < 60; i++) { f.step(); const [, y, z] = f.at(HIPS, rest(HIPS)); if (y < 0 && z > EDGE) inside++; } assert.equal(inside, 0, `her hips go through the quay in ${inside} pictures`);
+});
+
+test('whoever falls beside something high stays on the street', () => {
+  const beside = { side: (x) => (x > 0.25 ? 1.2 : 0), 'other side': (x) => (x < -0.25 ? 1.2 : 0), head: (x, z) => (z > 0.6 ? 0.9 : 0), feet: (x, z) => (z < -0.6 ? 0.9 : 0) };
+  for (const [name, high] of Object.entries(beside)) for (const fallYaw of [0, Math.PI]) { const f = figure(person({ down: 9, fallYaw }), SEEDS[0], { city: { footHeight: high, groundHeight: () => 0 } }); for (let i = 0; i < 90; i++) f.step(); const y = f.at(HIPS, rest(HIPS))[1]; assert.ok(y < 0.3, `${name}: lies ${y} m above the street`); }
+});
+
+test('a blow in a jump leaves the legs where they were', () => {
+  const feet = (blow) => { const p = person(); const f = figure(p); for (let i = 0; i < 40; i++) f.step(); p.airborne = true; for (let i = 0, vy = 5.5; i < 20; i++) { vy -= 14 * DT; p.y += vy * DT; if (blow && i === 5) Object.assign(p, { act: 0.4, actKind: blow }); p.act = Math.max(0, p.act - DT); f.step(); } return SIDES.map((side) => f.at(...SOLE.heel, side)); };
+  const plain = feet(null); for (const blow of ['punch', 'swing', 'throw']) feet(blow).forEach((at, i) => { const d = Math.hypot(...at.map((v, k) => v - plain[i][k])); assert.ok(d < 0.1, `${blow}: a foot moves ${d} m`); });
+});
+
 test('whoever lies across a kerb or on a bridge lies on it, and feet and the shadow under them follow a slope', () => {
   const grounds = { kerb: (x, z) => (z > 0.2 ? 0.12 : 0), 'kerb behind': (x, z) => (z < -0.3 ? 0.12 : 0), up: (x, z) => 0.17 * z, down: (x, z) => -0.17 * z, aside: (x) => 0.17 * x };
   for (const [name, high] of Object.entries(grounds)) {

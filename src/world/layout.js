@@ -105,7 +105,7 @@ export function simple(pts, off) {
   cut(0, pts.length - 1); keep.push(pts.length - 1); return keep.map((i) => pts[i]);
 }
 // Rolls a ball of radius r along the right-hand side of a line, which rounds off every bend that is too tight for it. corners: where the ball lay, the middle of the bend and half its width as seen from there.
-export function rolled(pts, r) {
+function rolled(pts, r) {
   // Both ends go straight on for a while, so that the ball is on its way before it comes to the first bend.
   const [a, b, y, z] = [pts[0], pts[1], pts.at(-2), pts.at(-1)]; const on = (p, q) => { const l = dist(...p, ...q) || 1; return [q[0] + ((q[0] - p[0]) * r * 2) / l, q[1] + ((q[1] - p[1]) * r * 2) / l]; };
   const p = new Path(even([on(b, a), ...pts, on(y, z)], 2, false)); const line = []; const corners = []; let last = null; let lost = false;

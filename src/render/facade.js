@@ -131,7 +131,7 @@ const WALL_LOOK = `
     float lt = p0.y - top, wide = span(p0.x, -H.x - .13, H.x + .13, px.x); int lint = flags & 15;
     if (lint > 0) {
       float l = lint == 3 ? span(max(abs(p0.x) - H.x, lt), 0., .15, max(px.x, px.y)) * step(-H.y, p0.y) : wide * span(lt, 0., .23, px.y); vec3 lc = vTrim.rgb * (.85 + .3 * W.r) * (1. - .25 * wet);
-      if (lint == 2) { float fan = p0.x * 1.4 / (1.4 + lt), j = abs(fract(fan / .072) - .5) * .072; lc = vWall.rgb * 1.12 * (.8 + .4 * h12(vec2(floor(fan / .072), seed))) * mix(1., mix(1.35, 1., span(j, 0., .031, px.x)), clamp(1.6 - px.x * 40., 0., 1.)) * (1. - .25 * wet); }
+      if (lint == 2) { float fan = p0.x * 1.4 / (1.4 + max(lt, 0.)), j = abs(fract(fan / .072) - .5) * .072; lc = vWall.rgb * 1.12 * (.8 + .4 * h12(vec2(floor(fan / .072), seed))) * mix(1., mix(1.35, 1., span(j, 0., .031, px.x)), clamp(1.6 - px.x * 40., 0., 1.)) * (1. - .25 * wet); }
       c = mix(c, lc, l); gN.xy *= 1. - l; gShade *= 1. - .3 * wide * span(lt, .23, .27, px.y);
     }
     if ((flags & 32) > 0) {

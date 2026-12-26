@@ -96,10 +96,10 @@ export function shopfront(f, u0, u1, shop, { door = true, sign = true, outside =
       // The door stands back in a small porch.
       const back = 0.7; const g = f.shift(u + 0.1, 0.03, -back, dw - 0.2, GLASS - 0.03); g.patch(0, 0, g.len, g.h, glass(u + 0.1, g.len - 0.04, g.h - 0.04, { across: g.len > 1.3 ? 2 : 1, transom: 0.76, above: 1, wood: 0.08, deep: 0.04 }));
       for (const [x, dir] of [[u + 0.1, 1], [u + dw - 0.1, -1]]) { const t = f.turn(x, -back, 0, dir); t.patch(0, riser, t.len, GLASS, glass(u, t.len - 0.06, GLASS - riser - 0.06, { across: 1, transom: 0, deep: 0.03 })); t.box(big, 0, 0, 0, t.len, riser, 0.02, s, 63 - FRONT); }
-      f.poly(big, [[u + 0.1, GLASS - 0.01, 0], [u + dw - 0.1, GLASS - 0.01, 0], [u + dw - 0.1, GLASS - 0.01, -back], [u + 0.1, GLASS - 0.01, -back]].reverse(), wood(0xd8d2c4), 0.6); f.poly(big, [[u + 0.1, 0.03, 0.04], [u + dw - 0.1, 0.03, 0.04], [u + dw - 0.1, 0.03, -back], [u + 0.1, 0.03, -back]], stone(0x5a5650), 0.7);
+      f.poly(big, [[u + 0.1, GLASS - 0.01, 0], [u + dw - 0.1, GLASS - 0.01, 0], [u + dw - 0.1, GLASS - 0.01, -back], [u + 0.1, GLASS - 0.01, -back]].reverse(), wood(0xd8d2c4), 0.6); f.poly(big, [[u + 0.1, 0.135, 0.04], [u + dw - 0.1, 0.135, 0.04], [u + dw - 0.1, 0.135, -back], [u + 0.1, 0.135, -back]], stone(0x5a5650), 0.7);
       f.box(big, u + dw / 2 - 0.12, GLASS - 0.09, -back * 0.6, u + dw / 2 + 0.12, GLASS - 0.02, -back * 0.3, skin(0xfff0d0, PLAIN, 0.4, 0, -3), TOP);
       g.box(small, 0.06, 0.02, 0, g.len - 0.06, 0.3, 0.02, s); for (const k of g.len > 1.3 ? [0.11, -0.11] : [g.len * 0.5 - 0.17]) { const x = g.len * 0.5 + k; g.box(small, x - 0.012, 0.85, 0.05, x + 0.012, 1.4, 0.075, BRASS, 0); for (const y of [0.9, 1.33]) g.box(small, x - 0.01, y, 0, x + 0.01, y + 0.02, 0.05, BRASS, BACK | FRONT); }
-      if (modern) for (const x of [u, u + dw - 0.1]) f.box(big, x, 0, 0, x + 0.1, GLASS, 0.05, s, BACK | BOTTOM);
+      for (const x of [u, u + dw - 0.1]) f.box(big, x, 0, 0, x + 0.1, GLASS, 0.05, s, BACK | BOTTOM);
       way = u + dw / 2; u += dw; if (i) posts.push(u - dw + 0.02); if (i < wide.length) posts.push(u - 0.02);
     }
     if (i === wide.length) break; const ww = wide[i];

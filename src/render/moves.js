@@ -94,22 +94,22 @@ function raise(t, a, side, u, x, y, z, tip, curl) {
 }
 const phaseOf = (u, ...k) => { let i = 0; while (i < k.length - 4 && u > k[i + 2]) i += 2; const f = clamp((u - k[i]) / (k[i + 2] - k[i]), 0, 1); return k[i + 1] + (k[i + 3] - k[i + 1]) * f * f * (3 - 2 * f); };
 function fight(t, a, p, c) {
-  const u = clamp(1 - p.act / a.long, 0, 1);
+  const u = clamp(1 - p.act / a.long, 0, 1); const still = a.speed < 1 && a.kind !== 'air'; // then the feet take a stand
   if (p.actKind === 'punch') {
     const out = phaseOf(u, 0, 0, 0.1, -0.25, 0.42, 1, 0.55, 0.95, 1, 0); t[HW] += 0.25 * out; t[SW] += 0.22 * out; t[CW] += 0.4 * out; t[HP] += 0.1 * out; t[HZ] += 0.05 * out; t[HY] -= 0.035;
-    if (a.speed < 1) { foot(t, LEFT, 0.11, 0.085, 0.16, 0, 0.1); foot(t, RIGHT, 0.12, 0.085 + 0.03 * max(0, out), -0.2, 0.35 * max(0, out), 0.4, 0.35 * max(0, out)); }
+    if (still) { foot(t, LEFT, 0.11, 0.085, 0.16, 0, 0.1); foot(t, RIGHT, 0.12, 0.085 + 0.03 * max(0, out), -0.2, 0.35 * max(0, out), 0.4, 0.35 * max(0, out)); }
     hand(t, RIGHT, 1, lerp(0.17, 0.0, max(0, out)), lerp(1.28, 1.37, max(0, out)), 0.17 + 0.47 * out, [-0.1, 0.05, 1], [-0.8, 0.6, 0], 1, 0.9, [1, -0.5, -0.4]); hand(t, LEFT, 1, 0.13, 1.33, 0.2, [-0.4, 0.75, 0.5], [-0.75, 0.2, -0.6], 1, 0.9, LOW);
   } else if (p.actKind === 'swing') {
     const d = phaseOf(u, 0, 0, 0.3, -0.35, 0.62, 1, 1, 0.85); const f = max(0, d); t[CW] += -0.3 + 0.75 * f; t[SW] += -0.15 + 0.35 * f; t[SP] += 0.22 * f; t[HP] += 0.1 * f; t[HY] -= 0.04 * f;
-    if (a.speed < 1) { foot(t, LEFT, 0.12, 0.085, 0.18, 0, 0.1); foot(t, RIGHT, 0.12, 0.085, -0.18, 0.3 * f, 0.45, 0.3 * f); }
+    if (still) { foot(t, LEFT, 0.12, 0.085, 0.18, 0, 0.1); foot(t, RIGHT, 0.12, 0.085, -0.18, 0.3 * f, 0.45, 0.3 * f); }
     hand(t, RIGHT, 1, lerp(0.27, 0.02, f), lerp(1.66, 1.02, f), lerp(-0.06, 0.5, f), [lerp(0.2, -0.3, f), lerp(0.55, -0.45, f), lerp(-0.5, 0.8, f)], [lerp(-0.1, -0.2, f), lerp(0.75, 0.5, f), lerp(0.55, 0.6, f)], 1, 0.9, [1, 0.15, -0.1]);
     a.shaft[0] = lerp(-0.05, 0.25, f); a.shaft[1] = lerp(0.85, -0.12, f); a.shaft[2] = lerp(-0.5, 1, f);
   } else if (p.actKind === 'throw') {
     const f = phaseOf(u, 0, 0, 0.22, -0.2, 0.55, 1, 1, 1.25); const g = clamp(f, 0, 1); t[CW] += -0.35 + 0.7 * g; t[SW] += -0.2 + 0.4 * g; t[SP] += -0.08 + 0.25 * g;
-    if (a.speed < 1) { foot(t, LEFT, 0.12, 0.085, 0.2, 0, 0.05); foot(t, RIGHT, 0.12, 0.085, -0.2, 0.4 * g, 0.45, 0.4 * g); }
+    if (still) { foot(t, LEFT, 0.12, 0.085, 0.2, 0, 0.05); foot(t, RIGHT, 0.12, 0.085, -0.2, 0.4 * g, 0.45, 0.4 * g); }
     hand(t, RIGHT, 1, lerp(0.33, 0.06, g), f > 1 ? 1.62 - (f - 1) * 2.4 : 1.5 + 0.22 * sin(g * PI * 0.7), lerp(-0.2, 0.46, g), [0, lerp(0.9, 0.1, g), lerp(-0.3, 1, g)], [-0.7, 0.2, 0.3], lerp(0.8, 0.15, g), 0.4, [1, 0.2, -0.3]);
   } else if (p.actKind === 'shoot' && c.item !== 'pijl') {
-    const kick = Math.exp(-u * 7); a.shaft[0] = 0; a.shaft[1] = 0.03 + 0.2 * kick; a.shaft[2] = 1; t[SP] += 0.05; t[HY] -= 0.03; if (a.speed < 1) { foot(t, LEFT, 0.14, 0.085, 0.12, 0, 0.1); foot(t, RIGHT, 0.14, 0.085, -0.12, 0, 0.35); }
+    const kick = Math.exp(-u * 7); a.shaft[0] = 0; a.shaft[1] = 0.03 + 0.2 * kick; a.shaft[2] = 1; t[SP] += 0.05; t[HY] -= 0.03; if (still) { foot(t, LEFT, 0.14, 0.085, 0.12, 0, 0.1); foot(t, RIGHT, 0.14, 0.085, -0.12, 0, 0.35); }
     hand(t, RIGHT, 1, 0.03, 1.36 + 0.03 * kick, 0.43 - 0.05 * kick, [-0.1, 0.1, 1], [0, 1, 0], 0.85, 0.5, LOW); hand(t, LEFT, 1, 0.01, 1.32 + 0.03 * kick, 0.41 - 0.05 * kick, [-0.55, 0.1, 0.83], [0.1, 0.95, 0], 0.7, 0.4, LOW);
   }
 }

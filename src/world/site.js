@@ -69,7 +69,7 @@ export class Site {
   row(b, o) { return lots(b.front, { room: this.room, built: (x, z) => this.built(x, z), ...o }, this.rng); }
   building(poly, h, o = {}) {
     const [x, z] = centre(poly); const b = { poly, walls: poly.map(() => 'street'), front: 0, x, z, y: 0, h, style: 'brick', roof: 'flat', color: 0x8a5a44, seed: Math.floor(this.rng.next() * 1e4), shop: false, solid: true, ...o };
-    this.city.buildings.push(b); if (b.solid) { this.paint(poly, S.BUILDING); this.city.colliders.push({ poly, x, z, top: b.y + h, kind: 'building' }); }
+    this.city.buildings.push(b); if (b.solid) this.paint(poly, S.BUILDING); this.city.colliders.push({ poly, x, z, top: b.y + h, kind: 'building' });
     return b;
   }
   // A tower on a plinth, in one of four shapes.
@@ -81,7 +81,7 @@ export class Site {
     else if (kind === 1) { const low = inset(poly, 1.6) ?? body; const f = 8 + (h - 8) * 0.55; up(low, 8, f - 8); up(inset(poly, 5) ?? body, f, h - f); }
     else if (kind === 2) { const f = 8 + (h - 8) * rng.range(0.25, 0.4); up(inset(poly, 1.2) ?? body, 8, f - 8, rng.pick(PALE)); up(inset(poly, 3.4) ?? body, f, h - f); }
     else up(body, 8, h - 8);
-    base.top = h; return base;
+    return base;
   }
   sign(b, text, y = 3.7, color = null, i = b.front) {
     const [p, q] = [b.poly[i], b.poly[(i + 1) % b.poly.length]]; const s = side(p, q); const m = s.len > 0;

@@ -1,7 +1,7 @@
 // The old town: canal houses, city blocks from around 1900, terraced houses.
 import { BACK, BOTTOM, Face, LOOK, TOP, skin } from './mason.js';
 import { CLOTH } from './fabrics.js';
-import { IRON, LEAD, balcony, band, bay, bicycle, blank, blend, bush, chimney, coping, cornice, doorSet, doorway, dormer, downpipe, from, gutter, ivy, lantern, plate, planter, porch, shutters, skylight, stone, stoop, storey, surround, tint, turret, wood } from './parts.js';
+import { IRON, LEAD, balcony, band, bay, bicycle, blank, blend, bush, chimney, coping, cornice, doorSet, doorway, dormer, downpipe, from, gutter, homeDoor, ivy, lantern, planter, plate, porch, shutters, skylight, stone, stoop, storey, surround, tint, turret, wood } from './parts.js';
 import { SLATES, TILE, clutter, endWall, flat, hip, mansard, ridge } from './roofs.js';
 import { STOREY, awning, hems, shopfront } from './shopfronts.js';
 import { BLINDS, dish, enamel, flag, hood, sale, sees, smoke } from './living.js';
@@ -29,8 +29,8 @@ function quiet(f, kind, levels, look, rng, free = Infinity, art = 0) {
   const n = Math.max(1, Math.round(f.len / (side_ ? 3.4 : 2.9))); const skip = side_ ? rng.int(1, 3) : open ? 1 : 9; const plain = { ...look, lintel: look.lintel === 3 ? 0 : look.lintel, bands: false, rise: 0 }; const closed = open && rng.chance(0.65); const gap = rng.int(2, 3);
   let v = 0; for (const [top, h] of levels) {
     const at = (o) => from({ ...plain, w: Math.min(1.3, (f.len / n) * 0.55), h, ...o }, top - v, (top - v - h) * 0.52); const [l, shut, none] = [at(), at({ room: BRICKED, sill: false, deep: 0.1 }), blank(plain)]; const under = (i) => ad && top > ad[1] && v < ad[3] && ((i + 1) / n) * f.len > ad[0] + 0.4 && (i / n) * f.len < ad[2] - 0.4;
-    const way = kind === 'back' && !v && f.len > 3.4 ? look.seed % n : -1; if (way >= 0) { const u = ((way + 0.5) * f.len) / n; doorSet(f, u, 0.1, 0.95); f.box(f.c.big, u - 0.7, 0, 0, u + 0.7, 0.1, 0.42, stone(0x8a867c), BACK | BOTTOM, 0.7); }
-    storey(f, v, top, Array.from({ length: n }, (_, i) => (i === way ? doorway(plain, top - v, 0.1, DOORS[look.seed % DOORS.length], { w: Math.min(0.95, f.len / n - 0.3), h: 2.35, across: 1, transom: 0 }) : under(i) ? none : i % skip !== skip - 1 ? l : closed && (skip > 1 || i % gap === 1) ? shut : none))); v = top;
+    const way = kind === 'back' && !v && f.len > 3.4 ? look.seed % n : -1; if (way >= 0) { const u = ((way + 0.5) * f.len) / n; doorSet(f, u, 0.2, 0.95); f.box(f.c.big, u - 0.7, 0, 0, u + 0.7, 0.2, 0.42, stone(0x8a867c), BACK | BOTTOM, 0.7); }
+    storey(f, v, top, Array.from({ length: n }, (_, i) => (i === way ? doorway(plain, top - v, 0.2, DOORS[look.seed % DOORS.length], { w: Math.min(0.95, f.len / n - 0.3), h: 2.35, across: 1, transom: 0 }) : under(i) ? none : i % skip !== skip - 1 ? l : closed && (skip > 1 || i % gap === 1) ? shut : none))); v = top;
   }
   if (open && rng.chance(0.65)) lantern(f, rng.chance(0.5) ? 1.1 : f.len - 1.1, 3.1, 0.34);
   if (open && skip === 1 && !ad && rng.chance(0.55)) { const w = Math.min(f.len, rng.range(3, 7)); const u = rng.chance(0.5) ? 0 : f.len - w; ivy(f, u, u + w, Math.min(f.h, rng.range(4, 9)), rng); }
@@ -102,7 +102,7 @@ export function block(c, b, rng) {
     else {
       const base = { ...look, ...(rng.chance(0.6) ? { color: tint(trim, rng.range(0.7, 0.95)), cloth: STONE } : { color: tint(color, 0.8) }), bands: false, lintel: 1, trim: tint(trim, 0.95), rise: 0, eaves: 0 }; const door = main && !corner ? (bays > 2 ? bays >> 1 : 0) : corner ? 0 : -1; const paint = rng.pick(DOORS);
       const win = from({ ...base, w, h: 2.2 }, foot, 1.25); const entry = doorway(base, foot, 0.17, paint, { w: Math.min(1.5, cw - 0.5), h: 3, up: b.seed % 2 ? 3 : 2 }); storey(f, 0, foot, Array.from({ length: bays }, (_, k) => (k === door ? entry : win))); band(f, 0, 0.62, 0.06, stone(tint(trim, 0.62)), 0, door < 0 ? f.len : door * cw + cw / 2 - entry.w / 2 - 0.05); if (door >= 0) band(f, 0, 0.62, 0.06, stone(tint(trim, 0.62)), (door + 0.5) * cw + entry.w / 2 + 0.05, f.len);
-      if (door >= 0) { const u = (door + 0.5) * cw; doorSet(f, u, 0.17, entry.w); plate(f, 1 + (b.seed % 98), u + entry.w / 2 + 0.42, 1.55); surround(f, u, 0.02, entry.w, 3.2, s, bays > 3 && (style === 'plain' || !spot(door))); f.box(c.big, u - entry.w / 2 - 0.3, 0, 0, u + entry.w / 2 + 0.3, 0.16, 0.4, stone(0x8a867c), BACK | BOTTOM, 0.7); lantern(f, u - entry.w / 2 - 0.42, 2.4); lantern(f, u + entry.w / 2 + 0.42, 2.4); }
+      if (door >= 0) { const u = (door + 0.5) * cw; doorSet(f, u, 0.17, entry.w); const beside = [1, -1].map((k) => u + k * (entry.w / 2 + 0.42)).filter((q) => q > 0.1 && q < f.len - 0.1); for (const q of beside) lantern(f, q, 2.4); if (beside.length) plate(f, 1 + (b.seed % 98), beside[0], 1.55); surround(f, u, 0.02, entry.w, 3.2, s, bays > 3 && (style === 'plain' || !spot(door))); f.box(c.big, u - entry.w / 2 - 0.3, 0, 0, u + entry.w / 2 + 0.3, 0.16, 0.4, stone(0x8a867c), BACK | BOTTOM, 0.7); }
     }
     band(f, foot - 0.04, 0.2, 0.11, s);
     const looks = (k) => { const l = from({ ...look, w, h: levels[k][1], rise: k === n ? Math.max(0.16, look.rise) : look.rise }, fh, (fh - levels[k][1]) * 0.45); const d = from({ ...l, h: fh * 0.8, apron: 0, sill: false }, fh, 0.06); return [l, d]; };
@@ -113,7 +113,7 @@ export function block(c, b, rng) {
     if (tower) turret(f, foot + 0.9, b.h + 1.6, { ...look, lift: 0, h: fh * 0.62, bands: false, lintel: 0, rise: 0 }, n + 1, s, slate);
     // Corners of the front are strengthened with a strip of brick; the cornice runs along the top.
     if (!short) for (const [a, e] of [[0, 0.42], [f.len - 0.42, f.len]]) f.box(c.big, a, foot + 0.16, 0, e, b.h - head + 0.1, 0.1, skin(color, look.cloth), BACK | TOP | BOTTOM);
-    cornice(f, b.h - 0.86, 0.9, 0.5, wood(frame), 0.8);
+    if (!tower) cornice(f, b.h - 0.86, 0.9, 0.5, wood(frame), 0.8);
     if (main && !corner && bays > 1) {
       const dice = life(b); const r = dice.next(); const u = cw * dice.int(1, bays - 1); const calm = style === 'plain' || style === 'mixed'; const shade = dice.pick(BLINDS);
       if (r < 0.3 && calm) { const k = Math.min(n, dice.int(0, 1) * 2 + 1); const h = levels[k][1]; for (let j = 0; j < bays; j++) if (k % 2 || !spot(j)) hood(f, (j + 0.5) * cw, foot + fh * (k - 1) + (fh - h) * 0.45 + h + 0.12, w + 0.16, 0.95, shade); }
@@ -138,10 +138,9 @@ export function house(c, b, rng) {
   const look = { ...LOOK, color, seed: b.seed, cloth: brick ? CLOTH.BRICK : PLASTER, frame, trim: rng.pick(STONES), wood: 0.07, bar: 0.03, deep: 0.1, eaves: 0.4, room: 0, share: 1, lintel: brick ? 2 : 0, across: 2, up: 1, transom: 0.72, above: 2, drape: 1 }; const levels = Array.from({ length: n }, (_, i) => [fh * (i + 1), 1.35]);
   F.forEach((f, i) => {
     const kind = b.walls[i]; if (kind !== 'street' || f.len < 2) { quiet(f, kind, levels, look, rng, b.free?.[i], b.arts?.[i]); return; }
-    const main = i === b.front; const W = f.len;
-    if (!main) { const m = Math.max(2, Math.round(W / 3.2)); levels.forEach(([v]) => storey(f, v - fh, v, Array.from({ length: m }, (_, k) => (k % 2 ? blank(look) : from({ ...look, w: 1, h: 1.3 }, fh, 0.95))))); return; }
+    const W = f.len;
     // Door and hall at one side, a wide window for the front room at the other.
-    const left = b.seed % 2 === 0; const dw = Math.min(1.9, W * 0.34); const low = { ...look, eaves: 0 }; const [across, up, lamp] = ENTRIES[(b.seed >> 4) % 5]; const entry = doorway(low, fh, 0.14, paint, { w: 1.0, h: 2.45, across, up, transom: 0.8 }); const big = from({ ...low, w: W - dw - 0.75, h: 1.72, across: Math.max(2, Math.round((W - dw) / 1.3)), above: Math.max(2, Math.round((W - dw) / 1.3)), transom: 0.74 }, fh, 0.62); const [a, e] = left ? [0, dw] : [W - dw, W];
+    const { left, dw } = homeDoor(b, W); const low = { ...look, eaves: 0 }; const [across, up, lamp] = ENTRIES[(b.seed >> 4) % 5]; const entry = doorway(low, fh, 0.14, paint, { w: 1.0, h: 2.45, across, up, transom: 0.8 }); const big = from({ ...low, w: W - dw - 0.75, h: 1.72, across: Math.max(2, Math.round((W - dw) / 1.3)), above: Math.max(2, Math.round((W - dw) / 1.3)), transom: 0.74 }, fh, 0.62); const [a, e] = left ? [0, dw] : [W - dw, W];
     f.patch(a, 0, e, fh, entry); f.patch(left ? dw : 0, 0, left ? W : W - dw, fh, big); const u = (a + e) / 2;
     doorSet(f, u, 0.14, 1); f.box(c.big, u - 0.75, 0, 0, u + 0.75, 0.14, 0.5, stone(0x8a867c), BACK | BOTTOM, 0.7); const l = u + (left ? 0.72 : -0.72); porch(f, u, wood(frame), (b.seed >> 7) % 3 ? null : roof, l); lantern(f, l, 2.05, 0.18, lamp); plate(f, 1 + (b.seed % 98), u + (left ? 0.74 : -0.74), 1.5);
     band(f, 0, 0.3, 0.035, stone(0x5f5b55), left ? dw : 0, left ? W : W - dw); const g = (left ? dw + W : W - dw) / 2; if (rng.chance(0.5)) planter(f, u + (left ? 0.95 : -0.95), 0.34, rng, 0.12, 0.42, 0.4);
@@ -154,9 +153,9 @@ export function house(c, b, rng) {
     if (r < 0.08) flag(f, m > 1 ? W / 2 : 0.4, fh + 0.5, dice); else if (r < 0.13 && W / m - w > 0.95) sale(f, W / 2, fh + 1, 0.64, dice); else if (r < 0.24) for (let j = 0; j < m; j++) hood(f, ((j + 0.5) * W) / m, fh + 2.28, w + 0.14, 0.8, shade); else if (r < 0.38 && fh > 3.12) awning(f, g - (W - dw - 0.5) / 2, g + (W - dw - 0.5) / 2, shade, [0, 0], wood(frame));
     if (sees(f) && dice.chance(0.12)) dish(f, left ? W - 0.42 : 0.42, b.h - 1.1, 0.3, dice); if (left && dw > 1.84 && dice.chance(0.3)) enamel(f, dice.pick([0, 0, 2, 3]), u - 0.74, 1.45);
   });
-  const y = b.y + b.h; if (b.poly.length !== 4) { const r = hip(c.big, b.poly, y, 0.95, roof, 5); if (r.poly) c.big.poly([...r.poly].reverse().map(([x, z]) => [x, r.y, z]), LEAD); return; }
+  const y = b.y + b.h; 
   const r = ridge(c, b, b.front, 0.98, roof, { over: 0.32 }); const drop = 0.32 * r.pitch; for (const k of [0, 2]) { const f = F[(b.front + k) % 4]; if (b.walls[(b.front + k) % 4] === 'party') continue; gutter(f, b.h - drop + 0.14, 0.46, wood(frame)); f.box(c.big, 0, b.h - drop - 0.12, 0, f.len, b.h - drop + 0.02, 0.3, wood(frame), BACK, 0.5); }
-  for (const k of [1, 3]) { const i = (b.front + k) % 4; endWall(F[i], r.rise, look, b.walls[i] !== 'party'); if (b.walls[i] !== 'party') { const f = F[i]; const e = 0.12; f.bar(c.big, [-0.1, b.h - 0.05, e], [f.len / 2, b.h + r.rise + 0.06, e], 0.07, wood(frame), 0.24); f.bar(c.big, [f.len + 0.1, b.h - 0.05, e], [f.len / 2, b.h + r.rise + 0.06, e], 0.07, wood(frame), 0.24); } }
+  for (const k of [1, 3]) { const i = (b.front + k) % 4; endWall(F[i], r.rise, look, b.walls[i] !== 'party'); if (b.walls[i] !== 'party') { const f = F[i]; const e = 0.03; f.bar(c.big, [-0.1, b.h - 0.05, e], [f.len / 2, b.h + r.rise + 0.06, e], 0.07, wood(frame), 0.24); f.bar(c.big, [f.len + 0.1, b.h - 0.05, e], [f.len / 2, b.h + r.rise + 0.06, e], 0.07, wood(frame), 0.24); } }
   const end = b.seed % 2; const t = end ? 0.07 : 0.93; smoke(c, chimney(c, r.M[0][0] + r.ux * r.len * t, r.M[0][1] + r.uz * r.len * t, r.y - 0.7, 1.55, -r.uz, r.ux, skin(near(rng, 0x74483a), OLD), 0.95));
   const kind = rng.next(); const W = front.len; if (kind < 0.4) dormer(front, W / 2, b.h, W * 0.55, 1.35, 1.1, r.pitch, { ...look, across: 1, transom: 0, frame: 0xe6e1d3 }, wood(0xd8d2c4), LEAD, false, 2); else if (kind < 0.72) dormer(front, W * 0.5, b.h, 1.4, 1.35, 1, r.pitch, { ...look, frame: 0xe6e1d3 }, roof, roof, true); else for (const k of [0.3, 0.68]) skylight(front, W * k, b.h, 1.5, 0.84, 1.25, r.pitch, look);
   if (rng.chance(0.3)) { const t2 = end ? 0.9 : 0.1; const g = Face.stand(c, r.M[0][0] + r.ux * r.len * t2, r.M[0][1] + r.uz * r.len * t2, r.y - 0.1, r.ux, r.uz); g.post(c.big, 0, 0, 0, 0.022, 0.018, 1.8, 4, IRON, false); for (let k = 0; k < 4; k++) g.box(c.big, -0.45 + k * 0.07, 1.2 + k * 0.17, -0.01, 0.45 - k * 0.07, 1.22 + k * 0.17, 0.01, IRON, 0); }

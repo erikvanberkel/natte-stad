@@ -3,7 +3,7 @@ import { Path, even } from './fields.js';
 import { area } from './shape.js';
 
 const meet = (px, pz, ux, uz, qx, qz, vx, vz) => { const det = ux * vz - uz * vx; if (Math.abs(det) < 1e-6) return null; const t = ((qx - px) * vz - (qz - pz) * vx) / det; return [px + ux * t, pz + uz * t]; };
-export function convex(poly) {
+function convex(poly) {
   for (let i = 0; i < poly.length; i++) { const [a, b, c] = [poly[i], poly[(i + 1) % poly.length], poly[(i + 2) % poly.length]]; if ((b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]) < -1e-6) return false; }
   return true;
 }

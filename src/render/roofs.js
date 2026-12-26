@@ -37,10 +37,10 @@ export function ridge(c, b, first, pitch, s, o = {}) {
   const rise = ((S[1].len + S[3].len) / 4) * pitch; const M = [mid(1), mid(3)]; const over = o.over ?? 0.3; const party = (k) => b.walls[(first + k) % 4] === 'party';
   for (const k of [0, 2]) {
     const q = S[k]; const e = party(k) ? 0 : over; const down = e * pitch; const right = [p(k)[0] + q.nx * e, p(k)[1] + q.nz * e]; const left = [p(k + 1)[0] + q.nx * e, p(k + 1)[1] + q.nz * e]; const [near, far] = k ? [M[0], M[1]] : [M[1], M[0]];
-    c.big.poly([at(left, y - down), at(right, y - down), at(near, y + rise), at(far, y + rise)], s); if (e) c.big.poly([at(right, y - down - 0.02), at(left, y - down - 0.02), at(p(k + 1), y - 0.02), at(p(k), y - 0.02)], wood(o.board ?? 0xd8d2c4), 0.5);
+    c.big.poly([at(left, y - down), at(right, y - down), at(near, y + rise), at(far, y + rise)], s); if (e) c.big.poly([at(right, y - down - 0.02), at(left, y - down - 0.02), at(p(k + 1), y - 0.02), at(p(k), y - 0.02)], wood(0xd8d2c4), 0.5);
   }
-  c.big.bar(at(M[0], y + rise + 0.02), at(M[1], y + rise + 0.02), 0.26, s, 0.16);
   const dx = M[1][0] - M[0][0]; const dz = M[1][1] - M[0][1]; const l = Math.hypot(dx, dz);
+  const end = (m, d) => at([m[0] + (dx / l) * d, m[1] + (dz / l) * d], y + rise + 0.02); c.big.bar(end(M[0], party(1) ? 0 : -0.02), end(M[1], party(3) ? 0 : 0.02), 0.26, s, 0.16); // its ends stick out of the wall, not into the neighbour
   return { rise, pitch: rise / ((S[1].len + S[3].len) / 4), M, ux: dx / l, uz: dz / l, len: l, y: y + rise };
 }
 // The wall under the end of such a roof, with a small window when somebody can see it, and one more above that when there is room.
@@ -64,7 +64,7 @@ export function mansard(c, b, slate, h = 2.7, look) {
 export function flat(c, b, look, o = {}) {
   const y = b.y + b.h; const low = o.low ?? 0.5; const inner = inset(b.poly, 0.3); if (!inner) return null; const n = b.poly.length; const s = skin(look.color, look.cloth === CLOTH.PAINTED ? PLAIN : look.cloth, 0.9); const cap = o.cap ?? stone(0x9d978a);
   c.big.poly([...inner].reverse().map((p) => at(p, y - low)), o.floor ?? skin(0x6b6a66, GRAVEL, 0.95));
-  b.poly.forEach((p, i) => { const j = (i + 1) % n; const q = side(p, b.poly[j]); const e = 0.05; const P = [p[0] + (q.nx - q.ux) * e, p[1] + (q.nz - q.uz) * e]; const Q = [b.poly[j][0] + (q.nx + q.ux) * e, b.poly[j][1] + (q.nz + q.uz) * e]; const [A, B] = [inner[i], inner[j]]; c.big.quad(...at(A, y - low), ...at(B, y - low), ...at(B, y + 0.02), ...at(A, y + 0.02), -q.nx, 0, -q.nz, s, 0.55, 1); c.big.poly([at(Q, y + 0.07), at(P, y + 0.07), at(A, y + 0.07), at(B, y + 0.07)], cap); c.big.quad(...at(Q, y - 0.03), ...at(P, y - 0.03), ...at(P, y + 0.07), ...at(Q, y + 0.07), q.nx, 0, q.nz, cap, 0.8); c.big.quad(...at(A, y + 0.02), ...at(B, y + 0.02), ...at(B, y + 0.07), ...at(A, y + 0.07), -q.nx, 0, -q.nz, cap); });
+  b.poly.forEach((p, i) => { const j = (i + 1) % n; const q = side(p, b.poly[j]); const e = 0.05; const P = [p[0] + (q.nx - q.ux) * e, p[1] + (q.nz - q.uz) * e]; const Q = [b.poly[j][0] + (q.nx + q.ux) * e, b.poly[j][1] + (q.nz + q.uz) * e]; const [A, B] = [inner[i], inner[j]]; c.big.quad(...at(A, y - low), ...at(B, y - low), ...at(B, y + 0.02), ...at(A, y + 0.02), -q.nx, 0, -q.nz, s, 0.55, 1); c.big.poly([at(Q, y + 0.07), at(P, y + 0.07), at(A, y + 0.07), at(B, y + 0.07)], cap); c.big.quad(...at(Q, y - 0.03), ...at(P, y - 0.03), ...at(P, y + 0.07), ...at(Q, y + 0.07), q.nx, 0, q.nz, cap, 0.8); c.big.quad(...at(A, y + 0.02), ...at(B, y + 0.02), ...at(B, y + 0.07), ...at(A, y + 0.07), -q.nx, 0, -q.nz, cap); c.big.poly([at(P, y - 0.03), at(Q, y - 0.03), at(b.poly[j], y - 0.03), at(p, y - 0.03)], cap, 0.6); });
   return { poly: inner, y: y - low };
 }
 
