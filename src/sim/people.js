@@ -1,6 +1,6 @@
 // Everyone on foot: passers-by, officers, guards. Knocked-out people get up again.
 import { circleVs } from './collide.js';
-import { clamp, damp, dampAngle, dist, wrapAngle } from '../core/util.js';
+import { damp, dampAngle, dist, wrapAngle } from '../core/util.js';
 import { WATER_Y, S } from '../world/layout.js';
 
 const COATS = [0x2f3b46, 0x6b2f33, 0x39543f, 0xb08a3c, 0x7c8388, 0x22262a, 0xa85a3a, 0x3c5f80, 0x59406b, 0xd8d2c4, 0x1f5a56];
@@ -223,7 +223,7 @@ function mayCross(p, dt, game) {
 
 export function populatePeds(game, want) {
   const p = game.player;
-  for (const o of game.peds) if (!o.keep && dist(o.x, o.z, p.x, p.z) > 125) o.gone = true;
+  for (const o of game.peds) if (!o.keep && dist(o.x, o.z, p.x, p.z) > (o.car ? 215 : 125)) o.gone = true; // officers stay for as long as their car does
   const n = game.peds.reduce((s, o) => s + (o.role === 'ped' ? 1 : 0), 0);
   if (n >= want) return;
   const close = game.city.walks.filter((w) => p.x > w.x0 - 95 && p.x < w.x1 + 95 && p.z > w.z0 - 95 && p.z < w.z1 + 95);

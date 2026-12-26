@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Game, POI } from '../src/sim/game.js';
 import { LaneDriver } from '../src/sim/traffic.js';
-import { Person, say, scare } from '../src/sim/people.js';
+import { Person, populatePeds, say, scare } from '../src/sim/people.js';
 import { CHAPTERS } from '../src/sim/missions.js';
 import { S } from '../src/world/layout.js';
 import { dist, wrapAngle } from '../src/core/util.js';
@@ -253,10 +253,10 @@ test('in a borrowed police car you can still get away', () => {
 });
 
 test('a tram waits behind the one in front', () => {
-  const g = free(); g.population.update = () => {}; g.vehicles = []; const [a, b] = g.trams; g.trams = [a, b]; b.dir = a.dir = 1; a.s = 300; b.s = 380; a.v = b.v = 8; for (const t of g.trams) t.lastStop = null;
+  const g = free(); g.population.update = () => {}; g.vehicles = []; const [a, b] = g.trams; g.trams = [a, b]; b.dir = a.dir = 1; a.s = 260; b.s = 400; a.v = 12; b.v = 8; for (const t of g.trams) t.lastStop = null;
   const v = { x: 0, z: 0 }; Object.assign(v, g.city.tram.path.at(430, g.city.tram.offset)); const car = g.addVehicle('hatch', v.x, v.z, 0); car.keep = true; let least = 1e9;
-  for (let i = 0; i < 60 * 90; i++) { g.time += DT; for (const t of g.trams) t.update(DT, g); least = Math.min(least, b.s - a.s); } assert.ok(least > 31, `only ${least.toFixed(1)} m from front to front`);
-  g.vehicles = []; const was = a.s; for (let i = 0; i < 60 * 30; i++) { g.time += DT; for (const t of g.trams) t.update(DT, g); least = Math.min(least, b.s - a.s); } assert.ok(a.s > was + 20 && least > 31, 'they do not go on');
+  for (let i = 0; i < 60 * 90; i++) { g.time += DT; for (const t of g.trams) t.update(DT, g); least = Math.min(least, b.s - a.s); } assert.ok(least > 34, `only ${least.toFixed(1)} m from front to front`);
+  g.vehicles = []; const was = a.s; for (let i = 0; i < 60 * 30; i++) { g.time += DT; for (const t of g.trams) t.update(DT, g); least = Math.min(least, b.s - a.s); } assert.ok(a.s > was + 20 && least > 34, 'they do not go on');
 });
 
 test('a roadblock stands on the street, also on a bridge, and stays there while you come', () => {
@@ -265,6 +265,9 @@ test('a roadblock stands on the street, also on a bridge, and stays there while 
   for (let k = 0; k < 40 && !block.length; k++) { g.police.block = 0; g.police.update(DT); block = g.vehicles.filter((c) => c.barricade); }
   assert.ok(block.length, 'no roadblock'); for (const c of block) assert.ok(Math.abs(c.y - g.city.groundHeight(c.x, c.z)) < 0.05, `a police car at ${c.y.toFixed(1)} m where the street is at ${g.city.groundHeight(c.x, c.z).toFixed(1)} m`);
   const was = block.map((c) => [c.x, c.z]); for (let i = 0; i < 120; i++) { v.vz = -12; v.vf = v.speed = 12; g.step(DT, { ...idle(), my: 1 }); } block.forEach((c, i) => assert.ok(!c.driver && dist(c.x, c.z, ...was[i]) < 0.5, 'drives off before you get there'));
+  // You wait at a distance: the officers stay with their cars. The chase ends: they clear the street.
+  const [c] = block; g.player.x = c.x; g.player.z = c.z + 150; populatePeds(g, 0); assert.ok(g.peds.some((o) => o.car === c && !o.gone), 'nobody stays with the cars');
+  g.heat.clear(); for (let i = 0; i < 60 * 40; i++) { v.x = c.x; v.z = c.z + 90; Object.assign(v, { vx: 0, vz: 0, vf: 0, speed: 0 }); g.step(DT, idle()); } assert.ok(block.every((o) => o.gone || dist(o.x, o.z, ...was[block.indexOf(o)]) > 15), 'the street is still blocked after the chase');
 });
 
 test('the press that ends a conversation does nothing else', () => {

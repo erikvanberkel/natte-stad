@@ -3,7 +3,7 @@ import { hush } from './vehicle.js';
 import { Person } from './people.js';
 import { LaneDriver, colorFor } from './traffic.js';
 import { clamp, damp, dist, wrapAngle } from '../core/util.js';
-import { S, WATER_Y } from '../world/layout.js';
+import { S } from '../world/layout.js';
 
 export class Heat {
   constructor() { this.points = 0; this.unseen = 0; this.last = { x: 0, z: 0 }; this.seen = false; }
@@ -185,8 +185,8 @@ export class Police {
       if (lvl === 0) hush(v); // the chase is over, for the cars of a roadblock too
       if (!v.driver) continue;
       if (lvl > 0 && !(v.ai instanceof PoliceDriver)) { if (dist(v.x, v.z, g.player.x, g.player.z) < 140) v.ai = new PoliceDriver(v); }
-      if (lvl === 0 && v.ai instanceof PoliceDriver) {
-        v.hand = false;
+      if (lvl === 0 && (v.barricade || v.ai instanceof PoliceDriver)) {
+        v.hand = v.barricade = false;
         const { e, s } = g.city.nearestEdge(v.x, v.z); const p = e.path.at(s); const back = !e.oneway && v.sin * p.dx + v.cos * p.dz < 0;
         const from = back ? e.b : e.a; const at = (back ? e.len - s : s) - g.city.cut(from, e);
         v.ai = new LaneDriver(g.city, v, e, from, Math.max(0, at + 4));
@@ -244,4 +244,3 @@ export class Police {
     if (lvl < 4 && dist(h.x, h.z, p.x, p.z) > 260) this.heli = null;
   }
 }
-export { WATER_Y };

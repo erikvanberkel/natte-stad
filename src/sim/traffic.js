@@ -1,5 +1,5 @@
 // Lane-following drivers for cars and cyclists, the trams, and population control.
-import { Vehicle, SPECS } from './vehicle.js';
+import { SPECS } from './vehicle.js';
 import { clamp, dist, wrapAngle } from '../core/util.js';
 
 const CAR_COLORS = [0x9aa3a8, 0x2b2f33, 0xe4e2da, 0x7a1f22, 0x1f3d5c, 0x5b6d5a, 0xb58a3a, 0x39474f, 0xc4c8c9, 0x46324a, 0xd2602c];
@@ -227,7 +227,7 @@ export class Tram {
     for (const o of game.vehicles) if (!o.spec.bike || o.driver) block(o, o.hx + 0.2);
     if (!game.player.vehicle) block(game.player, 0.5);
     // And for the tram in front, which is 31 metres long.
-    for (const q of game.trams) if (q !== this && q.dir === dir && ahead(q.s) > 0) { const d = ahead(q.s) - 31; if (d < 26) want = Math.min(want, Math.sqrt(Math.max(0, 2 * 2.4 * (d - 4.5)))); }
+    for (const q of game.trams) if (q !== this && q.dir === dir && ahead(q.s) > 0) want = Math.min(want, Math.sqrt(Math.max(0, 2 * 2.4 * (ahead(q.s) - 36))));
     this.bell -= dt;
     this.v += clamp(want - this.v, -2.6 * dt, 1.3 * dt);
     this.s += this.v * dir * dt;
