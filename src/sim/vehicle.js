@@ -89,6 +89,7 @@ export function stepVehicle(v, dt, city) {
     // It drifts on until its nose meets the quay, or a bridge too low to pass under.
     const k = s.l / 2 / (Math.hypot(v.vx, v.vz) || 1); const nx = v.x + v.vx * k; const nz = v.z + v.vz * k;
     if (city.isWater(nx, nz) || (city.wet.at(nx, nz) > 0 && city.groundHeight(nx, nz) > v.y + s.h + 1)) { v.x += v.vx * dt; v.z += v.vz * dt; } else v.vx = v.vz = 0;
+    v.speed = Math.hypot(v.vx, v.vz);
     v.y -= (v.sunk < 2.5 ? 0.35 : 0.9) * dt;
     v.pitch = lerp(v.pitch, 0.35, dt);
     v.throttle = 0;

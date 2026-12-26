@@ -12,8 +12,8 @@ const draw = (r, table) => { let k = r.range(0, table.reduce((n, q) => n + q[1],
 const dull = (c, by, dark = 1) => { const g = Math.round(light(c) * 255); const m = mix(c, (g << 16) | (g << 8) | g, by); return dark === 1 ? m : mix(0, m, dark); };
 // Pure white would burn out in the sun to a shape without folds.
 const worn = (c) => mix(c, 0x8f877a, Math.max(0, light(c) - 0.7) * 2.2);
-// Real skin, from dark to light: the game's own list is too orange for it.
-const SKINS = [[0.15, 0x3d2d26], [0.271, 0x5a4338], [0.396, 0x7d5f4f], [0.537, 0xa07c68], [0.689, 0xbd9882], [0.817, 0xcaa28d], [0.87, 0xd2ac98]];
+// Real skin, from dark to light: the game's own list is too orange for it. The dark ones are lighter than life, or a face in the shade would be a black spot: the picture draws dark things darker still.
+const SKINS = [[0.15, 0x5e4437], [0.271, 0x775847], [0.396, 0x8f6c59], [0.537, 0xa88370], [0.689, 0xbd9882], [0.817, 0xcaa28d], [0.87, 0xd2ac98]];
 export const flesh = (c) => { const l = light(c); let i = 0; while (i < SKINS.length - 2 && l > SKINS[i + 1][0]) i++; const [a, b] = [SKINS[i], SKINS[i + 1]]; return mix(mix(a[1], b[1], Math.max(0, Math.min(1, (l - a[0]) / (b[0] - a[0])))), c, 0.08); };
 const TEAL = 0x17988f; const SILVER = 0xaab2b6; const BLACK = 0x17191b; const WHITE = 0xe9e6df;
 const LEATHER = [0x1b1a19, 0x3a2a1f, 0x5b3d26, 0x20242a]; const CANVAS = [0xd9d6cd, 0x23272b, 0x8c2f2c, 0x2d4664, 0x6f7478, 0xb8b0a0]; const CHINOS = [0x8a7a62, 0x2c3a4e, 0x232528, 0x565b4a, 0x6b6f73, 0x4a2e2c];

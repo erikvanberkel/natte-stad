@@ -64,7 +64,8 @@ test('a car that sinks drifts on under a high bridge, but not through a low one 
   // A canal along x, with a bridge from x = 12 to 24.
   const sink = (type, yaw, high) => {
     const over = (x) => x > 12 && x < 24; const canal = { ...flat, wet: { at: (x, z) => 7 - Math.abs(z) }, isWater: (x, z) => Math.abs(z) < 7 && !over(x), groundHeight: (x) => (over(x) ? high : 0) };
-    const v = make(type); Object.assign(v, { yaw, y: -2.2, vx: Math.sin(yaw) * 20, vz: Math.cos(yaw) * 20, sunk: 0.1 }); for (let t = 0; t < 6; t += DT) stepVehicle(v, DT, canal); return v;
+    const v = make(type); Object.assign(v, { yaw, y: -2.2, vx: Math.sin(yaw) * 20, vz: Math.cos(yaw) * 20, speed: 20, sunk: 0.1 }); for (let t = 0; t < 6; t += DT) stepVehicle(v, DT, canal);
+    assert.ok(Math.abs(v.speed - Math.hypot(v.vx, v.vz)) < 0.01, `people jump aside for a ${type} that lies still under water: it counts as doing ${v.speed.toFixed(1)} m/s`); return v;
   };
   for (const type of ['truck', 'van', 'sedan']) {
     const l = SPECS[type].l / 2; const quay = sink(type, 0, 6); assert.ok(quay.z > 1, `${type} hangs still`); assert.ok(quay.z + l < 7.4, `the nose of the ${type} is ${(quay.z + l - 7).toFixed(1)} m into the quay`);
