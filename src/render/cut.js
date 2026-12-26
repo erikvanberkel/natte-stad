@@ -1,7 +1,7 @@
-// Patterns that clothes are cut from: a trunk with shoulders, sleeves, trouser legs, boots and hands.
+// Patterns that clothes are cut from: a trunk with shoulders, sleeves, trouser legs and boots.
 // All of them are laid on soft shapes, so a sleeve grows out of the shoulder without an edge.
 import { clamp, lerp } from '../core/util.js';
-import { alongArm, ARM_LENGTHS, armAt, ARMS, FING, HAND, rest, smooth, THUMB, TIPS, weighArm } from './bones.js';
+import { alongArm, ARM_LENGTHS, armAt, smooth } from './bones.js';
 import { Field, reach } from './sheets.js';
 
 export const TAU = Math.PI * 2;
@@ -19,14 +19,16 @@ const blend = (a, b, k) => { const h = Math.max(0, k - Math.abs(a - b)); return 
 
 // rows: [height, half the width, depth to the front, depth to the back], from top to bottom.
 // sleeve(s): how wide the sleeve is s metres from the shoulder. trunk, arm and both: how far a point lies outside of them.
-export function pattern({ rows, square = 2.3, shoulder = [0.045, 1.45, 0.052, 0.165, 1.405, 0.06], sleeve, middle = -0.02, soft = 0.06 }) {
-  const r = curve(rows); const [nx, ny, nr, sx, sy, sr] = shoulder; const top = new Field().cones(nx, ny, middle - 0.006, nr, sx, sy, middle - 0.003, sr, 0.03).cone(-0.04, 1.436, middle - 0.038, 0.044, 0.04, 1.436, middle - 0.038, 0.044, 0.04); // both shoulders and the nape
+export function pattern({ rows, square = 2.3, shoulder = [0.045, 1.45, 0.052, 0.165, 1.405, 0.06], sleeve, middle = -0.02, soft = 0.06, nape = [1.436, 0.038] }) {
+  const r = curve(rows); const [nx, ny, nr, sx, sy, sr] = shoulder; const top = new Field().cones(nx, ny, middle - 0.006, nr, sx, sy, middle - 0.003, sr, 0.03).cone(-0.04, nape[0], middle - nape[1], 0.044, 0.04, nape[0], middle - nape[1], 0.044, 0.04); // both shoulders and the nape
   const trunk = (x, y, z) => {
     const a = r(y, 1); const b = z > middle ? r(y, 2) : r(y, 3); const q = (Math.abs(x / a) ** square + Math.abs((z - middle) / b) ** square) ** (1 / square);
     const d = (q - 1) * Math.min(a, b); return blend(-blend(-d, rows[0][0] + 0.024 - y, 0.05), top.at(x, y, z), soft);
   };
   const arm = (x, y, z) => nearArm(Math.abs(x), y, z, sleeve); const both = (x, y, z) => blend(trunk(x, y, z), arm(x, y, z), 0.055 - 0.047 * smooth(1.32, 1.41, y)); // round in the armpit, flat over the shoulder
-  return { rows, sleeve, trunk, arm, both, middle, ...armhole(trunk, sleeve) };
+  // skin: what cloth lies on where a sleeve is sewn on, trunk and arm flowing into each other, but not in the fold of the armpit, as a raised arm would leave that rounding behind as a bump.
+  const hole = armhole(trunk, sleeve); const skin = (x, y, z) => { const t = trunk(x, y, z); return t + (both(x, y, z) - t) * smooth(hole.pit + 0.015, hole.pit + 0.085, y); };
+  return { rows, sleeve, trunk, arm, both, skin, middle, ...hole };
 }
 const LEN = ARM_LENGTHS[0] + ARM_LENGTHS[1]; const [SX, SY, SZ, AX, AY, AZ] = armAt(0);
 function nearArm(x, y, z, sleeve) {
@@ -41,16 +43,16 @@ function armhole(trunk, sleeve) {
   const x0 = 0.15; const y0 = 1.452; let x = 0; let y = 0; for (let s = 0.05; s < 0.3; s += 0.004) { const p = armAt(s); const r = sleeve(s); x = p[0] + p[4] * r; y = p[1] - p[3] * r; if (trunk(x, y, p[2]) > 0) break; }
   const l = Math.hypot(x - x0, y - y0); const nx = (y0 - y) / l; const ny = (x - x0) / l; return { seam: [(x + x0) / 2, (y + y0) / 2, nx, ny], pit: y, beyond: (px, py) => (Math.abs(px) - x0) * nx + (py - y0) * ny };
 }
-// Pushes a point outwards along n until it lies on trunk and arm flowing into each other, at most `most`.
-function join(p, o, nx, ny, nz, most) {
-  let run = 0; for (let i = 0; i < 5; i++) { const go = clamp(-p.both(o.x, o.y, o.z) * 0.8, -0.004, most - run); run += go; o.x += nx * go; o.y += ny * go; o.z += nz * go; if (Math.abs(go) < 1e-4) break; }
+// Pushes a point outwards along n, at most 35 mm, until it lies on f.
+function join(f, o, nx, ny, nz) {
+  let run = 0; for (let i = 0; i < 6; i++) { const go = clamp(-f(o.x, o.y, o.z) * 0.85, -0.004, 0.035 - run); run += go; o.x += nx * go; o.y += ny * go; o.z += nz * go; if (Math.abs(go) < 5e-5) break; }
 }
 function slope(f, x, y, z, n) { const e = 0.002; const d = f(x, y, z); n[0] = f(x + e, y, z) - d; n[1] = f(x, y + e, z) - d; n[2] = f(x, y, z + e) - d; const l = Math.hypot(n[0], n[1], n[2]) || 1; n[0] /= l; n[1] /= l; n[2] /= l; return n; }
 
-const N = [0, 0, 0]; const OWN = 0.085; // over how many metres a sleeve goes over from the trunk to the arm
+const N = [0, 0, 0];
 // A point of the trunk: u runs round from the front to the left, v from the neck to the hem. fold(turn, y, o): how far the cloth stands off there.
 // cells: how far apart the lines of the grid are, round and along. On every line the point closest to the edge of an armhole goes onto it, or that edge would run in steps.
-export function trunkPoint(p, u, v, o, fold, { low, split = 0.24, steep = 1.27, from = 1.27, sewn = 0.005, cells }) {
+export function trunkPoint(p, u, v, o, fold, { low, split = 0.24, steep = 1.27, from = 1.27, sewn = 0, cells }) {
   const at = (x, y) => { trunkAt(p, x * TAU, y < split ? steep * (1 - y / split) : 0, y < split ? from : from - ((y - split) / (1 - split)) * (from - low), o, fold, sewn); return o.edge; };
   const d = at(u, v); if (cells && Math.abs(d) < 0.02) {
     const [cu, cv] = cells; const a = at(u + cu / 2, v) - at(u - cu / 2, v); const b = at(u, v + cv / 2) - at(u, v - cv / 2);
@@ -58,18 +60,20 @@ export function trunkPoint(p, u, v, o, fold, { low, split = 0.24, steep = 1.27, 
   } o.u = u; o.v = v;
 }
 // The same by turn and by how steeply up it lies as seen from the middle at height y.
-// sewn: how far beyond the seam of a sleeve the trunk may reach. Past the seam it is the wall of the body, seen in the armpit when the arm goes up. 0 for no sleeves.
-// o.edge: how far beyond that it would have been. The wall keeps the slope that the body has there, as its own points lie too close together for one.
+// sewn: how far the trunk goes on under the sleeve, 0 when the two are to share the points of the seam; -1 for no sleeves. After that it turns inwards, a wall that closes the body.
+// o.edge: how far beyond that it would have been.
 export function trunkAt(p, a, e, y, o, fold, sewn) {
-  const sx = Math.sin(a); const sz = Math.cos(a); const c = Math.cos(e); const t = reach(p.trunk, 0, y, p.middle, sx * c, Math.sin(e), sz * c, 0.45);
-  const x = o.x = sx * c * t; const h0 = o.y = y + Math.sin(e) * t; const z = o.z = p.middle + sz * c * t; const n = slope(p.trunk, x, h0, z, N); if (h0 > 1.1) join(p, o, n[0], n[1], n[2], 0.035 * (sewn ? smooth(p.pit, p.pit + 0.07, h0) : 1)); // no rounding in the armpit: a raised arm would leave it behind as a bump
-  const far = sewn && o.y > 1.1 ? p.beyond(o.x, o.y) : -1; let more = 0; if (far > 0) { const k = smooth(0, 0.022, far); o.x += (x - o.x) * k; o.y += (h0 - o.y) * k; o.z += (z - o.z) * k; more = p.beyond(o.x, o.y) - sewn; } o.edge = far > 0 ? more : far - sewn; more = Math.max(0, more); o.lean = far > 0 ? smooth(-0.004, 0.002, o.edge) : 0; o.slope[0] = n[0]; o.slope[1] = n[1]; o.slope[2] = n[2]; o.fold = fold ? fold(a, o.y, o) : 0; const h = o.fold * (sewn && o.y > 1.1 ? smooth(0, -0.05, far) : 1) - 0.006 * smooth(0, 0.02, far); // flat along the seam, so that the sleeve lies close
-  o.x += n[0] * h - Math.sign(sx) * p.seam[2] * more; o.y += n[1] * h - p.seam[3] * more; o.z += n[2] * h; o.own = 0; o.ao = 1 - 0.2 * smooth(-0.02, 0.004, far);
+  const sx = Math.sin(a); const sz = Math.cos(a); const c = Math.cos(e); const t = reach(p.trunk, 0, y, p.middle, sx * c, Math.sin(e), sz * c, 0.45); o.x = sx * c * t; o.y = y + Math.sin(e) * t; o.z = p.middle + sz * c * t;
+  const n = slope(p.trunk, o.x, o.y, o.z, N); const high = o.y > 1.1; if (high) join(sewn < 0 ? p.both : p.skin, o, n[0], n[1], n[2]);
+  const far = high && sewn >= 0 ? p.beyond(o.x, o.y) : -1; const over = far - sewn; o.edge = over; o.own = 0; o.ao = 1 - 0.2 * smooth(-0.02, 0.004, far); o.seam = Math.abs(over) < 2e-4;
+  o.fold = fold ? fold(a, o.y, o) : 0; const h = o.fold * (far > -0.05 ? smooth(0, -0.05, far) : 1) - (sewn > 0 ? 0.5 * sewn * smooth(-0.004, sewn, far) : 0); // flat along the seam, and then below the sleeve
+  if (o.seam) { slope(p.skin, o.x, o.y, o.z, o.slope); o.lean = 1; } o.x += n[0] * h; o.y += n[1] * h; o.z += n[2] * h; if (over < 2e-4) return;
+  const k = smooth(0, 0.02, over); const back = over + 0.014 * k; const m = Math.sign(sx); o.x -= m * p.seam[2] * back; o.y -= p.seam[3] * back; o.x += (m * p.seam[0] - o.x) * 0.15 * k; o.y += (p.seam[1] - o.y) * 0.15 * k; o.z += (p.middle - o.z) * 0.15 * k;
 }
 // A point of the left sleeve, from the seam to the cuff `end` metres down the arm. u runs round from the front to the outside; row 0 and 1 of nv lie tucked away under the seam.
-// The first rings lie in the plane of the seam, further on they turn square to the arm. Returns the distance from the shoulder.
-const LOFT = 0.17; const LOFTED = 0.13; const C = [0, 0, 0, 0, 0, 0]; const E = { x: 0, y: 0, z: 0 };
-export function sleevePoint(p, u, j, nv, o, fold, end, lift = 0.0028) {
+// The first rings lie in the plane of the seam, further on they turn square to the arm. lift: how far it stands off the trunk along the seam. Returns the distance from the shoulder.
+const LOFT = 0.17; const LOFTED = 0.13; const C = [0, 0, 0, 0, 0, 0];
+export function sleevePoint(p, u, j, nv, o, fold, end, lift = 0) {
   const q = (LOFTED + end - LOFT) * Math.max(0, (j - 2) / (nv - 2)); const a = u * TAU; const lofted = q < LOFTED;
   if (lofted) {
     const g = armAt(LOFT); const [mx, my, nx, ny] = p.seam; const t = q / LOFTED; const t2 = t * t; const t3 = t2 * t; const h0 = 2 * t3 - 3 * t2 + 1; const h1 = (t3 - 2 * t2 + t) * LOFTED; const h2 = 3 * t2 - 2 * t3; const h3 = (t3 - t2) * LOFTED; const d0 = 6 * t2 - 6 * t; const d1 = (3 * t2 - 4 * t + 1) * LOFTED; const d3 = (3 * t2 - 2 * t) * LOFTED;
@@ -77,11 +81,11 @@ export function sleevePoint(p, u, j, nv, o, fold, end, lift = 0.0028) {
   } else { const g = armAt(LOFT + q - LOFTED); for (let i = 0; i < 6; i++) C[i] = g[i]; }
   const [cx, cy, cz, dx, dy, dz] = C; let fx = -dz * dx; let fy = -dz * dy; let fz = 1 - dz * dz; const fl = Math.hypot(fx, fy, fz); fx /= fl; fy /= fl; fz /= fl;
   const gx = dy * fz - dz * fy; const gy = dz * fx - dx * fz; const gz = dx * fy - dy * fx; const ca = Math.cos(a); const sa = Math.sin(a); // g points to the inside
-  const nx = fx * ca - gx * sa; const ny = fy * ca - gy * sa; const nz = fz * ca - gz * sa; const r = lofted ? reach(p.arm, cx, cy, cz, nx, ny, nz, 0.16) : p.sleeve(LOFT + q - LOFTED);
-  o.x = cx + nx * r; o.y = cy + ny * r; o.z = cz + nz * r; const pit = smooth(p.pit + 0.085, p.pit + 0.015, o.y); if (q < 0.25) join(p, o, nx, ny, nz, 0.035 * (1 - pit * smooth(0.05, 0, q)));
-  if (pit > 0 && q < 0.02) { const k = pit * smooth(0.02, 0, q); E.x = o.x; E.y = o.y; E.z = o.z; lay(p.trunk, E, 0, 2); o.x += (E.x - o.x) * k; o.y += (E.y - o.y) * k; o.z += (E.z - o.z) * k; } // it comes out of the body there
-  const s = lofted ? alongArm(o.x, o.y, o.z)[0] : LOFT + q - LOFTED; const far = Math.max(q, p.beyond(o.x, o.y)); const near = Math.exp(-((far / 0.02) ** 2)); o.own = j > 1 ? smooth(0, OWN, far) : 0; o.fold = fold ? fold(a, s) * smooth(0, 0.05, far) : 0;
-  const h = o.fold + (j > 1 ? lift * near * (1 - 0.8 * pit) : j ? -0.003 : -0.018); o.x += nx * h - (j ? 0 : dx * 0.01); o.y += ny * h - (j ? 0 : dy * 0.01); o.z += nz * h; o.ao = j > 1 ? 1 - 0.25 * near : 0.55; return s;
+  const nx = fx * ca - gx * sa; const ny = fy * ca - gy * sa; const nz = fz * ca - gz * sa; const r = lofted ? reach(p.arm, cx, cy, cz, nx, ny, nz, 0.16) : p.sleeve(LOFT + q - LOFTED); o.x = cx + nx * r; o.y = cy + ny * r; o.z = cz + nz * r;
+  if (q < 0.25) { const on = smooth(0, 0.05, q); join(on ? (x, y, z) => lerp(p.skin(x, y, z), p.both(x, y, z), on) : p.skin, o, nx, ny, nz); } if (j === 2) { slope(p.skin, o.x, o.y, o.z, o.slope); o.lean = 1; }
+  const s = lofted ? alongArm(o.x, o.y, o.z)[0] : LOFT + q - LOFTED; const far = Math.max(q, p.beyond(o.x, o.y)); const near = Math.exp(-((far / 0.02) ** 2)); const pit = smooth(p.pit + 0.085, p.pit + 0.015, o.y); o.fold = fold ? fold(a, s) * smooth(0, 0.05, far) : 0;
+  o.own = j > 1 ? Math.max(0, far) * (1 + 0.4 * Math.min(0, sa)) : 0; // the inner side stays with the trunk longer, as cloth does under an arm
+  const h = o.fold + (j > 1 ? lift * near * (1 - 0.8 * pit) : j ? -0.003 : -0.018); o.x += nx * h - (j ? 0 : dx * 0.01); o.y += ny * h - (j ? 0 : dy * 0.01); o.z += nz * h; o.ao = (j > 1 ? 1 - 0.25 * near : 0.55) * (1 - 0.6 * pit * smooth(0.09, 0.01, q)); return s;
 }
 
 // ---- legs ----
@@ -124,39 +128,6 @@ export function solePoint(f, u, v, o, { high = 0.03, rim = 0.003, level = 0.03 }
 export const heightOf = (f) => (x, z) => 1.2 + reach((q, y) => f(x, y, z), 0, 1.2, 0, 0, 1, 0, 0.4);
 // Moves a point straight in or out until it lies `lift` above a shape.
 export function lay(f, o, lift, steps = 4) { for (let i = 0; i < steps; i++) { const n = slope(f, o.x, o.y, o.z, N); const d = lift - f(o.x, o.y, o.z); o.x += n[0] * d; o.y += n[1] * d; o.z += n[2] * d; } return o; }
-
-// ---- hands ----
-const H = rest(HAND); const K = rest(FING); const HD = [K[0] - H[0], K[1] - H[1], K[2] - H[2]]; const HL = Math.hypot(...HD); const DOWN = HD.map((q) => q / HL);
-// Across the knuckles from the little finger to the index finger, and out of the back of the hand.
-const ACROSS = (() => { const f = [0.12, 0.12, 1]; const k = f[0] * DOWN[0] + f[1] * DOWN[1] + f[2] * DOWN[2]; const q = f.map((v, i) => v - k * DOWN[i]); const l = Math.hypot(...q); return q.map((v) => v / l); })();
-const BACK = [ACROSS[1] * DOWN[2] - ACROSS[2] * DOWN[1], ACROSS[2] * DOWN[0] - ACROSS[0] * DOWN[2], ACROSS[0] * DOWN[1] - ACROSS[1] * DOWN[0]];
-export const HAND_AXES = { down: DOWN, across: ACROSS, back: BACK };
-// a: along the hand from the wrist, b: towards the index finger, c: out of the back. Left hand.
-const onHand = (a, b, c) => [0, 1, 2].map((i) => H[i] + DOWN[i] * a + ACROSS[i] * b + BACK[i] * c);
-const FINGERS = [[0.086, 0.028, 0.076, 0.0092], [0.09, 0.0092, 0.085, 0.0095], [0.087, -0.0095, 0.078, 0.009], [0.08, -0.027, 0.06, 0.0078]];
-export function hands(sheets, tag, { mirror = true, fine = 1, glove = 0 } = {}) {
-  const palm = new Field(); const q = (a, b, c, r, a2, b2, c2, r2, k) => palm.cone(...onHand(a, b, c), r + glove, ...onHand(a2, b2, c2), r2 + glove, k);
-  q(-0.03, 0.004, 0, 0.024, 0.01, 0.004, 0, 0.022, 0.01); q(-0.03, -0.006, 0, 0.022, 0.01, -0.006, 0, 0.021, 0.01);
-  for (const [a, b, , r] of FINGERS) q(0.012, b * 0.62, 0, 0.0145, a - 0.004, b, 0.001, r + 0.0025, 0.018);
-  q(0.02, 0.022, -0.008, 0.016, 0.05, 0.034, -0.006, 0.011, 0.02);
-  const at = (d) => (u, v, o) => {
-    // Rings round the hand; the last ones close over the knuckles.
-    const a = u * TAU; const end = clamp((v - 0.8) / 0.2, 0, 1); const along = -0.035 + Math.min(v, 0.8) * 0.135; const e = end * 1.5; const ca = Math.cos(a) * Math.cos(e); const sa = Math.sin(a) * Math.cos(e); const c = onHand(along, 0, 0);
-    const dir = [0, 1, 2].map((i) => ACROSS[i] * ca + BACK[i] * sa + DOWN[i] * Math.sin(e)); const t = reach(d, ...c, ...dir, 0.09); o.x = c[0] + dir[0] * t; o.y = c[1] + dir[1] * t; o.z = c[2] + dir[2] * t; o.ao = 0.8 + 0.2 * smooth(0, 0.3, v);
-  };
-  const weigh = (w, x, y, z) => { const o = x < 0 ? ARMS : 0; const s = (Math.abs(x) - H[0]) * DOWN[0] + (y - H[1]) * DOWN[1] + (z - H[2]) * DOWN[2]; return s < 0.012 ? weighArm(w, x, y, z) : w.clear().hinge(HAND + o, HAND + o, FING + o, (s - 0.074) / 0.03); };
-  sheets.add(16 * fine, 12 * fine, at((x, y, z) => palm.at(x, y, z)), weigh, tag, { mirror, steps: [1, 2, 4], flip: true });
-  // Fingers bend a little even at rest.
-  const T = rest(TIPS); const KN = rest(FING);
-  FINGERS.forEach(([a, b, len, r], k) => {
-    const bones = [0.44, 0.31, 0.25].map((f) => f * len); const pts = [[a - 0.022, b * 0.95, 0]]; let bend = 0.12; let p = [a, b, 0.002]; pts.push(p); bones.forEach((l, i) => { bend += [0.12, 0.24, 0.16][i]; p = [p[0] + Math.cos(bend) * l, p[1] + (b * 0.12 * l) / 0.03, p[2] - Math.sin(bend) * l]; pts.push(p); });
-    const line = curve(pts.map((c, i) => [i / 4, ...onHand(...c)]));
-    tube(sheets, 8, 12 * Math.max(1, fine / 2), (v) => [line(v * 0.985, 1), line(v * 0.985, 2), line(v * 0.985, 3)], (v) => (r + glove) * (0.98 - 0.2 * v + 0.07 * Math.exp(-(((v - 0.5) / 0.06) ** 2)) + 0.05 * Math.exp(-(((v - 0.75) / 0.05) ** 2))) * Math.sqrt(Math.max(0, 1 - Math.max(0, (v - 0.9) / 0.1) ** 2)),
-      (w, x, y, z) => { const o = x < 0 ? ARMS : 0; const s = (Math.abs(x) - KN[0]) * DOWN[0] + (y - KN[1]) * DOWN[1] + (z - KN[2]) * DOWN[2]; const t = (Math.abs(x) - T[0]) * DOWN[0] + (y - T[1]) * DOWN[1] + (z - T[2]) * DOWN[2]; return t > -0.012 ? w.clear().hinge(FING + o, FING + o, TIPS + o, (t + 0.012) / 0.022) : w.clear().hinge(HAND + o, HAND + o, FING + o, (s + 0.016) / 0.03); }, tag, { mirror, steps: [1, k === 1 || k === 2 ? 2 : 2, 4] });
-  });
-  const thumb = curve([[0.02, 0.018, -0.006], [0.042, 0.036, -0.012], [0.066, 0.051, -0.017], [0.09, 0.057, -0.026], [0.112, 0.056, -0.036]].map((c, i) => [i / 4, ...onHand(...c)]));
-  tube(sheets, 8, 12, (v) => [thumb(v, 1), thumb(v, 2), thumb(v, 3)], (v) => (0.0125 + glove - 0.002 * v + 0.0012 * Math.exp(-(((v - 0.66) / 0.09) ** 2))) * Math.sqrt(Math.max(0, 1 - Math.max(0, (v - 0.86) / 0.14) ** 2)), (w, x, y, z) => { const o = x < 0 ? ARMS : 0; const M = rest(THUMB); const s = (Math.abs(x) - M[0]) * DOWN[0] + (y - M[1]) * DOWN[1] + (z - M[2]) * DOWN[2]; return w.clear().hinge(HAND + o, HAND + o, THUMB + o, (s + 0.005) / 0.03); }, tag, { mirror, steps: [1, 2, 4] });
-}
 
 // A tube along a line. at(v): the middle, radius(v, turn). Rings do not twist.
 export function tube(sheets, nu, nv, at, radius, weigh, tag, o = {}) {

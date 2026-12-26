@@ -4,13 +4,13 @@ import { PROP, weighOne } from './bones.js';
 import { curve, TAU, tube } from './cut.js';
 
 export const OPEN = 1; export const ROLLED = 2; export const PIPE = 3; export const PHONE = 4; export const GUN = 5;
-const RIBS = 8; const { sin, cos, sqrt, max, abs } = Math;
+const RIBS = 8; export const TOP = 0.74; const { sin, cos, sqrt, max, abs } = Math; // TOP: where the ribs of an umbrella meet
 
 export function gear(s, L, G) {
   const w = weighOne(PROP); const tag = (option, slot, layer) => ({ group: G.held, option, slot, layer });
   const line = (nu, nv, at, r, t, o) => tube(s, nu, nv, at, typeof r === 'function' ? r : () => r, w, t, o);
   // ---- open umbrella: eight ribs with the cloth pulled tight between them ----
-  const R = 0.56; const TOP = 0.74; const high = (r) => TOP - 0.205 * r ** 2.1; const canopy = tag(OPEN, 8, L.nylon);
+  const R = 0.56; const high = (r) => TOP - 0.205 * r ** 2.1; const canopy = tag(OPEN, 8, L.nylon);
   const cloth = (under) => (u, v, o) => {
     const a = u * TAU; const f = abs(((u * RIBS) % 1) * 2 - 1); const between = 1 - f * f; const r = v; const out = R * r * (1 - 0.085 * between * r ** 3);
     o.x = sin(a) * out; o.z = cos(a) * out; o.y = high(r) - 0.02 * between * sin(Math.min(1, r * 1.05) * Math.PI) * 1.3 - under * 0.0025 + 0.014 * between * r ** 6; o.ao = under ? 0.42 + 0.2 * r : 0.86 + 0.14 * f; o.v = r;

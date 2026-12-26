@@ -31,7 +31,7 @@ export class Shade {
           float light = 1.;
           ${BARS.map((b, i) => `{ vec3 a = vFrom[${i}].xyz - vSpot; light *= 1. - dark(a + vAlong[${i}] * clamp(-dot(a, vAlong[${i}]) / dot(vAlong[${i}], vAlong[${i}]), 0., 1.), vFrom[${i}].w)${i % 2 ? ' * .6' : ''}; }`).join('\n')}
           ${BALLS.map((b, i) => `light *= 1. - dark(vBall[${i}].xyz - vSpot, vBall[${i}].w);`).join(' ')}
-          gl_FragColor = vec4(.004, .006, .01, .85 * smoothstep(.015, .9, 1. - light));
+          gl_FragColor = vec4(.004, .006, .01, .92 * smoothstep(.012, .72, 1. - light));
         }`,
     });
     const m = this.mesh = new THREE.Mesh(g, material); m.frustumCulled = false; m.matrixAutoUpdate = false; m.layers.set(1); scene.add(m); this.n = 0;

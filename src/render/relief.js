@@ -112,14 +112,14 @@ export class Relief {
   bake(out, at) {
     const { n, h, ink } = this;
     for (const { x0, w, sx, sy } of this.parts) {
-      // Shade: how far a point lies below its surroundings.
-      const low = blur(h, n, x0, w, Math.max(1, Math.round(0.008 / sx)), Math.max(1, Math.round(0.008 / sy)));
+      // Shade: how far a point lies below its surroundings, close by and in the big folds.
+      const around = (r) => blur(h, n, x0, w, Math.max(1, Math.round(r / sx)), Math.max(1, Math.round(r / sy))); const low = around(0.008); const wide = around(0.022);
       for (let j = 0; j < n; j++) {
         const up = Math.max(0, j - 1) * n; const down = Math.min(n - 1, j + 1) * n;
         for (let i = 0; i < w; i++) {
           const k = j * n + x0 + i; const a = j * n + x0 + (i ? i - 1 : w - 1); const b = j * n + x0 + (i < w - 1 ? i + 1 : 0);
           const dx = (h[a] - h[b]) / (sx * 2000); const dy = (h[up + x0 + i] - h[down + x0 + i]) / (sy * 2000); const l = 127 / Math.sqrt(1 + dx * dx + dy * dy); const o = at + k * 4;
-          out[o] = 128 + dx * l; out[o + 1] = 128 + dy * l; out[o + 2] = 255 * clamp(1 - (low[k] - h[k]) * 0.24, 0.25, 1); out[o + 3] = ink[k];
+          out[o] = 128 + dx * l; out[o + 1] = 128 + dy * l; out[o + 2] = 255 * clamp(1 - (low[k] - h[k]) * 0.2 - Math.max(0, wide[k] - h[k]) * 0.16, 0.25, 1); out[o + 3] = ink[k];
         }
       }
     }

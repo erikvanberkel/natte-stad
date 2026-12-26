@@ -21,7 +21,7 @@ for (const [s, k] of [[1, 0], [-1, 1]]) {
   const a = k * ARMS; const l = k * LEGS;
   set(CLAV + a, s * 0.025, 1.425, -0.01); set(SHO + a, s * 0.175, 1.41, -0.025); set(ARM + a, s * 0.175, 1.41, -0.025);
   set(ELB + a, s * 0.357, 1.193, -0.035); set(FORE + a, s * 0.357, 1.193, -0.035); set(HAND + a, s * 0.49, 0.987, 0.005);
-  set(FING + a, s * 0.534, 0.913, 0.02); set(TIPS + a, s * 0.553, 0.875, 0.028); set(THUMB + a, s * 0.497, 0.961, 0.028);
+  set(FING + a, s * 0.534, 0.913, 0.02); set(TIPS + a, s * 0.5539, 0.8795, 0.0268); set(THUMB + a, s * 0.497, 0.961, 0.028);
   set(GROIN + l, s * 0.09, 0.915, -0.008); set(THIGH + l, s * 0.09, 0.915, -0.008); set(KNEE + l, s * 0.093, 0.495, 0.004); set(SHIN + l, s * 0.093, 0.495, 0.004);
   set(FOOT + l, s * 0.093, 0.085, -0.02); set(TOE + l, s * 0.1, 0.022, 0.105);
 }
@@ -70,22 +70,25 @@ export function armAt(s) {
   const [o, d, t] = s < UP[3] ? [S, UP, s] : [L, LOW, s - UP[3]]; for (let i = 0; i < 3; i++) AT[i] = o[i] + d[i] * t; AT[3] = x / l; AT[4] = y / l; AT[5] = z / l; return AT;
 }
 
+// Sleeves are sewn on in a slanting plane through the top of the shoulder and the fold of the armpit; beyond(x, y): how far a point lies on the arm's side of it.
+const SEAM = { x: 0.15, y: 1.452, nx: 0.964, ny: 0.266 }; const beyond = (x, y) => (Math.abs(x) - SEAM.x) * SEAM.nx + (y - SEAM.y) * SEAM.ny;
+// The cloth along that seam goes half-way with the arm. That fades out over REACH metres of the trunk and grows to all the way as far down the sleeve: however the arm swings, the two bend into each other.
+const REACH = 0.11; const OVAL = { x: 0.174, y: 1.366, high: 0.125, deep: 0.078, z: -0.02 };
+function pull(ax, y, z, down) {
+  const d = Math.min(0, beyond(ax, y)); const a = ((y - OVAL.y) * SEAM.nx - (ax - OVAL.x) * SEAM.ny) / OVAL.high; const b = (z - OVAL.z) / OVAL.deep; const out = Math.max(0, Math.hypot(a, b) - 1) * 0.1;
+  const near = Math.max(0, 1 - Math.hypot(d, out) / REACH); const left = Math.max(0, 1 - down / REACH); return 1 - (1 - 0.5 * near * near) * left * left;
+}
 // Trunk and shoulders. `cloth`: below this height the point hangs on the cloth strips instead of the pelvis; coats and skirts come loose at LOOSE.
+// down: how many metres down a sleeve the point lies.
 export const LOOSE = 0.97;
-// `own`: 1 for what goes along with the arm all the way; the trunk under a raised arm only gets pulled a little.
-export function weighTrunk(w, x, y, z, cloth, own = 0) {
-  const side = x < 0 ? 1 : 0; const ax = Math.abs(x);
+export function weighTrunk(w, x, y, z, cloth, down = 0) {
+  const a = x < 0 ? ARMS : 0; const ax = Math.abs(x);
   w.clear();
   const chest = smooth(1.1, 1.26, y); const hips = 1 - smooth(0.96, 1.1, y); const neck = smooth(1.45, 1.53, y) * (1 - smooth(0.06, 0.12, ax));
   w.add(HIPS, hips).add(SPINE, 1 - hips - chest).add(CHEST, chest * (1 - neck)).add(NECK, neck);
   if (y < cloth) hang(w, x, y, z, smooth(cloth, cloth - 0.1, y));
-  const top = smooth(1.28, 1.4, y) * smooth(0.05, 0.14, ax) * 0.75;
-  if (top > 0) w.keep(1 - top).add(CLAV + side * ARMS, top);
-  if (ax < 0.09 || y < 1.05) return w;
-  const [s, far] = alongArm(ax, y, z); const near = (1 - smooth(0.075, 0.135, far)) * (1 - 0.85 * (1 - own) * smooth(0.03, 0.13, s));
-  if (s < -0.055 || near <= 0) return w;
-  const t = clamp((s + 0.055) / 0.135, 0, 1); const a = side * ARMS;
-  return w.keep(1 - near * (1 - (1 - t) * (1 - t))).add(SHO + a, near * 2 * t * (1 - t)).add(ARM + a, near * t * t);
+  const top = smooth(1.28, 1.4, y) * smooth(0.05, 0.14, ax) * 0.75; if (top > 0) w.keep(1 - top).add(CLAV + a, top);
+  const t = ax > 0.05 && y > 1.1 ? pull(ax, y, z, down) : 0; return t > 0 ? w.keep((1 - t) * (1 - t)).add(SHO + a, 2 * t * (1 - t)).add(ARM + a, t * t) : w;
 }
 // Cloth below the hips: between two strips next to each other, and from the upper to the lower half.
 function hang(w, x, y, z, k) {
@@ -95,17 +98,11 @@ function hang(w, x, y, z, k) {
   return w;
 }
 export function weighArm(w, x, y, z) {
-  const side = x < 0 ? 1 : 0; const o = side * ARMS; const [s] = alongArm(Math.abs(x), y, z);
-  if (s < 0.09) return weighTrunk(w, x, y, z, 0, 1);
-  w.clear();
+  const o = x < 0 ? ARMS : 0; const [s] = alongArm(Math.abs(x), y, z); w.clear();
   if (s < UP[3] + LOW[3] - 0.03) return w.hinge(ARM + o, ELB + o, FORE + o, (s - UP[3] + 0.06) / 0.12);
   return w.hinge(FORE + o, FORE + o, HAND + o, (s - UP[3] - LOW[3] + 0.03) / 0.06);
 }
-// A sleeve: `own` runs from 0 at the seam, where it goes with the trunk, to 1 a little further down.
-export function weighSleeve(w, x, y, z, v, own) {
-  if (own >= 1) return weighArm(w, x, y, z); weighTrunk(w, x, y, z, 0, 0); const o = x < 0 ? ARMS : 0; const [s] = alongArm(Math.abs(x), y, z);
-  return s < 0.09 ? weighTrunk(w, x, y, z, 0, own) : own > 0 ? w.keep(1 - own).hinge(ARM + o, ELB + o, FORE + o, (s - UP[3] + 0.06) / 0.12, own) : w;
-}
+export const weighSleeve = (w, x, y, z, v, down) => (down < REACH ? weighTrunk(w, x, y, z, 0, down) : weighArm(w, x, y, z));
 export function weighLeg(w, x, y, z) {
   const o = x < 0 ? LEGS : 0; w.clear();
   if (y > 0.7) return w.hinge(THIGH + o, GROIN + o, HIPS, (y - 0.8 - Math.max(0, z) * 0.35 + 0.1 * smooth(0.045, 0.005, Math.abs(x))) / 0.19); // the crotch stays with the hips

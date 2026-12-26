@@ -1,8 +1,8 @@
 // How people move. A posture is a list of numbers (hips, trunk, where hands and feet go), so postures can be mixed;
 // solve() turns one into the turns and places of all bones. Everything here is seen from the person: +z ahead, +x to the left.
 import { clamp, lerp } from '../core/util.js';
-import { ARM, ARM_LENGTHS, ARMS, BONES, BRAID, CHEST, CLAV, ELB, FING, FOOT, FORE, GROIN, HAND, HEAD, HIPS, KNEE, LEGS, NECK, PLAITS, PROP, REST, SHIN, SHO, smooth, SPINE, THIGH, THUMB, TIPS, TOE } from './bones.js';
-import { HAND_AXES } from './cut.js';
+import { ARM, ARM_LENGTHS, ARMS, BRAID, CHEST, CLAV, ELB, FING, FOOT, FORE, GROIN, HAND, HEAD, HIPS, KNEE, LEGS, NECK, PLAITS, REST, SHIN, SHO, smooth, SPINE, THIGH, THUMB, TIPS, TOE } from './bones.js';
+import { HAND_AXES } from './hand.js';
 
 const TAU = Math.PI * 2; const { sin, cos, sqrt, abs, min, max, PI } = Math;
 // ---- places in the list ----
@@ -98,35 +98,31 @@ export function solve(t, q, p, room = 0) {
     point(q, HAND + o, lx, ly, lz, cx, cy, cz); place(q, p, FORE + o, ARM + o); place(q, p, HAND + o, FORE + o);
     // A hand inside a wide coat that was not sent there: the same arm once more, further out.
     if (room && !out && ik < 1) { const h = (HAND + o) * 3; out = clamp(1.7 * min(1, 6 * (1 - ik)) * sunk(p, m * (p[h] + lx * 0.09 - p[0]), p[h + 1] + ly * 0.09, p[h + 2] + lz * 0.09, room), 0, 0.35); if (out > 0) { s--; continue; } } out = 0;
-    const c = t[at + CURL]; const g = HAND_AXES.across; const d = HAND_AXES.down; axis(T4, 0, -g[0], -g[1] * m, -g[2] * m, c * 1.35); mul(q, (FING + o) * 4, q, (HAND + o) * 4, T4, 0); axis(T4, 0, -g[0], -g[1] * m, -g[2] * m, c * 1.5); mul(q, (TIPS + o) * 4, q, (FING + o) * 4, T4, 0);
-    axis(T4, 0, d[0] * m * m, d[1] * m, d[2] * m, -t[at + PINCH] * 0.9); mul(q, (THUMB + o) * 4, q, (HAND + o) * 4, T4, 0); place(q, p, FING + o, HAND + o); place(q, p, TIPS + o, FING + o); place(q, p, THUMB + o, HAND + o);
+    const c = t[at + CURL]; const { across: g, thumb: d } = HAND_AXES; axis(T4, 0, -g[0], -g[1] * m, -g[2] * m, c * 1.35); mul(q, (FING + o) * 4, q, (HAND + o) * 4, T4, 0); axis(T4, 0, -g[0], -g[1] * m, -g[2] * m, c * 1.5); mul(q, (TIPS + o) * 4, q, (FING + o) * 4, T4, 0);
+    axis(T4, 0, d[0], d[1] * m, d[2] * m, t[at + PINCH]); mul(q, (THUMB + o) * 4, q, (HAND + o) * 4, T4, 0); place(q, p, FING + o, HAND + o); place(q, p, TIPS + o, FING + o); place(q, p, THUMB + o, HAND + o);
   }
   for (let s = 0; s < 2; s++) {
     const m = s ? -1 : 1; const o = s * LEGS; const at = LEG_AT + s * LEG_SIZE; place(q, p, THIGH + o, HIPS); const w = t[at + LW] * 0.6 + t[at + LK];
-    reachTo(q, p, THIGH + o, SHIN + o, t[at + LX], t[at + LY], t[at + LZ], m * sin(w), 0.12, cos(w), L1, L2, lerp(0.983, 0.997, t[at + LS])); place(q, p, SHIN + o, THIGH + o); place(q, p, FOOT + o, SHIN + o);
+    turned(V, q, HIPS * 4, m * sin(w), 0.12, cos(w)); /* knees point the way the hips do */ reachTo(q, p, THIGH + o, SHIN + o, t[at + LX], t[at + LY], t[at + LZ], V[0], V[1], V[2], L1, L2, lerp(0.983, 0.997, t[at + LS])); place(q, p, SHIN + o, THIGH + o); place(q, p, FOOT + o, SHIN + o);
     euler(q, (FOOT + o) * 4, t[at + LP], m * t[at + LW], 0); euler(T4, 0, -t[at + LB], 0, 0); mul(q, (TOE + o) * 4, q, (FOOT + o) * 4, T4, 0); place(q, p, TOE + o, FOOT + o);
   }
 }
-// The half-way joints, which keep shoulders, elbows, hips and knees round when they bend.
-export function joints(q, p) {
-  for (let s = 0; s < 2; s++) {
-    const a = s * ARMS; const l = s * LEGS;
-    for (const [h, x, y, at] of [[SHO + a, CLAV + a, ARM + a, ARM + a], [ELB + a, ARM + a, FORE + a, FORE + a], [GROIN + l, HIPS, THIGH + l, THIGH + l], [KNEE + l, THIGH + l, SHIN + l, SHIN + l]]) { middle(q, h * 4, q, x * 4, q, y * 4, 0.5); p[h * 3] = p[at * 3]; p[h * 3 + 1] = p[at * 3 + 1]; p[h * 3 + 2] = p[at * 3 + 2]; }
-  }
-}
-export { mul, turned, middle, point, unit, PROP, BONES, U1, U2 };
+// The half-way joints, which keep shoulders, elbows, hips and knees round when they bend: each turns half as far as the second of its two neighbours, and sits where that one does.
+const HALVES = [0, 1].flatMap((s) => { const a = s * ARMS; const l = s * LEGS; return [SHO + a, CLAV + a, ARM + a, ELB + a, ARM + a, FORE + a, GROIN + l, HIPS, THIGH + l, KNEE + l, THIGH + l, SHIN + l]; });
+export function joints(q, p) { for (let i = 0; i < HALVES.length; i += 3) { const h = HALVES[i]; const at = HALVES[i + 2]; middle(q, h * 4, q, HALVES[i + 1] * 4, q, at * 4, 0.5); for (let k = 0; k < 3; k++) p[h * 3 + k] = p[at * 3 + k]; } }
+export { frameOf, mul, turned, middle, point };
 
 // ---- standing ----
 // Everything a relaxed body does by itself: breathing, shifting its weight from one leg to the other, looking about.
 export function stand(t, time, s) {
   t.fill(0); const seed = s.seed; const slow = time * 0.33 * s.calm + seed * 7; const side = clamp(sin(slow) * 2.2 + sin(slow * 0.43 + 1) * 0.8, -1, 1); const breath = sin(time * 1.75 + seed * 9);
-  t[HX] = side * 0.03; t[HY] = -0.004 - 0.004 * abs(side); t[HZ] = -0.004; t[HR] = side * 0.05; t[HW] = side * 0.04; t[HP] = 0.01;
-  t[SP] = 0.02 + s.stoop * 0.5 - breath * 0.006; t[SR] = -side * 0.055; t[SW] = -side * 0.03; t[CP] = 0.015 + s.stoop - breath * 0.012; t[CR] = -side * 0.02; t[CW] = -side * 0.02;
+  const hip = side * s.sway; t[HX] = hip * 0.036; t[HY] = -0.004 - 0.008 * abs(hip); t[HZ] = -0.004; t[HR] = hip * 0.07; t[HW] = hip * 0.06; t[HP] = 0.01;
+  t[SP] = 0.02 + s.stoop * 0.5 - breath * 0.006; t[SR] = -hip * 0.075; t[SW] = -hip * 0.045; t[CP] = 0.015 + s.stoop - breath * 0.012; t[CR] = -hip * 0.03; t[CW] = -hip * 0.03;
   const about = sin(time * 0.21 * s.calm + seed * 11) + sin(time * 0.13 + seed * 5); t[NW] = clamp(about * about * about * 0.12, -0.55, 0.55) * s.curious; t[NP] = 0.03 + 0.03 * sin(time * 0.27 + seed) + breath * 0.004; t[NR] = 0.03 * sin(time * 0.19 + seed * 3);
   for (let k = 0; k < 2; k++) {
     const m = k ? -1 : 1; const at = arm(k, 0); t[at + FLEX] = 0.05 + 0.015 * sin(time * 0.9 + seed + k) + s.stoop * 0.5; t[at + WIDE] = s.wide + breath * 0.004 - m * side * 0.03; t[at + BEND] = 0.3 + 0.05 * sin(seed * 5 + k * 2) + breath * 0.008; t[at + TWIST] = 0.75; t[at + SHRUG] = breath * 0.012; t[at + CURL] = 0.36; t[at + PINCH] = 0.24;
     // The leg that carries stands straight, the other rests with a loose knee.
-    const free = max(0, -m * side); const l = leg(k, 0); t[l + LX] = m * (0.098 + 0.012 * free) * s.feet; t[l + LY] = 0.085; t[l + LZ] = -0.02 + (k ? 0.03 : -0.02) * s.uneven + 0.02 * free; t[l + LW] = 0.13 + 0.12 * free; t[l + LK] = 0.05 * free; t[l + LS] = 1;
+    const free = max(0, -m * side); const l = leg(k, 0); t[l + LX] = m * (0.094 + 0.03 * free) * s.feet; t[l + LY] = 0.085; t[l + LZ] = -0.02 + (k ? 0.03 : -0.02) * s.uneven + 0.06 * free; t[l + LW] = 0.13 + 0.2 * free; t[l + LK] = 0.05 * free; t[l + LS] = 1;
   }
 }
 

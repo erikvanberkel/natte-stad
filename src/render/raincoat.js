@@ -41,8 +41,8 @@ function coatFold(a, y) {
   return drape(a, y, 1, 1, 1.3) * (1 - 0.75 * smooth(0.4, 0.12, f)) + 0.004 * smooth(flapTurn + 0.03, flapTurn - 0.03, f) + 0.005 * pocket;
 }
 // What the braid needs to know: how far behind the middle of the body the clothes lie, and from where it hangs, with the hood up or down.
-const BACK = [[[0.9, 0.182], [1.0, 0.158], [1.1, 0.144], [1.2, 0.142], [1.3, 0.146], [1.4, 0.142], [1.5, 0.128]], [[0.9, 0.182], [1.0, 0.16], [1.1, 0.15], [1.17, 0.166], [1.23, 0.206], [1.3, 0.224], [1.38, 0.224], [1.46, 0.214], [1.51, 0.196], [1.56, 0.16]]].map(curve);
-export const BRAIDED = { up: { back: (y) => BACK[0](y, 1), y: -0.02, z: 0.046 }, down: { back: (y) => BACK[1](y, 1), y: 0.048, z: 0.044 } };
+const BACK = [[[0.9, 0.182], [1.0, 0.158], [1.1, 0.144], [1.2, 0.142], [1.3, 0.146], [1.4, 0.142], [1.5, 0.128]], [[0.9, 0.182], [1.0, 0.16], [1.1, 0.15], [1.2, 0.15], [1.27, 0.168], [1.32, 0.2], [1.38, 0.217], [1.43, 0.21], [1.47, 0.18], [1.51, 0.145], [1.56, 0.12]]].map(curve);
+export const BRAIDED = { up: { back: (y) => BACK[0](y, 1), y: -0.02, z: 0.046 }, down: { back: (y) => BACK[1](y, 1), y: 0.034, z: 0.038 } };
 // The other way round: where a height of the coat lies on its map.
 const mapY = (y) => (SPLIT + ((NECKLINE - y) / (NECKLINE - HEMLINE)) * (1 - SPLIT)) * LONG;
 const mapX = (deg) => (deg / 360) * ROUND;
@@ -61,45 +61,50 @@ const EAR = [0, 1.625, -0.012];
 const UP = new Field().ball(0, 1.658, -0.006, 0.106, 0.112, 0.126).ball(0, 1.6, 0.02, 0.093, 0.11, 0.096, 0.05).cone(0, 1.6, -0.034, 0.088, 0, 1.46, -0.03, 0.099, 0.055);
 // Arches from the throat over the head and back to the nape: u runs along an arch from left to right, v from the rim to the nape.
 // Under the chin both ends of the first arches meet, so that no rain gets in.
-function hoodRay(u, v, tip = 0) {
-  const e = (24 + 156 * v ** 0.85) * DEG; const p = [0.09 * Math.sin(e), 1.478 - 0.03 * smooth(1.6, 3, e) - 0.06 * smooth(1.2, 0.35, e) - EAR[1], -0.022 + 0.092 * Math.cos(e) - EAR[2]]; const l = Math.hypot(...p); const a = (47 + tip + (183 - tip) * v) * DEG;
+function hoodRay(u, v) {
+  const e = (24 + 156 * v ** 0.85) * DEG; const p = [0.09 * Math.sin(e), 1.478 - 0.03 * smooth(1.6, 3, e) - 0.06 * smooth(1.2, 0.35, e) - EAR[1], -0.022 + 0.092 * Math.cos(e) - EAR[2]]; const l = Math.hypot(...p); const a = (47 + 183 * v) * DEG;
   const f = u * Math.PI; const s = Math.sin(f); const y = (p[1] / l) * (1 - s) + Math.sin(a) * s; const z = (p[2] / l) * (1 - s) + Math.cos(a) * s; const shut = 1 - 0.93 * smooth(0.2, 0, v) * smooth(0.36, 0.1, s); const x = Math.cos(f) * (p[0] / l) * (1 + 1.75 * s) * shut; const m = Math.hypot(x, y, z);
   return [x / m, y / m, z / m];
 }
 // seat(x, z): how high the coat lies there; the hood is sewn on in a ring round the neck.
-export function hoodPoint(u, v, o, { inside = 0, tip = 0, seat } = {}) {
-  const [dx, dy, dz] = hoodRay(u, v, tip); let t = reach((x, y, z) => UP.at(x, y, z), ...EAR, dx, dy, dz, 0.3);
+export function hoodPoint(u, v, o, { inside = 0, seat } = {}) {
+  const [dx, dy, dz] = hoodRay(u, v); let t = reach((x, y, z) => UP.at(x, y, z), ...EAR, dx, dy, dz, 0.3);
   const y = EAR[1] + dy * t; const turn = Math.atan2(dx, dz); const back = smooth(1.2, 2.4, Math.abs(turn)); const low = smooth(1.62, 1.52, y);
   // The rim stands off the forehead; behind the neck the cloth sags into rolls.
   t += 0.012 * Math.exp(-v * 16) * smooth(-0.6, 0.4, dy) - inside;
   if (!inside) {
     const plait = bump(turnTo(turn, Math.PI) / 0.2); // the braid comes out from under the edge
-    t += low * (0.004 * Math.sin(turn * 7 + 1.3) * (0.4 + 0.6 * back) + 0.034 * plait * smooth(1.535, 1.47, y) + 0.005 * smooth(1.5, 1.46, y)) + back * (0.007 * bump((y - 1.55 - 0.014 * Math.cos(turn * 2)) / 0.019) - 0.004 * bump((y - 1.522) / 0.014) + 0.005 * bump((y - 1.61 + 0.022 * Math.sin(turn * 1.5)) / 0.024));
-    t += 0.003 * noise(turn * 2.5 + 7, y * 16) * smooth(0, 0.15, v) + (0.0045 * bump((Math.abs(dx * t) - 0.05) / 0.012) + 0.004 * bump((dx * t) / 0.03) * smooth(0.1, 0.5, v)) * smooth(1.6, 1.68, y) * smooth(0.02, 0.1, v);
+    t += low * (0.0055 * Math.sin(turn * 7 + 1.3) * (0.4 + 0.6 * back) + 0.034 * plait * smooth(1.535, 1.47, y) + 0.005 * smooth(1.5, 1.46, y)) + back * (0.006 * bump((y - 1.503 - 0.014 * Math.sin(turn + 0.7)) / 0.012) - 0.003 * bump((y - 1.524 - 0.014 * Math.sin(turn + 0.7)) / 0.01)); // level folds only down at the nape: higher up they would draw a face
+    t += 0.003 * noise((turn / TAU) * 16, y * 16, 16) * smooth(0, 0.15, v) + (0.0045 * bump((Math.abs(dx * t) - 0.05) / 0.012) + 0.004 * bump((dx * t) / 0.03) * smooth(0.1, 0.5, v)) * smooth(1.6, 1.68, y) * smooth(0.02, 0.1, v);
   }
   o.x = dx * t; o.y = EAR[1] + dy * t; o.z = EAR[2] + dz * t;
   const sewn = smooth(0.26, 0, Math.sin(u * Math.PI)); if (seat && sewn > 0) { const e = (24 + 156 * v ** 0.85) * DEG * (1 - 0.9 * smooth(0.22, 0, v)); const r = 0.1 - inside; const x = Math.sin(e) * r * Math.sign(0.5 - u); const z = -0.026 + Math.cos(e) * r; o.x += (x - o.x) * sewn; o.z += (z - o.z) * sewn; o.y += (seat(x, z) - 0.01 - o.y) * sewn ** 2; }
 }
-// Hanging down the back: a roll round the collar that droops into a pouch. In front it lies on the coat and thins out towards the throat.
-const roll = curve([[0, 0.098, 1.478, 0.02], [0.12, 0.1, 1.484, -0.01], [0.25, 0.106, 1.5, 0], [0.36, 0.116, 1.514, 0.018], [0.44, 0.126, 1.52, 0.022], [0.52, 0.138, 1.508, 0.012], [0.66, 0.15, 1.462, -0.045], [0.8, 0.147, 1.425, -0.11], [0.86, 0.14, 1.414, -0.13]]);
-// coat: how far a point lies outside of coat and sleeves; seat(x, z): how high they lie there; dip: how deep the braid lies in it.
-export function foldedHood(u, v, o, coat, seat, dip = 0.034) {
-  const deg = 26 + 308 * u; const a = deg * DEG; const b = smooth(55, 165, 180 - Math.abs(180 - deg)); const thin = smooth(0, 0.22, Math.min(u, 1 - u)); const w = Math.min(v, 0.86); const t = (w / 0.86) * Math.PI; const back = bump(turnTo(a, Math.PI) / 0.55);
-  const out = smooth(0.45, 0.6, w) * thin; const along = w + 0.03 * Math.sin(a * 2 + 0.7); const under = Math.max(0, (v - 0.86) / 0.14);
-  let r = lerp(0.099 + (0.004 + 0.022 * thin) * (1 - Math.cos(t)), roll(w, 1) + 0.034 * smooth(0.2, 0.75, w) - 0.07 * under, b);
-  r += out * (0.007 * bump((along - 0.62) / 0.05) - 0.005 * bump((along - 0.7) / 0.04) + 0.007 * bump((along - 0.79) / 0.05) + 0.004 * Math.sin(a * 5 + w * 7) * b);
-  o.x = Math.sin(a) * r * (1 - 0.14 * smooth(0, 0.6, b) * smooth(0.4, 0.75, w)); // narrow enough to stay off the sleeves
-  o.z = lerp(-0.014, -0.028, b) + Math.cos(a) * r;
-  // The pouch hangs to a blunt point in the middle of the back. Beyond the shoulder blades nothing holds it up, so there the shoulders count.
-  o.y = lerp(Math.max(seat(o.x, o.z), 1.39 * smooth(0.1, 0.3, b)) - 0.012 - 0.03 * smooth(0.14, 0, w) + (0.006 + 0.01 * smooth(0, 0.12, thin) + 0.046 * thin) * Math.sin(t) ** 0.8, roll(w, 2) + roll(w, 3) - 0.05 * smooth(0.5, 0.9, w) * back - 0.012 * Math.sin(under * Math.PI), b) + 0.005 * Math.sin(a * 3 + 1) * smooth(0.2, 0.4, w) * thin - dip * bump(turnTo(a, Math.PI) / 0.24) * smooth(0.15, 0.34, w) * smooth(0.68, 0.5, w);
-  // What touches the coat lies on it and moves along with it, as the ends in front do, and its edge goes into it steeply, as a flat one would look frayed.
-  const far = w > 0.4 ? coat(o.x, o.y, o.z) : 1; o.own = Math.max(smooth(0.06, 0.015, far), smooth(0.35, 0, b)); const lift = -0.012 + 0.018 * thin - 0.024 * smooth(0, 0.1, under) - 0.008 * under; const to = far < lift ? lift : lerp(far, lift, under ? smooth(0.055, 0.018, far) : 0); if (to !== far) lay(coat, o, to, 2);
-  o.ao = v < 0.3 ? 0.25 + v * 1.6 : v > 0.85 ? 0.75 : 1; o.u = 0.5 + u * 0.5; o.v = 0.3 + v * 0.6;
+// Hanging down the back it is an open bag. Its cloth comes from under the bag, up the outside, over the rim and down inside to the collar: [distance from the middle of the neck, height] for each
+// of these steps, in the front beside the throat, over the shoulder and in the middle of the back. Both ends go into the coat, so nothing gapes.
+const RIM = 7; const BAG = [
+  [[0.1, 1.4], [0.112, 1.418], [0.117, 1.432], [0.118, 1.444], [0.116, 1.454], [0.113, 1.461], [0.108, 1.464], [0.1, 1.461], [0.09, 1.452], [0.082, 1.442], [0.077, 1.432], [0.074, 1.42]],
+  [[0.132, 1.436], [0.146, 1.45], [0.152, 1.467], [0.151, 1.483], [0.146, 1.496], [0.139, 1.506], [0.131, 1.511], [0.123, 1.509], [0.117, 1.499], [0.113, 1.486], [0.104, 1.478], [0.092, 1.478]],
+  [[0.105, 1.35], [0.135, 1.312], [0.165, 1.306], [0.189, 1.334], [0.198, 1.38], [0.193, 1.426], [0.18, 1.455], [0.168, 1.462], [0.158, 1.45], [0.147, 1.425], [0.122, 1.42], [0.09, 1.452]],
+].map((rows) => curve(rows.map((q, k) => [k, ...q])));
+// coat: how far a point lies outside of coat and sleeves; dip: how deep the braid lies in it.
+export function foldedHood(u, v, o, coat, dip = 0.012) {
+  const deg = 25 + 310 * u; const a = deg * DEG; const off = 180 - Math.abs(180 - deg); const side = smooth(22, 82, off); const back = smooth(96, 172, off); const w = v * (BAG.length * 4 - 1);
+  const at = (c) => lerp(lerp(BAG[0](w, c), BAG[1](w, c), side), BAG[2](w, c), back); let r = at(1); let y = at(2);
+  // It sags into folds that hang from one shoulder to the other, deeper on one side than on the other.
+  const out = smooth(0.6, 2, w) * smooth(6.6, 5, w) * smooth(60, 110, off); const swag = w + 0.5 * Math.cos((a - Math.PI) * 1.4) + 0.25 * Math.sin(a * 2 + 0.6);
+  const fold = out * (0.0075 * bump((swag - 3.05) / 0.42) - 0.006 * bump((swag - 3.75) / 0.36) + 0.0065 * bump((swag - 4.5) / 0.45) - 0.004 * bump((swag - 5.2) / 0.4) + 0.004 * noise(u * 9, w * 0.9)) + 0.0022 * noise(u * 26, w * 0.6 + 4) * smooth(9, 6, w);
+  r += fold; y += 0.004 * Math.sin(a * 5 + 1) * smooth(4, 6, w) * smooth(9.5, 8, w) - dip * bump(turnTo(a, Math.PI) / 0.2) * smooth(4, 6, w) * smooth(10, 8, w);
+  o.x = Math.sin(a) * r * (1 + 0.1 * back); o.y = y; o.z = -0.02 + Math.cos(a) * r;
+  // In front and over the shoulders it lies on the coat, ever thinner towards the throat, where it is sewn into the seam of the collar.
+  const thin = smooth(0, 0.16, Math.min(u, 1 - u)); if (w < RIM + 1) { const lift = w < 1 ? -0.012 + 0.014 * w : 0.002 + (0.004 + 0.028 * thin) * Math.sin((Math.PI * (w - 1)) / (RIM + 1)); const far = coat(o.x, o.y, o.z); const close = smooth(150, 95, off) * (w < 1 ? 1 : 1 - thin) + (w < 1 ? 1 - smooth(95, 150, off) : 0); if (far < lift || close > 0) lay(coat, o, far < lift ? lift : lerp(far, lift, Math.min(1, close)), 3); }
+  const shut = smooth(0.06, 0, Math.min(u, 1 - u)); if (shut > 0) { const p = lay(coat, { x: Math.sin(a) * 0.098, y: 1.43, z: -0.02 + Math.cos(a) * 0.098 }, -0.006); o.x += (p.x - o.x) * shut; o.y += (p.y - o.y) * shut; o.z += (p.z - o.z) * shut; }
+  o.fold = fold; o.ao = w > RIM ? 0.75 - 0.5 * smooth(RIM, 10, w) : (0.45 + 0.55 * smooth(0, 2.2, w)) * hollow(fold * 1.4); o.u = 0.5 + u * 0.5; o.v = w > RIM ? 0.02 : 0.03 + ((RIM - w) / RIM) * 0.6; return w > RIM + 0.4;
 }
 
 const upper = (w, x, y, z) => weighTrunk(w, x, y, z, LOOSE);
-// A folded hood moves with the coat where it lies on it, and a little with the neck elsewhere.
-export const onCoat = (w, x, y, z, v, near) => weighTrunk(w, x, Math.min(1.44, y), z, LOOSE).keep(0.72 + 0.28 * near).add(NECK, 0.28 * (1 - near));
+// A folded hood lies on the shoulders and keeps out of the way of the sleeves.
+export const onCoat = (w, x, y, z) => weighTrunk(w, Math.max(-0.1, Math.min(0.1, x)), Math.min(1.44, y), z, LOOSE);
 const onHead = (w, x, y, z) => { const k = smooth(1.49, 1.6, y); weighTrunk(w, x, Math.min(y, 1.47), z, 0); return w.keep(1 - k).add(NECK, k * (1 - smooth(1.55, 1.63, y))).add(HEAD, k * smooth(1.55, 1.63, y)); };
 
 // L: which layer of cloth is which; G: the optional parts.
@@ -127,7 +132,7 @@ export function raincoat(s, L, G) {
   const hood = { group: G.hat, option: 1, slot: 2, layer: L.sleeve };
   // The first rows fold inwards behind the rim.
   s.add(64, 52, (u, v, o) => { const w = (v * 52 - 4) / 48; hoodPoint(u, Math.abs(w) * (w < 0 ? 0.4 : 1), o, { inside: w < 0 ? 0.008 * Math.min(1, -w * 24) : 0, seat: (x, z) => Math.min(seat(x, z), sunk(x, z)) }); o.u = 0.5 + u * 0.5; o.v = Math.max(0, w); o.ao = 0.62 + 0.38 * smooth(1.45, 1.56, o.y); }, onHead, hood, { closed: false, flip: true });
-  const rests = heightOf(COAT.both); s.add(72, 32, (u, v, o) => foldedHood(u, v, o, COAT.both, rests), onCoat, { ...hood, option: 2 }, { closed: false, flip: true });
+  s.add(80, 44, (u, v, o) => { if (foldedHood(u, v, o, COAT.both)) { o.slot = 12; o.layer = L.plain; } }, onCoat, { ...hood, option: 2 }, { closed: false, steps: [1, 2, 4] });
   // Two cords with toggles at the throat.
   for (const q of [1, -1]) {
     const line = curve([[0, q * 0.03, 1.49, 0.068], [0.3, q * 0.036, 1.475, 0.092], [0.65, q * 0.04, 1.44, 0.105], [1, q * 0.043, 1.395, 0.119]]);
@@ -145,13 +150,13 @@ function braid(s, L) {
   const top = BRAID_Y[0] + 0.03; const long = top - BRAID_Y[PLAITS] + 0.02; const turns = 6.2; const w = (o, x, y) => { let k = (BRAID_Y[0] - y) / 0.1; k = Math.max(0, Math.min(PLAITS - 0.001, k)); const i = Math.floor(k); const f = smooth(0.7, 1, k - i); return o.clear().add(BRAID + i, 1 - f).add(BRAID + Math.min(PLAITS - 1, i + 1), f); };
   for (let k = 0; k < 3; k++) {
     const phase = (k / 3) * TAU; const at = (v) => { const t = v * turns * TAU + phase; const thin = 1 - 0.34 * v; return [0.0155 * thin * Math.sin(t), top - v * long, -0.12 + 0.0085 * thin * Math.sin(t * 2)]; };
-    tube(s, 10, 96, at, (v, a) => (0.0125 - 0.0035 * v) * (1 + 0.12 * Math.cos(a * 2)) * smooth(-0.05, 0.05, v) * smooth(1.004, 0.985, v), w, { group: 0, option: 0, slot: 1, layer: L.hair }, { steps: [1, 2, 0], dress: (u, v, o) => { o.u = u * 0.5; o.v = 1 + v * 5; o.ao = 0.55 + 0.45 * smooth(0.004, 0.017, Math.hypot(o.x, o.z + 0.12)); } });
+    tube(s, 10, 96, at, (v, a) => (0.0125 - 0.0035 * v) * (1 + 0.12 * Math.cos(a * 2)) * smooth(-0.05, 0.05, v) * smooth(1.004, 0.985, v), w, { group: 0, option: 0, slot: 1, layer: L.hair }, { steps: [1, 2, 0], dress: (u, v, o) => { o.u = 2 + u * 0.5; o.v = 1 + v * 5; o.ao = 0.55 + 0.45 * smooth(0.004, 0.017, Math.hypot(o.x, o.z + 0.12)); } });
   }
   const end = BRAID_Y[PLAITS] - 0.02;
   tube(s, 12, 4, (v) => [0, end + 0.012 - v * 0.022, -0.12], (v) => 0.0145 + 0.003 * Math.sin(v * Math.PI), w, { group: 0, option: 0, slot: 7, layer: L.plain }, { steps: [1, 2, 0] });
-  tube(s, 12, 8, (v) => [0.004 * v, end - 0.006 - v * 0.065, -0.12 - 0.006 * v], (v, a) => (0.011 + 0.006 * Math.sin(v * 2.6)) * (1 - v ** 4) * (1 + 0.14 * Math.sin(a * 5 + 1)), w, { group: 0, option: 0, slot: 1, layer: L.hair }, { steps: [1, 2, 0], dress: (u, v, o) => { o.u = u * 0.5; o.v = 1 + v; } });
+  tube(s, 12, 8, (v) => [0.004 * v, end - 0.006 - v * 0.065, -0.12 - 0.006 * v], (v, a) => (0.011 + 0.006 * Math.sin(v * 2.6)) * (1 - v ** 4) * (1 + 0.14 * Math.sin(a * 5 + 1)), w, { group: 0, option: 0, slot: 1, layer: L.hair }, { steps: [1, 2, 0], dress: (u, v, o) => { o.u = 2 + u * 0.5; o.v = 0.35 * (1 - v); } });
   // One plain rope for far away.
-  tube(s, 16, 16, (v) => [0, top - v * (long + 0.05), -0.12], (v) => 0.021 * (1 - 0.4 * v) * smooth(1.02, 0.9, v), w, { group: 0, option: 0, slot: 1, layer: L.hair }, { steps: [0, 0, 4], dress: (u, v, o) => { o.v = 1 + v; } });
+  tube(s, 16, 16, (v) => [0, top - v * (long + 0.05), -0.12], (v) => 0.021 * (1 - 0.4 * v) * smooth(1.02, 0.9, v), w, { group: 0, option: 0, slot: 1, layer: L.hair }, { steps: [0, 0, 4], dress: (u, v, o) => { o.u = 2 + u; o.v = 1 + v; } });
 }
 
 function boots(s, L) {
@@ -192,7 +197,7 @@ export function coatMaps() {
   const other = new Relief(n); const a = other.part(0, 0.5, 0.42, CUFF + 0.046); const S = (q) => q + 0.046;
   a.crumple(1.2, 0.1, 0.09, 3).crumple(0.45, 0.035, 0.03, 4).creases(16, 0, S(0.02), 0.42, S(0.2), { turn: 1.2, play: 0.5, long: [0.06, 0.16], high: [0.8, 1.9], seed: 7 }).creases(20, 0, S(0.2), 0.42, S(0.36), { play: 0.45, long: [0.06, 0.15], high: [1, 2.2], seed: 8 }).creases(12, 0, S(0.42), 0.42, S(0.5), { play: 0.35, long: [0.06, 0.14], high: [1, 2.2], seed: 9 }).seam([[0.23, S(0.02)], [0.23, S(CUFF)]]).stitches([[0, S(CUFF) - 0.024], [0.42, S(CUFF) - 0.024]]);
   strip(a, 0, S(0.375), 0.42, S(0.42)); a.flap(0.13, S(0.497), 0.25, S(0.529), { r: 0.014, lift: 2.4 }).stud(0.152, S(0.513), 0.006, 1.7, 255);
-  const h = other.part(0.5, 1, 0.8, 0.46); h.crumple(1.2, 0.12, 0.1, 5).crumple(0.4, 0.04, 0.04, 6).creases(12, 0, 0.3, 0.8, 0.44, { play: 0.35, long: [0.08, 0.2], high: [1, 2.2], seed: 11 }).creases(14, 0, 0.03, 0.8, 0.3, { turn: 1.5, play: 0.8, long: [0.05, 0.12], high: [0.7, 1.5], seed: 12 }).stitches([[0, 0.021], [0.8, 0.021]]).each(0, 0, 0.8, 0.021, () => 0.7).stitches([[0, 0.012], [0.8, 0.012]], 0.25);
+  const h = other.part(0.5, 1, 0.8, 0.46); h.crumple(1.2, 0.12, 0.1, 5).crumple(0.4, 0.04, 0.04, 6).creases(10, 0, 0.385, 0.8, 0.45, { play: 0.35, long: [0.08, 0.2], high: [1, 2.2], seed: 11 }).creases(14, 0, 0.03, 0.8, 0.3, { turn: 1.5, play: 0.8, long: [0.05, 0.12], high: [0.7, 1.5], seed: 12 }).stitches([[0, 0.021], [0.8, 0.021]]).each(0, 0, 0.8, 0.021, () => 0.7).stitches([[0, 0.012], [0.8, 0.012]], 0.25);
   // The middle strip of the hood keeps its width all the way from the rim to the nape.
   for (const q of [1, -1]) { const line = []; for (let v = 0; v <= 0.86; v += 0.04) { const o = {}; let lo = 0; let hi = 0.5; for (let i = 0; i < 14; i++) { const m = (lo + hi) / 2; hoodPoint(m, v, o); if (o.x > 0.044) lo = m; else hi = m; } line.push([(q > 0 ? lo : 1 - lo) * 0.8, v * 0.46]); } h.seam(line, { rows: [0.006], deep: 1.2 }); }
   return [body, other];
