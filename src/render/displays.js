@@ -14,7 +14,7 @@ export const DISPLAYS = {
     (s) => {
       basket(s, 0.12, 0.22);
       for (let i = 0; i < 7; i++) {
-        const a = i * 0.9; const [x, z] = [Math.cos(a) * 0.055, Math.sin(a) * 0.05]; const c = s.pick(CRUST); pill(s, [x, 0.12, z], [x * 2.6, s.r.range(0.38, 0.44), z * 1.4], 0.027, c);
+        const a = i * 0.9; const [x, z] = [Math.cos(a) * 0.055, Math.sin(a) * 0.05]; const c = s.pick(CRUST); pill(s, [x, 0.12, z], [x * 2.6, s.r.range(0.32, 0.38), z * 1.4], 0.027, c);
         for (let k = 0; k < 3; k++) s.ball(x * (1.6 + k * 0.4), 0.26 + k * 0.055, z * 1.2 - 0.024, 0.012, 0xf0d8a8, 0, 1.6, 0.5);
       }
     },
@@ -122,7 +122,7 @@ export const DISPLAYS = {
       [0x2a2c30, 0x7a3a34, 0x2f5f9a, 0x4a5a48].forEach((c, i) => furled(s, (i - 1.5) * 0.17, 0, c, 0.74, 0)); s.box(0, 0.5, 0.05, 0.8, 0.02, 0.03, 0x7a5232); s.box(0, 0, 0.05, 0.8, 0.03, 0.12, 0x7a5232);
       for (const k of [-1, 1]) s.box(k * 0.39, 0, 0.05, 0.025, 0.52, 0.03, 0x7a5232);
     },
-    ...[[0xc23b2e, 0xf0ece0], [0x2f5f9a, 0x2f5f9a], [0xe0a52e, 0x2a2c30], [0x2f7a5a, 0xc8d8b0]].map(([a, b]) => (s) => brolly(s, 0, 0.42, 0, 0.44, 0.26, a, b))
+    ...[[0xc23b2e, 0xf0ece0], [0x2f5f9a, 0x2f5f9a], [0xe0a52e, 0x2a2c30], [0x2f7a5a, 0xc8d8b0]].map(([a, b]) => (s) => brolly(s, 0, 0.62, 0, 0.44, 0.26, a, b))
   ]],
   barber: [0.46, 4, 2, 0xe8e2d2, 0.28, [[0.28, 0.62, 0.5, 0, 5, 0.95], [0.66, 0.96, 0.6, 3, 5, 0.75]], [
     (s) => { [0x2f7a9a, 0xc89a3a, 0x3a3c40].forEach((c, i) => bottle(s, (i - 1) * 0.11, 0, 0.01 * i, 0.24 + (i % 2) * 0.05, c)); },

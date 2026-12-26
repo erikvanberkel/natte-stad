@@ -4,6 +4,7 @@ import { OWN, cloth, coat, print } from './stonework.js';
 import { CLOTH } from './fabrics.js';
 import { Face, LOOK, skin } from './mason.js';
 import { FLUSH, GLASS, shopOf, shopfront } from './shopfronts.js';
+import { STALLS } from './goods.js';
 import { harvest } from './mural.js';
 import { makeRng } from '../core/util.js';
 
@@ -14,7 +15,6 @@ const PANES = skin(0x9fb2b4, CLOTH.PLAIN, 0.04, 0.05); const RAIL = skin(0x55686
 const BULB = skin(0xffdba8, CLOTH.PLAIN, 0.5, 0, 1.5);
 // Half widths of the arch outside and inside at height y.
 const OUT = (y) => 28 * max(0, 1 - (y / 35) ** 2.6) ** (1 / 1.9); const IN = (y) => 20.4 * max(0, 1 - (y / 26.6) ** 2.3) ** (1 / 2.1); const SHOP = 4.6; const H = 3.2; const FLOORS = 9;
-const STALLS = [['KAAS', '#f2c230', '#4a2a08'], ['VIS', '#1f5f8a', '#ffffff'], ['BROOD', '#8a4a1c', '#ffe9c0'], ['FRUIT', '#d8402c', '#fff4d8'], ['BLOEMEN', '#c23a7a', '#ffffff'], ['NOTEN', '#5a3a1c', '#f2d9a0'], ['OLIJVEN', '#5f7a24', '#fff8d8'], ['STROOPWAFELS', '#e08a1c', '#3a1a04'], ['GROENTE', '#2f7a3a', '#ffffff'], ['HARING', '#e8e4d8', '#b02020']];
 // The shops on the west and on the east side. What hangs behind their windows follows from the name (shopOf).
 const NAMES = [['De Kaaskoning', 'Bakkerij Korst', 'Koffie Boven', 'Boek & Bol', 'Bami Express', 'Plantenbak', 'Slager Worst', 'Snoep van Toen', 'Paraplu Piet'], ['Haring Harry', 'Bloem & Blad', 'De Tostibar', 'Drogist Druppel', 'Kaas uit het Vuistje', 'Supermarkt Jet', 'Vis van Vandaag', 'De Knipperij', 'IJzerwaren Ida']];
 
@@ -136,7 +136,7 @@ export function market(yard, l) {
     fine.pipe([s * 6.5, 6.9, -D + 3], [s * 6.5, 6.9, D - 3], 0.05, DARK, 6); fine.pipe([s * 6.5, 7.35, -D + 3], [s * 6.5, 7.35, D - 3], 0.03, DARK, 5);
     for (let z = -D + 3; z < D - 3; z += 1.3) fine.beam([s * 6.5, 6.9, z], [s * 6.5, 7.35, z + 0.65], 0.03, 0.03, DARK, { cap: false });
     for (let k = -2; k <= 2; k++) {
-      fine.pipe([s * 6.5, 7.35, k * 10 + 4], [s * 7.5, 25.15, k * 10 + 4], 0.018, CABLE, 4); const [t, paper, ink] = STALLS[(k + 2) * 2 + (s > 0 ? 1 : 0)];
+      fine.pipe([s * 6.5, 7.35, k * 10 + 4], [s * 7.5, 25.15, k * 10 + 4], 0.018, CABLE, 4); const [, t, paper, ink] = STALLS[(k + 2) * 2 + (s > 0 ? 1 : 0)];
       const uv = yard.prints.text(t, { w: 384, h: 112, paper, ink, font: '700 {h}px Rockwell, Georgia, serif', extra: (p, w, h) => {
         p.strokeStyle = ink; p.lineWidth = 4; p.strokeRect(9, 9, w - 18, h - 18);
       } });

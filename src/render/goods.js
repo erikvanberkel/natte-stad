@@ -96,6 +96,11 @@ function basket(g, x, r, cloth) {
   g.turn(x, 0, 0, [[r * 0.95, 0.12], [r * 0.9, 0.08]], cane, { ...o, ao: 0.7 }); g.turn(x, 0, 0, [[r * 0.93, 0.09], [r * 0.72, 0.03], [0.001, 0.026]], made(cloth, K.CLOTH, 0.9), { ...o, ao: 0.75 });
 }
 
+// The stalls in the market hall, from north to south and each time the western one first: what lies on them, and the name that hangs above it, on what colour and in what colour.
+export const STALLS = [
+  ['cheese', 'KAAS', '#f2c230', '#4a2a08'], ['fish', 'VIS', '#1f5f8a', '#ffffff'], ['flowers', 'BLOEMEN', '#c23a7a', '#ffffff'], ['fruit', 'FRUIT', '#d8402c', '#fff4d8'], ['bread', 'BROOD', '#8a4a1c', '#ffe9c0'],
+  ['cheese', 'GEITENKAAS', '#5a3a1c', '#f2d9a0'], ['fish', 'HARING', '#e8e4d8', '#b02020'], ['flowers', 'TULPEN', '#5f7a24', '#fff8d8'], ['fruit', 'GROENTE', '#2f7a3a', '#ffffff'], ['bread', 'STROOPWAFELS', '#e08a1c', '#3a1a04'],
+];
 export const GOODS = {
   cheese: goods((g, at) => {
     const wheel = [[0.17, 0], [0.19, 0.02], [0.196, 0.055], [0.19, 0.092], [0.17, 0.112]]; const rind = [0xd99a26, 0xc9801c, 0x9c2a1c];

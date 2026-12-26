@@ -1,5 +1,5 @@
 // What stands where in the street, by district: the city names places for benches, bins and stalls, this picks what suits the spot.
-import { GOODS } from './goods.js';
+import { STALLS } from './goods.js';
 import { HARD, QUAINT, aside, blockAt, doorstep, front, halve, lines } from './places.js';
 import { CURB, POI, WATER_Y } from '../world/layout.js';
 import { S } from '../world/surface.js';
@@ -28,7 +28,7 @@ export function dress(city, add, fix, room, trade) {
     else if (p.kind === 'bollard') put(city.wet.at(x, z) > -2.2 && city.groundHeight(x, z) === 0 ? 'mooring' : QUAINT.has(kind) ? 'iron' : 'steel', x, CURB, z, yaw + rng.range(-0.4, 0.4));
     else if (p.kind === 'rack') { if (city.signals.every((q) => Math.hypot(q.x - x, q.z - z) > 2.6)) put('hoops', x, CURB, z, yaw, { size: 0.3 }); }
     else if (p.kind === 'table') { if (!trade.some((q) => { const [a, b] = doorstep(q, 0); return q.door !== null && Math.hypot(a - x, b - z) < 2; })) table(x, z, yaw, [0.4, 2.5, 4.6], rng.pick(CANE), rng.pick(CANVAS)); } // one before the door of a shop is left out
-    else if (p.kind === 'stall') { const i = stalls++; put('stall', x, CURB, z, yaw, { loose: false, color: CANVAS[(i * 3) % 5] }); put(Object.keys(GOODS)[i % 5], x, CURB, z, yaw, { loose: false }); }
+    else if (p.kind === 'stall') { const i = stalls++; put('stall', x, CURB, z, yaw, { loose: false, color: CANVAS[(i * 3) % 5] }); put(STALLS[i % STALLS.length][0], x, CURB, z, yaw, { loose: false }); }
     else if (p.kind === 'shed') put(rng.chance(0.6) ? 'shed' : 'lean', x, CURB, z, yaw, { loose: false, color: rng.pick(PAINT), scale: city.props.some((q) => q !== p && q.kind === 'shed' && Math.hypot(q.x - x, q.z - z) < 3.35) ? 0.92 : 1 }); // two of them stand so close together that their roofs would touch
   }
   // A lit case with a poster on both sides.

@@ -62,7 +62,7 @@ export const DISTRICT = {
   // Towers on plinths, with a view of the river between them.
   kop(c, b) {
     const { rng } = c;
-    for (const q of c.row(b, { width: [25, 36], depth: 25, low: 14, gap: [[1, 1], 8] })) c.shopFront(c.tower(q.poly, rng.range(46, 126), { walls: q.walls.map((w) => (w === 'party' ? 'side' : w)), front: q.front }), 0.7);
+    for (const q of c.row(b, { width: [25, 36], depth: 25, low: 14, gap: [[1, 1], 8] })) c.shopFront(c.tower(q.poly, rng.range(46, 126), { walls: q.walls, front: q.front }), 0.7);
     yard(c, b, 30); c.trees(b, 12, 2, [0.8, 1.2]);
   },
   // Terraces with a strip of front garden, a shop on the corner, and blocks of flats where there is room behind.

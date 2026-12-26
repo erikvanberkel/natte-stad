@@ -94,11 +94,11 @@ export function block(c, b, rng) {
   const style = rng.pick(['bays', 'balconies', 'mixed', 'plain']); const pattern = rng.int(0, 2); if (style === 'balconies' || style === 'mixed') look.bands = false; // the doors of a balcony would break them
   F.forEach((f, i) => {
     const kind = b.walls[i]; const short = f.len < 4.6; if (kind !== 'street' || f.len < 1.6) { quiet(f, kind, levels, look, rng, b.free?.[i], b.arts?.[i]); return; }
-    const main = i === b.front; const bays = Math.max(1, Math.round(f.len / wide)); const cw = f.len / bays; const w = Math.min(1.42, cw * 0.56); const corner = short && b.poly.length > 4; const L = F.length; const beside = F[(i + 1) % L].len < 4.6 || F[(i + L - 1) % L].len < 4.6;
+    const main = i === b.front; const bays = Math.max(1, Math.round(f.len / wide)); const cw = f.len / bays; const w = Math.min(1.42, cw * 0.56); const corner = i === 1 && short && b.poly.length > 4; const L = F.length; const beside = [i + 1, i + L - 1].some((j) => b.walls[j % L] === 'street' && F[j % L].len >= 1.6 && F[j % L].len < 4.6); // the tip that is cut off is wall 1; when it is too narrow for a door, the front has it
     // Bay windows and balconies repeat every few bays, mirrored about the middle.
     const spot = (k) => bays >= 3 && Math.min(k, bays - 1 - k) % 3 === Math.min(pattern, (bays - 1) >> 1);
     // Ground floor: shops, or windows above a stone foot and a front door.
-    if (b.shop) shopfront(f, 0, f.len, b.kind, { door: corner || (main && !beside), sign: main, hem: hems(b, i, (j) => b.walls[j] === 'street' && F[j].len >= 1.6) });
+    if (b.shop) shopfront(f, 0, f.len, b.kind, { door: corner || (main && !beside), sign: main, hem: hems(b, i, (j) => b.walls[j] === 'street' && F[j].len >= 1.6), roofed: (u) => !corner && (style === 'bays' || style === 'balconies') && spot(Math.floor(u / cw)) });
     else {
       const base = { ...look, ...(rng.chance(0.6) ? { color: tint(trim, rng.range(0.7, 0.95)), cloth: STONE } : { color: tint(color, 0.8) }), bands: false, lintel: 1, trim: tint(trim, 0.95), rise: 0, eaves: 0 }; const door = main && !corner ? (bays > 2 ? bays >> 1 : 0) : corner ? 0 : -1; const paint = rng.pick(DOORS);
       const win = from({ ...base, w, h: 2.2 }, foot, 1.25); const entry = doorway(base, foot, 0.17, paint, { w: Math.min(1.5, cw - 0.5), h: 3, up: b.seed % 2 ? 3 : 2 }); storey(f, 0, foot, Array.from({ length: bays }, (_, k) => (k === door ? entry : win))); band(f, 0, 0.62, 0.06, stone(tint(trim, 0.62)), 0, door < 0 ? f.len : door * cw + cw / 2 - entry.w / 2 - 0.05); if (door >= 0) band(f, 0, 0.62, 0.06, stone(tint(trim, 0.62)), (door + 0.5) * cw + entry.w / 2 + 0.05, f.len);

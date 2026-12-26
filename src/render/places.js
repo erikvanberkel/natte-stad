@@ -2,6 +2,7 @@
 import { S } from '../world/surface.js';
 import { Path, contours, even } from '../world/fields.js';
 import { circleVs } from '../sim/collide.js';
+import { bays } from './shopfronts.js';
 
 // Kinds of block with old houses, and those where people work with heavy goods.
 export const OLD = new Set(['oud', 'gracht', 'kerk', 'spriet', 'markt', 'kop']); export const HARD = new Set(['haven', 'depot']);
@@ -27,10 +28,10 @@ export const aside = (city, x, z, r) => !city.walks.some((w) => x > w.x0 - r && 
 // The front of a building: its middle and how long it is.
 export const front = (b) => { const p = b.poly[b.front]; const q = b.poly[(b.front + 1) % b.poly.length]; return { x: (p[0] + q[0]) / 2, z: (p[1] + q[1]) / 2, l: Math.hypot(q[0] - p[0], q[1] - p[1]) }; };
 // The shops: s is the sign, l the length of the front, door how far to the right of the sign the door is. As shopfronts.js has it that is the middle of a wide front, or half a window
-// to the left when their number is odd; a narrow front has it at either end, and then this is null.
+// to the left when their number is odd; a narrow front has it at either end, and then this is null. In a long front of glass or concrete the shop has the three bays in the middle.
 export const shops = (city) => city.signs.flatMap((s) => {
-  const b = s.y < 4.2 && city.buildings.find((q) => q.shop && Math.abs(q.x - s.x) < 40 && Math.abs(q.z - s.z) < 40 && Math.hypot(front(q).x - s.x, front(q).z - s.z) < 0.5); if (!b) return []; const { l } = front(b); const n = Math.round((l - 1.7) / 3);
-  return [{ s, l, door: l <= 7 ? null : n % 2 ? (1.7 - l) / n / 2 : 0 }];
+  const b = s.y < 4.2 && city.buildings.find((q) => q.shop && Math.abs(q.x - s.x) < 40 && Math.abs(q.z - s.z) < 40 && Math.hypot(front(q).x - s.x, front(q).z - s.z) < 0.5); if (!b) return []; const { l } = front(b);
+  const m = bays(l); const w = ['glass', 'concrete'].includes(b.style) && m > 4 ? (l * 3) / m : l; const n = Math.round((w - 1.7) / 3); return [{ s, l, door: b.style === 'plinth' ? 0 : w <= 7 ? null : n % 2 ? (1.7 - w) / n / 2 : 0 }];
 });
 export const doorstep = ({ s, door }, out) => [s.x + Math.cos(s.yaw) * door + Math.sin(s.yaw) * out, s.z - Math.sin(s.yaw) * door + Math.cos(s.yaw) * out];
 

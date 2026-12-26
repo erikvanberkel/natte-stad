@@ -65,7 +65,8 @@ function letters(g, t, [kind, , , ink]) { const [z0, z1, side = lift(made(ink, K
 // The same as one flat print on a plain board.
 function flat(g, t, [kind, , board, ink], k, q) {
   const width = t.w * k + 0.55; const e = k / t.scale; if (board || kind === 'plank') g.poly([[-width / 2, -0.46, F + 0.1], [width / 2, -0.46, F + 0.1], [width / 2, 0.46, F + 0.1], [-width / 2, 0.46, F + 0.1]], kind === 'light' ? made(board, K.PLASTIC, 0.25, 0, -0.75) : made(board ?? 0x86664a, K.GILT, 0.5));
-  const s = board || kind === 'plank' ? made(board ?? 0x86664a, K.PRINT, 0.4, 0, kind === 'light' ? -0.9 : -0.3) : own(made(0xffffff, K.INK, 0.35, 0, kind === 'neon' ? 1.75 : -2.4)); g.print(0, 0, F + 0.104, FLAT[0] * e, FLAT[1] * e, q, s);
+  const s = board || kind === 'plank' ? made(board ?? 0x86664a, K.PRINT, 0.4, 0, kind === 'light' ? -0.9 : -0.3) : own(made(0xffffff, K.INK, 0.35, 0, kind === 'neon' ? 1.75 : -2.4)); const [w, h] = [Math.min(FLAT[0] * e, width), Math.min(FLAT[1] * e, 0.92)];
+  const [a, b] = [(q.u1 - q.u0) * (0.5 - w / FLAT[0] / e / 2), (q.v1 - q.v0) * (0.5 - h / FLAT[1] / e / 2)]; g.print(0, 0, F + 0.104, w, h, { u0: q.u0 + a, u1: q.u1 - a, v0: q.v0 + b, v1: q.v1 - b }, s); // no more of it than fits on the board
 }
 // A round or square board on a wrought bracket, seen by who comes along the pavement. It hangs before the fascia at the height of the name, so below bay windows and balconies.
 function hanging(g, q, round) {

@@ -76,13 +76,13 @@ export function parade(f, i, b, { columns = false, pier, height = STOREY, way = 
   const next = ([x, z]) => shopOf(null, rng, () => kind.trades.pick(x, z, rng)); const hem = hems(b, i, goes); const at = kind.corners ??= whole ? b.poly.map(() => kind) : corners(b, next);
   const put = (j, k, shop) => { const name = main && shop === kind; const door = way && (shop === kind ? main : b.walls[i] !== 'back' && !shop.open); if (door) shop.open = true; shopfront(f, j * w, (j + k) * w, { ...shop, ...change }, { door, sign: name, outside: door, height, bay: columns ? w : 0, hem: [j ? 0 : hem[0], j + k < m ? 0 : hem[1]] }); if (pier && j) f.box(f.c.big, j * w - 0.23, 0, 0, j * w + 0.23, height - 0.04, 0.34, pier, BACK | BOTTOM); };
   const split = (j, k, left, right) => { const n = Math.max(1, Math.round(k / 2.5)); for (let q = 0; q < n; q++) { const s = j + Math.round((q * k) / n); const e = j + Math.round(((q + 1) * k) / n); const [x, , z] = f.at(((s + e) / 2) * w, 0); put(s, e - s, (!q && left) || (q === n - 1 && right) || next([x, z])); } };
-  if (m < 5 || whole || b.walls[i] === 'back') { put(0, m, main ? kind : at[i]); return; } const [left, right] = [at[(i + 1) % at.length], at[i]]; const r = (m - 3) / 2;
+  if (m < 5 || whole || b.walls[i] === 'back') { put(0, m, main || b.walls[i] === 'back' ? kind : at[i]); return; } const [left, right] = [at[(i + 1) % at.length], at[i]]; const r = (m - 3) / 2;
   if (main) { split(0, r, left); put(r, 3, kind); split(r + 3, r, null, right); } else split(0, m, left, right);
 }
 
 // One front from u0 to u1. door: whether people go in here; outside: whether things stand on the pavement; bay: the distance between the columns in front of it; hem: how the board
-// and the awning go on round the corner, see hems().
-export function shopfront(f, u0, u1, shop, { door = true, sign = true, outside = sign, height = STOREY, bay = 0, hem = [0, 0] } = {}) {
+// and the awning go on round the corner, see hems(); roofed: whether a balcony or a bay window begins above the board there, so that no lamp fits.
+export function shopfront(f, u0, u1, shop, { door = true, sign = true, outside = sign, height = STOREY, bay = 0, hem = [0, 0], roofed = () => false } = {}) {
   const { big, small } = f.c; const { rng, modern } = shop; const L = u1 - u0; const s = wood(shop.paint); const inset = wood(tint(shop.paint, shop.paint >> 16 > 160 ? 0.6 : 1.6)); const riser = modern ? 0.14 : RISER; const dw = door ? Math.min(1.7, L * 0.42) : 0;
   const n = bay ? Math.round(L / bay) : Math.max(1, Math.round((L - dw) / 3)); const at = !door ? -1 : bay ? (n >> 1) + 1 : L > 7 ? n >> 1 : rng.chance(0.5) ? 0 : n; const wide = Array(n).fill(bay || (L - dw) / n); if (bay && door) wide.splice(n >> 1, 1, (bay - dw) / 2, (bay - dw) / 2);
   // The rooms behind the glass, 8 m wide at most and parted where a window ends. lot makes the display of every shop a different one.
@@ -90,7 +90,7 @@ export function shopfront(f, u0, u1, shop, { door = true, sign = true, outside =
   const cuts = Array.from({ length: rooms + 1 }, (_, q) => ends.reduce((a, b) => (Math.abs(b - u0 - (L * q) / rooms) < Math.abs(a - u0 - (L * q) / rooms) ? b : a)));
   const inside = (u, goods) => { let i = 0; while (i < rooms - 1 && u > cuts[i + 1] - 0.05) i++; const w = cuts[i + 1] - cuts[i]; const room = Math.max(4.5, w); return { shop: room, eaves: (u - cuts[i] + (room - w) / 2) / 25.5, seed: 200 + lot * 4 + (i % 2) * 2 + (goods ? 0 : 1) }; };
   const glass = (u, w, h, o, goods) => ({ ...LOOK, w, h, lift: 0, lintel: 0, sill: false, deep: 0.1, across: Math.max(1, Math.round(w / 1.7)), up: 1, transom: modern ? 0 : 0.78, above: modern ? 1 : Math.max(2, Math.round(w / 0.55)), wood: 0.07, bar: 0.022, cloth: PLAIN, color: shop.paint, frame: shop.paint, trim: shop.paint, room: shop.room, ...inside(u, goods), shelter: 0.25, drape: 0, ...o });
-  let u = u0; let way = u1; const posts = [u0 + 0.13];
+  let u = u0; let way = hem[0] && !hem[1] ? u0 : u1; const posts = [u0 + 0.13];
   for (let i = 0; i <= wide.length; i++) {
     if (i === at) {
       // The door stands back in a small porch.
@@ -117,8 +117,8 @@ export function shopfront(f, u0, u1, shop, { door = true, sign = true, outside =
   if (!modern) for (const x of [u0, u1 - 0.2].filter((_, k) => !hem[k])) { f.box(big, x, GLASS - 0.1, 0, x + 0.2, BOARD, e + 0.07, s, BACK, 0.8); f.box(small, x + 0.05, GLASS + 0.1, e + 0.07, x + 0.15, BOARD - 0.12, e + 0.08, inset, 63 - FRONT); }
   f.box(big, u0 + 0.25, GLASS - 0.1, 0.12, u1 - 0.25, GLASS - 0.06, 0.2, skin(shop.warm, PLAIN, 0.4, 0, -2.4), BACK | TOP);
   if (shop.awning) awning(f, u0 + (hem[0] ? 0 : 0.12), u1 - (hem[1] ? 0 : 0.12), shop.awning, hem, s);
-  else if (!modern) for (let k = 0; k < Math.max(2, Math.round(L / 2.4)); k++) lamp(f, u0 + ((k + 0.5) / Math.max(2, Math.round(L / 2.4))) * L, BOARD + 0.32, e);
-  if (outside) street(f, u0, u1, way, dw, shop, bay ? 1 : 0.6);
+  else if (!modern) for (let k = 0, m = Math.max(2, Math.round(L / 2.4)); k < m; k++) { const x = u0 + ((k + 0.5) / m) * L; if (!roofed(x)) lamp(f, x, BOARD + 0.32, e); }
+  if (outside) street(f, u0, u1, way, dw, shop, bay ? 1 : 0.75);
 }
 // A lamp on a bent arm that shines on the board.
 export function lamp(f, u, v, e) { const o = f.c.small; f.c.glow.halo(f, u, v - 0.28, 1.15, 0xffc880, e + 0.02, 0); f.bar(o, [u, v, 0], [u, v + 0.16, e * 0.7], 0.03, IRON); f.bar(o, [u, v + 0.16, e * 0.7], [u, v + 0.02, e + 0.3], 0.03, IRON); f.post(o, u, v - 0.12, e + 0.3, 0.13, 0.04, 0.15, 7, IRON); f.box(o, u - 0.05, v - 0.13, e + 0.25, u + 0.05, v - 0.08, e + 0.35, skin(0xffe0b0, PLAIN, 0.4, 0, -3), TOP); }
@@ -160,5 +160,5 @@ function street(f, u0, u1, door, dw, { trade, rng }, gap) {
     else if (r < 0.75 || trade === 'cafe') easel(f, u, trade, rng);
     else bench(f, u);
   }
-  lantern(f, door + dw * 0.5 + 0.16, 2.2); if (trade === 'barber') pole(f, door - dw * 0.5 - 0.16, 1.7);
+  const [a, z] = [door - dw * 0.5 - 0.16, door + dw * 0.5 + 0.16]; const right = z + 0.11 <= u1; lantern(f, right ? z : a, 2.2); if (trade === 'barber') pole(f, !right ? a - 0.35 : a - 0.09 < u0 ? z + 0.35 : a, 1.7);
 }
