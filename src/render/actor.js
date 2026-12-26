@@ -3,8 +3,8 @@
 import { clamp, wrapAngle } from '../core/util.js';
 import { ARMS, BONES, BRAID, FOOT, HAND, HEAD, LEGS, NECK, PROP, REST, SHIN, SKIRT, smooth, SPINE, THIGH } from './bones.js';
 import { HAND_AXES } from './hand.js';
-import { boarding, inAir, inCar, inWater, onBike, onFoot, onGround, WATER } from './moves.js';
-import { joints, leg, LY, LZ, middle, mul, NW, SIZE, solve, strideOf, turned } from './pose.js';
+import { boarding, grounded, inAir, inCar, inWater, onBike, onFoot, onGround, WATER } from './moves.js';
+import { blend, joints, leg, LY, LZ, middle, mul, NW, SIZE, solve, strideOf, turned } from './pose.js';
 import { ROW, WIDTH } from './skin.js';
 import { Skirt } from './swing.js';
 
@@ -41,8 +41,8 @@ export class Actor {
     if (kind === 'ride') onBike(t, this, v, k, c); else if (kind === 'drive') inCar(t, this, v, k, c); else if (kind === 'swim') inWater(t, this, p, c); else if (kind === 'down') onGround(t, this, p, c, up); else if (kind === 'air') inAir(t, this, p, c); else if (kind === 'board') boarding(t, this, p, c, clamp(p.entering.t / (p.entering.v.spec.bike ? 0.25 : 0.5), 0, 1)); else onFoot(t, this, p, c);
     // The eyes go first, the head follows part of the way.
     this.glance += ((c.glance ?? 0) - this.glance) * (1 - Math.exp(-5 * dt)); if (kind === 'foot') { t[NW] += this.glance * 0.7; this.eyes = clamp((c.glance ?? 0) - this.glance * 0.7, -0.6, 0.6) * 1.3; } else this.eyes = 0;
-    this.mix = Math.min(1, this.mix + dt / this.fade); const m = this.mix; const w = m * m * (3 - 2 * m); const o = this.now; for (let i = 0; i < SIZE; i++) o[i] = this.from[i] + (t[i] - this.from[i]) * w;
-    if (this.away && m < 1) { const l = leg(this.over, 0); const arc = Math.sin(Math.PI * w); o[l + LY] += 0.5 * arc; o[l + LZ] -= 0.28 * arc; } else this.away = null; this.shelter(want, !!c.hood, dt, first);
+    this.mix = Math.min(1, this.mix + dt / this.fade); const m = this.mix; const w = m * m * (3 - 2 * m); const o = this.now; blend(o, this.from, t, w);
+    if (this.away && m < 1) { const l = leg(this.over, 0); const arc = Math.sin(Math.PI * w); o[l + LY] += 0.5 * arc; o[l + LZ] -= 0.28 * arc; } else this.away = null; if (kind === 'down' && !p.airborne) grounded(o); this.shelter(want, !!c.hood, dt, first);
     solve(o, this.q, this.p, kind === 'foot' || kind === 'air' || kind === 'board' ? this.room : 0); this.place(p, c, dt); this.squash *= Math.exp(-7 * dt);
     this.hold(c, w); if (this.skirt) this.cloth(c, dt, kind, lx, lz, ax, az);
     this.braid?.update(this.q, this.p, dt, this.root, c.frame ? -99 : this.ground, kind === 'down' ? 2.5 : 1); joints(this.q, this.p);

@@ -112,6 +112,16 @@ const HALVES = [0, 1].flatMap((s) => { const a = s * ARMS; const l = s * LEGS; r
 export function joints(q, p) { for (let i = 0; i < HALVES.length; i += 3) { const h = HALVES[i]; const at = HALVES[i + 2]; middle(q, h * 4, q, HALVES[i + 1] * 4, q, at * 4, 0.5); for (let k = 0; k < 3; k++) p[h * 3 + k] = p[at * 3 + k]; } }
 export { frameOf, mul, turned, middle, point };
 
+// Goes part of the way from one posture to another. An arm hangs in the one and is sent somewhere in the other: how it hangs is then only known in the first, and where it goes only in the second.
+function take(o, from, first, last) { if (from) for (let k = first; k <= last; k++) o[k] = from[k]; }
+export function blend(o, a, b, w) {
+  for (let i = 0; i < SIZE; i++) o[i] = a[i] + (b[i] - a[i]) * w;
+  for (let s = 0; s < 2; s++) {
+    const at = arm(s, 0); const [i, j] = [a[at + IK], b[at + IK]]; take(o, i > 0.999 ? b : j > 0.999 ? a : null, at + FLEX, at + TWIST);
+    take(o, !i ? b : !j ? a : null, at + TX, at + PZ); take(o, !a[at + HOLD] ? b : !b[at + HOLD] ? a : null, at + DX, at + AZ);
+  }
+}
+
 // ---- standing ----
 // Everything a relaxed body does by itself: breathing, shifting its weight from one leg to the other, looking about.
 export function stand(t, time, s) {
@@ -146,6 +156,8 @@ function step(at, stride, duty, run, power) {
   STEP[1] = run > 0 ? lerp(walk, track(t, 0, y0, 0.32, high, 0.52, high * 0.86, 0.8, 0.2, 1, y1), run) : walk;
   STEP[2] = track(t, 0, push, 0.14, push * lerp(1.02, 1.2, run), 0.58, lerp(0.02, 0.28, run), 0.86, -strike, 1, -strike); STEP[3] = (push - tip) * max(0, 1 - t / 0.3) ** 2;
 }
+// How high the ankle is while a foot at this angle just touches the ground: with the heel, the ball, the tip of the toes, or the top of a foot that is stretched out behind.
+export const ankle = (pitch, toes) => { const c = cos(pitch); const s = sin(pitch); const c2 = cos(pitch - toes); const s2 = sin(pitch - toes); return max(ANKLE * c + max(-HEEL * s, BALL * s), 0.063 * c + BALL * s + max(0.022 * c2 + 0.09 * s2, 0.07 * s2 - 0.045 * c2)); };
 export const strideOf = (v) => { const run = smooth(2, 3, v); return lerp(0.6 + 0.62 * v, 1.0 + 0.44 * v, run); };
 // Mixes a moving body into the posture. v: speed, phase: 0 to 1 from one landing of the left foot to the next, k: how much.
 export function walk(t, v, phase, k, s) {

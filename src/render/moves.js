@@ -2,17 +2,17 @@
 // Places are in metres from the feet, for somebody of 1.75 m: x to the left, y up, z ahead.
 import { clamp, lerp } from '../core/util.js';
 import { smooth } from './bones.js';
-import { arm, BEND, CP, CR, CURL, CW, DX, FLEX, HOLD, HP, HR, HW, HX, HY, HZ, IK, LB, leg, LK, LP, LS, LW, LX, LY, LZ, NP, NR, NW, PINCH, SHRUG, SP, SR, stand, SW, TX, walk, WIDE } from './pose.js';
-import { BIKES, grip, pedal, SEATS } from './seats.js';
+import { ankle, arm, BEND, CP, CR, CURL, CW, DX, FLEX, HOLD, HP, HR, HW, HX, HY, HZ, IK, LB, leg, LK, LP, LS, LW, LX, LY, LZ, NP, NR, NW, PINCH, SHRUG, SP, SR, stand, SW, TX, walk, WIDE } from './pose.js';
+import { BIKES, GEAR, grip, pedal, SEATS } from './seats.js';
 
 const { sin, cos, max, min, PI } = Math; const LEFT = 0; const RIGHT = 1; const TAU = PI * 2;
 const mix = (t, i, v, k) => { t[i] += (v - t[i]) * k; };
 // Sends a hand to a place. Sideways counts outwards, so one set of numbers serves both hands.
-// dir: along the fingers, thumb: towards the index finger. pole: where the elbow points.
+// dir: along the fingers, thumb: towards the index finger. pole: where the elbow points. k: how much of it counts, against how the arm was hanging or where it was sent before.
 function hand(t, side, k, x, y, z, dir, thumb, curl = 0.3, pinch = 0.2, pole = POLE) {
-  const m = side ? -1 : 1; const at = arm(side, 0); mix(t, at + TX, m * x, k); mix(t, at + TX + 1, y, k); mix(t, at + TX + 2, z, k); for (let i = 0; i < 3; i++) mix(t, at + TX + 3 + i, i ? pole[i] : m * pole[i], k);
+  const m = side ? -1 : 1; const at = arm(side, 0); const f = t[at + IK] ? k : 1; const h = t[at + HOLD] ? k : 1; mix(t, at + TX, m * x, f); mix(t, at + TX + 1, y, f); mix(t, at + TX + 2, z, f); for (let i = 0; i < 3; i++) mix(t, at + TX + 3 + i, i ? pole[i] : m * pole[i], f);
   t[at + IK] = max(t[at + IK], k); mix(t, at + CURL, curl, k); mix(t, at + PINCH, pinch, k); if (!dir) return;
-  for (let i = 0; i < 3; i++) { mix(t, at + DX + i, i ? dir[i] : m * dir[i], k); mix(t, at + DX + 3 + i, i ? thumb[i] : m * thumb[i], k); } t[at + HOLD] = max(t[at + HOLD], k);
+  for (let i = 0; i < 3; i++) { mix(t, at + DX + i, i ? dir[i] : m * dir[i], h); mix(t, at + DX + 3 + i, i ? thumb[i] : m * thumb[i], h); } t[at + HOLD] = max(t[at + HOLD], k);
 }
 // Closes a hand round a bar, r thick, that goes through a place. bar: how it runs, towards the index finger; dir: about where the fingers would point if they were not bent.
 const D = [0, 0, 0];
@@ -122,14 +122,16 @@ export function inAir(t, a, p, c) {
   if (c.umbrella) { umbrella(t, a, c); hand(t, RIGHT, 1, 0.21, 1.5, 0.2, [-0.35, 0.5, 0.75], [-0.1, 0.9, -0.3], 0.95, 0.8, LOW); a.shaft[2] = 0.05; } else for (let i = 0; i < 2; i++) { const at = arm(i, 0); const m = i ? -1 : 1; t[at + FLEX] = lerp(0.5, 0.15, f) + m * 0.35 * (1 - f); t[at + WIDE] = lerp(0.5, 1.05, f) + 0.06 * sin(c.time * 13 + i); t[at + BEND] = lerp(1.0, 0.55, f); t[at + CURL] = 0.15; }
   if (c.umbrella) { const at = arm(LEFT, 0); t[at + WIDE] = 0.9; t[at + BEND] = 0.5; }
 }
-// Lying down: on the back or on the front. up: how far they have got up again, 0 to 1.
+// Whoever lies there or gets up keeps their feet above the ground, also on the way from one posture to the next.
+export function grounded(t) { for (let i = 0; i < 2; i++) { const l = leg(i, 0); t[l + LY] = max(t[l + LY], ankle(t[l + LP], t[l + LB])); } }
+// Lying down: on the back or on the front. up: how far they have got up again, 0 to 1. Feet are lifted off the ground as far as their angle asks, see grounded().
 export function onGround(t, a, p, c, up) {
   stand(t, c.time, a.style); const s = a.seed; const back = a.fallBack; const breath = sin(c.time * 2.2 + s * 9) * 0.012;
   if (p.airborne) {
-    // Flung over: the feet go from under the body, which turns level and comes down that way, arms and legs flying.
+    // Flung over: the feet go from under the body, which turns level and comes down that way, arms and legs flying; hands reach out ahead to break a fall forwards.
     const w = a.since * 8 + s * 7; const k = smooth(0, 0.34, a.since); const drop = lerp(0, -0.72, k); trunk(t, 0, drop, 0, (back ? -1.35 : 1.35) * k, 0, 0.1 * sin(w), back ? 0.2 : -0.1, back ? 0.2 : -0.15); look(t, t[HP] + (back ? 0.55 : -0.5) * k, 0.2 * sin(w));
     for (let i = 0; i < 2; i++) {
-      const at = arm(i, 0); t[at + FLEX] = lerp(0.3, back ? 0.9 : 1.9, k) + 0.4 * sin(w + i * 2.4); t[at + WIDE] = 0.8 + 0.25 * cos(w * 0.9 + i); t[at + BEND] = 0.5 + 0.25 * sin(w * 1.1 + i); t[at + CURL] = 0.12;
+      const at = arm(i, 0); t[at + FLEX] = lerp(0.3, back ? 0.9 : 2.5, k) + 0.4 * sin(w + i * 2.4); t[at + WIDE] = 0.8 + 0.25 * cos(w * 0.9 + i); t[at + BEND] = 0.5 + 0.25 * sin(w * 1.1 + i); t[at + CURL] = 0.12;
       foot(t, i, 0.15, lerp(0.12, 0.42 + 0.14 * sin(w * 0.8 + i * 2.6), k), (back ? 0.72 : -0.72) * k + 0.1 * sin(w * 0.9 + i * 2), (back ? -1.1 : 1.35) * k, 0.2);
     }
     return;
@@ -137,12 +139,14 @@ export function onGround(t, a, p, c, up) {
   const flat = 1 - smooth(0.02, 0.45, up); const rise = smooth(0.45, 1, up);
   if (back) {
     trunk(t, 0, lerp(lerp(-0.83, -0.8, 1 - flat), -0.45, rise), lerp(0, -0.12, 1 - flat), lerp(lerp(-1.5, -0.35, 1 - flat), 0.75, rise), 0.1 * sin(s * 5) * flat, 0.05 * flat, lerp(0.02 - breath, 0.5, 1 - flat), lerp(0.03 + breath, 0.25, 1 - flat)); look(t, lerp(lerp(-1.35, 0.1, 1 - flat), 0.3, rise), flat * (0.35 * sin(s * 13) + 0.12 * sin(c.time * 1.3)));
-    const one = s > 0.5 ? 1 : 0; foot(t, one, 0.17, 0.1, lerp(0.8, lerp(0.45, 0.1, rise), 1 - flat), -1.25 * flat, 0.55); foot(t, 1 - one, 0.2, 0.09, lerp(0.42, lerp(0.38, -0.12, rise), 1 - flat), -0.1 * flat + 0.5 * rise, 0.35, 0.5 * rise, 0.5 * flat);
-    if (flat > 0) { hand(t, one, flat, 0.52, 0.06, -0.42, [0.5, 0, -0.85], [-0.5, -0.1, -0.3], 0.35, 0.2, [0.6, 0.2, 0.4]); hand(t, 1 - one, flat, 0.42, 0.07, 0.02, [0.45, -0.05, 0.9], [0.8, 0, -0.3], 0.35, 0.2, [1, 0.3, 0]); }
+    const one = s > 0.5 ? 1 : 0; foot(t, one, 0.17, 0, lerp(0.8, lerp(0.45, 0.1, rise), 1 - flat), -1.25 * flat, 0.55); foot(t, 1 - one, 0.2, 0, lerp(0.42, lerp(0.38, -0.12, rise), 1 - flat), -0.1 * flat + 0.5 * rise, 0.35, 0.5 * rise, 0.5 * flat);
+    if (flat > 0) { hand(t, one, 1, 0.52, 0.06, -0.42, [0.5, 0, -0.85], [-0.5, -0.1, -0.3], 0.35, 0.2, [0.6, 0.2, 0.4]); hand(t, 1 - one, 1, 0.42, 0.07, 0.02, [0.45, -0.05, 0.9], [0.8, 0, -0.3], 0.35, 0.2, [1, 0.3, 0]); }
     if (up > 0.02) for (let i = 0; i < 2; i++) hand(t, i, 1 - flat, lerp(0.34, 0.2, rise), lerp(0.13, 0.5, rise), lerp(-0.32, 0.25, rise), [0.3, -0.5, lerp(-0.7, 0.7, rise)], [0.8, 0, 0.4], 0.15, 0.1);
   } else {
-    trunk(t, 0, lerp(lerp(-0.81, -0.5, 1 - flat), -0.42, rise), lerp(0, -0.25, 1 - flat) + 0.2 * rise, lerp(lerp(1.5, 1.2, 1 - flat), 0.7, rise), 0, 0.06 * flat, lerp(0.0 - breath, 0.1, 1 - flat), lerp(-0.05 + breath, 0.05, 1 - flat)); look(t, lerp(1.3, 0.3, 1 - flat), 0.9 * flat * (s > 0.5 ? 1 : -1));
-    foot(t, LEFT, 0.12, 0.11, lerp(-0.84, lerp(-0.5, 0.05, rise), 1 - flat), lerp(1.45, 0.5, rise), 0.2, lerp(0.1, 0.5, rise)); foot(t, RIGHT, 0.18, 0.11, lerp(-0.72, lerp(-0.45, -0.2, rise), 1 - flat), lerp(1.45, 0.7, rise), 0.3, lerp(0.1, 0.7, rise), 0.35 * flat);
+    // The legs lie stretched out with the insteps on the ground. Getting up, the hips go first and the feet follow, so that there is room for the knees.
+    const push = smooth(0.02, 0.28, up); const draw = smooth(0.14, 0.45, up);
+    trunk(t, 0, lerp(lerp(-0.81, -0.46, push), -0.42, rise), lerp(0, -0.25, push) + 0.2 * rise, lerp(lerp(1.5, 1.2, push), 0.7, rise), 0, 0.06 * flat, lerp(0.0 - breath, 0.1, 1 - flat), lerp(-0.05 + breath, 0.05, 1 - flat)); look(t, lerp(1.3, 0.3, 1 - flat), 0.9 * flat * (s > 0.5 ? 1 : -1));
+    foot(t, LEFT, 0.12, 0, lerp(-0.95, lerp(-0.5, 0.05, rise), draw), lerp(2.6, 0.5, rise), 0.2, 0.5 * rise); foot(t, RIGHT, 0.2, 0, lerp(-0.93, lerp(-0.45, -0.2, rise), draw), lerp(2.5, 0.7, rise), 0.35, 0.7 * rise);
     for (let i = 0; i < 2; i++) hand(t, i, 1, lerp(i ? 0.4 : 0.3, 0.22, 1 - flat), lerp(0.05, lerp(0.09, 0.55, rise), 1 - flat), lerp(i ? 0.72 : 0.25, lerp(0.42, 0.3, rise), 1 - flat), [i ? -0.2 : 0.3, 0, 1], [-1, 0, 0], 0.15, 0.1, [1, 0.5, 0]);
   }
 }
@@ -162,7 +166,7 @@ export function inWater(t, a, p, c) {
 // ---- on and in vehicles: everything measured in the frame of the vehicle, k makes up for the size of the person ----
 const OVER = [-0.8, 0.1, 0.6]; const OUTWARDS = [0.6, -0.3, 0.8]; const RIDING = [1, -0.75, -0.3]; // the grips point back at the rider: hands lie across them, fingers over the outside
 export function onBike(t, a, v, k, c) {
-  stand(t, c.time, a.style); const b = BIKES[v.type]; const go = smooth(0.25, 1.4, v.speed); const spin = v.wheelSpin; const effort = smooth(1, 7, v.speed); const turn = spin * 0.315;
+  stand(t, c.time, a.style); const b = BIKES[v.type]; const go = smooth(0.25, 1.4, v.speed); const spin = v.wheelSpin; const effort = smooth(1, 7, v.speed); const turn = spin * GEAR;
   const short = max(0, k - 1.02); const y = b.saddle[1] * k + 0.09 - 0.95 - short * 0.6; const z = b.saddle[2] * k - 0.02 + short * 0.4; const sway = 0.02 * sin(turn) * go;
   // The shoulders turn with the handlebar. Short riders bend further and sit on the tip of the saddle. Slowing down to nothing, one foot goes to the ground and the hips leave the saddle.
   const steer = clamp(v.steerAngle ?? 0, -0.6, 0.6); const bow = Math.abs(steer) * 0.35 + max(0, k - 1) * 0.8 + (b.grip[2] - b.saddle[2] - 0.44) * 1.3;

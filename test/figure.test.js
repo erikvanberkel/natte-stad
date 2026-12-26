@@ -1,0 +1,73 @@
+// How people are posed: the arithmetic behind the pictures, so without a browser.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Actor } from '../src/render/actor.js';
+import { ARMS, CHEST, FOOT, FORE, GROIN, HAND, HEAD, HIPS, LEGS, rest, SHIN, TIPS, TOE } from '../src/render/bones.js';
+import { HAND_AXES } from '../src/render/hand.js';
+import { BIKES, grip, pedal, SEATS } from '../src/render/seats.js';
+import { WIDTH } from '../src/render/skin.js';
+import { knock, movePerson, Person } from '../src/sim/people.js';
+import { Vehicle } from '../src/sim/vehicle.js';
+import { track } from './drive.js';
+
+const DT = 1 / 60; const SEEDS = [0.31, 0.8]; const SIDES = [1, -1];
+const style = (seed) => ({ seed, calm: 1, stoop: 0.03, wide: 0.2, feet: 1.15, uneven: 0.6, sway: 1, arms: 0.9, curious: 0.7, habit: 0, lively: 0.6, tall: 1, head: 1, waist: 1 });
+const person = (o = {}) => ({ x: 0, y: 0, z: 0, yaw: 0, vx: 0, vz: 0, vy: 0, gait: 0, phase: 0, act: 0, actKind: null, down: 0, airborne: false, swim: false, entering: null, look: { scale: 1 }, ...o });
+// Somebody on the screen. step() goes on by one picture; at() is where a point of the standing body is now, side 1 on the left and -1 on the right.
+function figure(p, seed = SEEDS[0], more = {}) {
+  const a = new Actor(style(seed), { skirt: true, room: 0.227 }); const data = new Float32Array(WIDTH * 4); let time = 5;
+  return {
+    step() { time += DT; a.update(p, { time, umbrella: null, hood: false, item: null, talk: false, vehicle: null, frame: null, glance: 0, rate: 240, ...more }); a.write(data, 0); assert.ok(data.every(Number.isFinite), 'part of the body is nowhere'); },
+    at(bone, [x, y, z], side = 1) { const o = (bone + (side > 0 || bone <= HEAD ? 0 : bone >= GROIN ? LEGS : ARMS)) * 12; return [0, 4, 8].map((r) => data[o + r] * x * side + data[o + r + 1] * y + data[o + r + 2] * z + data[o + r + 3]); },
+  };
+}
+const SOLE = { heel: [FOOT, [0.093, 0, -0.07]], toes: [TOE, [0.1, 0, 0.2]] };
+const OUTSIDE = { ...SOLE, knee: [SHIN, [0.093, 0.5, 0.06]], elbow: [FORE, [0.357, 1.193, -0.07]], hand: [HAND, [0.51, 0.95, 0.01]], fingers: [TIPS, [0.565, 0.84, 0.03]], nose: [HEAD, [0, 1.6, 0.11]], head: [HEAD, [0, 1.63, -0.1]], chest: [CHEST, [0, 1.3, 0.1]], seat: [HIPS, [0, 0.92, -0.13]] };
+const heights = (f, points) => Object.entries(points).flatMap(([name, [bone, at]]) => SIDES.map((side) => [name, f.at(bone, at, side)[1]]));
+
+test('whoever stands, walks or runs has a foot on the ground and not in it', () => {
+  for (const seed of SEEDS) for (const speed of [0, 1.5, 3.6, 7]) {
+    const p = person({ gait: speed, vz: speed }); const f = figure(p, seed); let high = 0; // running, both feet are off it for a moment
+    for (let t = 0; t < 4; t += DT) { p.z += speed * DT; p.phase += speed * DT * (speed > 3 ? 1.9 : 2.5); f.step(); const low = Math.min(...heights(f, SOLE).map(([, y]) => y)); assert.ok(low > -0.04, `a foot ${low} deep at ${speed} m/s`); high = Math.max(high, low); }
+    assert.ok(high < (speed > 3 ? 0.13 : 0.02), `floats ${high} up at ${speed} m/s`);
+  }
+});
+
+test('whoever is knocked over falls on the street, lies on it and gets up from it, but never sinks into it', () => {
+  const game = { city: { ...track(), wet: { at: () => 0 } }, world: { query: (x, z, r, out) => { out.length = 0; return out; } }, fx: { sound() {}, burst() {} } };
+  for (const seed of SEEDS) for (const [vx, vz] of [[0, 3], [0, -3], [3, 0]]) for (const up of [1, 3, 6]) for (const secs of [1.2, 2.5]) {
+    const p = Object.assign(new Person(0, 0), { yaw: 0, look: { scale: 1 } }); const f = figure(p, seed); let flat = 9; let lying = 0;
+    for (let i = 0; i < 300; i++) {
+      if (i === 30) knock(p, vx, vz, up, secs, game); movePerson(p, 0, 0, DT, game); if (!p.airborne && p.down > 0) { p.down = Math.max(0, p.down - DT); lying += DT; }
+      f.step(); for (const [name, y] of heights(f, OUTSIDE)) assert.ok(y > -0.07, `${name} ${y} deep, thrown up at ${up} m/s, ${lying} s after landing`); flat = Math.min(flat, f.at(HEAD, rest(HEAD))[1]);
+    }
+    assert.ok(flat < 0.3, 'nobody lies down'); assert.ok(f.at(HEAD, rest(HEAD))[1] > 1.4, 'nobody gets up');
+  }
+});
+
+test('everybody has both hands on the wheel or the handlebar, and cyclists their feet on the pedals', () => {
+  const frame = { elements: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] }; const { down, across, back } = HAND_AXES; const palm = rest(HAND).map((v, i) => v + down[i] * 0.08 + across[i] * 0.004 - back[i] * 0.02);
+  for (const type of [...Object.keys(SEATS), ...Object.keys(BIKES)]) for (const scale of [0.92, 1.08]) for (const steer of [-0.4, 0, 0.4]) {
+    const vehicle = new Vehicle(type, 0, 0, 0); vehicle.speed = 6; vehicle.steerAngle = steer; const f = figure(person({ look: { scale } }), SEEDS[0], { vehicle, frame });
+    for (let i = 0; i < 40; i++) {
+      vehicle.wheelSpin = i * 0.29; f.step(); if (i < 20) continue;
+      for (const side of SIDES) {
+        const [x, y, z] = f.at(HAND, palm, side);
+        if (type in BIKES) { const g = grip(type, steer, side); assert.ok(Math.hypot(x - g[0], y - g[1], z - g[2]) < 0.05, `${type}: hand beside the handlebar`); const q = pedal(type, vehicle.wheelSpin, side); const ball = f.at(TOE, [0.1, 0, 0.12], side); assert.ok(Math.hypot(ball[1] - q[1], ball[2] - q[2]) < 0.05, `${type}: foot beside the pedal`); } else {
+          const { wheel, rim, tilt } = SEATS[type]; const h = y - wheel[1]; const l = z - wheel[2]; assert.ok(Math.hypot(Math.hypot(x - wheel[0], h * Math.cos(tilt) + l * Math.sin(tilt)) - rim, l * Math.cos(tilt) - h * Math.sin(tilt)) < 0.06, `${type}: hand beside the wheel`);
+        }
+      }
+    }
+  }
+});
+
+test('a hand goes straight to its next place, not by way of the feet', () => {
+  const hang = { umbrella: null, item: null, talk: false };
+  for (const seed of SEEDS) for (const held of [{ umbrella: {} }, { item: 'pijl' }]) {
+    const c = { ...hang }; const f = figure(person(), seed, c); const go = (frames) => Array.from({ length: frames }, () => { f.step(); return f.at(HAND, rest(HAND), -1); }); go(60);
+    for (const next of [held, hang]) {
+      Object.assign(c, next); const way = go(40); const [a, b] = [way[0], way.at(-1)]; const l = b.map((v, i) => v - a[i]); const len = Math.hypot(...l); assert.ok(len > 0.3, 'the hand stays where it was');
+      const beside = Math.max(...way.map((q) => { const u = q.reduce((sum, v, i) => sum + (v - a[i]) * l[i], 0) / (len * len); return Math.hypot(...q.map((v, i) => v - a[i] - l[i] * u)); })); assert.ok(beside < 0.06, `${Object.keys(held)}: ${beside} m beside the way`);
+    }
+  }
+});
