@@ -5,7 +5,7 @@ import { centre, inset, inside, side } from '../world/shape.js';
 import { IRON, LEAD, STEEL, chimney, stone, wood } from './parts.js';
 import { smoke } from './living.js';
 
-const { BRICK, CONCRETE, FELT, GRAVEL, OLD, PLAIN, SLATE, STEEL: RIBBED, TILES } = CLOTH;
+const { CONCRETE, GRAVEL, OLD, PLAIN, SLATE, STEEL: RIBBED, TILES } = CLOTH;
 export const TILE = [0x8e5340, 0x7e4a3a, 0x9a6048, 0x3c3f44, 0x4a4540, 0x70443a].map((c) => skin(c, TILES, 0.8));
 export const SLATES = [0x4a5058, 0x3f454c, 0x565a5e].map((c) => skin(c, SLATE, 0.6));
 const RED = skin(0xff3a2a, PLAIN, 0.4, 0, -5);

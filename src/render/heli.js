@@ -60,8 +60,9 @@ function rotor(near) {
 }
 
 // The beam of its searchlight, as far as haze and rain show it: a cone from the lamp to the spot on the ground. Only its far side is drawn, so that one can also stand in it.
+export const WIDE = 6.5; // how far that spot reaches
 export function beamMesh() {
-  const o = new THREE.Mesh(new THREE.CylinderGeometry(6.5, 0.16, 1, 40, 1, true).translate(0, 0.5, 0).rotateX(Math.PI / 2), new THREE.ShaderMaterial({
+  const o = new THREE.Mesh(new THREE.CylinderGeometry(WIDE, 0.16, 1, 40, 1, true).translate(0, 0.5, 0).rotateX(Math.PI / 2), new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.BackSide, blending: THREE.AdditiveBlending, uniforms: { uNight: U.night, uRain: U.rain, uTime: U.time },
     vertexShader: 'varying vec3 at, eye; void main() { float l = length(modelMatrix[2].xyz); at = vec3(position.xy, position.z * l); eye = (inverse(modelMatrix) * vec4(cameraPosition, 1.)).xyz * vec3(1., 1., l); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
     // Brightest where one looks through the middle of the cone, thinner the wider it gets, and in veils because rain and haze drift through it.

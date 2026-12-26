@@ -213,8 +213,8 @@ function nextGoal(p, game) {
   const c = Math.random() < 0.35 ? w.cross.find((o) => { const d = ahead(o.s); return d > 0.6 && d < step; }) : null;
   if (c) { p.over = c; p.s = c.s; p.goal = place(w, c.s, 0.3); return; }
   p.s += p.dir * step; p.goal = place(w, p.s);
-  // The path round a block by the river runs out where a bridge begins.
-  if (game.city.isWater(p.goal.x, p.goal.z)) { p.dir *= -1; p.s += p.dir * step; p.goal = place(w, p.s, 0.3); }
+  // The path round a block by the river runs out where a bridge begins, and the one along the tram at the tunnel.
+  if (game.city.isWater(p.goal.x, p.goal.z) || game.city.surface(p.goal.x, p.goal.z) === S.BUILDING) { p.dir *= -1; p.s += p.dir * step; p.goal = place(w, p.s, 0.3); }
   if (Math.random() < 0.012) { p.state = 'idle'; p.idle = 3 + Math.random() * 6; say(p, 'idle', game, 0.6); }
 }
 // Walk when the cars have red. Without lights: when nothing is coming, or when someone has waited long enough to be brave.

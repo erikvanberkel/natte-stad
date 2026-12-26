@@ -5,7 +5,7 @@ import { LEAF, shade } from './stage.js';
 
 export const PAPER = [0xf0ece0, 0xe8d8a0, 0xd8e4e8, 0xf0ece0]; export const METAL = 0xaab0b4; export const HANDLE = 0x9a6a3a; export const CRUST = [0xb0733a, 0xc98f4e, 0x9a5c2a, 0xd6a662]; const WICKER = 0xa87c48;
 export const CLOTHES = [0x2f4a5c, 0x7a3a34, 0xd8cdb4, 0x4a5a48, 0xb0894a, 0x8fa3b8, 0xc23b2e]; export const BRIGHT = [0xc23b2e, 0xe0a52e, 0x2f7a4a, 0x2f5f9a, 0xd86a2e, 0x7a3f7a, 0x4fa3b0];
-const SCALES = [0xa8b8c0, 0x7a8e9a, 0xc8d0d0, 0x5f7480];
+
 
 export const pill = (s, a, b, r, c, r2 = r) => { s.limb(a, b, r, r2, c, 9); s.ball(...a, r, c); s.ball(...b, r2, c); };
 export const disk = (s, x, y, z, r, h, c, r2 = r) => s.loft(

@@ -124,3 +124,15 @@ test('the pond is for wading', () => {
   const p = city.landmarks.find((l) => l.kind === 'pond'); assert.ok(city.footHeight(p.x, p.z) < -0.3); const { footHeight } = city;
   for (let k = 0; k < 40; k++) { let was = footHeight(p.x, p.z); for (let s = 0; s < 1.3; s += 0.01) { const h = footHeight(p.x + Math.cos(k) * p.rx * s, p.z + Math.sin(k) * p.rz * s); assert.ok(Math.abs(h - was) < 0.05, 'a step at the shore'); was = h; } assert.ok(was > 0.1, 'no shore'); }
 });
+
+test('the platforms at the tram stops are a step up, and the road beside them is not', () => {
+  const { path, platforms, stops } = city.tram; assert.equal(platforms.length, stops.length);
+  for (const d of platforms.flat()) {
+    assert.ok(d.to - d.from > 11, `only ${(d.to - d.from).toFixed(0)} m long`);
+    for (let s = d.from + 0.3; s < d.to; s += 2) for (const [r, y] of [[2.9, 0], [3.2, 0.12], [3.5, 0.12], [3.8, 0.12], [4.1, 0]]) { const p = path.at(s, d.side * r); assert.equal(city.footHeight(p.x, p.z), y, `at ${s.toFixed(0)} m along the line, ${r} m from its middle`); }
+  }
+});
+
+test('no invisible walls beyond the railings of the bridges', () => {
+  for (const b of city.bridges) for (const s of [-1, 1]) for (const e of [-1, 1]) { if (b.kind === 'cableBridge' && e < 0) continue; const [x, z] = [b.x + s * (b.deck + 0.35), b.z + e * (b.reach + 0.6)]; assert.ok(!hits(x, z, 0.3), `at ${x.toFixed(0)}, ${z.toFixed(0)}`); }
+});

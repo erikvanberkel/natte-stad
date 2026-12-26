@@ -121,9 +121,9 @@ function steering(skin, [x, y, z], rim, tilt, lod) {
   if (!lod) { skin.pillow(...at(0, 0, -0.005), 0.13, 0.11, 0.05, o, { e: 0.6, pitch: tilt, fine: 0.8 }); skin.tube([at(0, 0, -0.02), at(0, 0, -0.3)], 0.025, TRIM, 6); }
 }
 // Seats, dashboard and doors from the inside. S: seat of the driver, see seats.js. rows: z of the benches behind.
-export function cabin(skin, { S, W, floor = 0.24, belt, dash, rows = [], cloth = CLOTH, second = true }, lod) {
-  const fine = lod ? 0.45 : 0.8; const o = { ao: 0.62, ...cloth, kind: K.INSIDE }; const w = Math.min(0.52, S.x * 1.38); const [wx, wy, wz] = S.wheel; const T = TRIM;
-  seat(skin, S.x, S.y, S.z, S.recline, w, o, fine); if (second) seat(skin, -S.x, S.y, S.z, S.recline, w, o, fine);
+export function cabin(skin, { S, W, floor = 0.24, belt, dash, rows = [], cloth = CLOTH }, lod) {
+  const fine = lod ? 0.45 : 0.8; const o = { ao: 0.62, ...cloth, kind: K.INSIDE }; const w = Math.min(0.52, S.x * 1.38); const [wx, , wz] = S.wheel; const T = TRIM;
+  seat(skin, S.x, S.y, S.z, S.recline, w, o, fine); seat(skin, -S.x, S.y, S.z, S.recline, w, o, fine);
   for (const z of rows) { skin.pillow(0, S.y - 0.15, z + 0.14, W * 1.55, 0.18, 0.5, o, { e: 0.3, pitch: -0.1, fine }); skin.pillow(0, S.y + 0.22, z - 0.2, W * 1.5, 0.62, 0.16, o, { e: 0.3, pitch: -0.36, fine }); for (const x of [-0.42, 0.42]) skin.pillow(x * W, S.y + 0.55, z - 0.33, 0.24, 0.14, 0.09, o, { e: 0.55, pitch: -0.3, fine: fine * 0.8 }); }
   // The dashboard runs from the windscreen to in front of the knees, with a hood over the dials.
   const top = dash?.y ?? belt - 0.03; const deep = dash?.z ?? wz + 0.52; skin.pillow(0, top - 0.13, (wz + 0.16 + deep) / 2, W * 1.72, 0.26, deep - wz - 0.16, T, { e: 0.35, fine }); skin.pillow(wx, top + 0.005, wz + 0.24, 0.36, 0.09, 0.24, T, { e: 0.6, fine });

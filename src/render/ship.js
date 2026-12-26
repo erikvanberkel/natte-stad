@@ -9,7 +9,8 @@ import { SHOP } from './interiors.js';
 import { Stacks } from './containers.js';
 import { makeRng } from '../core/util.js';
 
-const { PI, cos, sin, min, max, abs, round, sqrt, hypot } = Math; const X = -361; const Z = 50; const DECK = 5.2; const STERN = -52; const FORE = 38.6;
+export const BERTH = { x: -361, z: 50 }; // the middle of the ship
+const { PI, cos, sin, min, max, abs, round, sqrt, hypot } = Math; const { x: X, z: Z } = BERTH; const DECK = 5.2; const STERN = -52; const FORE = 38.6;
 const WAIST = -33; const GATE = 0.75; const MID = -1.7; // where the gangway comes aboard and half the width of the opening in the bulwark there; the middle of the ship
 const BLUE = { ...coat(0x1c3148, 0.42, 0.42), cloth: OWN.HULL }; const RED = { ...coat(0x7c2a22, 0.55, 0.6), cloth: OWN.HULL }; const WHITE = coat(0xdedcd2, 0.34, 0.42);
 const LINE = coat(0xd6d6cc, 0.25, 0.5); const FLOOR = coat(0x4c5f55, 0.5, 0.75); const HATCH = coat(0x6e3a30, 0.5, 0.6); const DARK = coat(0x2b3236, 0.25, 0.5);
@@ -159,17 +160,18 @@ export function ship(yard) {
   }
   // Mast with radars and domes, funnel with the mark of the line, the lifeboat on its slide.
   {
-    const y = 21.2; big.lattice([0, y, -42], [0, y + 6.4, -42], 1.3, 0.7, 5, WHITE, { t: 0.13, thin: 0.07, up: [0, 0, 1] }); big.box(-2.6, y + 3.4, -42.5, 2.6, y + 3.52, -41.4, WHITE, '');
+    const y = 21.2; big.lattice([0, y, -42], [0, y + 6.4, -42], 1.3, 0.7, 5, WHITE, { t: 0.13, thin: 0.07, up: [0, 0, 1] }); big.box(-2.6, y + 3.4, -42.5, 2.6, y + 3.52, -40, WHITE, ''); big.box(-0.4, y + 6.32, -42.4, 0.4, y + 6.4, -41.6, WHITE, '');
     for (const [x, h] of [[-2, 0.7], [2, 0.5]]) fine.at(x, y + 3.5, -42).lathe([[0.2, 0], [0.25, h * 0.6], [0.42, h], [0.45, h + 0.35], [0.3, h + 0.75], [0.001, h + 0.9]], 14, WHITE);
-    fine.pipe([0, y + 6.4, -42], [0, y + 9.4, -42], 0.05, WHITE, 6); for (const [a, h] of [[-0.9, 2.6], [0.9, 2.1]]) fine.pipe([a, y + 6.2, -42], [a, y + 6.2 + h, -42], 0.02, WHITE, 4);
+    fine.pipe([0, y + 6.4, -42], [0, y + 9.4, -42], 0.05, WHITE, 6); for (const [a, h] of [[-2.4, 2.6], [2.4, 2.1]]) fine.pipe([a, y + 3.5, -41.2], [a, y + 3.5 + h, -41.2], 0.02, WHITE, 4);
     lamp(0, y + 6.9, -41.4, 2.6, 0xfff2e0, 0, 2); lamp(0, y + 9.4, -42, 1.6, 0xff2a16, 0, 1.4);
     for (const x of [-7, -3, 3, 7]) {
       fine.box(x - 0.3, y + 0.1, -37.7, x + 0.3, y + 0.5, -37.4, DARK, ''); fine.box(x - 0.25, y + 0.14, -37.42, x + 0.25, y + 0.46, -37.38, LAMP, 'z'); lamp(x, y + 0.3, -37.2, 1.7, 0xfff0d8, 0, 1.3);
     }
+    // Both radars turn free of the mast and the domes: a short bar in front of it, a long one on its top.
     yard.then((f) => {
-      const p = new Craft(); p.box(-1.9, 0.15, -0.12, 1.9, 0.38, 0.12, WHITE, ''); p.box(-1.9, 0.18, 0.12, 1.9, 0.35, 0.16, DARK, 'z'); p.lathe([[0.18, -0.3], [0.18, 0.16]], 10, DARK);
-      return [[0, y + 3.95, -41.9, 1.5], [0, y + 6.6, -42, -2.2]].map(([a, b, e, k]) => {
-        const o = new THREE.Mesh(p.heap.geometry(), f.solid); o.position.set(...w(a, b, e)); o.userData.near = 330; o.castShadow = true; o.layers.set(1); o.onBeforeRender = f.pass;
+      return [[y + 3.82, -40.3, 1.5, 1.1], [y + 6.7, -42, -2.2, 1.9]].map(([b, e, k, l]) => {
+        const p = new Craft(); p.box(-l, 0.15, -0.12, l, 0.38, 0.12, WHITE, ''); p.box(-l, 0.18, 0.12, l, 0.35, 0.16, DARK, 'z'); p.lathe([[0.18, -0.3], [0.18, 0.16]], 10, DARK);
+        const o = new THREE.Mesh(p.heap.geometry(), f.solid); o.position.set(...w(0, b, e)); o.userData.near = 330; o.castShadow = true; o.layers.set(1); o.onBeforeRender = f.pass;
         o.onAfterRender = () => { o.rotation.y = f.uniforms.uTime.value * k; }; return o;
       });
     });
@@ -223,6 +225,9 @@ export function moorings(yard, ends, edge) {
   for (const [d, sag] of [[13, 0.5], [15.5, 0.7], [-19, 0.9]]) line(bow, ring(bow[0] + d), sag); for (const [d, sag] of [[2.5, 0.3], [5, 0.4], [13.5, 0.7]]) line(stern, ring(stern[0] + d), sag);
   const f = at(waist[0]); const [x, y, z] = waist; const foot = edge(x) - 0.04; const Y = (q) => mix(y, 0.24, (q - z) / (foot - z)); f.steps([x, Y(foot), foot], waist, 0.9, STEEL, { rail: 1.05 });
   f.box(x - 0.5, 0.12, foot - 0.15, x + 0.5, 0.17, foot + 0.2, STEEL, 'y'); f.pipe([x - 0.5, 0.25, foot], [x + 0.5, 0.25, foot], 0.08, DARK, 10, 0.08, true);
+  // Two chains keep visitors out.
+  for (const h of [0.55, 0.98]) { const q = foot - 0.36; f.tube(Array.from({ length: 9 }, (_, i) => [x - 0.45 + i * 0.1125, Y(q) + h - 0.13 * (1 - ((i - 4) / 4) ** 2), q]), 0.016, DARK, 5); }
+  { const q = foot - 0.34; const y1 = Y(q) + 0.6; f.box(x - 0.21, y1, q, x + 0.21, y1 + 0.3, q + 0.015, RED, ''); f.box(x - 0.15, y1 + 0.12, q + 0.015, x + 0.15, y1 + 0.18, q + 0.018, WHITE, 'z'); }
   // The name on canvas along either rail.
   const uv = yard.prints.text('TEGENWIND', { w: 256, h: 48, paper: '#1c3148', ink: '#f4f2ea' });
   for (const s of [-1, 1]) { const [a, b] = s > 0 ? [66.6, 63.2] : [63.2, 66.6]; const q = x + s * 0.5; f.flat([[q, Y(a) + 0.28, a], [q, Y(b) + 0.28, b], [q, Y(b) + 0.92, b], [q, Y(a) + 0.92, a]], print(-0.4), 1, uv); }

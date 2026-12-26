@@ -108,7 +108,7 @@ export function reiger(yard, l) {
     washed.ladder(o(9, 1.8), o(37, 1.42), [1, 0, 0], STEEL, { w: 0.44, hoops: 1.5, out: [0, 0, -1] });
     washed.ladder([legAt(41)[0] * s, 41.2, legAt(41)[2] - 1.35], [legAt(74)[0] * s, 74, legAt(74)[2] - 1.1], [1, 0, 0], STEEL, { w: 0.4 }); const p = legAt(39);
     washed.railing([[s * (p[0] - 1.4), 40.1, p[2] - 0.8], [0, 40.1, p[2] - 0.8]], 1.1, STEEL, {}); washed.railing([[s * (p[0] - 1.4), 40.1, p[2] + 0.8], [0, 40.1, p[2] + 0.8]], 1.1, STEEL, {});
-    const f = fine.at(s * 14.95, 1.4, -38 - 1.68, PI); f.box(-0.4, 0, -0.1, 0.4, 1.9, 0.04, DARK, 'z');
+    fine.at(s * 14.95, 0.95, -36.555, 0, -0.118).box(-0.4, 0, -0.1, 0.4, 1.9, 0.04, DARK, 'z');
   }
 
   // Stays. At the deck each is held by a tube with a rubber boot, at the pylon by a steel shoe.

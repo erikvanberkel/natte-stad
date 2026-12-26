@@ -4,6 +4,7 @@ import { FALLOFF } from './light.js';
 import { U } from './materials.js';
 import { lampHead } from './props.js';
 import { BEAM, POOL, RIM, SPOT } from './shine.js';
+import { WIDE } from './heli.js';
 import { clamp } from '../core/util.js';
 import { CURB, S } from '../world/surface.js';
 
@@ -24,13 +25,14 @@ const SPLASHES = 700;
 export class Rain {
   constructor(scene, count, city) {
     const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, -1, 1, 0, 1, 1, 0], 3)); g.setIndex([0, 1, 2, 2, 1, 3]); g.setAttribute('at', new THREE.InstancedBufferAttribute(Float32Array.from({ length: count * 4 }, Math.random), 4)); g.instanceCount = count;
-    this.uniforms = { uTime: U.time, cam: { value: new THREE.Vector3() }, amount: { value: 1 }, px: { value: 0.001 } }; this.city = city; this.n = 0; this.due = 0;
+    const m = city.landmarks.find((l) => l.kind === 'markt'); // the one roof over the heads of people
+    this.uniforms = { uTime: U.time, cam: { value: new THREE.Vector3() }, amount: { value: 1 }, px: { value: 0.001 }, hall: { value: new THREE.Vector4(m.x, m.z, 20, m.d / 2) } }; this.city = city; this.n = 0; this.due = 0;
     this.o = new THREE.Mesh(g, new THREE.ShaderMaterial({ ...wet, side: THREE.DoubleSide, uniforms: this.uniforms,
-      vertexShader: `attribute vec4 at; uniform float uTime, amount, px; uniform vec3 cam; varying vec2 q; varying vec4 c; ${LIGHT}
+      vertexShader: `attribute vec4 at; uniform float uTime, amount, px; uniform vec3 cam; uniform vec4 hall; varying vec2 q; varying vec4 c; ${LIGHT}
         void main() {
           vec3 box = vec3(38., 20., 38.), fall = vec3(1.6, -15. - 5. * at.w, .7), p = mod(at.xyz * box + fall * uTime - cam + box * .5, box) - box * .5; float d = length(p), wide = max(.0019, d * px * .6); q = position.xy;
           // Never thinner than a pixel, but fainter instead. Drops right in front of the eye are left out.
-          c = vec4(lightAt(p + cam, cam), 1.) * (.3 * amount * step(at.w, amount * 1.1) * min(1., .0042 / wide) * smoothstep(19., 9., d) * smoothstep(.7, 2.2, d)); c.a *= .4;
+          c = vec4(lightAt(p + cam, cam), 1.) * (.3 * amount * step(at.w, amount * 1.1) * min(1., .0042 / wide) * smoothstep(19., 9., d) * smoothstep(.7, 2.2, d)); c.a *= .4; vec2 o = abs((p + cam).xz - hall.xy) / hall.zw; c *= step(1., max(o.x, o.y));
           gl_Position = projectionMatrix * viewMatrix * vec4(p + cam + normalize(cross(fall, p)) * wide * position.x - fall * .024 * position.y, 1.);
         }`,
       fragmentShader: `varying vec2 q; varying vec4 c; void main() { gl_FragColor = c * (max(1. - q.x * q.x, 0.) * smoothstep(0., .2, q.y) * max(1. - q.y, 0.) * 1.7); }` }));
@@ -46,9 +48,9 @@ export class Rain {
   }
   // height: of the picture in pixels.
   update(cam, dt, amount, height) {
-    const u = this.uniforms; const c = cam.position; u.cam.value.copy(c); u.amount.value = amount; u.px.value = (2 * Math.tan(cam.fov * Math.PI / 360)) / height; this.o.visible = this.drops.visible = amount > 0.02; if (!this.o.visible) return;
+    const u = this.uniforms; const h = u.hall.value; const c = cam.position; u.cam.value.copy(c); u.amount.value = amount; u.px.value = (2 * Math.tan(cam.fov * Math.PI / 360)) / height; this.o.visible = this.drops.visible = amount > 0.02; if (!this.o.visible) return;
     this.due = Math.min(60, this.due + dt * amount * 1500); const { at } = this;
-    for (; this.due > 1; this.due--) { const a = Math.random() * 6.283; const r = 1.2 + 15 * Math.random() ** 0.8; const x = c.x + Math.sin(a) * r; const z = c.z + Math.cos(a) * r; const s = this.city.surface(x, z); if (s === S.BUILDING || s === S.GRASS || s === S.WATER) continue; this.n = (this.n + 1) % SPLASHES; at.set([x, this.city.footHeight(x, z), z, U.time.value + Math.random() * 0.02], this.n * 4); }
+    for (; this.due > 1; this.due--) { const a = Math.random() * 6.283; const r = 1.2 + 15 * Math.random() ** 0.8; const x = c.x + Math.sin(a) * r; const z = c.z + Math.cos(a) * r; if (Math.max(Math.abs(x - h.x) / h.z, Math.abs(z - h.y) / h.w) < 1) continue; const s = this.city.surface(x, z); if (s === S.BUILDING || s === S.GRASS || s === S.WATER) continue; this.n = (this.n + 1) % SPLASHES; at.set([x, this.city.footHeight(x, z), z, U.time.value + Math.random() * 0.02], this.n * 4); }
     this.drops.geometry.attributes.at.needsUpdate = true;
   }
 }
@@ -80,7 +82,7 @@ export class Particles {
   }
   add(x, y, z, vx, vy, vz, life, s0, s1, rgb, alpha, grav = 0, drag = 0.5, glow = false) {
     const d = this.d[this.i];
-    Object.assign(d, { x, y, z, vx, vy, vz, t: life, life, s0, s1, rgb, alpha, grav, drag, glow, seed: s1 < 0.6 ? -Math.random() : Math.random() });
+    Object.assign(d, { x, y, z, vx, vy, vz, t: life, life, s0, s1, rgb, alpha, grav, drag, glow, low: y < -1 ? -9 : 0.03, seed: s1 < 0.6 ? -Math.random() : Math.random() });
     this.i = (this.i + 1) % N;
   }
   burst(kind, x, y, z, n = 1) {
@@ -105,17 +107,17 @@ export class Particles {
     }
   }
   update(dt, height) {
-    this.m.uniforms.h.value = height * 1.1;
+    this.m.uniforms.h.value = height * 1.1; let alive = 0;
     for (let i = 0; i < N; i++) {
       const d = this.d[i];
       if (d.t <= 0) { this.m3[i * 3] = 0; continue; }
-      d.t -= dt; const k = 1 - d.t / d.life; const f = Math.exp(-d.drag * dt);
+      alive++; d.t -= dt; const k = 1 - d.t / d.life; const f = Math.exp(-d.drag * dt);
       d.vx *= f; d.vz *= f; d.vy = d.vy * f - d.grav * dt; d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt;
-      if (d.y < 0.03 && d.vy < 0 && d.y > -1) { d.y = 0.03; d.vy *= -0.3; }
+      if (d.y < d.low && d.vy < 0) { d.y = d.low; d.vy *= -0.3; }
       this.p.set([d.x, d.y, d.z], i * 3); this.m3.set([d.s0 + (d.s1 - d.s0) * k, d.seed, k], i * 3);
       const a = d.alpha * (1 - k) * Math.min(1, k * 12 + (d.glow ? 1 : 0)); this.c.set([d.rgb[0], d.rgb[1], d.rgb[2], d.glow ? -a : a], i * 4);
     }
-    for (const k of ['position', 'col', 'more']) this.o.geometry.attributes[k].needsUpdate = true;
+    this.o.visible = alive > 0; if (alive) for (const k of ['position', 'col', 'more']) this.o.geometry.attributes[k].needsUpdate = true;
   }
 }
 
@@ -148,18 +150,18 @@ export class Lights {
       const lit = v.driver && v.alive; if (!lit && !v.siren) continue;
       if (Math.abs(v.x - cam.x) > 230 || Math.abs(v.z - cam.z) > 230) continue;
       const f = v.spec.l / 2; const k = on * (v.spec.bike ? 0.4 : 1); const [fore, aft] = glare(v, k);
-      if (k > 0.02) {
+      if (lit && k > 0.02) {
         for (const s of v.spec.bike ? [0] : [-1, 1]) for (const [end, l, r, g, b, size] of [['front', fore, 4, 3.6, 2.9, 2], ['rear', aft, 2.2, 0.1, 0.05, v.brake > 0.05 ? 2 : 1.2]]) {
           const p = cars.lamp(v, end, s); if (!p) continue; const turn = cars.blinks(v, s); const m = turn ? l * 0.4 : l; this.add(p.x, p.y, p.z, r * m, g * m, b * m, size); if (turn) this.add(p.x, p.y, p.z, 4.5 * l, 1.5 * l, 0.06 * l, 1.8);
         }
         // The player's car has a real light in front.
-        const p = v === game.player.vehicle ? 1.2 : 3.6; if (v.spec.bike) shine.add(POOL, v.x + v.sin * 3.4, v.z + v.cos * 3.4, 0, 1, 2.6, 0, v.y, 0.7, 0.65, 0.5); else shine.add(BEAM, v.x + v.sin * f, v.z + v.cos * f, v.sin, v.cos, 11, 34, v.y, p, p * 0.92, p * 0.74);
-        const t = v.brake > 0.05 ? 0.9 : 0.3; if (!v.spec.bike) shine.add(POOL, v.x - v.sin * (f + 0.7), v.z - v.cos * (f + 0.7), 0, 1, 4.2, 0, v.y, t, t * 0.05, t * 0.03);
+        const whole = (end) => (v.spec.bike ? 1 : [-1, 1].filter((s) => cars.lamp(v, end, s)).length / 2); const p = (v === game.player.vehicle ? 1.2 : 3.6) * whole('front'); if (v.spec.bike) shine.add(POOL, v.x + v.sin * 3.4, v.z + v.cos * 3.4, 0, 1, 2.6, 0, v.y, 0.7, 0.65, 0.5); else shine.add(BEAM, v.x + v.sin * f, v.z + v.cos * f, v.sin, v.cos, 11, 34, v.y, p, p * 0.92, p * 0.74);
+        const t = (v.brake > 0.05 ? 0.9 : 0.3) * whole('rear'); if (!v.spec.bike) shine.add(POOL, v.x - v.sin * (f + 0.7), v.z - v.cos * (f + 0.7), 0, 1, 4.2, 0, v.y, t, t * 0.05, t * 0.03);
       }
       if (v.siren) { const s = Math.floor(time * 7) % 2 ? 1 : -1; const p = cars.lamp(v, 'blue', s); if (p) this.add(p.x, p.y, p.z, 0.25, 0.7, 4.5, 3.4); shine.add(POOL, v.x + v.cos * s * 1.2, v.z - v.sin * s * 1.2, 0, 1, 17, 0, v.y, 0.08, 0.35, 2.6); }
     }
     const h = game.police.heli;
-    if (h) { const p = game.player; shine.add(SPOT, p.x + Math.sin(time) * 0.8, p.z + Math.sin(time * 0.7) * 0.6, 0, 1, 6.5, 0, Math.max(0, p.y), 2.6, 2.9, 3.4); this.add(h.x + Math.sin(h.yaw) * 1.68, h.y - 1.49, h.z + Math.cos(h.yaw) * 1.68, 3, 3.4, 4, 5); }
+    if (h?.lit) { const { lamp, spot } = cars.search; shine.add(SPOT, spot.x, spot.z, 0, 1, WIDE, 0, spot.y, 2.6, 2.9, 3.4); this.add(lamp.x, lamp.y, lamp.z, 3, 3.4, 4, 5); }
     for (const s of game.shots) if (s.kind === 'pijl') this.add(s.x, s.y, s.z, 5, 2.4, 0.7, 2); else if (s.kind === 'pellet') this.add(s.x, s.y, s.z, 1, 1.6, 2.4, 0.4); else if (Math.sin(time * 40) > 0) this.add(s.x, s.y + 0.1, s.z, 4, 1.5, 0.3, 0.7);
     // Trams: the lamps at both ends and what the windows throw on the street. Then rockets on their way, and bangs.
     for (const t of game.trams) t.cars.forEach((c, i) => {
@@ -178,14 +180,14 @@ export class Skids {
   constructor(scene) {
     const g = new THREE.BufferGeometry(); this.p = new Float32Array(SK * 18); this.a = new Float32Array(SK * 6); g.setAttribute('position', new THREE.BufferAttribute(this.p, 3)); g.setAttribute('al', new THREE.BufferAttribute(this.a, 1));
     this.o = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, vertexShader: 'attribute float al; varying float a; void main(){ a = al; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'varying float a; void main(){ gl_FragColor = vec4(.01, .01, .012, a); }' }));
-    this.o.layers.set(1); this.o.frustumCulled = false; scene.add(this.o); this.i = 0; this.last = new Map();
+    this.o.layers.set(1); this.o.frustumCulled = false; scene.add(this.o); this.i = 0; this.last = new WeakMap();
   }
   update(game) {
     let dirty = false;
     for (const v of game.vehicles) {
       const on = v.slip > 1.4 && v.grounded && !v.spec.bike && !v.sunk && v.speed > 3;
       if (!on) { this.last.delete(v); continue; }
-      const y = v.y + (v.y < 0.02 ? game.city.footHeight(v.x, v.z) : 0) + 0.025;
+      const y = v.y + game.city.footHeight(v.x, v.z) - game.city.groundHeight(v.x, v.z) + 0.025;
       const now = [-1, 1].map((s) => [v.x - v.sin * v.spec.l * 0.3 + v.cos * s * v.hx * 0.82, y, v.z - v.cos * v.spec.l * 0.3 - v.sin * s * v.hx * 0.82]);
       const was = this.last.get(v);
       if (was && Math.hypot(now[0][0] - was[0][0], now[0][2] - was[0][2]) < 0.25) continue;

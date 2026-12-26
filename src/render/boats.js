@@ -82,7 +82,7 @@ function moor(b, from, x, d = 0.35) {
   const z = b.reach - 0.1; const f = b.fine; f.tube(sag(from, [x, -0.42, z], d), 0.028, ROPE, 5); const g = b.close.at(x, -0.42, z + 0.06);
   g.tube(Array.from({ length: 12 }, (_, i) => [cos((i / 12) * PI * 2) * 0.1, sin((i / 12) * PI * 2) * 0.1 - 0.08, -0.03]), 0.016, IRON, 5, true); g.block(0, -0.06, 0, 0.12, 0.12, 0.06, IRON, '');
 }
-// The gangway: planks on two steel beams with a handrail that ends just before the quay begins, a letterbox and a light on its last post.
+// The gangway: planks on two steel beams with a handrail that ends just before the quay begins, a gate, a letterbox and a light on its last post.
 function gangway(b, x, y) {
   const { fine, close, big } = b; const z0 = 2.35; const z1 = b.reach + 0.3; const top = QUAY + 0.07; const Y = (z) => mix(y, top, min(1, (z - z0) / (b.reach + 0.05 - z0))); const e = b.reach - 0.25;
   for (const s of [-0.48, 0.48]) big.beam([x + s, y - 0.08, z0], [x + s, Y(e) - 0.08, e], 0.06, 0.16, IRON); const n = 24;
@@ -95,6 +95,10 @@ function gangway(b, x, y) {
   {
     const g = close.at(x - 0.5, Y(e) + 1.33, e); g.lathe([[0.02, 0], [0.07, 0.02], [0.07, 0.035]], 10, IRON); g.lathe([[0.05, 0.035], [0.05, 0.15]], 10, LAMP);
     g.lathe([[0.085, 0.15], [0.07, 0.18], [0.02, 0.23], [0.001, 0.24]], 10, IRON);
+  }
+  {
+    const g = fine.at(x, Y(e), e + 0.05); const HIGH = 0.94; for (const s of [-0.44, 0.44]) g.beam([s, 0.07, 0], [s, HIGH, 0], 0.035, 0.035, IRON); for (const h of [0.1, 0.52, HIGH]) g.beam([-0.44, h, 0], [0.44, h, 0], 0.03, 0.04, IRON);
+    for (let i = 1; i < 7; i++) close.at(x, Y(e), e + 0.05).pipe([-0.44 + i * 0.1257, 0.1, 0], [-0.44 + i * 0.1257, HIGH, 0], 0.008, IRON, 5); close.at(x + 0.38, Y(e) + 0.52, e + 0.05).block(0, 0, 0, 0.09, 0.13, 0.05, BRASS, '');
   }
   b.lamp(x - 0.5, Y(e) + 1.45, e, 1.5, 1.2); b.pool(x, b.reach + 2.8, 12, 9, 13);
 }
@@ -183,14 +187,14 @@ function barge(b) {
     for (const [px, pz] of [...O, [(a + e) / 2, z], [(a + e) / 2, -z], [a, 0], [e, 0.45], [e, -0.45]]) big.block(px - sign(px - (a + e) / 2) * 0.05, sill, pz - sign(pz) * 0.05 * (abs(pz) > 1), 0.1, head - sill, 0.1, VARNISH, 'yY');
     plot(a + 0.05, 0.05 - z, e - 0.05, z - 0.05).forEach((p, i, G) => { const q = G[(i + 1) % 4]; glass.flat([[p[0], sill, p[1]], [q[0], sill, q[1]], [q[0], head, q[1]], [p[0], head, p[1]]], GLASS); });
     big.sheet(6, 8, (u, v) => {
-      const px = mix(a - 0.28, e + 0.28, u); const pz = mix(z + 0.26, -z - 0.26, v); return [px, top + 0.06 + 0.16 * (1 - ((v - 0.5) * 2) ** 2) + 0.05 * (1 - ((u - 0.5) * 2) ** 2), pz];
+      const px = mix(a - 0.28, e + 0.28, u); const pz = mix(z + 0.26, -z - 0.26, v); return [px, top + 0.07 + 0.2 * (1 - ((v - 0.5) * 2) ** 2) * (1 - ((u - 0.5) * 2) ** 4), pz];
     }, cloth(0xd9d3c2, 'FELT', 0.55));
     big.box(a - 0.28, top - 0.03, -z - 0.26, e + 0.28, top + 0.075, z + 0.26, VARNISH, 'Y');
     const m = [e - 0.55, 1.12, 0]; const W = close.at(m[0], m[1], m[2], PI / 2, -0.25);
     W.tube(Array.from({ length: 20 }, (_, i) => [cos((i / 20) * PI * 2) * 0.36, sin((i / 20) * PI * 2) * 0.36, 0]), 0.026, VARNISH, 6, true);
     for (let i = 0; i < 4; i++) { const t = (i / 4) * PI; W.pipe([cos(t) * 0.46, sin(t) * 0.46, 0], [-cos(t) * 0.46, -sin(t) * 0.46, 0], 0.016, VARNISH, 6); }
     W.pipe([0, 0, -0.3], [0, 0, 0.04], 0.05, BRASS, 10, 0.05, true); close.box(e - 0.42, low + 0.35, -0.5, e - 0.1, 1, 0.5, VARNISH, 'y');
-    pot(b, e - 0.28, 1, 0.75, 0.1, 0.3); big.box(-5.6, head - 0.06, -0.12, -5.3, head, 0.12, LAMP, ''); b.lamp(-5.4, 1.7, 0, 1.6, 0.8);
+    pot(b, e - 0.28, 1, 0.75, 0.1, 0.3); big.box(-5.6, top - 0.09, -0.12, -5.3, top - 0.03, 0.12, LAMP, ''); b.lamp(-5.4, 1.7, 0, 1.6, 0.8);
     { const f = close.at(-4.5, top + 0.2, 0.5); f.pipe([0, 0, 0], [0, 0.16, 0], 0.02, STEEL, 6); f.pipe([-0.1, 0.24, 0], [0.12, 0.26, 0], 0.09, STEEL, 12, 0.1, true); }
     fine.pipe([-6.2, top + 0.15, -0.6], [-6.25, top + 1.9, -0.6], 0.012, CREAM, 5); fine.pipe([-5.2, top + 0.18, 0], [-5.2, top + 0.62, 0], 0.02, CREAM, 6);
     fine.ball(-5.2, top + 0.68, 0, 0.055, CREAM, 8);
@@ -247,7 +251,7 @@ function barge(b) {
 
 // ---- The ark ----
 function ark(b) {
-  const { big, fine, close, glass, rng, ark: kind } = b; const TRAY = cloth(0x8b897f, 'CONCRETE', 0.9); const Y = -1.02; const TRIM = kind === 'sun' ? 0x2a3033 : 0xe9e4d4; const FRAME = skin(TRIM, CLOTH.PLAIN, 0.45);
+  const { big, fine, rng, ark: kind } = b; const TRAY = cloth(0x8b897f, 'CONCRETE', 0.9); const Y = -1.02; const TRIM = kind === 'sun' ? 0x2a3033 : 0xe9e4d4; const FRAME = skin(TRIM, CLOTH.PLAIN, 0.45);
   big.box(-8.5, -2.9, -2.7, 8.5, Y - 0.14, 2.7, TRAY, 'yY', 0.55); big.course(plot(-8.5, -2.7, 8.5, 2.7), Y - 0.14, [[0, 0], [0.05, 0.01], [0.05, 0.12], [0.02, 0.14], [-0.6, 0.14]], TRAY);
   big.course(plot(-8.5, -2.7, 8.5, 2.7), -2.42, [[0.012, 0], [0.012, 0.4], [0.004, 0.46]], cloth(0x3a4630, 'FELT', 0.7)); big.lid(plot(-8.4, -2.6, 8.4, 2.6), Y + 0.012, DECKING, 0.9);
   // The house: boards in the owner's colour, wide windows, glass doors to the terrace at the end.

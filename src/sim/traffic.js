@@ -196,7 +196,7 @@ export class Tram {
       c.x = (a.x + b.x) / 2; c.z = (a.z + b.z) / 2; c.sin = (a.x - b.x) / l; c.cos = (a.z - b.z) / l; c.yaw = Math.atan2(c.sin, c.cos);
       const ya = this.city.groundHeight(a.x, a.z); const yb = this.city.groundHeight(b.x, b.z); c.y = (ya + yb) / 2; c.pitch = -Math.atan2(ya - yb, 7);
       c.vx = this.v * c.sin; c.vz = this.v * c.cos; c.speed = this.v; c.w = 0;
-      c.hidden = s < s0 || s > s1;
+      c.hidden = s < s0 - 12.9 || s > s1 + 12.9; // wholly behind the end of the tunnel that one sees
     });
   }
   update(dt, game) {
@@ -231,10 +231,10 @@ export class Tram {
     this.bell -= dt;
     this.v += clamp(want - this.v, -2.6 * dt, 1.3 * dt);
     this.s += this.v * dir * dt;
-    const tail = 32;
+    const tail = 39;
     if ((dir > 0 && this.s > s1 + tail) || (dir < 0 && this.s < s0 - tail)) {
       this.dir *= -1; this.lastStop = null; this.v = 4;
-      this.s = this.dir > 0 ? s0 : s1;
+      this.s = this.dir > 0 ? s0 - 8 : s1 + 8;
     }
     this.place();
   }
@@ -295,7 +295,7 @@ export class Population {
     for (const v of g.vehicles) {
       if (v.keep || v === p.vehicle || v === p.lastVehicle) continue;
       const d = dist(v.x, v.z, p.x, p.z);
-      const idle = v.wreck || v.sunk > 6 || !v.driver;
+      const idle = v.wreck || v.sunk > 6 || (!v.driver && !v.parkedAt); // what stands parked is looked after below
       if (d > 215 || (d > 120 && (idle || v.ai?.stuck > 5) && this.hidden(v.x, v.z, 90)) || v.sunk > 9) { v.gone = true; continue; }
       if (v.ai instanceof LaneDriver) { if (v.spec.bike) bikes++; else cars++; }
     }

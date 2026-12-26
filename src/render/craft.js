@@ -228,7 +228,7 @@ export class Craft {
     }
   }
   // A plate in the plane of x and y between z0 and z1, seen from +z. holes: outlines cut out of it. soft: the sides of the outline are curved.
-  plate(P, z0, z1, s, { holes = [], back = false, front = true, sides = true, edge = s, shade = 1, inner = 0.8, soft = false } = {}) {
+  plate(P, z0, z1, s, { holes = [], back = false, front = true, sides = true, edge = s, shade = 1, soft = false } = {}) {
     const all = [P, ...holes].flat(); const V2 = (p) => new THREE.Vector2(p[0], p[1]); let F = null;
     const tris = () => (F ??= P.length < 5 && !holes.length ? (P.length === 3 ? [[0, 1, 2]] : [[0, 1, 2], [0, 2, 3]]) : THREE.ShapeUtils.triangulateShape(P.map(V2), holes.map((h) => h.map(V2))));
     const face = (z, k) => {
@@ -250,7 +250,7 @@ export class Craft {
         for (const [e, z, m, d] of [[p, z1, a, 1], [q, z1, b, 1], [q, z0, b, dark], [p, z0, a, dark]]) { const [x1, y1] = T(e, z, N[i][0] > 0 ? -1 : 1); this.put(e[0], e[1], z, m[0], m[1], 0, x1, y1, edge, shade * d); }
         if (k > 0) { this.tri(o, o + 2, o + 1); this.tri(o, o + 3, o + 2); } else { this.tri(o, o + 1, o + 2); this.tri(o, o + 2, o + 3); } u += l; }
     };
-    wall(P, 1, 1); for (const h of holes) wall(h, -1, inner);
+    wall(P, 1, 1); for (const h of holes) wall(h, -1, 0.8);
   }
   // A flat strip w wide along a line in the plane of x and y, from z0 (back) to z1 (front): frames, tracery, mouldings round an arch.
   strip(P, w, z0, z1, s, { closed = false, shade = 1, bevel = 0 } = {}) {
@@ -271,8 +271,8 @@ export class Craft {
     }
   }
   // A moulding round a plan of points [x, z] (anticlockwise as seen from above, so the outside is on the right-hand side of a walk along it). shape: points [out, up] from the bottom up.
-  course(plan, y, shape, s, { closed = true, shade = 1, flip = false } = {}) {
-    const P = flip ? [...plan].reverse() : plan; const n = P.length;
+  course(P, y, shape, s, { closed = true } = {}) {
+    const n = P.length;
     const N = P.map((p, i) => { const q = P[(i + 1) % n]; const l = hypot(q[0] - p[0], q[1] - p[1]) || 1; return [-(q[1] - p[1]) / l, (q[0] - p[0]) / l]; });
     const out = P.map((p, i) => {
       const a = !closed && i === n - 1 ? N[i - 1] : N[i]; const b = !closed && i === 0 ? N[0] : N[(i + n - 1) % n]; const m = [a[0] + b[0], a[1] + b[1]];
@@ -281,10 +281,10 @@ export class Craft {
     for (let i = 0; i < (closed ? n : n - 1); i++) {
       const j = (i + 1) % n;
       for (let k = 0; k < shape.length - 1; k++) {
-        const [a, b] = [shape[k], shape[k + 1]]; const Q = (t, e) => [P[t][0] + out[t][0] * e[0], y + e[1], P[t][1] + out[t][1] * e[0]]; this.flat([Q(i, a), Q(j, a), Q(j, b), Q(i, b)], s, shade);
+        const [a, b] = [shape[k], shape[k + 1]]; const Q = (t, e) => [P[t][0] + out[t][0] * e[0], y + e[1], P[t][1] + out[t][1] * e[0]]; this.flat([Q(i, a), Q(j, a), Q(j, b), Q(i, b)], s);
       }
     }
-    if (!closed && shape.length > 2) for (const [p, m, e] of [[P[0], N[0], 1], [P[n - 1], N[n - 2], -1]]) this.frame([p[0], y, p[1]], [m[0], 0, m[1]], [0, 1, 0], [-m[1] * e, 0, m[0] * e]).plate(shape, 0, 0, s, { sides: false, shade });
+    if (!closed && shape.length > 2) for (const [p, m, e] of [[P[0], N[0], 1], [P[n - 1], N[n - 2], -1]]) this.frame([p[0], y, p[1]], [m[0], 0, m[1]], [0, 1, 0], [-m[1] * e, 0, m[0] * e]).plate(shape, 0, 0, s, { sides: false });
   }
   // Upright walls round a plan of points [x, z], in the same order.
   walls(plan, y0, y1, s, { closed = true, low = 1, flip = false, high = 1 } = {}) {
@@ -301,9 +301,9 @@ export class Craft {
     }, s, { ringU: true });
   }
   // Ladder from a to b, rungs along the direction side.
-  ladder(a, b, side, s, { w = 0.42, step = 0.3, t = 0.045, hoops = 0, out = null } = {}) {
+  ladder(a, b, side, s, { w = 0.42, step = 0.3, hoops = 0, out = null } = {}) {
     const S = unit(side); const d = sub(b, a); const L = norm(d); const n = round(L / step); const P = (k, e, o = 0) => [0, 1, 2].map((i) => a[i] + d[i] * k + S[i] * e + (out ? out[i] * o : 0));
-    for (const e of [-w / 2, w / 2]) this.beam(P(0, e), P(1, e), t, t, s, { cap: false });
+    for (const e of [-w / 2, w / 2]) this.beam(P(0, e), P(1, e), 0.045, 0.045, s, { cap: false });
     for (let i = 1; i < n; i++) this.beam(P(i / n, -w / 2), P(i / n, w / 2), 0.025, 0.025, s, { cap: false });
     // The cage round a tall ladder.
     if (hoops) {
@@ -316,31 +316,31 @@ export class Craft {
     }
   }
   // Handrail on posts along points [x, y, z]; rails: heights of the bars.
-  railing(pts, h, s, { every = 1.8, rails = [0.5, 1], t = 0.045, seg = 5 } = {}) {
+  railing(pts, h, s, { every = 1.8, rails = [0.5, 1], t = 0.045 } = {}) {
     for (let i = 0; i < pts.length - 1; i++) {
       const [a, b] = [pts[i], pts[i + 1]]; const L = norm(sub(b, a)); if (L < 0.05) continue; const n = max(1, round(L / every));
       const P = (k, e) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k + e, a[2] + (b[2] - a[2]) * k];
-      for (let k = i ? 1 : 0; k <= n; k++) this.pipe(P(k / n, 0), P(k / n, h), t / 2, s, 5); for (const r of rails) this.pipe(P(0, h * r), P(1, h * r), (r === 1 ? t : t * 0.7) / 2, s, seg);
+      for (let k = i ? 1 : 0; k <= n; k++) this.pipe(P(k / n, 0), P(k / n, h), t / 2, s, 5); for (const r of rails) this.pipe(P(0, h * r), P(1, h * r), (r === 1 ? t : t * 0.7) / 2, s, 5);
     }
   }
   // Four corner posts tied by diagonals, between a and b. w0, w1: width at either end; d0, d1: depth.
-  lattice(a, b, w0, w1, n, s, { t = 0.12, thin = t * 0.6, d0 = w0, d1 = w1, up = [0, 1, 0], round = false, faces = 'abcd' } = {}) {
+  lattice(a, b, w0, w1, n, s, { t = 0.12, thin = t * 0.6, d0 = w0, d1 = w1, up = [0, 1, 0], round = false } = {}) {
     const d = unit(sub(b, a)); let S = cross(d, up); if (norm(S) < 0.05) S = cross(d, [1, 0, 0]); S = unit(S); const V = cross(S, d);
     const P = (k, i, j) => { const w = mix(w0, w1, k) / 2; const e = mix(d0, d1, k) / 2; return [0, 1, 2].map((q) => mix(a[q], b[q], k) + S[q] * i * w + V[q] * j * e); };
     const bar = (p, q, r) => (round ? this.pipe(p, q, r / 2, s, 6) : this.beam(p, q, r, r, s, { cap: false })); const C = [[-1, -1], [1, -1], [1, 1], [-1, 1]]; for (const c of C) bar(P(0, ...c), P(1, ...c), t);
     C.forEach((c, k) => {
-      if (!faces.includes('abcd'[k])) return; const e = C[(k + 1) % 4];
+      const e = C[(k + 1) % 4];
       for (let i = 0; i < n; i++) { bar(P(i / n, ...(i % 2 ? c : e)), P((i + 1) / n, ...(i % 2 ? e : c)), thin); if (i) bar(P(i / n, ...c), P(i / n, ...e), thin); }
     });
   }
   // A flight of open steps from a to b with stringers, w wide; where it hardly climbs, a gangway with treads.
-  steps(a, b, w, s, { tread = 0.26, rail = 0, plate = s } = {}) {
+  steps(a, b, w, s, { rail = 0, plate = s } = {}) {
     const d = sub(b, a); const n = max(1, round(abs(d[1]) / 0.19), round(hypot(d[0], d[2]) / 0.3)); const h = unit([d[0], 0, d[2]]); const S = [-h[2], 0, h[0]];
     const P = (k, e, y = 0) => [a[0] + d[0] * k + S[0] * e, a[1] + d[1] * k + y, a[2] + d[2] * k + S[2] * e];
     for (const e of [-w / 2, w / 2]) this.beam(P(0, e), P(1, e), 0.04, 0.24, s, { cap: false });
     for (let i = 1; i <= n; i++) {
       const k = (i - 0.5) / n; const p = P(k, 0);
-      this.beam([p[0] - h[0] * tread * 0.5, p[1] + d[1] / n / 2, p[2] - h[2] * tread * 0.5], [p[0] + h[0] * tread * 0.5, p[1] + d[1] / n / 2, p[2] + h[2] * tread * 0.5], w, 0.035, plate);
+      this.beam([p[0] - h[0] * 0.13, p[1] + d[1] / n / 2, p[2] - h[2] * 0.13], [p[0] + h[0] * 0.13, p[1] + d[1] / n / 2, p[2] + h[2] * 0.13], w, 0.035, plate);
     }
     if (rail) for (const e of [-w / 2, w / 2]) this.railing([P(0, e), P(1, e)], rail, s);
   }

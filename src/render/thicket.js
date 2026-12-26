@@ -152,7 +152,7 @@ export class Thicket {
     this.hug = CUTS.map((c, i) => mesh(sprayGeometry(c, true), [24, 160, 200, 256, 640, 400, 900][i], this.leaves)); this.flat = CUTS.map((c, i) => (c > 300 ? null : mesh(sprayGeometry(c, false), [0, 0, 500, 1400, 1800, 2200, 1200][i], this.leaves)));
     this.tubes = WOOD.map((w, i) => { const m = mesh(tubeGeometry(w), [20, 60, 260, 1600][i], this.timber); m.userData.pieces = pieces(w); return m; }); this.shadeLeaves = mesh(sprayGeometry(CUTS[3], false), 700, this.spare, leafDepth); this.shadeWood = mesh(tubeGeometry(WOOD_SHADE), 400, this.spare, woodDepth); this.shadeWood.userData.pieces = pieces(WOOD_SHADE); this.drawn = [...this.hug, ...this.flat, ...this.tubes].filter(Boolean);
     // Three.js calls update() on this group once per picture, before it looks at the children; the last child marks the start of the shadows.
-    this.group.isLOD = true; this.group.autoUpdate = true; this.group.update = (camera) => this.select(camera); const last = new THREE.Object3D(); last.isLOD = true; last.autoUpdate = true; last.update = () => { this.shading = true; }; this.group.add(last); this.shading = false; this.last = last;
+    this.group.isLOD = true; this.group.autoUpdate = true; this.group.update = (camera) => this.select(camera); const last = new THREE.Object3D(); last.isLOD = true; last.autoUpdate = true; last.update = () => { this.shading = true; }; this.group.add(last); this.shading = false;
   }
 
   // o: yaw, size (or [across, up, deep]), leaf (size of the sprays), stage (how far into autumn, 0 to 1), full (share of the leaves that is left), seed, which

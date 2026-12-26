@@ -69,7 +69,8 @@ export const STREETS = [
   { name: 'Lekstraat', kind: 'main', line: ['si', [306, 138], 'sj', [312, 232], 's2'] },
 ];
 // The tram keeps to its boulevard and dives into a tunnel at either end. Stops are places near the line.
-export const TRAM = { offset: 1.75, stops: [[58, -424], [36, -224], [43, -118], [39, 122], [50, 246], [40, 414]] };
+// deck: the platforms lie between the trams, whose side passes 3.0 m from the middle of the street, and the lorries, which keep 3.97 m from it.
+export const TRAM = { offset: 1.75, deck: [3.12, 3.87], ramp: 1.1, stops: [[58, -424], [36, -224], [43, -118], [39, 122], [50, 246], [40, 428]] };
 // Bridges run north to south: middle, half the width, and how far the slopes reach.
 // half: from the middle to the kerb; deck: to the railing, with the footway in between.
 export const BRIDGES = [{ kind: 'cableBridge', x: 40, z: 0, half: 9.6, deck: 12.4, reach: 74 }, { kind: 'archBridge', x: -430, z: -11, half: 6.2, deck: 9, reach: 74 }];

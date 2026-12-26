@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { TAU } from '../core/util.js';
 import { DISPLAYS, FOLK } from './displays.js';
-import { PAPER, bottle, pack, sleeve, tin } from './wares.js';
+import { PAPER, sleeve } from './wares.js';
 import { stack } from './fabrics.js';
 import { paint, painter } from './painter.js';
 import { BOOKS, GOODS, Stage, rgb } from './stage.js';

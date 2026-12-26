@@ -461,6 +461,13 @@ test('a siren sounds from every police car near you, and only while it is on', (
   c.game.vehicles[0].siren = false; c.run(0.7); assert.equal(c.heard('siren').length, 1);
 });
 
+test('a tram is heard from where it is, over its whole length', () => {
+  const c = city((g) => { g.peds = []; g.vehicles = []; g.population.update = () => {}; g.police.update = () => {}; }); const g = c.game; const [t] = g.trams; g.trams = [t]; t.update = () => {}; t.s = 500; t.v = 10; t.place();
+  const { path } = g.city.tram; const trams = (s) => { const p = path.at(s, 9); g.teleport(p.x, p.z); c.run(0.7); return c.heard('tram').length; }; // from the pavement beside the line
+  for (const d of [-300, -170, 170, 300]) assert.equal(trams(500 + d), 0, `heard ${Math.abs(d)} m away`);
+  t.cars.forEach((o, k) => assert.equal(trams(path.near(o.x, o.z).s), 1, `car ${k + 1} passes in silence`));
+});
+
 test('the horn sounds as long as you lean on it', () => {
   const c = city((g) => { inCar()(g); alone(g); }); c.run(0.5); assert.equal(c.heard('horn').length, 0);
   for (let k = 0; k < 6; k++) { c.run(0.25, { horn: true }); assert.equal(c.heard('horn').length, 1, `after ${(k + 1) / 4} s`); }

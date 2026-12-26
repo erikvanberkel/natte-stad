@@ -232,7 +232,7 @@ export function stadium(yard, l) {
     for (const e of [-3.4, 3.4]) { g.pipe([e, 0, 0], [e, 2.4, 0], 0.06, WHITE, 6); g.pipe([e, 2.4, 0], [e, 2.2, 0.9], 0.03, WHITE, 4); g.pipe([e, 2.2, 0.9], [e, 0, 1.9], 0.03, WHITE, 4); }
     g.pipe([-3.46, 2.4, 0], [3.46, 2.4, 0], 0.06, WHITE, 6); const W3 = (a, b, y) => g.world(a, y, b); const net = skin(0xe4e6e2, CLOTH.PLAIN, 0.7);
     c.iron.sheet(...W3(-3.4, 1.4, 0), ...W3(3.4, 1.4, 0), 2.2, net, 4); for (const e of [-3.4, 3.4]) c.iron.sheet(...W3(e, 0, 0), ...W3(e, 1.4, 0), 2.2, net, 4);
-    const d = mid.at(x + s * 14, 0.15, z - rz + 13.6); d.box(-4, 0, -0.9, 4, 0.12, 0.9, STEP, 'y'); d.box(-4, 0.5, -0.6, 4, 0.95, -0.1, CLUB, '');
+    const d = mid.at(x + s * 14, 0.15, z - rz + 13.6); d.box(-4, 0, -0.9, 4, 0.12, 0.9, STEP, 'y'); d.box(-4, 0.5, -0.6, 4, 0.95, -0.1, CLUB, ''); for (const e of [-3.4, 0, 3.4]) d.box(e - 0.05, 0.12, -0.45, e + 0.05, 0.5, -0.25, DARK, 'y');
     at({ kind: 'glass', near: 300 }).at(x + s * 14, 0.15, z - rz + 13.6).sheet(1, 5, (u, v) => {
       const a = v * 1.9; return [mix(4, -4, u), 0.1 + sin(a) * 2, -1 + (1 - cos(a)) * 0.95];
     }, skin(0xa9bcc4, CLOTH.PLAIN, 0.15, 0.15));

@@ -7,7 +7,7 @@ const SIZE = 2048; const TAU = Math.PI * 2; const SANS = 'Bahnschrift, "DIN Alte
 const BLUE = '#1b4f9c'; const RED = '#c0231f'; const WHITE = '#f1f0ea'; const BLACK = '#17181a'; const YELLOW = '#f0b323';
 // Text in the middle of a place, narrowed when it is too wide. It is set in one size and scaled, because browsers need a millisecond for every size they have not seen.
 const EM = 64;
-export function text(x, t, cx, cy, size, { color = WHITE, font = SANS, weight = 700, max = 1e9, align = 'center' } = {}) {
+function text(x, t, cx, cy, size, { color = WHITE, font = SANS, weight = 700, max = 1e9, align = 'center' } = {}) {
   x.font = `${weight} ${EM}px ${font}`; x.fillStyle = color; x.textAlign = align; x.textBaseline = 'alphabetic'; const k = size / EM; const w = x.measureText(t).width * k;
   x.save(); x.translate(cx, cy + size * 0.355); x.scale(w > max ? (k * max) / w : k, k); x.fillText(t, 0, 0); x.restore();
 }

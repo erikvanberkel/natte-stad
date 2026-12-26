@@ -279,7 +279,8 @@ export class Audio {
     this.pool('engine', mine ? 4 : 5, engines, (w) => (this.ready(`engine ${w.who.spec.engine} 1 ${REVS.length - 1}`) ? new Engine(this, w.who.spec.engine, this.world) : null), (e, w, k) => e.set(w.who.rpm, w.who.load, w.amount * w.h.gain * DESK.engine * k, w.h));
     this.pool('tyres', 5, tyres); this.pool('siren', 4, sirens); this.pool('horn', 3, horns); this.pool('skid', 2, skids); this.pool('jet', 1, jets); this.pool('fire', 2, fires);
     // A tram is long: you hear whichever part is closest.
-    this.pool('tram', 2, game.trams.map((t) => { const [a, b] = [t.z, t.z - t.dir * 31]; return { who: t, at: { x: t.cars[0].x, y: 1, z: clamp(ear.z, Math.min(a, b), Math.max(a, b)), vx: 0, vz: t.v * t.dir, near: 13, far: 130 }, amount: 0.12 + 0.9 * clamp(t.v / 11, 0, 1), loop: 'tram', rate: 0.5 + t.v / 20 }; }));
+    const part = (c) => { const u = clamp((ear.x - c.x) * c.sin + (ear.z - c.z) * c.cos, -c.hz, c.hz); return { x: c.x + c.sin * u, y: c.y + 1, z: c.z + c.cos * u, vx: c.vx, vz: c.vz, near: 13, far: 130 }; }; const off = (q) => Math.hypot(q.x - ear.x, q.z - ear.z);
+    this.pool('tram', 2, game.trams.map((t) => ({ who: t, at: t.cars.map(part).reduce((a, b) => (off(b) < off(a) ? b : a)), amount: 0.12 + 0.9 * clamp(t.v / 11, 0, 1), loop: 'tram', rate: 0.5 + t.v / 20 })));
     const h = game.police.heli; this.pool('heli', 1, h ? [{ who: h, at: { x: h.x, y: h.y, z: h.z, vx: h.vx, vz: h.vz, near: 50, far: 380 }, amount: 1, loop: 'rotor' }] : []);
   }
   // Footsteps, yours and those of anyone close enough to matter.

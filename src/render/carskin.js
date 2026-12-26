@@ -221,7 +221,7 @@ export class Patch {
   pieces(pass) { if (!this.by) { this.by = new Map(); for (const t of this.T) { const l = this.by.get(t[3]); if (l) l.push(t); else this.by.set(t[3], [t]); } } return [...this.by].filter(([m]) => pass(m)).flatMap(([, l]) => l); }
   // Adds the pieces whose bits pass, and the same mirrored unless single. move shifts a point (it also gets the normal), flip turns the surface inside out.
   emit(skin, pass, o, { move, flip = false, single = false, hold } = {}) {
-    const from = skin.size; const start = skin.i.length; const k = new Int32Array(this.P.length).fill(-1); const f = flip ? -1 : 1;
+    const from = skin.size; const start = skin.i.length; const k = new Int32Array(this.P.length).fill(-1);
     const far = (l, i) => { let m = 9; const u = this.U[i]; const v = this.V[i]; for (const [g, [u0, u1, v0, v1]] of l) if (u > u0 && u < u1 && v > v0 && v < v1) m = Math.min(m, Math.abs(g(this.P[i], u, v))); return m; };
     const seams = o.paint !== undefined && !hold; const get = (i) => { if (k[i] < 0) { const n = this.normal(i, hold); const p = move ? move(this.P[i], n) : this.P[i]; k[i] = skin.vert(p, flip ? [-n[0], -n[1], -n[2]] : n, o, hold ? (this.V[i] - hold[0]) / (hold[1] - hold[0]) : seams ? far(this.lines[0], i) : 9, seams ? far(this.lines[1], i) : o.reach ?? 9); } return k[i]; };
     for (const t of this.pieces(pass)) if (flip) skin.tri(get(t[0]), get(t[2]), get(t[1])); else skin.tri(get(t[0]), get(t[1]), get(t[2]));

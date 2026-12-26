@@ -22,9 +22,10 @@ export const BIKES = {
   fiets: { saddle: [0, 1.0, -0.32], crank: [0, 0.36, 0], arm: 0.165, grip: [0.28, 1.06, 0.2], axis: 0.38 },
   bakfiets: { saddle: [0, 1.0, -0.32], crank: [0, 0.36, 0], arm: 0.165, grip: [0.28, 1.06, 0.12], axis: 0.28 },
 };
+export const GEAR = 0.315; // turns of the pedals for one of the wheels
 // Middle of a pedal while the wheels have turned `spin` radians. side: 1 is left, -1 is right.
 export function pedal(type, spin, side) {
-  const b = BIKES[type]; const a = spin * 0.315 + (side > 0 ? 0 : Math.PI);
+  const b = BIKES[type]; const a = spin * GEAR + (side > 0 ? 0 : Math.PI);
   return [side * 0.12, b.crank[1] + Math.cos(a) * b.arm, b.crank[2] + Math.sin(a) * b.arm];
 }
 // Middle of a handlebar grip while steering `steer` radians to the right, as in v.steerAngle.

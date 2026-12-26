@@ -59,3 +59,16 @@ test('walls stop cars and crashes conserve momentum', () => {
   assert.ok(Math.abs(a.vz * a.mass + b.vz * b.mass - p0) < 1);
   assert.ok(b.vz > 2 && a.vz < 20);
 });
+
+test('a car that sinks drifts on under a high bridge, but not through a low one or into the quay', () => {
+  // A canal along x, with a bridge from x = 12 to 24.
+  const sink = (type, yaw, high) => {
+    const over = (x) => x > 12 && x < 24; const canal = { ...flat, wet: { at: (x, z) => 7 - Math.abs(z) }, isWater: (x, z) => Math.abs(z) < 7 && !over(x), groundHeight: (x) => (over(x) ? high : 0) };
+    const v = make(type); Object.assign(v, { yaw, y: -2.2, vx: Math.sin(yaw) * 20, vz: Math.cos(yaw) * 20, sunk: 0.1 }); for (let t = 0; t < 6; t += DT) stepVehicle(v, DT, canal); return v;
+  };
+  for (const type of ['truck', 'van', 'sedan']) {
+    const l = SPECS[type].l / 2; const quay = sink(type, 0, 6); assert.ok(quay.z > 1, `${type} hangs still`); assert.ok(quay.z + l < 7.4, `the nose of the ${type} is ${(quay.z + l - 7).toFixed(1)} m into the quay`);
+    const under = sink(type, Math.PI / 2, 6); assert.ok(under.x + l > 13, `${type} stops dead at the edge of a high bridge`);
+    if (type !== 'sedan') { const low = sink(type, Math.PI / 2, 0.2); assert.ok(low.x + l < 12.4 && low.x > 1, `${type} at ${low.x.toFixed(1)} is inside a low bridge`); } // a sedan is under water by then
+  }
+});

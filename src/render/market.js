@@ -136,7 +136,7 @@ export function market(yard, l) {
     fine.pipe([s * 6.5, 6.9, -D + 3], [s * 6.5, 6.9, D - 3], 0.05, DARK, 6); fine.pipe([s * 6.5, 7.35, -D + 3], [s * 6.5, 7.35, D - 3], 0.03, DARK, 5);
     for (let z = -D + 3; z < D - 3; z += 1.3) fine.beam([s * 6.5, 6.9, z], [s * 6.5, 7.35, z + 0.65], 0.03, 0.03, DARK, { cap: false });
     for (let k = -2; k <= 2; k++) {
-      fine.pipe([s * 6.5, 7.35, k * 10 + 4], [s * 7.5, 24.2, k * 10 + 4], 0.018, CABLE, 4); const [t, paper, ink] = STALLS[(k + 2) * 2 + (s > 0 ? 1 : 0)];
+      fine.pipe([s * 6.5, 7.35, k * 10 + 4], [s * 7.5, 25.15, k * 10 + 4], 0.018, CABLE, 4); const [t, paper, ink] = STALLS[(k + 2) * 2 + (s > 0 ? 1 : 0)];
       const uv = yard.prints.text(t, { w: 384, h: 112, paper, ink, font: '700 {h}px Rockwell, Georgia, serif', extra: (p, w, h) => {
         p.strokeStyle = ink; p.lineWidth = 4; p.strokeRect(9, 9, w - 18, h - 18);
       } });
@@ -150,7 +150,7 @@ export function market(yard, l) {
     }
   }
   for (let k = -2; k <= 2; k++) for (const x of [-9.5, 0, 9.5]) {
-    const y = x ? 11.5 : 14; const top = x ? 23.2 : 26.4; const o = far.at(x, y, k * 11);
+    const y = x ? 11.5 : 14; const top = x ? 24.15 : 26.6; const o = far.at(x, y, k * 11);
     o.lathe([[0.95, 0], [1, 0.12], [0.8, 0.5], [0.25, 0.75], [0.12, 1.1]], 16, coat([0xd8a02c, 0xb8402c, 0x2f6a5a, 0xe8e0cc][(k + 2 + (x > 0) + (x ? 0 : 2)) % 4], 0, 0.35));
     o.flat(circle(0, 0, 0.92, 16).map(([a, b]) => [a, 0.05, b]), BULB); fine.pipe([x, y + 1, k * 11], [x, top, k * 11], 0.02, DARK, 4); yard.lamp([X + x, y - 0.1, Z + k * 11], 2.2, 0xffcf96, 0, 0.45);
   }

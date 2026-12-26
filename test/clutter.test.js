@@ -4,6 +4,9 @@ import assert from 'node:assert/strict';
 import { bulk, slab } from '../src/render/bulk.js';
 import { StaticWorld, circleVs } from '../src/sim/collide.js';
 import { Game } from '../src/sim/game.js';
+import { collideStatic, stepVehicle } from '../src/sim/vehicle.js';
+import { car, track } from './drive.js';
+import { straight } from './places.js';
 
 const DT = 1 / 60; const input = (o = {}) => ({ mx: 0, my: 0, yaw: 0, jump: false, run: false, enter: false, use: false, attack: false, aim: false, brolly: false, ...o });
 // Upright walls as a geometry: each from [x, z] to [x, z], between two heights.
@@ -42,4 +45,21 @@ test('she jumps over a fence that she cannot walk through, also out of a closed 
   for (const top of [0.9, 1.92]) { yard(top); for (const run of [false, true]) for (const yaw of [0, Math.PI / 2, Math.PI, 0.4]) { assert.ok(go(yaw, run, false) < 1.75, `she walks through a fence of ${top} m`); assert.ok(go(yaw, run, true) > 2.3, `a fence of ${top} m keeps her in, ${run ? 'running' : 'walking'} at ${yaw}`); assert.ok(p.up && !p.airborne); } }
   yard(1.92); for (const at of [0.12, 0.16, 0.2, 0.25]) assert.ok(go(0, true, true, at) > 2.3, `running at a fence and jumping after ${at} s, she bounces off`);
   yard(3); assert.ok(go(0, true, true) < 1.75, 'she jumps over a wall of three metres');
+});
+
+test('a car stops at what it cannot knock over, a bicycle at everything that still stands', () => {
+  const of = { y: 0, hit: false, loose: false }; const things = new StaticWorld([{ x: 0, z: 14, hx: 3, hz: 0.2, top: 1.2, yaw: 0, of }]); const nothing = new StaticWorld([]); const flat = track();
+  const drive = (type) => { const v = car(type, 7); for (let i = 0; i < 240; i++) { v.throttle = 0.5; stepVehicle(v, DT, flat); collideStatic(v, nothing, () => {}, things); } return v.z; };
+  assert.ok(drive('sedan') < 13, 'a car drives through a hedge'); assert.ok(drive('fiets') < 14, 'a bicycle rides through a hedge');
+  of.loose = true; assert.ok(drive('sedan') > 16, 'a car stops at a bin'); assert.ok(drive('fiets') < 14, 'a bicycle rides through a bin'); of.hit = true; assert.ok(drive('fiets') > 16, 'a bin stands in the way after it was knocked over');
+  Object.assign(of, { hit: false, loose: false, kind: 'hoops' }); assert.ok(drive('fiets') > 16, 'a bicycle cannot get out of its rack'); assert.ok(drive('sedan') < 13, 'a car drives through a bicycle rack'); of.kind = 'dig'; assert.ok(drive('sedan') > 16, 'a heap of sand stops a car dead');
+});
+
+test('nobody gets out of a car into a hedge', () => {
+  const g = new Game({}); g.story.intro = false; g.story.chapter = 99; g.population.update = () => {}; g.vehicles = []; g.peds = []; const p = straight(g.city); g.teleport(p.x, p.z);
+  for (const [side, sides] of [[1, 1], [-1, 1], [0, 2]]) {
+    const v = g.addVehicle('sedan', p.x, p.z, p.yaw); v.keep = true; g.vehicles = [v]; const row = (s) => slab([p.x + p.c * s * 1.7 - p.s * 4, p.z - p.s * s * 1.7 - p.c * 4], [p.x + p.c * s * 1.7 + p.s * 4, p.z - p.s * s * 1.7 + p.c * 4], 0.9, 0, 1.4);
+    g.clutter = new StaticWorld(sides === 2 ? [row(1), row(-1)] : [row(side)]); g.board(v); g.leave();
+    assert.ok(!g.clutter.query(g.player.x, g.player.z, 1, []).some((c) => circleVs(g.player.x, g.player.z, 0.3, c)), `she stands in the hedge (${side})`); g.player.vehicle = null; g.player.state = 'foot';
+  }
 });

@@ -130,7 +130,7 @@ export class Game {
       stepVehicle(v, dt, this.city);
       v.asleep = !v.driver && atRest(v);
       if (v.sunk) { if (v.splash) this.splash(v); continue; }
-      collideStatic(v, this.world, this.onHit);
+      collideStatic(v, this.world, this.onHit, v.ai instanceof LaneDriver ? null : this.clutter); // who keeps to a lane meets nothing there
       if (v.landed) { if (v.landed > 9) this.damage(v, (v.landed - 8) * 2); this.fx.sound('land', v.x, v.z, clamp(v.landed / 12, 0.55, 1.1)); if (v === p.vehicle) this.fx.shake(0.25); v.landed = 0; }
       if (v.bump) { if (v.bump > 0.25) this.fx.sound('kerb', v.x, v.z, v.bump); if (v === p.vehicle) this.fx.shake(v.bump * 0.16); v.bump = 0; }
       if (v.wreck) v.burn = Math.max(0, v.burn - dt); else if (v.hp < v.spec.hp * 0.18 && !v.spec.bike) { v.burn += dt; if (v.burn > 5) this.blowUp(v); }
@@ -277,15 +277,10 @@ export class Game {
     p.vehicle = null; p.state = 'foot';
     v.driver = null; v.throttle = 0; v.steer = 0; v.hand = false; hush(v);
     const spots = [[1, 0], [-1, 0], [0, -1], [0, 1]];
-    let put = null;
-    for (const [s, f] of spots) {
-      // Left is the driver's side here.
-      const x = v.x + v.cos * s * (v.hx + 0.55) + v.sin * f * (v.hz + 0.6);
-      const z = v.z - v.sin * s * (v.hx + 0.55) + v.cos * f * (v.hz + 0.6);
-      const ok = !this.world.query(x, z, 1, []).some((c) => v.y < c.top && circleVs(x, z, 0.35, c));
-      if (ok) { put = { x, z }; break; }
-    }
-    put ??= { x: v.x, z: v.z };
+    // Left is the driver's side here. Rather not in a hedge, but never in a wall.
+    const at = spots.map(([s, f]) => ({ x: v.x + v.cos * s * (v.hx + 0.55) + v.sin * f * (v.hz + 0.6), z: v.z - v.sin * s * (v.hx + 0.55) + v.cos * f * (v.hz + 0.6) }));
+    const free = (w, { x, z }) => !w?.query(x, z, 1, []).some((c) => v.y < c.top && !c.of?.hit && circleVs(x, z, 0.35, c)); const dry = at.filter((q) => free(this.world, q));
+    const put = dry.find((q) => free(this.clutter, q)) ?? dry[0] ?? { x: v.x, z: v.z };
     p.x = put.x; p.z = put.z; p.y = v.sunk ? Math.max(v.y, WATER_Y) : v.y + 0.1;
     p.vx = v.vx * 0.5; p.vz = v.vz * 0.5; p.vy = 0; p.yaw = v.yaw; p.swim = false;
     if (thrown) knock(p, thrown.x, thrown.z, 4, 1.1, this);
@@ -434,7 +429,7 @@ export class Game {
   breakTarget(m) { m.hp = 0; m.fall = 0; this.fx.sound('crash', m.x, m.z); this.fx.burst('spark', m.x, m.h * 0.8, m.z, 2); }
   blowUp(v) {
     if (v.wreck) return;
-    v.wreck = true; v.hp = 0; v.burn = v.spec.bike ? 0 : 20; v.color = 0x1a1918; hush(v);
+    v.wreck = true; v.hp = 0; v.burn = 20; v.color = 0x1a1918; hush(v);
     v.vy = 5; v.y += 0.2; v.grounded = false; v.w += (Math.random() - 0.5) * 4;
     const drv = v.driver;
     const p = this.player;

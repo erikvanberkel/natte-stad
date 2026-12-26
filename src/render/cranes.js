@@ -23,7 +23,7 @@ const band = (f, w, y0, y1, z, uv, s = print()) => f.flat([[-w / 2, y0, z], [w /
 export function quayCrane(yard, l) {
   const { x, z } = l; const at = (o) => yard.pile(x, z, { cell: 60, key: `crane ${x}`, ...o }).at(x, 0, z).lit(0.32); const big = at();
   const top = at({ mirror: false }); const fine = at({ near: 320 }); const close = at({ near: 80 }); // top: what is too high to be seen in a puddle
-  const c = yard.front(x, z); const PAINT = paintOf(l.twelve); const PLATE = { ...PAINT, cloth: OWN.HULL }; const uv = stripes(yard); const no = l.twelve ? '12' : String(9 + round((x + 390) / 60));
+  const c = yard.front(x, z); const PAINT = paintOf(l.twelve); const PLATE = { ...PAINT, cloth: OWN.HULL }; const uv = stripes(yard); const no = l.twelve ? '12' : String(10 + round((x + 390) / 60));
   const iron = (a, b, h, k = 3) => c.iron.sheet(x + a[0], a[1], z + a[2], x + b[0], b[1], z + b[2], h, RAIL, k);
   // Portal: legs on wheels, sill beams and one long brace on either side. Nothing crosses the lane that the load swings through.
   for (const s of [-1, 1]) {
@@ -55,9 +55,9 @@ export function quayCrane(yard, l) {
     top.beam([s * 9.62, 30.52, OUT], [s * 9.62, 30.52, BACK], 0.86, 0.07, GRATE); const n = 8;
     for (let k = 0; k < n; k++) { const [a, b] = [mix(OUT, BACK, k / n), mix(OUT, BACK, (k + 1) / n)]; iron([s * 10, 30.56, a], [s * 10, 30.56, b], 1.05); }
     fine.beam([s * 10, 31.62, OUT], [s * 10, 31.62, BACK], 0.06, 0.05, HAND, { cap: false });
-    for (let q = OUT + 1; q < BACK; q += 3) fine.beam([s * 9.1, 30.1, q], [s * 10.05, 30.48, q], 0.08, 0.1, PAINT, { cap: false });
+    for (let q = OUT + 1; q < BACK; q += 3) fine.beam([s * 8.9, 30.4, q], [s * 10.05, 30.44, q], 0.08, 0.1, PAINT);
     for (let q = OUT + 4; q < BACK; q += 14) {
-      const f = fine.at(s * 9.3, 30.05, q); f.box(-0.35, -0.12, -0.22, 0.35, 0.1, 0.22, DARK, '');
+      const f = fine.at(s * 9.3, 30.05, q); f.box(-0.35, -0.12, -0.22, 0.35, 0.1, 0.22, DARK, ''); f.pipe([0, 0.08, 0], [0, 0.46, 0], 0.035, DARK, 6);
       f.flat([[-0.3, -0.125, -0.18], [0.3, -0.125, -0.18], [0.3, -0.125, 0.18], [-0.3, -0.125, 0.18]], LAMP); yard.lamp([x + s * 9.3, 29.8, z + q], 2.2, 0xfff0d8, 0, 1.3);
     }
   }
@@ -127,17 +127,17 @@ export function quayCrane(yard, l) {
     for (const a of [-10.25, -12.2]) for (const b of [lo - 1.3, hi + 1.3]) fine.beam([a, 4.9, b], [a, 31.6, b], 0.13, 0.13, PAINT, { cap: false });
     fine.ladder([-9.84, 0.3, 8.8], [-9.84, 5.2, 8.8], [0, 0, 1], HAND, {});
   }
-  // Cable in loops along the girder, rails in the quay.
-  for (let q = OUT + 3; q < BACK - 4; q += 3.4) close.tube(Array.from({ length: 7 }, (_, i) => { const t = i / 6; return [-7.7, 30.2 - 4 * t * (1 - t) * 0.9, q + t * 3.4]; }), 0.028, RUBBER, 4);
+  // Cable in loops under the rail of the girder, rails in the quay.
+  for (let q = OUT + 3; q < BACK - 4; q += 3.4) { close.tube(Array.from({ length: 9 }, (_, i) => { const t = i / 8; return [-8.15, 30.2 - 4 * t * (1 - t) * 0.9, q + t * 3.4]; }), 0.028, RUBBER, 4); close.box(-8.2, 30.16, q - 0.06, -8.1, 30.29, q + 0.06, DARK, ''); }
   {
     const t = yard.pile(x, z, { near: 150, cell: 60, kind: 'floor' }); const [a, b] = [max(x - 30, -417), x + 30];
     for (const q of [z - 9, z + 9]) for (const [w, y, s] of [[0.13, 0.132, RUBBER], [0.04, 0.138, STEEL]]) t.flat([[a, y, q + w], [b, y, q + w], [b, y, q - w], [a, y, q - w]], s);
   }
 
   if (l.twelve) { yard.then((f) => { moving = rig(yard, f); return null; }); return; }
-  const run = { '-390': -33, '-330': -33, '-210': 12 }[x] ?? 0; const side = { '-390': -3, '-330': 2.4 }[x] ?? 0; const hook = { '-390': 13.5, '-330': 19 }[x] ?? 24;
+  const run = { '-390': -33, '-330': -33, '-210': 12 }[x] ?? 0; const side = { '-390': -3, '-330': 2.4 }[x] ?? 0; const hook = { '-390': 21, '-330': 19 }[x] ?? 24;
   carriage(top.at(0, DECK, run), PAINT, fine.at(0, DECK, run)); hoist(top.at(side, DECK, run), PAINT); cabin(top.at(4.6, 24.2, run + 14), PAINT, uv);
-  for (const e of [-0.9, 0.9]) top.beam([4.6 + e, 25, run + 14.6], [4.6 + e, DECK + 0.4, run + 14.6], 0.16, 0.16, PAINT); spreader(big.at(side, hook + 0.15, run), PAINT, uv, 12.1);
+  for (const e of [-0.9, 0.9]) top.beam([4.6 + e, 25, run + 13.9], [4.6 + e, DECK + 0.4, run + 13.9], 0.16, 0.16, PAINT); spreader(big.at(side, hook + 0.15, run), PAINT, uv, 12.1);
   for (const a of [-1, 1]) for (const b of [-0.7, 0.7]) big.pipe([side + a, hook + 0.6, run + b], [side + a, DECK, run + b], 0.03, ROPE, 5);
   if (x === -330) yard.stacks.add({ x: x + side, y: hook - 2.75, z: z + run, yaw: PI / 2, color: 0x7a3550 });
 }
@@ -220,7 +220,7 @@ function rig(yard, f) {
   };
   const screen = yard.prints.text('KRAAN 12\nMAX 40 T\nWIND 4 BFT', { w: 192, h: 128, paper: '#0b2016', ink: '#7dff9a', font: '600 {h}px Consolas, monospace', size: 0.66 });
   const cart = part((p) => carriage(p, PAINT)); const winch = part((p) => hoist(p, PAINT, true)); const grip = part((p) => spreader(p, PAINT, uv), true); const seat = part((p) => cabin(p, PAINT, uv, screen));
-  const arms = part((p) => { for (const e of [-0.9, 0.9]) p.beam([e, 0, 0.6], [e, 1, 0.6], 0.16, 0.16, PAINT, { cap: false }); });
+  const arms = part((p) => { for (const e of [-0.9, 0.9]) p.beam([e, 0, -0.1], [e, 1, -0.1], 0.16, 0.16, PAINT, { cap: false }); });
   const ropes = [0, 1, 2, 3].map(() => part((p) => p.pipe([0, 0, 0], [0, 1, 0], 0.03, ROPE, 6))); const up = new THREE.Vector3(0, 1, 0); const v = new THREE.Vector3();
   const update = (c, eye) => {
     const L = DECK - c.hook; cart.position.set(CRANE.x, DECK, c.z); winch.position.set(c.x, DECK, c.z); grip.position.set(c.x + c.sx, c.hook + 0.15, c.z + c.sz); grip.rotation.set(-c.sz / L, 0, c.sx / L);

@@ -23,9 +23,9 @@ function plainWheel(skin, x, y, z, w, r, R, tyre, metal) {
   for (let k = 0; k < 8; k++) { skin.tri(a[k], a[k + 1], b[k + 1]); skin.tri(a[k], b[k + 1], b[k]); skin.tri(hub, c[k], c[k + 1]); if (k > 1 && k < 6) { skin.tri(g[k], g[k + 1], f[k + 1]); skin.tri(g[k], f[k + 1], f[k]); } if (k && k < 7) skin.tri(e[0], e[k + 1], e[k]); }
 }
 
-// One wheel on the left and, unless single, its twin on the right. x: middle of the tyre, r: radius, w: width, rim: radius of the rim in parts of r.
-export function wheel(skin, { x, z, r = 0.33, w = 0.2, rim = 0.64, look = 'five', color = 0xa9aeb2, rough = 0.28, metal = 0.85, steer = false, disc = true, brake = 0x2c2e30, pivot = z, single = false }, lod = 0) {
-  const from = skin.size; const start = skin.i.length; const R = r * rim; const h = w / 2; const d = RIMS[look]; const seg = [44, 20, 12][lod]; const metalwork = { color, rough, metal, kind: K.RIM };
+// One wheel on the left and its twin on the right. x: middle of the tyre, r: radius, w: width, rim: radius of the rim in parts of r.
+export function wheel(skin, { x, z, r = 0.33, w = 0.2, rim = 0.64, look = 'five', color = 0xa9aeb2, metal = 0.85, steer = false, brake = 0x2c2e30 }, lod = 0) {
+  const from = skin.size; const start = skin.i.length; const R = r * rim; const h = w / 2; const d = RIMS[look]; const seg = [44, 20, 12][lod]; const metalwork = { color, rough: 0.28, metal, kind: K.RIM };
   if (lod > 2) { plainWheel(skin, x + h + 0.015, r, z, w, r, R, { ...RUBBER, kind: K.PLAIN }, { color: color >> 1 & 0x7f7f7f, rough: 0.5, metal: 0.3 }); skin.mirror(from, start); return; } // half of a rim is holes
   skin.place(new THREE.Matrix4().makeTranslation(x, r, z), () => {
     const side = lod ? [[h, (R + r) / 2], [h - 0.02, r - 0.004]] : [[h - 0.002, R + 0.018], [h + 0.002, (R + r) / 2], [h - 0.004, r - 0.024], [h - 0.02, r - 0.005]];
@@ -47,10 +47,8 @@ export function wheel(skin, { x, z, r = 0.33, w = 0.2, rim = 0.64, look = 'five'
     if (d.cap) skin.turn([[h - 0.012, 0.001], [h - 0.014, d.cap * R * 0.7], [h - 0.03, d.cap * R], [h - 0.06, d.cap * R]], CAP, lod ? 12 : 24);
     if (lod) return;
     const ring = d.nuts ?? 0.27; const count = d.nuts ? 10 : 5; for (let k = 0; k < count; k++) { const a = (k / count) * 2 * Math.PI; const y = Math.cos(a) * ring * R; const q = Math.sin(a) * ring * R; const f = face(ring) + (d.nuts ? 0.012 : 0.002); skin.place(new THREE.Matrix4().makeTranslation(0, y, q), () => skin.turn([[f, 0.001], [f, d.nuts ? 0.014 : 0.009], [f - 0.02, d.nuts ? 0.014 : 0.009]], { color: d.nuts ? 0x8d9194 : 0x3b3e41, rough: 0.4, metal: 0.8, kind: K.RIM }, 6)); }
-    if (disc) {
-      skin.turn([[h - 0.085, 0.001], [h - 0.085, R * 0.8], [h - 0.105, R * 0.8]], { color: 0x8b8f92, rough: 0.3, metal: 0.9, kind: K.RIM, ao: 0.6 }, 28);
-      skin.box(h - 0.09, R * 0.42, -R * 0.5, 0.06, R * 0.7, R * 0.34, 0.012, { color: brake, rough: 0.5, kind: K.FORK, ao: 0.6 }, 0, 0.8, 0);
-    }
+    skin.turn([[h - 0.085, 0.001], [h - 0.085, R * 0.8], [h - 0.105, R * 0.8]], { color: 0x8b8f92, rough: 0.3, metal: 0.9, kind: K.RIM, ao: 0.6 }, 28);
+    skin.box(h - 0.09, R * 0.42, -R * 0.5, 0.06, R * 0.7, R * 0.34, 0.012, { color: brake, rough: 0.5, kind: K.FORK, ao: 0.6 }, 0, 0.8, 0);
   });
-  skin.tag(from, pivot, steer ? r : -r, (z - pivot) * 2); if (!single) skin.mirror(from, start);
+  skin.tag(from, z, steer ? r : -r); skin.mirror(from, start);
 }

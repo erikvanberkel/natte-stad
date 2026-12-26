@@ -5,7 +5,7 @@ import { CLOTH } from './fabrics.js';
 import { number } from './adverts.js';
 import { TAU } from '../core/util.js';
 
-const { PLAIN, STONE, TILES, SLATE, WOOD, ZINC } = CLOTH;
+const { PLAIN, ZINC } = CLOTH;
 export const IRON = skin(0x14171a, PLAIN, 0.45, 0.5);
 export const STEEL = skin(0x9aa0a4, PLAIN, 0.35, 0.8);
 export const LEAD = skin(0x6d7478, ZINC, 0.5, 0.4);

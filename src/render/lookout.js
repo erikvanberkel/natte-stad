@@ -98,7 +98,7 @@ export function spriet(yard, l) {
   }
   big.lathe([[6.4, g + 0.4], [6.4, g + 3.4]], 32, skin(0xffd9a0, OWN.PANE, 0.08, 0, -0.35));
   for (let i = 0; i < 16; i++) { const a = (i / 16) * TAU; fine.beam([sin(a) * 6.45, g + 0.5, cos(a) * 6.45], [sin(a) * 6.45, g + 3.4, cos(a) * 6.45], 0.12, 0.12, WHITE, { cap: false }); }
-  big.lathe([[6.2, g + 3.35], [9.6, g + 3.75], [9.7, g + 3.95], [6.4, g + 4.7], [3.2, g + 6.4], [2.4, g + 9]], 48, RED, { shade: [0.6, 0.7, 1, 1, 1, 1] });
+  big.lathe([[6.2, g + 3.35], [9.6, g + 3.75], [9.7, g + 3.95], [6.4, g + 4.7], [3.2, g + 6.4], [2.4, g + 9], [2.3, g + 8.75], [0.001, g + 8.75]], 48, RED, { shade: [0.6, 0.7, 1, 1, 1, 1, 0.8, 0.8] });
   for (let i = 0; i < 24; i++) {
     const a = (i / 24) * TAU; const f = fine.at(0, 0, 0, a); f.beam([0, g + 4, 9.65], [0, g + 4.75, 6.4], 0.06, 0.1, RED, { cap: false });
     f.beam([0, g + 4.75, 6.4], [0, g + 6.45, 3.2], 0.06, 0.1, RED, { cap: false });
@@ -121,20 +121,16 @@ export function spriet(yard, l) {
     const a = (i / k) * TAU + 0.5; const p = [sin(a) * r, y, cos(a) * r]; fine.ball(...p, 0.22, skin(0xff3a22, CLOTH.PLAIN, 0.3, 0, 1.6), 8);
     yard.lamp([x + p[0], y, z + p[2]], k === 1 ? 5 : 3, 0xff2a16, 1 + (k === 2 ? 0.5 : 0), 2.4);
   }
-  // Two cabins pass each other all day long.
+  // The cabin goes up and down all day long.
   const cabin = new THREE.Vector3();
   yard.then((f) => {
-    const out = [];
-    for (const phase of [0, 0.5]) {
-      const p = new Craft(); p.box(-1.05, 0, -0.5, 1.05, 2.5, 0.34, skin(0xffe2b4, OWN.PANE, 0.08, 0, -1.2), 'yYz'); p.box(-1.1, -0.2, -0.5, 1.1, 0.12, 0.38, RED);
-      p.box(-1.1, 2.4, -0.5, 1.1, 2.7, 0.38, RED); const o = new THREE.Mesh(p.heap.geometry(), f.solid); o.matrixAutoUpdate = false; o.frustumCulled = false; o.layers.set(1); o.receiveShadow = true;
-      o.userData.near = 400;
-      o.onBeforeRender = (...a) => {
-        f.pass(...a); const t = ((f.uniforms.uTime.value / 46 + phase) % 1) * 2; const k = t < 1 ? t : 2 - t; const e = min(1, max(0, (k - 0.06) / 0.88));
-        const y = 5 + (NEST - 9) * e * e * (3 - 2 * e); cabin.set(x, y, z + R(y) * 0.9 + 0.02); o.matrixWorld.setPosition(cabin);
-      };
-      o.position.set(x, 40, z); o.updateMatrix(); out.push(o);
-    }
-    return out;
+    const p = new Craft(); p.box(-1.05, 0, -0.5, 1.05, 2.5, 0.34, skin(0xffe2b4, OWN.PANE, 0.08, 0, -1.2), 'yYz'); p.box(-1.1, -0.2, -0.5, 1.1, 0.12, 0.38, RED);
+    p.box(-1.1, 2.4, -0.5, 1.1, 2.7, 0.38, RED); const o = new THREE.Mesh(p.heap.geometry(), f.solid); o.matrixAutoUpdate = false; o.frustumCulled = false; o.layers.set(1); o.receiveShadow = true;
+    o.userData.near = 400;
+    o.onBeforeRender = (...a) => {
+      f.pass(...a); const t = ((f.uniforms.uTime.value / 46) % 1) * 2; const k = t < 1 ? t : 2 - t; const e = min(1, max(0, (k - 0.06) / 0.88));
+      const y = 5 + (NEST - 9) * e * e * (3 - 2 * e); cabin.set(x, y, z + min(R(y), R(y + 2.7)) * 0.9 + 0.02); o.matrixWorld.setPosition(cabin);
+    };
+    o.position.set(x, 40, z); o.updateMatrix(); return o;
   });
 }

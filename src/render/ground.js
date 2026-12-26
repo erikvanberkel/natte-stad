@@ -124,7 +124,7 @@ const clip = (a, b, p, q) => [[a, Math.min(b, p)], [Math.max(a, q), b]].filter((
 function marks(g, city) {
   const W = KIND.paint; const y = 0.012;
   for (const e of city.edges) {
-    const { path, half, tram } = e; const small = e.street.kind === 'small'; const s0 = e.cut[0]; const s1 = e.len - e.cut[1]; const o = e.bridge ? { step: 2, high: bridged(city) } : {}; const kind = e.bridge ? W + 0 : W; const lines = (off, on, gap, w, a = 6) => { for (let s = s0 + a; s + on <= s1 - a; s += on + gap) g.band(path, s, s + on, off - w / 2, off + w / 2, kind, y, o); };
+    const { path, half, tram } = e; const small = e.street.kind === 'small'; const s0 = e.cut[0]; const s1 = e.len - e.cut[1]; const o = e.bridge ? { step: 2, high: bridged(city, path.at(e.len / 2).x) } : {}; const kind = e.bridge ? W + DRY : W; const lines = (off, on, gap, w, a = 6) => { for (let s = s0 + a; s + on <= s1 - a; s += on + gap) g.band(path, s, s + on, off - w / 2, off + w / 2, kind, y, o); };
     if (small) { teeth(g, city, e); continue; }
     if (!tram) lines(0, 3, 4.5, 0.14); for (const s of [-1, 1]) lines(s * (half - 2.1), 1.2, 1.2, 0.12);
     for (const [k, n] of [[0, e.a], [1, e.b]]) {
@@ -134,15 +134,18 @@ function marks(g, city) {
       const from = tram ? 3.7 : 0.15; if (n.signal) across(4.95, 5.35, k ? from : -lane, k ? lane : -from); else if (city.gives(n, e)) teeth(g, city, e, k);
     }
   }
-  const T = city.tram; const high = bridged(city); for (const s of [-1, 1]) for (const r of [-0.72, 0.72]) for (const [a, b, k] of [[-0.09, 0.09, KIND.gutter], [-0.035, 0.035, KIND.rail]]) g.band(T.path, 2, T.path.len - 2, s * T.offset + r + a, s * T.offset + r + b, k, 0.014, { high });
+  const { path, offset } = city.tram; const deck = city.bridges[0]; const high = bridged(city, deck.x); const [on, off] = [-1, 1].map((s) => path.near(deck.x, deck.z + s * deck.reach).s);
+  for (const s of [-1, 1]) for (const r of [-0.72, 0.72]) for (const [a, b, k] of [[-0.09, 0.09, KIND.gutter], [-0.035, 0.035, KIND.rail]]) for (const [from, to, dry] of [[2, on, 0], [on, off, DRY], [off, path.len - 2, 0]]) g.band(path, from, to, s * offset + r + a, s * offset + r + b, k + dry, 0.014, { high });
   // The container yard: rails for the cranes, lanes between their legs and a painted slot under every stack.
-  const [w0, w1] = [Math.min(...city.terminal.map((p) => p[0])) + 3, Math.max(...city.terminal.map((p) => p[0])) - 5]; const along = (z, a, b, w, kind, h = CURB + 0.012) => g.flat([[a, z - w / 2], [b, z - w / 2], [b, z + w / 2], [a, z + w / 2]], kind, h);
-  for (const s of [-1, 1]) { along(CRANE.z + s * CRANE.legs, w0, w1, 0.5, KIND.gutter); along(CRANE.z + s * CRANE.legs, w0, w1, 0.09, KIND.rail, CURB + 0.016); }
-  for (const o of [-6.3, -2.8, 0.7, 4.2, 7]) for (let x = w0 + 2; x < w1 - 3; x += 6) along(CRANE.z + o, x, x + 3, 0.12, KIND.paint);
+  const width = (z) => { const x = city.terminal.flatMap(([px, pz], i, l) => { const [qx, qz] = l[(i + 1) % l.length]; return (pz > z) !== (qz > z) ? [px + ((qx - px) * (z - pz)) / (qz - pz)] : []; }); return [Math.min(...x) + 3, Math.max(...x) - 5]; }; // from fence to fence
+  const along = (z, a, b, w, kind, h = CURB + 0.012) => g.flat([[a, z - w / 2], [b, z - w / 2], [b, z + w / 2], [a, z + w / 2]], kind, h);
+  for (const s of [-1, 1]) { const z = CRANE.z + s * CRANE.legs; along(z, ...width(z), 0.5, KIND.gutter); along(z, ...width(z), 0.09, KIND.rail, CURB + 0.016); }
+  for (const o of [-6.3, -2.8, 0.7, 4.2, 7]) { const z = CRANE.z + o; const [a, b] = width(z); for (let x = a + 2; x < b - 3; x += 6) along(z, x, x + 3, 0.12, KIND.paint); }
   for (const c of city.containers) { if (c.y) continue; const u = Math.sin(c.yaw); const v = Math.cos(c.yaw); for (const [a, b, l, w] of [[0, -6.35, 2.72, 0.1], [0, 6.35, 2.72, 0.1], [-1.31, 0, 0.1, 12.8], [1.31, 0, 0.1, 12.8]]) g.flat([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => { const p = a + (i * l) / 2; const q = b + (j * w) / 2; return [c.x + p * v + q * u, c.z - p * u + q * v]; }), KIND.yellow, CURB + 0.01); }
   for (const m of city.markings) { const c = Math.cos(m.yaw); const s = Math.sin(m.yaw); g.flat([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [m.x + (a * m.w * c + b * m.d * s) / 2, m.z + (-a * m.w * s + b * m.d * c) / 2]), W, CURB + 0.012); }
 }
-const bridged = (city) => (z) => { const b = city.bridges[0]; return Math.abs(z - b.z) < b.reach ? bridgeHeight(z - b.z) + 0.008 : 0; };
+// How high the road lies at z on the bridge at x.
+const bridged = (city, x) => { const b = city.bridges.find((q) => Math.abs(q.x - x) < q.deck); return (z) => (Math.abs(z - b.z) < b.reach ? bridgeHeight(z - b.z) + 0.008 : 0); };
 // Shark's teeth: give way, pointing at whoever has to.
 function teeth(g, city, e, only = null) {
   for (const [k, n] of [[0, e.a], [1, e.b]]) {

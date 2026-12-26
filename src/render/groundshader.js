@@ -99,7 +99,7 @@ const COLOR = /* glsl */`
   if (kind == ${KIND.grass} || kind == ${KIND.polder}) a.color = mix(a.color, a.color * vec3(1.5, 1.25, .7), smoothstep(.48, .7, st2.x) * .5) * (.75 + .5 * st.z) * (1. + (vnoise(P * .21 + P.yx * vec2(.08, -.08)) * .4 + vnoise(P.yx * .83 + P * .31) * .32 + vnoise(P * 2.7) * .28 - .5) * .42 * smoothstep(8., 15., length(vViewPosition)) * smoothstep(1.2, .5, px)); // light and dark patches beyond the blades near by
   #ifndef OVER
     vec2 span = abs(g / uMapAt.zw - .5);
-    if (kind == ${KIND.polder} && !road && w < -30. && (f > 30. || max(span.x, span.y) > .5)) { // beyond the dyke, away from the river
+    if (kind == ${KIND.polder} && !road && w < -30. && (f > 30. || span.y > .5)) { // beyond the dyke, away from the river
       vec2 q = vec2(P.x * .94 + P.y * .34, P.y * .94 - P.x * .34); q.x += 9. * sin(q.y * .011); float row = floor(q.y / 210.); q.x += row * 17.; vec2 id = vec2(floor(q.x / 34.), row), in_ = vec2(fract(q.x / 34.) * 34., fract(q.y / 210.) * 210.); float r = h12(id + 3.); in_ = min(in_, vec2(34., 210.) - in_);
       vec2 w = max(fwidth(q), vec2(.02)), over = (1. - smoothstep(vec2(1.1, 1.6) - w * .5, vec2(1.1, 1.6) + w * .5, in_)) * min(vec2(2.2, 3.2) / w, 1.); float rows = .5 + .5 * sin(q.x * 5.2 + st2.x * 1.5) * smoothstep(.9, .25, w.x) * (.5 + .5 * st2.y);
       a.color *= mix(.86, 1.16, r); if (r > .72) a.color = mix(vec3(.105, .075, .045), vec3(.17, .13, .08), rows) * (.8 + .4 * st.x); else if (r > .56) a.color = mix(a.color, vec3(.21, .19, .055), .55) * (.85 + .25 * rows);

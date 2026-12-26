@@ -22,7 +22,7 @@ function rod(at, r, steps = 16, sides = 10, flat = [0, 0, 1]) {
   return sheet(sides, steps, (u, v) => { a.set(...at(max(0, v - 1e-3))); b.set(...at(min(1, v + 1e-3))); side.subVectors(b, a).normalize().cross(n); const [x, y, z] = at(v); const k = r(v); const c = cos(u * TAU) * k; const s = sin(u * TAU) * k; return [x + side.x * c + n.x * s, y + side.y * c + n.y * s, z + side.z * c + n.z * s]; });
 }
 const round = (r0, r1, h, x, y, z, sides = 16) => new THREE.CylinderGeometry(r0, r1, h, sides).translate(x, y, z); const box = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
-const merged = (list) => mergeGeometries(list.map(([g, hex]) => tinted(g.index ? g : g, hex)));
+const merged = (list) => mergeGeometries(list.map(([g, hex]) => tinted(g, hex)));
 const plate = (points, thick, bevel) => { const g = new THREE.ExtrudeGeometry(new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x, y))), { depth: thick, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 2, curveSegments: 6 }).translate(0, 0, -thick / 2); g.setIndex([...Array(g.attributes.position.count).keys()]); return g; };
 
 // The block and hook of a crane, a metre and a half high: Sjaan's idea of a signpost.
@@ -115,6 +115,7 @@ export class Markers {
     })();
   }
   update(game, time, cam, night) {
+    const dt = Math.min(0.1, time - (this.then ?? time)); this.then = time;
     const cr = game.crane; const list = game.cutscene ? [] : game.player.state === 'crane' ? [...game.markers, { x: cr.x + cr.sx, z: cr.z + cr.sz, kind: 'plumb', r: 1.5 }] : game.markers;
     for (let k = 0; k < max(list.length, this.pool.length); k++) {
       const a = list[k]; const own = game.player.vehicle; const o = this.get(k); o.g.visible = !!a && !(own && a.kind === 'car' && own.x === a.x); if (!o.g.visible) continue;
@@ -137,7 +138,7 @@ export class Markers {
     }
     this.masts.forEach(({ g, head, red }, i) => {
       const t = game.targets[i]; g.visible = !!t; if (!t) return; g.position.set(t.x, 0.1, t.z); const p = game.player;
-      if (t.hp <= 0) { t.fall = min(1.5, (t.fall ?? 0) + 0.03); g.rotation.x = t.fall; red.emissiveIntensity = Math.random() < 0.2 && t.fall < 1.4 ? 5 : 0; return; }
+      if (t.hp <= 0) { t.fall = min(1.5, (t.fall ?? 0) + 1.8 * dt); g.rotation.x = t.fall; red.emissiveIntensity = Math.random() < 0.2 && t.fall < 1.4 ? 5 : 0; return; }
       g.rotation.x = 0; head.rotation.set(Math.atan2(8, Math.hypot(p.x - t.x, p.z - t.z)), Math.atan2(p.x - t.x, p.z - t.z), 0, 'YXZ'); red.emissiveIntensity = 3.5 + 2.5 * sin(time * 5 + i); this.shine.add(POOL, t.x, t.z, 0, 1, 7, 0, 0, 0.7, 0.06, 0.03);
     });
     while (this.cash.length < game.cash.length) { this.notes ??= notes(); const m = this.notes.clone(); m.castShadow = true; this.scene.add(m); this.cash.push(m); }

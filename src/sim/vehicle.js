@@ -24,7 +24,7 @@ export const SPECS = {
   limo: { name: 'Baron Directie', w: 1.9, l: 5.6, h: 1.45, mass: 1900, acc: 7.6, top: 42, grip: 1.36, drive: 'r', turn: 1.05, gears: 6, soft: 1.45, engine: 'six', hp: 160 },
   wacht: { name: 'Stadswacht', w: 1.86, l: 4.7, h: 1.5, mass: 1550, acc: 9.6, top: 48, grip: 1.6, drive: 'a', turn: 0.9, gears: 6, soft: 0.8, engine: 'five', hp: 150, police: true },
   wachtbus: { name: 'Stadswacht bus', w: 2.1, l: 5.6, h: 2.5, mass: 2900, acc: 8, top: 42, grip: 1.4, drive: 'a', turn: 1.1, soft: 1.35, engine: 'diesel', hp: 260, police: true },
-  spuit: { name: 'Waterkanon', w: 2.5, l: 7.8, h: 3.2, mass: 7500, acc: 6, top: 32, grip: 1.25, drive: 'a', turn: 1.3, gears: 6, soft: 1.2, engine: 'truck', hp: 420, police: true },
+  spuit: { name: 'Waterkanon', w: 2.5, l: 7.8, h: 3.2, mass: 7500, acc: 6, top: 32, grip: 1.25, drive: 'a', turn: 1.3, gears: 6, soft: 1.2, engine: 'truck', hp: 420, police: true, jet: [2.6, 3.1] }, // jet: how far in front of its middle the water leaves, and how high
   fiets: { name: 'Fiets', w: 0.5, l: 1.8, h: 1.1, mass: 95, acc: 5.5, top: 11.5, grip: 1.7, hp: 40, bike: true },
   bakfiets: { name: 'Bakfiets', w: 0.85, l: 2.4, h: 1.1, mass: 140, acc: 4.6, top: 10, grip: 1.6, hp: 60, bike: true },
 };
@@ -86,7 +86,9 @@ export function stepVehicle(v, dt, city) {
   if (v.sunk) {
     v.sunk += dt;
     v.vx *= 1 - 1.5 * dt; v.vz *= 1 - 1.5 * dt;
-    v.x += v.vx * dt; v.z += v.vz * dt;
+    // It drifts on until its nose meets the quay, or a bridge too low to pass under.
+    const k = s.l / 2 / (Math.hypot(v.vx, v.vz) || 1); const nx = v.x + v.vx * k; const nz = v.z + v.vz * k;
+    if (city.isWater(nx, nz) || (city.wet.at(nx, nz) > 0 && city.groundHeight(nx, nz) > v.y + s.h + 1)) { v.x += v.vx * dt; v.z += v.vz * dt; } else v.vx = v.vz = 0;
     v.y -= (v.sunk < 2.5 ? 0.35 : 0.9) * dt;
     v.pitch = lerp(v.pitch, 0.35, dt);
     v.throttle = 0;
@@ -313,9 +315,11 @@ function impulse(a, b, hit, bounce, rub) {
 
 const grind = (v, vx, vz, hit) => { v.scrape = Math.max(v.scrape, Math.min(1, Math.max(0, Math.abs(vz * hit.nx - vx * hit.nz) - 1.5) / 15)); };
 
-const near = [];
-export function collideStatic(v, world, onHit) {
+const near = []; const things = [];
+// clutter: what stands about in the street. A bicycle minds all of it but the hoops of a rack, and a car whatever it cannot knock over, but not the sand round a hole in the pavement.
+export function collideStatic(v, world, onHit, clutter = null) {
   world.query(v.x, v.z, v.hz + 1, near);
+  if (clutter) for (const c of clutter.query(v.x, v.z, v.hz + 1, things)) if (!c.of.hit && (v.spec.bike ? c.of.kind !== 'hoops' : !c.of.loose && c.of.kind !== 'dig') && v.y + 1.5 > c.of.y) near.push(c);
   let over = false;
   for (const c of near) {
     // Coming up a ramp the front is higher than the middle, just high enough to clear the wall at the end.

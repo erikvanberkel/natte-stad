@@ -119,18 +119,18 @@ export function dress(city, add, fix, room, trade) {
     if (path.len < 700) continue; const quay = (p) => [9, 16, 30, 45].some((d) => [1, -1].some((f) => { const [x, z] = [p.x + p.dz * d * f, p.z - p.dx * d * f]; return HARD.has(blockAt(city, x, z)?.kind) || (d < 12 && city.surface(x, z) === S.YARD); }));
     let n = 0; for (let s = 8; s < path.len; s += 13.5) { const p = path.at(s); if (!quay(p) || (p.z > 0 && p.x < -306) || !room.free(p.x, p.z, 7)) { n = 0; continue; } if (n++ % 6 < 4) put('dolphin', p.x, WATER_Y, p.z, Math.atan2(p.dx, p.dz) + tide.range(-0.3, 0.3), { loose: false }); }
   }
-  // ---- work in progress: one scaffold on a wide street in either half of town, and three holes in the pavement ----
+  // ---- work in progress: one scaffold on a wide street in either half of town, and two holes in the pavement ----
   for (const south of [false, true]) {
     const b = city.buildings.find((q) => { if (q.shop || !['house', 'brick', 'canal'].includes(q.style) || q.h < 8.4 || q.h > 15 || (q.z > 0) !== south) return false; const { x, z, l } = front(q); return l > 6.4 && l < 9 && city.nearestEdge(x, z)?.e.half > 6 && city.kerb.at(x, z) > 3.8; });
     if (!b) continue; const { x, z } = front(b); const yaw = street(x, z); put('scaffold', x + Math.sin(yaw) * 0.95, CURB, z + Math.cos(yaw) * 0.95, yaw, { loose: false });
   }
-  for (const [X, Z] of [[60, -262], [30, 190], [-150, -230]]) {
+  for (const [X, Z] of [[60, -262], [30, 190]]) {
     let best = null;
     for (let t = 0; t < 400; t++) {
       const x = X + rng.range(-50, 50); const z = Z + rng.range(-50, 50); const e = city.kerb.at(x, z); if (e < 4.3 || e > 8 || !pave(x, z) || city.wet.at(x, z) > -4 || !clear(x, z, 2.8)) continue;
       const d = Math.hypot(x - X, z - Z); if (!best || d < best.d) best = { x, z, d };
     }
-    if (!best) continue; const { x, z } = best; const yaw = street(x, z); const at = (u, v) => [x + u * Math.cos(yaw) + v * Math.sin(yaw), z - u * Math.sin(yaw) + v * Math.cos(yaw)]; room.take(x, z, 2); put('dig', x, CURB, z, yaw, { size: 0.4 });
+    if (!best) continue; const { x, z } = best; const yaw = street(x, z); const at = (u, v) => [x + u * Math.cos(yaw) + v * Math.sin(yaw), z - u * Math.sin(yaw) + v * Math.cos(yaw)]; room.take(x, z, 2); put('dig', x, CURB, z, yaw, { loose: false });
     for (const [u, v, a] of [[0, 0.98, 0], [0, -0.95, 0], [1.62, 0, Math.PI / 2], [-1.62, 0, Math.PI / 2]]) { const [px, pz] = at(u, v); const o = put('barrier', px, CURB, pz, yaw + a + rng.range(-0.08, 0.08), { size: 0.4 }); if (v > 0) { fix(o, 'pole', 0, 0, -0.053, 0, { scale: [1, 0.68, 1] }); fix(o, 'warn', 0, 1.42, -0.017, 0, { print: ['tram', 'works'] }); } }
     for (const [u, v] of [[2.25, 1.15], [-2.35, 1.05], [2.45, -0.95]]) { const [px, pz] = at(u, v); put('cone', px, CURB, pz, rng.range(0, 3)); }
   }

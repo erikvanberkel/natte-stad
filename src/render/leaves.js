@@ -75,7 +75,7 @@ function whips(r, n, ends) {
   }
   return s.finish();
 }
-const FLOWER = { kind: 1, hue: 0 };
+
 function bloom(s, x, y, r, n, z) { const { rng } = s; const a0 = rng.range(0, 6); const hue = rng.range(-0.3, 0.3); for (let ring = 0; ring < 2; ring++) for (let i = 0; i < n; i++) s.leaf(x, y, a0 + ring * 0.6 + (i / n) * 2 * Math.PI, r * (ring ? 0.62 : 1), 0.95, 'petal', { kind: 1, hue, z: z + ring * 1e-3 + i * 1e-5, dark: ring ? 1 : 0.8 }); }
 // The feathery plume of reed and tall grass: fine threads that hang over to the lee side, thickest a third of the way up.
 function plume(s, [x, y, a], len, lean, z, n = 44) {
@@ -114,7 +114,7 @@ const PICTURES = {
 export const LEAF = Object.fromEntries(Object.keys(PICTURES).map((k, i) => [k, i]));
 
 const VERTEX = `attribute vec4 iPose, iForm, iLean; uniform vec3 uFit; varying vec2 vL; flat varying vec4 vForm, vLean; flat varying vec2 vAxis; flat varying float vRatio;
-  void main() { float len = length(iPose.zw); vAxis = iPose.zw / max(len, 1e-5); vec2 side = vec2(vAxis.y, -vAxis.x); float pad = .02; vL = vec2(position.x * 1.25, position.y * 1.1 - .05); vRatio = iForm.x / max(len, 1e-5);
+  void main() { float len = length(iPose.zw); vAxis = iPose.zw / max(len, 1e-5); vec2 side = vec2(vAxis.y, -vAxis.x); vL = vec2(position.x * 1.25, position.y * 1.1 - .05); vRatio = iForm.x / max(len, 1e-5);
     vForm = iForm; vLean = iLean; vec2 p = iPose.xy + iPose.zw * vL.y + side * vL.x * iForm.x; gl_Position = vec4(p.x / uFit.x, (p.y - uFit.z) / uFit.y, 0., 1.); }`;
 const FRAGMENT = `varying vec2 vL; flat varying vec4 vForm, vLean; flat varying vec2 vAxis; flat varying float vRatio; uniform vec4 uShape[${Object.keys(SHAPES).length}], uMore[${Object.keys(SHAPES).length}]; uniform bool uSlope;
   float h1(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }

@@ -15,6 +15,7 @@ const M = new THREE.Matrix4(); const Q = new THREE.Quaternion(); const E = new T
 const TYPES = { hatch: car, sedan: car, estate: car, suv: car, sport: car, taxi: car, limo: car, wacht: car, van: car, wachtbus: car, truck, spuit: truck, fiets: bike, bakfiets: bike };
 const LIMITS = [100, 32, 12]; const CLEAR = 14; // metres from which on a simpler model will do, and up to where a window is always real glass
 const LAMPS = { front: 0, rear: 1, blue: 2 }; // see car() in cars.js
+const CAB = { van: 0.2, truck: 1.6, spuit: 1.7 }; // behind this z their sides have no windows
 const SHADE = 110; // and how far away a vehicle out of sight can still throw a shadow into view
 // What the shaders know of a vehicle: name, how many numbers, and where they start (see paint.js).
 const STATE = [['instanceMatrix', 16, 0], ['iPaint', 4, 16], ['iLamp', 4, 20], ['iMove', 4, 24], ['iMore', 4, 28], ['iSize', 4, 32]]; const WIDE = 36;
@@ -49,31 +50,31 @@ const coat = (hex, out) => { C.set(hex).toArray(out); for (let i = 0; i < 3; i++
 const metallic = (c) => { const { h, s, l } = c.getHSL({}); return l < 0.7 && (s < 0.3 || (h > 0.25 && h < 0.85)); };
 
 // Which indicators a car needs on the way that its driver has in mind: 1 left, 2 right, and both while it stands there with a dent.
-function signals({ ai, driver, dents, speed, yaw }) {
-  const p = driver && ai?.pts; if (!p) return 0; if (dents.length && speed < 0.5) return 3; const at = p[ai.i].s; const way = (i) => Math.atan2(p[i].x - p[i - 1].x, p[i].z - p[i - 1].z);
+function signals({ ai, driver, dents, speed, yaw, spec }) {
+  const p = driver && !spec.bike && ai?.pts; if (!p) return 0; if (dents.length && speed < 0.5) return 3; const at = p[ai.i].s; const way = (i) => Math.atan2(p[i].x - p[i - 1].x, p[i].z - p[i - 1].z);
   let k = Math.max(1, ai.i - 12); while (k < p.length - 1 && !(p[k].stop && p[k].s > at - 18)) k++; let e = k; while (e < p.length - 1 && p[e].s < p[k].s + 18) e++; // the crossing, and past the bend that begins there
   const bend = wrapAngle(way(e) - way(k)); return p[k].s > at + 30 || Math.abs(bend) < 0.6 || Math.abs(wrapAngle(way(e) - yaw)) < 0.3 ? 0 : bend > 0 ? 1 : 2;
 }
 
 export class VehicleView {
-  constructor(scene, solid, q) {
+  constructor(scene, q) {
     this.q = q; this.map = new Map(); this.trams = []; this.camera = null; // the one that the last picture was made with
     const fleet = (type, build, lods) => [type, new Fleet(this, scene, build, lods)]; this.fleets = new Map([...Object.entries(TYPES).map(([type, build]) => fleet(type, (lod) => build(type, lod), build === bike ? 3 : 4)), ...['end', 'middle'].map((k) => fleet(k, (lod) => tram(k, lod), 4)), fleet('bellows', bellows, 2)]);
     this.ground = []; this.shade = new Level(scene, [[new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), shadeMaterial(), 1, 1]]); // the dark patch under each of them
-    this.levels = [...[...this.fleets.values()].flatMap((f) => f.levels), this.shade]; this.data = null; this.beam = beamMesh(); scene.add(this.beam);
+    this.levels = [...[...this.fleets.values()].flatMap((f) => f.levels), this.shade]; this.data = null; this.beam = beamMesh(); scene.add(this.beam); this.search = { lamp: new THREE.Vector3(), spot: new THREE.Vector3() };
   }
   // Where the body of this vehicle is drawn, leaning and bouncing included. Undefined when nobody can see who is in it: far away windows are only painted.
   frame(v) { const o = this.map.get(v); return o && (v.spec.bike || o.own || (o.seen && o.last > 1)) ? o.body : undefined; }
   // Where the lamp of this name is, on the left (1) or the right (-1): 'front', 'rear' or 'blue'. Undefined when it is broken or there is none. The next answer overwrites this one.
   lamp(v, name, side) {
-    const o = this.map.get(v); const p = this.fleets.get(v.type).lamps[LAMPS[name]]; if (!o || !p) return undefined; const i = LAMPS[name] * 2 + (side < 0 ? 1 : 0); if (o.broken >> i & 1) return undefined;
+    const o = this.map.get(v); const p = this.fleets.get(v.type).lamps[LAMPS[name]]; if (!o || !p) return undefined; const i = LAMPS[name] * 2 + (side < 0 ? 1 : 0); if (i < 4 && o.broken >> i & 1) return undefined; // from the fourth bit on they are windows
     const [x, y, z] = o.moved?.[i] ?? [0, 0, 0]; return P.set(p[0] * (side || 1) + x, p[1] + y, p[2] + z).applyMatrix4(o.body);
   }
   // Is an indicator burning on this side?
   blinks(v, side) { const o = this.map.get(v); return !!o && !v.siren && (o.lamp[2] >> (side > 0 ? 0 : 1) & 1) === 1; }
   // Lamps move with the bodywork, and a hard knock breaks them, or a window. shift: see crumple.
   bend(v, o, hits, shift) {
-    o.broken = 0; for (const { x, z, p } of hits) if (p > 0.3) o.broken |= 16 << (Math.abs(z) / v.spec.l > Math.abs(x) / v.spec.w ? (z > 0 ? 0 : 1) : x < 0 ? 2 : 3);
+    o.broken = 0; for (const { x, z, p } of hits) { const beside = Math.abs(z) / v.spec.l <= Math.abs(x) / v.spec.w; if (p > 0.3 && !(beside && z < CAB[v.type])) o.broken |= 16 << (beside ? (x < 0 ? 2 : 3) : z > 0 ? 0 : 1); }
     o.moved = shift && this.fleets.get(v.type).lamps.flatMap((p) => [1, -1].map((side) => p && shift([p[0] * side, p[1], p[2]]))); o.moved?.slice(0, 4).forEach((m, i) => { if (m[3] > 0.5) o.broken |= 1 << i; });
   }
   // size: width, length, how dark the ground under it is, and height.
@@ -86,25 +87,26 @@ export class VehicleView {
     if (this.camera) { this.camera.updateMatrixWorld(); VIEW.setFromProjectionMatrix(M.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse)); }
     for (const f of this.fleets.values()) f.list.length = 0; this.ground.length = 0; const flash = Math.floor(time * 7) % 2 ? 1 : 2; const night = U.night.value;
     for (const v of game.vehicles) {
-      let o = this.map.get(v); if (!o) { this.map.set(v, o = { ...state((v.id * 0.381966) % 1), body: new THREE.Matrix4(), lift: 0, color: null, worn: 0, from: 0, row: 0, broken: 0, moved: null, tilt: [(v.id * 0.618) % 1 - 0.5, (v.id * 0.283) % 1 - 0.5] }); o.lamp[3] = v.spec.bike ? 0 : v.spec.w / 2 - 0.1; }
-      const { bike } = v.spec; const gone = v.wreck && !bike; const worn = v.dents.length + (gone ? 99 : 0);
-      if (o.color !== v.color) { if (o.color !== null && !v.wreck) o.from = v.dents.length; o.color = v.color; coat(v.color, o.paint); o.metal = metallic(C) ? 2 : 0; o.worn = -1; } // a new coat covers old dents
-      if (o.worn !== worn) { o.worn = worn; const hits = v.dents.slice(o.from); const hurt = gone || hits.length > 0; if (hurt && !o.row) o.row = dentRow(); o.more[2] = hurt ? o.row : 0; this.bend(v, o, hits, hurt && o.row ? crumple(o.row, v, hits) : null); }
-      const flat = v.y < 0.02 && v.grounded && !v.sunk; o.lift += ((flat ? game.city.footHeight(v.x, v.z) : 0) - o.lift) * Math.min(1, 16 * dt);
-      const shake = v.driver && !bike ? Math.sin(time * 40 + v.id) * 0.003 : 0; const lean = v.driver || !(v.wreck || v.asleep) ? v.lean : v.wreck ? 1.3 : 0.16;
+      let o = this.map.get(v); if (!o) { this.map.set(v, o = { ...state((v.id * 0.381966) % 1), body: new THREE.Matrix4(), lift: 0, lean: null, color: null, worn: 0, row: 0, broken: 0, moved: null, tilt: [(v.id * 0.618) % 1 - 0.5, (v.id * 0.283) % 1 - 0.5] }); o.lamp[3] = v.spec.bike ? 0 : v.spec.w / 2 - 0.1; }
+      const { bike } = v.spec; const gone = v.wreck; const worn = v.dents.length + (gone ? 99 : 0);
+      if (o.color !== v.color) { o.color = v.color; coat(v.color, o.paint); o.metal = metallic(C) ? 2 : 0; o.worn = -1; }
+      if (o.worn !== worn) { o.worn = worn; const hits = v.dents; const hurt = gone || hits.length > 0; if (hurt && !o.row) o.row = dentRow(); o.more[2] = hurt ? o.row : 0; this.bend(v, o, hits, hurt && o.row ? crumple(o.row, v, hits) : null); }
+      const kerb = v.grounded && !v.held && !v.sunk ? game.city.footHeight(v.x, v.z) - game.city.groundHeight(v.x, v.z) : 0; o.lift += (kerb - o.lift) * Math.min(1, 16 * dt);
+      const shake = v.driver && !bike ? Math.sin(time * 40 + v.id) * 0.003 : 0; const lean = v.driver || !v.asleep ? v.lean : 0.16; o.lean = o.lean === null || v.driver ? lean : o.lean + (lean - o.lean) * Math.min(1, 8 * dt); // on its stand, not in one go
       // Wheels stand on the ground; the body leans, dives and bounces above them.
-      P.set(v.x, v.y + o.lift + shake, v.z); o.matrix.compose(P, Q.setFromEuler(E.set(v.pitch, v.yaw, bike ? lean : 0)), ONE); if (bike) o.body.copy(o.matrix);
+      P.set(v.x, v.y + o.lift + shake, v.z); o.matrix.compose(P, Q.setFromEuler(E.set(v.pitch, v.yaw, bike ? o.lean : 0)), ONE); if (bike) o.body.copy(o.matrix);
       else { // a burnt-out one has no tyres left and stands askew
         o.move[0] = v.heave - (gone ? 0.24 * wheelSize(v.spec.h) : 0); o.move[1] = v.dive + (gone ? 0.02 * o.tilt[0] : 0); o.move[2] = v.roll + (gone ? 0.05 * o.tilt[1] : 0); P.y += o.move[0]; o.body.compose(P, Q.setFromEuler(E.set(v.pitch + o.move[1], v.yaw, o.move[2])), ONE);
       }
       const lit = v.driver && v.alive && !v.wreck; const brake = v.driver && (v.brake > 0.05 || v.hand) && !v.wreck; o.paint[3] = o.metal + (v.own ? 1 : 0) - (v.siren ? 4 : 0);
       o.lamp[0] = lit ? 0.25 + 0.75 * night : 0; o.lamp[1] = (lit ? 0.15 + 0.5 * night : 0) + (brake ? 1 : 0); o.lamp[2] = (v.siren && !v.wreck ? flash : lit && (time * 1.4 + o.more[0]) % 1 < 0.55 ? signals(v) : 0) + (lit && v.vf < -0.4 ? 4 : 0) + o.broken * 8; o.own = v === game.player.vehicle;
       o.move[3] = v.steerAngle; o.more[1] = v.wreck ? 2 : v.own ? 0.3 : 0.25 + 0.6 * ((v.id * 0.7548) % 1); o.more[3] = v.wheelSpin;
-      this.show(v.type, o, Math.hypot(v.x - eye.x, v.y - eye.y, v.z - eye.z), [bike ? 0.4 : v.spec.w, v.spec.l, v.y > 0.5 ? 0 : bike ? 0.45 : 0.9, v.spec.h]);
+      this.show(v.type, o, Math.hypot(v.x - eye.x, v.y - eye.y, v.z - eye.z), [bike ? 0.4 : v.spec.w, v.spec.l, v.held || (!v.grounded && v.y > 0.5) ? 0 : bike ? 0.45 : 0.9, v.spec.h]);
     }
     game.trams.forEach((t, n) => this.tram(t, this.trams[n] ??= t.cars.map((_, k) => [state((n * 0.37 + k * 0.29 + 0.1) % 1, 0.25), state(), k]), eye, night));
-    const h = game.police.heli; const p = game.player; this.beam.visible = !!h && night > 0.02; // from its lamp to the spot that effects.js paints on the ground
-    if (h) { P.set(p.x + Math.sin(time) * 0.8, Math.max(0, p.y), p.z + Math.sin(time * 0.7) * 0.6); this.beam.position.set(h.x + Math.sin(h.yaw) * 1.68, h.y - 1.49, h.z + Math.cos(h.yaw) * 1.68); this.beam.scale.z = this.beam.position.distanceTo(P); this.beam.lookAt(P); }
+    // The searchlight: from its lamp to the spot that effects.js paints on the ground.
+    const h = game.police.heli; const p = game.player; const { lamp, spot } = this.search; this.beam.visible = !!h?.lit && night > 0.02;
+    if (h) { spot.set(p.x + Math.sin(time) * 0.8, Math.max(0, p.y), p.z + Math.sin(time * 0.7) * 0.6); lamp.set(h.x + Math.sin(h.yaw) * 1.68, h.y - 1.49, h.z + Math.cos(h.yaw) * 1.68); this.beam.position.copy(lamp); this.beam.scale.z = lamp.distanceTo(spot); this.beam.lookAt(spot); }
     for (const f of this.fleets.values()) f.sort(); this.shade.show(this.ground, 0, this.ground.length); this.send();
   }
   // Everything goes to the graphics card in one piece, once per frame: a hundred small pieces cost more time there than drawing the vehicles.

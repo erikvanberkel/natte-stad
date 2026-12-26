@@ -42,7 +42,7 @@ canvas#view { position: fixed; inset: 0; width: 100%; height: 100%; display: blo
 kbd { font: 700 15px var(--face); min-width: 28px; text-align: center; padding: 3px 7px; background: var(--yellow); color: var(--ink); border-radius: 4px; text-shadow: none; }
 #arrest { position: absolute; left: 50%; bottom: 31%; width: 220px; margin-left: -110px; text-align: center; }
 #arrest i { display: block; height: 7px; margin-top: 5px; background: linear-gradient(90deg, #3b8cff var(--v, 0%), #0008 var(--v, 0%)); }
-#toasts { position: absolute; right: 28px; top: 190px; display: grid; gap: 8px; justify-items: end; max-width: 320px; text-align: right; }
+#toasts { position: fixed; right: 28px; top: 190px; pointer-events: none; text-shadow: 0 1px 3px #000a; display: grid; gap: 8px; justify-items: end; max-width: 320px; text-align: right; }
 #toasts div { background: #10181dc8; padding: 6px 13px; border-radius: 5px; animation: in .25s; }
 #toasts div.bye { opacity: 0; transition: opacity .5s; }
 @keyframes in { from { transform: translateX(24px); opacity: 0; } }

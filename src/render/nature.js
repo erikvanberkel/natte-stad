@@ -23,7 +23,7 @@ export function pictures(q, renderer) {
 }
 
 // stain: the slow noise that colours the ground, so that the blades of grass on it can follow; without it the lawn has one colour.
-export function treeMeshes(city, solid, q, { green = pictures(q), stain } = {}) {
+export function treeMeshes(city, q, { green = pictures(q), stain } = {}) {
   const { foliage, skins, paint } = green; const thicket = new Thicket(grow(), foliage, skins, q);
   for (const t of city.trees) plantTree(city, thicket, t);
   const tools = { city, thicket, yard: new Yard(skins), claims: new Claims(city) }; gardens(tools); parks(tools); const built = tools.yard.meshes(q.detail); thicket.settle();

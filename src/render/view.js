@@ -1,7 +1,7 @@
 // Camera, daylight, the wet-street mirror and post-processing.
 import * as THREE from 'three';
 import { TownLight } from './light.js';
-import { U, solidMaterial } from './materials.js';
+import { SKYLIGHT, U, solidMaterial } from './materials.js';
 import { Post } from './post.js';
 import { AIR, cloudTexture, skyMaterial } from './sky.js';
 import { buildCityMeshes } from './citymesh.js';
@@ -36,6 +36,7 @@ const DAY = [
   [19.6, ...NIGHT],
   [24, ...NIGHT],
 ];
+const MOON = new THREE.Vector3(-0.45, 0.8, 0.42).normalize();
 const NEAR = 116; // metres around you with exact shadows; beyond that light.js knows where the town casts its own
 // samples: per pixel, for smooth edges. mirror: size of the picture that wet streets and water reflect. glow: how far bright light spills.
 // detail: how far away small things stay visible, and how fine models are. lamps: how many light one spot.
@@ -77,20 +78,20 @@ export class View {
     // Light and air first: every shader depends on them.
     yield [0.12, 'Blowing up the clouds']; AIR.uClouds.value = this.art.clouds(); this.sky = new THREE.Mesh(new THREE.SphereGeometry(1500, 32, 20), skyMaterial()); this.sky.frustumCulled = false; this.sky.renderOrder = 9; s.add(this.sky); // after everything solid, so that only what shows of it costs anything
     this.envScene = new THREE.Scene(); this.envSky = new THREE.Mesh(new THREE.SphereGeometry(50, 24, 16), this.sky.material); this.envScene.add(this.envSky);
-    this.pmrem = new THREE.PMREMGenerator(r); this.envAt = -9; this.envFoul = 0; s.environmentIntensity = 0.68;
+    this.pmrem = new THREE.PMREMGenerator(r); this.envAt = -9; this.envFoul = 0;
     this.hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 1); s.add(this.hemi);
     const sun = this.sun = new THREE.DirectionalLight(0xffffff, 2); sun.castShadow = true; sun.shadow.mapSize.set(this.q.shadow, this.q.shadow);
-    Object.assign(sun.shadow.camera, { left: -NEAR / 2, right: NEAR / 2, top: NEAR / 2, bottom: -NEAR / 2, near: 10, far: 420 }); sun.shadow.bias = -0.00015; sun.shadow.normalBias = 0.05; s.add(sun, sun.target);
+    Object.assign(sun.shadow.camera, { left: -NEAR / 2, right: NEAR / 2, top: NEAR / 2, bottom: -NEAR / 2, near: 10, far: 620 }); sun.shadow.bias = -0.0001; sun.shadow.normalBias = 0.05; s.add(sun, sun.target);
     this.head = new THREE.SpotLight(0xfff0d0, 0, 55, 0.62, 0.7, 1.3); s.add(this.head, this.head.target);
-    this.solid = solidMaterial(); this.props = new PropsView(s, game.city, this.solid, this.q); game.clutter = new StaticWorld(this.props.stock.solids((x, z) => game.city.footHeight(x, z))); this.town = new TownLight(game.city, r, this.q, this.props.lamps);
+    this.solid = solidMaterial(); this.props = new PropsView(s, game.city, this.q); game.clutter = new StaticWorld(this.props.stock.solids((x, z) => game.city.footHeight(x, z))); this.town = new TownLight(game.city, r, this.q, this.props.lamps);
     this.rainNow = 0.1; this.daylight(0); this.hand(s);
 
     this.city = yield* buildCityMeshes(game.city, this.solid, this.q, this.art, (o) => this.hand(o)); for (const c of this.city.solids) game.clutter.add(c);
-    yield [0.46, 'Parking on the cycle path']; this.vehicles = new VehicleView(s, this.solid, this.q); this.hand(s);
+    yield [0.46, 'Parking on the cycle path']; this.vehicles = new VehicleView(s, this.q); this.hand(s);
     yield [0.55, 'Handing out raincoats']; this.people = new PeopleView(s, this.q); this.hand(s); s.add(this.city.root);
     yield [0.65, 'Opening the sluices'];
     this.rain = new Rain(s, this.q.rain, game.city); this.particles = new Particles(s); this.lights = new Lights(s, game.city, this.town.shine); this.skids = new Skids(s); this.markers = new Markers(s, game.city, this.town.shine);
-    this.heli = heliMesh(this.solid); this.heli.visible = false; s.add(this.heli);
+    this.heli = heliMesh(); this.heli.visible = false; s.add(this.heli);
     this.cable = craneRig(); s.add(this.cable.g);
 
     if (this.q.mirror) { this.mirror = new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }); U.mirror.value = this.mirror.texture; }
@@ -132,10 +133,13 @@ export class View {
     dull(1, AIR.uTop.value, 0.9, 1.15); dull(2, AIR.uHorizon.value, 0.72, 0.8); dull(9, AIR.uGlow.value, 0.85, 0.2); dull(10, AIR.uLit.value, 0.9, 0.55); dull(11, AIR.uBase.value, 0.7, 0.72);
     AIR.uCover.value = 0.42 + foul * 0.58; AIR.uThick.value.set(0.00055 + foul * 0.0013 + night * 0.0002, 90); AIR.uDrift.value.set(this.t0 * 0.0034, this.t0 * 0.0013, this.t0 * 0.0052, this.t0 * 0.0009);
     // The sun goes down, and a moment later the moon takes over.
-    const e = ((h - 6) / 12) * Math.PI; const high = Math.sin(e) * 0.8 + 0.02; const moon = smooth(0.82, 0.97, night); c(3, this.sun.color); this.sun.intensity = n(4) * (1 - foul * 0.8) * Math.max(moon, smooth(-0.02, 0.1, high)); c(5, this.hemi.color); c(6, this.hemi.groundColor); this.hemi.intensity = n(7) * (1 + foul * 0.35);
-    const dir = this.dir ??= new THREE.Vector3(); if (moon > 0) dir.set(-0.45, 0.8, 0.42).normalize(); else dir.set(Math.cos(e), Math.max(high, 0.02) + 0.09, 0.55).normalize();
-    if (night > 0.97) AIR.uSunAt.value.copy(dir); else AIR.uSunAt.value.set(Math.cos(e), high, 0.55).normalize();
-    if (Math.abs(h - this.envAt) + Math.abs(foul - this.envFoul) > 0.3) { this.envAt = h; this.envFoul = foul; const old = this.env; this.env = this.pmrem.fromScene(this.envScene, 0.02); this.scene.environment = this.env.texture; old?.dispose(); }
+    const e = ((h - 6) / 12) * Math.PI; const high = Math.sin(e) * 0.8 + 0.02; const moon = smooth(0.82, 0.97, night); c(3, this.sun.color); this.sun.intensity = n(4) * (1 - foul * 0.8) * Math.max(moon, smooth(-0.02, 0.1, high) * (h < 12 ? 1 - smooth(0.6, 0.82, night) : 1)); c(5, this.hemi.color); c(6, this.hemi.groundColor); this.hemi.intensity = n(7) * (1 + foul * 0.35);
+    const dir = this.dir ??= new THREE.Vector3(); if (moon > 0) dir.copy(MOON); else dir.set(Math.cos(e), Math.max(high, 0.02) + 0.09, 0.55).normalize();
+    AIR.uSunAt.value.set(Math.cos(e), high, 0.55).normalize().lerp(MOON, smooth(0.86, 0.99, night)).normalize();
+    // The light of the sky is worked out now and then, and in between it brightens and fades with the colours of the air.
+    const l = ({ value: q }) => q.r * 0.25 + q.g * 0.6 + q.b * 0.15; const air = l(AIR.uHorizon) + l(AIR.uTop) * 0.5 + l(AIR.uLit) * 0.4;
+    if (Math.abs(h - this.envAt) + Math.abs(foul - this.envFoul) > 0.3) { this.envAt = h; this.envFoul = foul; this.envAir = air; const old = this.env; this.env = this.pmrem.fromScene(this.envScene, 0.02); this.scene.environment = this.env.texture; old?.dispose(); }
+    this.scene.environmentIntensity = SKYLIGHT * air / this.envAir;
     this.town.update(dt, dir, smooth(0.2, 0.6, night), 0.62 * (1 - foul) * (1 - night));
   }
   follow(dt, inp) {
@@ -166,12 +170,16 @@ export class View {
       const fx = Math.sin(y); const fz = Math.cos(y); const rise = p.y + (v && v.y < 0.02 ? 0.05 : 0);
       this.eyeY = this.snap ? rise : damp(this.eyeY ?? rise, rise, v ? 10 : 14, dt);
       this.side = damp(this.side ?? side, side, 10, dt); this.reach = this.snap ? dist : damp(this.reach ?? dist, dist, aim ? 12 : 5, dt); this.high = damp(this.high ?? h, h, 9, dt);
-      at.set(p.x - fz * this.side, this.eyeY + this.high, p.z + fx * this.side);
+      // Over her right shoulder, unless there is a wall or a quay: then straight behind her, at once, and back slowly.
+      const near = this._n ??= []; const wall = (c) => c.kind !== 'rail' && c.kind !== 'fence' && c.kind !== 'tree' && c.kind !== 'ramp'; const quay = (x, y, z) => p.y < -1 && y < 0.4 && g.city.wet.at(x, z) < 0.28;
+      const eye = this.eyeY + this.high; const inside = (o) => { const x = p.x - fz * o; const z = p.z + fx * o; return quay(x, eye, z) || near.some((c) => c.top > eye - 0.3 && wall(c) && circleVs(x, z, 0.28, c)); };
+      let out = this.side; if (out > 0.01) { g.world.query(p.x, p.z, 1, near); while (out > 0 && inside(out)) out -= 0.03; } out = this.out = Math.min(Math.max(0, out), damp(this.out ?? out, this.side, 8, dt));
+      at.set(p.x - fz * out, eye, p.z + fx * out);
       // Keep walls out of the shot.
-      let D = this.reach; const near = this._n ??= [];
+      let D = this.reach;
       for (let q = 0.4; q <= this.reach + 0.3; q += 0.35) {
         const x = at.x - fx * cp * q; const z = at.z - fz * cp * q; const yy = at.y + sp * q;
-        g.world.query(x, z, 0.4, near); if (near.some((c) => c.top > yy - 0.3 && c.kind !== 'rail' && c.kind !== 'fence' && c.kind !== 'tree' && c.kind !== 'ramp' && circleVs(x, z, 0.28, c))) { D = Math.max(0.5, q - 0.5); break; }
+        g.world.query(x, z, 0.4, near); if (quay(x, yy, z) || near.some((c) => c.top > yy - 0.3 && wall(c) && circleVs(x, z, 0.28, c))) { D = Math.max(0.5, q - 0.5); break; }
       }
       this.pull = D < (this.pull ?? D) || this.snap ? D : damp(this.pull, D, 4, dt);
       pos.set(at.x - fx * cp * this.pull, at.y + sp * this.pull, at.z - fz * cp * this.pull);
@@ -209,7 +217,7 @@ export class View {
       if (v.slip > 2 && !v.spec.bike && v.grounded) P.add(bx + R(), v.y + 0.2, bz + R(), R(), 0.7, R(), 0.9, 0.5, 2.2, [0.5, 0.52, 0.54], 0.16, -0.3);
       const hurt = v.hp / v.spec.hp; if (!v.sunk && !v.spec.bike && (hurt < 0.4 || v.wreck) && Math.random() < (v.wreck ? 0.35 : 0.5 - hurt)) { const f = v.spec.l * 0.36; const x = v.x + v.sin * f; const z = v.z + v.cos * f; const k = v.wreck || hurt < 0.18 ? 0.05 : 0.3; P.add(x, v.y + 1, z, v.vx * 0.5 + R(), 1.6, v.vz * 0.5 + R(), 1.5, 0.4, 2.3, [k, k, k], 0.35, -1); if (hurt < 0.18 && !v.wreck) for (let q = 0; q < 2; q++) P.add(x + R(), v.y + 0.9, z + R(), v.vx * 0.8, 2, v.vz * 0.8, 0.4, 0.6, 0.15, [6, 2, 0.4], 0.7, -2, 1, true); }
       if (v.sunk && v.sunk < 5 && Math.random() < 0.4) P.add(v.x + R() * 3, WATER_Y, v.z + R() * 3, 0, 0.8, 0, 0.7, 0.15, 0.5, [0.6, 0.7, 0.72], 0.4, 1);
-      if (v.jet) { const n = 5; for (let k = 0; k < n; k++) { const t = 0.42 + Math.random() * 0.06; const h = 3.1; P.add(v.x + v.sin * 2.6, v.y + h, v.z + v.cos * 2.6, (v.jet.x - v.x - v.sin * 2.6) / t * 0.9 + R() * 2, (v.jet.y - v.y - h) / t + 5 * t + R(), (v.jet.z - v.z - v.cos * 2.6) / t * 0.9 + R() * 2, t, 0.2, 0.7, [0.62, 0.74, 0.8], 0.55, 10, 0.1); } }
+      if (v.jet) { const n = 5; for (let k = 0; k < n; k++) { const t = 0.42 + Math.random() * 0.06; const [f, h] = v.spec.jet; P.add(v.x + v.sin * f, v.y + h, v.z + v.cos * f, (v.jet.x - v.x - v.sin * f) / t * 0.9 + R() * 2, (v.jet.y - v.y - h) / t + 5 * t + R(), (v.jet.z - v.z - v.cos * f) / t * 0.9 + R() * 2, t, 0.2, 0.7, [0.62, 0.74, 0.8], 0.55, 10, 0.1); } }
     }
     for (const s of g.shots) if (s.kind === 'pijl') { for (let k = 0; k < 2; k++) P.add(s.x, s.y, s.z, R(), R(), R(), 0.7, 0.2, 0.8, [0.3, 0.3, 0.32], 0.3, -0.4); P.add(s.x, s.y, s.z, R() * 2, R() * 2, R() * 2, 0.3, 0.14, 0.03, [9, 4, 1], 1, 3, 1, true); }
   }
@@ -217,16 +225,19 @@ export class View {
     const g = this.game; U.time.value += dt; const T = U.time.value; const me = g.player; U.me.value.set(me.x, me.y, me.z, damp(U.me.value.w, me.vehicle || me.y > -0.05 ? 0 : 0.35 + Math.min(me.gait, 2) * 0.35, 4, dt));
     this.daylight(dt); this.follow(dt, inp);
     const c = this.cam; const p = g.player; const f = this.mode === 'title' ? { x: 40, y: 0, z: -40 } : g.cutscene ? { x: g.cutscene.tx, z: g.cutscene.tz } : p;
-    // Shadow box follows, snapped to whole texels so edges do not crawl.
-    const texel = NEAR / this.q.shadow; const sx = Math.round((f.x + (this.mode === 'title' ? 0 : Math.sin(this.yaw) * 26)) / texel) * texel; const sz = Math.round((f.z + (this.mode === 'title' ? 0 : Math.cos(this.yaw) * 26)) / texel) * texel;
-    this.sun.target.position.set(sx, 0, sz); this.sun.position.set(sx + this.dir.x * 200, this.dir.y * 200, sz + this.dir.z * 200); this.sky.position.copy(c.position);
+    // The shadow box follows in whole texels along the rows of its own map, so that edges do not crawl. They are counted from a point near the player, or the turning sun would shift them.
+    const texel = NEAR / this.q.shadow; const ahead = this.mode === 'title' ? 0 : 26; const sx = f.x + Math.sin(this.yaw) * ahead; const sz = f.z + Math.cos(this.yaw) * ahead; const gx = Math.round(f.x / 32) * 32; const gz = Math.round(f.z / 32) * 32;
+    const at = this.sun.target.position.set(sx, 0, sz); const X = (this._sx ??= new THREE.Vector3()).set(this.dir.z, 0, -this.dir.x).normalize(); const Y = (this._sy ??= new THREE.Vector3()).crossVectors(this.dir, X);
+    for (const a of [X, Y]) { const d = (sx - gx) * a.x + (sz - gz) * a.z; at.addScaledVector(a, Math.round(d / texel) * texel - d); }
+    this.sun.position.copy(at).addScaledVector(this.dir, 400); this.sky.position.copy(c.position);
     this.vehicles.update(g, dt, T, c.position); this.people.update(g, T, this.rainNow > 0.2 ? this.rainNow : 0, c.position, this.vehicles, this.mouth);
     for (const m of this.city.near) { const { ball, near = Infinity, far = -Infinity } = m.userData; const d = (Math.hypot(ball.center.x - c.position.x, ball.center.z - c.position.z) - ball.radius) / this.q.detail; m.visible = d < near && d >= far; }
     this.props.update(g, dt, g.fx);
-    this.emit(); this.particles.update(dt, this.pxH); this.markers.update(g, T, c.position, this.night); this.lights.update(g, this.props, this.night, c.position, T, dt, this.pxH, this.particles.flashes, this.vehicles); this.skids.update(g); this.rain.update(c, dt, this.rainNow, this.pxH);
-    const v = p.vehicle; this.head.intensity = v?.alive ? (v.spec.bike ? 25 : 130) * Math.max(0, this.night - 0.15) : 0; if (v) { this.head.position.set(v.x + v.sin * v.spec.l * 0.4, v.y + 0.9, v.z + v.cos * v.spec.l * 0.4); this.head.target.position.set(v.x + v.sin * 20, v.y - 0.3, v.z + v.cos * 20); }
+    for (this.due = Math.min(2, (this.due ?? 0) + dt * 60); this.due >= 1; this.due--) this.emit(); // as much on a fast screen as on a slow one
+    this.particles.update(dt, this.pxH); this.markers.update(g, T, c.position, this.night); this.lights.update(g, this.props, this.night, c.position, T, dt, this.pxH, this.particles.flashes, this.vehicles); this.skids.update(g); this.rain.update(c, dt, this.rainNow, this.pxH);
+    const v = p.vehicle; this.head.intensity = v?.alive ? (v.spec.bike ? 25 : 65 * [-1, 1].filter((k) => this.vehicles.lamp(v, 'front', k)).length) * Math.max(0, this.night - 0.15) : 0; if (v) { this.head.position.set(v.x + v.sin * v.spec.l * 0.4, v.y + 0.9, v.z + v.cos * v.spec.l * 0.4); this.head.target.position.set(v.x + v.sin * 20, v.y - 0.3, v.z + v.cos * 20); }
     const h = g.police.heli; this.heli.visible = !!h; if (h) { this.heli.position.set(h.x, h.y, h.z); this.heli.rotation.set(0.12, h.yaw, 0, 'YXZ'); this.heli.userData.rotor.rotation.y = T * 34; }
-    this.cable.update(g.crane, p.state === 'crane' ? this.cam.position : null);
+    this.cable.update(g.crane, p.state === 'crane' && !g.cutscene ? this.cam.position : null);
     this.city.ship.position.y = WATER_Y + Math.sin(T * 0.5) * 0.12;
     this.hurt = Math.max(0, this.hurt - dt * 1.4);
     const { glow, lift, hurt, grey, most } = this.post.set; lift.value = lerp(0.84, 1, smooth(0, 0.7, this.night)); hurt.value = this.hurt; grey.value = damp(grey.value, p.out ? 0.85 : 0, 3, dt); glow.value = 0.1 + this.night * 0.12; most.value = lerp(1.9, 1.2, smooth(0, 0.6, this.night));
@@ -236,7 +247,7 @@ export class View {
     m.position.set(c.position.x, 2 * y - c.position.y, c.position.z); const up = this._u ??= new THREE.Vector3(); up.set(0, 1, 0).applyQuaternion(c.quaternion); up.y *= -1; m.up.copy(up);
     m.lookAt(m.position.x + d.x, m.position.y - d.y, m.position.z + d.z); m.projectionMatrix.copy(c.projectionMatrix); m.projectionMatrixInverse.copy(c.projectionMatrixInverse); m.near = c.near; m.far = c.far; m.updateMatrixWorld(); if (c.position.y > 0.4) cutBelow(m, 0); // or the hulls of boats would hide the far bank
     U.mirrorMatrix.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(m.projectionMatrix).multiply(m.matrixWorldInverse);
-    const r = this.r; const au = r.shadowMap.autoUpdate; r.shadowMap.autoUpdate = false; U.mirrorOn.value = 0; r.setRenderTarget(this.mirror); r.clear(); r.render(this.scene, m); r.setRenderTarget(null); U.mirrorOn.value = 1; r.shadowMap.autoUpdate = au;
+    const r = this.r; const au = r.shadowMap.autoUpdate; r.shadowMap.autoUpdate = false; U.mirrorOn.value = 0; const dots = [this.lights.gm.uniforms.h, this.particles.m.uniforms.h]; for (const h of dots) h.value *= this.q.mirror; r.setRenderTarget(this.mirror); r.clear(); r.render(this.scene, m); r.setRenderTarget(null); for (const h of dots) h.value /= this.q.mirror; U.mirrorOn.value = 1; r.shadowMap.autoUpdate = au;
   }
-  render() { this.r.info.reset(); if (this.mirror && this.cam.position.y > -1) this.reflect(); this.post.render(this.scene, this.cam); }
+  render() { this.r.info.reset(); if (this.mirror) this.reflect(); this.post.render(this.scene, this.cam); }
 }

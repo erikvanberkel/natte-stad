@@ -60,7 +60,7 @@ export function pictures(renderer, q) {
 }
 
 // art: what the function above gives.
-export function buildingMeshes(city, solid, q, art) {
+export function buildingMeshes(city, q, art) {
   const town = new Town(); const signs = city.signs.map((s) => ({ s, used: false })); const all = city.buildings.map((r) => outline(r, city)); for (const b of all) if (b.style === 'plinth') b.h = Math.max(b.h, KIOSK); stack(all); overlook(all); gallery(all); highlights(all, signs); const trades = new Trades(city.signs);
   for (const b of all) {
     const [x, z] = centre(b.poly); const [x0, z0] = centre(b.root.poly); const rng = makeRng(b.root.seed * 7919 + Math.round(x0 * 13 + z0 * 7)); const c = town.at(x, z); const hung = signsOn(b, signs); const name = hung.find((h) => h.s.y < 4.1); if (name) { b.front = name.side; b.shop = true; }

@@ -41,7 +41,7 @@ function* boot() {
   if (query.has('debug')) window.NS = { game, view, ui, input, audio, opts, act, get state() { return state; } };
 }
 // A fresh story reuses the same city, so there is nothing to reload.
-function reset(save) { game.restart(save); fx.moved(); view.props.flying.length = 0; view.lights.city = view.markers.city = game.city; }
+function reset(save) { game.restart(save); fx.moved(); view.lights.city = game.city; }
 function play() { state = 'play'; view.mode = 'play'; input.active = true; input.hits.clear(); ui.section(null); audio.start(); input.lock(); last = performance.now(); }
 function pause(id = 'pause') { state = 'pause'; input.active = false; input.keys.clear(); input.hits.clear(); input.buttons = 0; ui.drawMap(); ui.section(id); document.exitPointerLock?.(); audio.play('ui'); }
 
@@ -69,7 +69,7 @@ function frame(now) {
     if (i.pause) { pause(); return; }
     if (i.radio && game.player.vehicle && !game.player.vehicle.spec.bike) { audio.station = (audio.station + 1) % STATIONS.length; ui.toast(`${STATIONS[audio.station].name}: ${STATIONS[audio.station].line}`); }
     if (!game.cutscene) view.turn(i.lx * (game.player.aiming ? 0.55 : 1), i.ly * (game.player.aiming ? 0.55 : 1));
-    i.yaw = view.yaw; if (i.aim || i.attack) i.aimDir = view.aimFor();
+    i.yaw = view.yaw; if (i.aim || i.attack || frame.held?.attack) i.aimDir = view.aimFor();
     acc = Math.min(acc + dt, 0.1); let first = true;
     // One-shot presses go to the first step only; steps may be zero on fast displays.
     if (acc < STEP) { for (const k of ['jump', 'enter', 'use', 'attack', 'brolly', 'skip']) if (i[k]) (frame.held ??= {})[k] = true; if (i.item !== null) (frame.held ??= {}).item = i.item; } else if (frame.held) { Object.assign(i, frame.held); frame.held = null; }

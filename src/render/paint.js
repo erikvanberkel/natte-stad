@@ -1,9 +1,10 @@
 // What vehicles are made of: one opaque material and one for glass. Vertices say what they are, instances say which vehicle they belong to
 // and how it moves, so that a whole car is one draw call: the vertex shader spins its wheels, leans its body and dents its panels.
 import * as THREE from 'three';
-import { U } from './materials.js';
+import { SKYLIGHT, U } from './materials.js';
 import { artTexture, grimeTexture } from './carart.js';
 import { GRID, dents } from './dents.js';
+import { BIKES, GEAR } from './seats.js';
 import { streetTexture } from './surroundings.js';
 
 // Kinds of surface. TYRE and RIM turn and steer, FORK only steers, CRANK and PEDAL are driven by the rider; uv tells them where (see VERT). BELLOWS bend.
@@ -31,9 +32,10 @@ const VERT = /* glsl */`
     vec2 a = vec2(q.z + .5, q.x + j * ${NX}. + .5) / vec2(${NZ}., ${NX * NY}.); return mix(textureLod(uDents, vec3(a, iMore.z), 0.), textureLod(uDents, vec3(a.x, a.y + ${1 / NY}, iMore.z), 0.), q.y - j);
   }
   bool flashes(vec3 at) { return (int(iLamp.z + .5) >> (at.x > 0. ? 0 : 1) & 1) == 1; }
-  bool blinks(int k, vec3 at) { return (k == ${K.DAY} || k == ${K.BACK}) && iPaint.w > -.5 && flashes(at); }
+  bool smashed(vec3 at) { return (int(iLamp.z + .5) >> (at.z > 0. ? 3 : 5) >> (at.x > 0. ? 0 : 1) & 1) == 1; }
+  bool blinks(int k, vec3 at) { return (k == ${K.DAY} || k == ${K.BACK}) && iPaint.w > -.5 && flashes(at) && !smashed(at); }
   float shine(int k, vec3 at) {
-    int bits = int(iLamp.z + .5); if (k < ${K.BRAKE} && (bits >> (at.z > 0. ? 3 : 5) >> (at.x > 0. ? 0 : 1) & 1) == 1) return 0.; if (blinks(k, at)) return 7.;
+    int bits = int(iLamp.z + .5); if ((k < ${K.BRAKE} || k == ${K.BACK}) && smashed(at)) return 0.; if (blinks(k, at)) return 7.;
     float on = max(0., iLamp.x - .25) / .75, stop = max(0., iLamp.y - 1.); // by day only the running lights burn, which far lamps (aTint.a) have in them
     return k == ${K.HEAD} ? on * 7. + aTint.a * step(.01, iLamp.x) * 1.2 : k == ${K.DAY} ? step(.01, iLamp.x) * (2.2 + 2. * on) : k == ${K.TAIL} ? iLamp.y * 1.1 + stop * 4. : k == ${K.BRAKE} ? stop * 6. : k == ${K.BLUE} ? (iPaint.w < -.5 && flashes(at) ? 9. : 0.) : k == ${K.BACK} ? float(bits >> 2 & 1) * 3. : k == ${K.NIGHT} ? uNight * .8 : k == ${K.SIGN} ? .25 + .9 * uNight : aTint.a > .5 ? 14. * step(.92, fract(uTime * .8 + at.z * .1)) : 4.;
   }`;
@@ -46,8 +48,8 @@ const TURN = /* glsl */`
     vec3 c = vec3(sign(position.x) * iLamp.w, abs(uv.y), uv.x); float s = iMore.w, low = iMore.y > 1.5 ? iMove.x : 0.; // burnt tyres are flat, and the body has come down with them
     if (kind < 6.5) {
       c.z += aTint.a * .5; vec3 q = position - c; q.yz *= min(1., (c.y + low) / length(q.yz)); vAt.xyz = q; s *= .33 / c.y; q.yz = rot(q.yz, s); objectNormal.yz = rot(objectNormal.yz, s); gP = c + q; vAt.w = q.y / c.y;
-    } else if (kind == ${K.CRANK}.) { gP.yz = c.yz + rot(position.yz - c.yz, s * .315); objectNormal.yz = rot(objectNormal.yz, s * .315); }
-    else if (kind == ${K.PEDAL}.) { vec2 a = vec2(position.x > 0. ? .165 : -.165, 0.); gP.yz += rot(a, s * .315) - a; }
+    } else if (kind == ${K.CRANK}.) { gP.yz = c.yz + rot(position.yz - c.yz, s * ${GEAR}); objectNormal.yz = rot(objectNormal.yz, s * ${GEAR}); }
+    else if (kind == ${K.PEDAL}.) { vec2 a = vec2(position.x > 0. ? ${BIKES.fiets.arm} : -${BIKES.fiets.arm}, 0.); gP.yz += rot(a, s * ${GEAR}) - a; }
     if (kind < 7.5) gP.y += low;
     if (uv.y > 0. && kind < 7.5) { c.z = uv.x; gP.zx = c.zx + rot(gP.zx - c.zx, -iMove.w); objectNormal.zx = rot(objectNormal.zx, -iMove.w); }
   } else if (kind == ${K.BELLOWS}.) { float k = position.z / .3 * .5, a = iMove.w * k; gP.z *= iLamp.x; gP.yz = rot(gP.yz, iLamp.y * k); gP.zx = rot(gP.zx, a); objectNormal.zx = rot(objectNormal.zx, a); }
@@ -208,8 +210,8 @@ export function carMaterial() {
       .replace('#include <lights_fragment_end>', `
         // Drops scatter the picture of the street only a little, or it falls apart into specks.
         float open = .35 + .65 * tSky; vec3 mc = (vec4(reflect(-geometryViewDir, normalize(mix(geometryNormal, geometryClearcoatNormal, .3))), 0.) * viewMatrix).xyz, mb = (vec4(reflect(-geometryViewDir, geometryNormal), 0.) * viewMatrix).xyz; float sc = length(fwidth(mc)) * 163., sb = length(fwidth(mb)) * 163.;
-        if (gCoat > .02) { vec4 m = street(mc, sc, mix(.03, .2, uRain * max(0., gFace.y)), tSky, tAt.xz); clearcoatRadiance = clearcoatRadiance * open * (1. - m.a) + m.rgb * envMapIntensity; }
-        if (metalnessFactor > .3 && gCoat < .1) { vec4 m = street(mb, sb, material.roughness, tSky, tAt.xz); radiance = radiance * (1. - m.a) + m.rgb * envMapIntensity / open; } // light.js still multiplies this one by how open the street is
+        if (gCoat > .02) { vec4 m = street(mc, sc, mix(.03, .2, uRain * max(0., gFace.y)), tSky, tAt.xz); clearcoatRadiance = clearcoatRadiance * open * (1. - m.a) + m.rgb * ${SKYLIGHT}; }
+        if (metalnessFactor > .3 && gCoat < .1) { vec4 m = street(mb, sb, material.roughness, tSky, tAt.xz); radiance = radiance * (1. - m.a) + m.rgb * ${SKYLIGHT} / open; } // light.js still multiplies this one by how open the street is
         #include <lights_fragment_end>`)
       .replace('#include <aomap_fragment>', 'float veil = mix(1., .25, uRain * (1. - uNight)); clearcoatSpecularDirect = min(clearcoatSpecularDirect * veil, vec3(2.5)); reflectedLight.directSpecular = min(reflectedLight.directSpecular * veil, vec3(2.)); // behind rain clouds the sun has no sharp edge\nreflectedLight.indirectDiffuse *= gAo; reflectedLight.indirectSpecular *= gAo * gAo; clearcoatSpecularIndirect *= gAo; reflectedLight.directDiffuse *= gSun * (.4 + .6 * gAo); reflectedLight.directSpecular *= gSun * gAo;\n{ vec3 d = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + reflectedLight.directSpecular; float most = max(d.r, max(d.g, d.b)); if (most > .22 && metalnessFactor < .7) { float k = mix(1., (.22 + .36 * (1. - exp((.22 - most) * 1.8))) / most, uNight); reflectedLight.directDiffuse *= k; reflectedLight.indirectDiffuse *= k; reflectedLight.directSpecular *= k; } } // or white paint would burn out in front of one\'s own headlights');
   };
@@ -247,7 +249,7 @@ export function glassMaterial() {
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += gTint.rgb * gGlow;')
       .replace('#include <lights_fragment_end>', `
         vec3 mr = (vec4(reflect(-geometryViewDir, normalize(mix(pane, normal, .3))), 0.) * viewMatrix).xyz;
-        vec4 m = street(mr, length(fwidth(mr)) * 163., .03, tSky, tAt.xz); radiance = radiance * (1. - m.a) + m.rgb * envMapIntensity / (.35 + .65 * tSky);
+        vec4 m = street(mr, length(fwidth(mr)) * 163., .03, tSky, tAt.xz); radiance = radiance * (1. - m.a) + m.rgb * ${SKYLIGHT} / (.35 + .65 * tSky);
         #include <lights_fragment_end>`)
       .replace('#include <opaque_fragment>', `
         float gloss = step(gFin.x, .8), fres = gloss * (.04 + .96 * pow(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 5.)); float a = min(1., diffuseColor.a + wet * .1);
@@ -266,7 +268,7 @@ export function slimMaterial() { const m = new THREE.MeshDepthMaterial(); m.onBe
 export function shadeMaterial() {
   return new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
-    vertexShader: 'attribute vec3 iSize; varying vec2 p; flat varying vec3 s; void main() { s = iSize; p = position.xz * (iSize.xy + 1.); gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(p.x, .03, p.y, 1.); }',
+    vertexShader: 'attribute vec3 iSize; varying vec2 p; flat varying vec3 s; void main() { s = iSize; p = position.xz * (iSize.xy + 1.); vec3 a = normalize(instanceMatrix[2].xyz); gl_Position = projectionMatrix * modelViewMatrix * vec4(instanceMatrix[3].xyz + vec3(0., .03, 0.) + normalize(vec3(a.z, 0., -a.x)) * p.x + a * p.y, 1.); }', // flat, however far a bicycle leans
     fragmentShader: 'varying vec2 p; flat varying vec3 s; void main() { float r = min(.45, s.x * .4); vec2 q = abs(p) - s.xy * .5 + r; float e = length(max(q, 0.)) + min(max(q.x, q.y), 0.) - r; gl_FragColor = vec4(0., 0., 0., s.z * smoothstep(.34, -.3, e)); }',
   });
 }

@@ -22,7 +22,7 @@ export function freeRow(i) { taken.delete(i); }
 // nothing moves, or that would stand loose.
 const plans = new Map();
 function plan(type, { w, h, l }) {
-  if (plans.has(type)) return plans.get(type); const [W, L] = [w / 2, l / 2]; const [belt, foot, boot] = CABIN[type]; const r = wheelSize(h) + 0.06; const [fore, aft] = [0.31 * l + r, 0.3 * l + r]; const tall = h > 3 ? 1.6 : 1; const points = new Float32Array(N * 5);
+  if (plans.has(type)) return plans.get(type); const W = w / 2; const [belt, foot, boot] = CABIN[type]; const r = wheelSize(h) + 0.06; const [fore, aft] = [0.31 * l + r, 0.3 * l + r]; const tall = h > 3 ? 1.6 : 1; const points = new Float32Array(N * 5);
   for (let n = 0; n < N; n++) {
     const x = ((Math.floor(n / NZ) % NX) / (NX - 1) - 0.5) * w; const y = (Math.floor(n / NZ / NX) / (NY - 1)) * h; const z = ((n % NZ) / (NZ - 1) - 0.5) * l; const side = smooth(W - 0.5, W - 0.3, Math.abs(x));
     const along = clamp(z > 0 ? lerp((z - foot) * 0.5, (z - fore) * 0.7, side) : lerp((boot - z) * 0.5, (-aft - z) * 0.7, side), 0, 0.42) * (1 - 0.8 * smooth(belt, belt + 0.5, y));

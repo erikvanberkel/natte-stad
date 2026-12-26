@@ -1,5 +1,5 @@
 // The city as plain data: streets, blocks, buildings, props, colliders and a raster of one metre with kinds of ground. Nothing here touches the DOM or Three.js.
-import { makeRng, clamp, dist } from '../core/util.js';
+import { makeRng, clamp, dist, wrapAngle } from '../core/util.js';
 import { BANKS, BLOCKS, BRIDGES, CRANE, MASTS, POI, TRAM } from './plan.js';
 import { BRIDGE_H, CURB, S, WATER_Y, WORLD } from './surface.js';
 import { Grid, Path, contours, even, heightAt, streetFields } from './fields.js';
@@ -12,7 +12,7 @@ import { BRICK, PALE, Site } from './site.js';
 export { CRANE, CURB, MASTS, POI, S, WATER_Y, WORLD };
 const W = WORLD.maxX - WORLD.minX; const H = WORLD.maxZ - WORLD.minZ;
 const CANAL = 4.6; // metres from the kerb to the water
-const RIM = 27; // metres from the last fronts to the dyke round the town
+const RIM = 27; const SLOPE = 40; // metres from the last fronts to the dyke round the town, and what it needs to lie down in a bend
 
 // Height of a bridge deck, d metres from its middle.
 export function bridgeHeight(d) { const r = BRIDGES[0].reach; return Math.abs(d) >= r ? 0 : BRIDGE_H * (0.5 + 0.5 * Math.cos((Math.PI * d) / r)); }
@@ -72,9 +72,9 @@ function make(seed) {
   storyPlaces(site);
   terminal(site, fence);
   for (const b of city.blocks) DISTRICT[b.kind]?.(site, b);
-  for (const l of BRIDGES) { city.landmarks.push({ ...l, kind: l.kind }); for (const s of [-1, 1]) site.box(l.x + s * (l.deck + 0.35), l.z, 0.7, l.reach * 2 + 4, 40, { kind: 'rail', bridge: true }); }
+  for (const l of BRIDGES) { city.landmarks.push({ ...l }); const n = l.kind === 'cableBridge' ? 2 : 0; for (const s of [-1, 1]) site.box(l.x + s * (l.deck + 0.35), l.z - n / 2, 0.7, l.reach * 2 + n, 40, { kind: 'rail', bridge: true }); } // n: the blocks that hold its cables
   outskirts(site, around);
-  boats(city);
+  boats(site);
   trams(city, site, net);
   const { walks, zebras } = footpaths(kerb, net); city.walks = walks; city.zebras = zebras;
   furnish(site);
@@ -87,9 +87,11 @@ function make(seed) {
     for (const r of city.ramps) { const dx = x - r.x; const dz = z - r.z; const f = dx * r.s + dz * r.c; if (Math.abs(f) <= r.len / 2 && Math.abs(-dx * r.c + dz * r.s) <= r.wid / 2) return ((f + r.len / 2) / r.len) * r.h; }
     return 0;
   };
-  // Pavements sit a curb higher, and the pond in the park is knee-deep; only people and wheels care.
+  // Pavements and the platforms of the tram sit a curb higher, and the pond in the park is knee-deep; only people and wheels care.
   const pond = city.landmarks.find((l) => l.kind === 'pond'); const bed = (x, z) => clamp(1.7 - 2 * ((x - pond.x) / pond.rx) ** 2 - 2 * ((z - pond.z) / pond.rz) ** 2, 0, 0.5);
-  city.footHeight = (x, z) => { const g = city.groundHeight(x, z); return kerb.at(x, z) < 0 || (g !== 0 && !(Math.abs(z) < 90 && bridge(x, z))) ? g : g + CURB - bed(x, z); };
+  const decks = city.tram.platforms.flat(); const { ramp } = TRAM;
+  const platform = (x, z) => { for (const d of decks) { if (Math.abs(x - d.x) > 17 || Math.abs(z - d.z) > 17) continue; const q = city.tram.path.near(x, z, d.from - ramp, d.to + ramp); const o = q.side * d.side; if (o > TRAM.deck[0] && o < TRAM.deck[1]) return CURB * clamp(Math.min(q.s - d.from, d.to - q.s) / ramp + 1, 0, 1); } return 0; }; // sloping down at both ends
+  city.footHeight = (x, z) => { const g = city.groundHeight(x, z); return kerb.at(x, z) < 0 || (g !== 0 && !(Math.abs(z) < 90 && bridge(x, z))) ? g || platform(x, z) : g + CURB - bed(x, z); };
   // True if nothing tall stands between two points.
   city.lineOfSight = (ax, az, bx, bz) => { const n = Math.ceil(dist(ax, az, bx, bz) / 2); for (let k = 1; k < n; k++) { const t = k / n; if (city.surface(ax + (bx - ax) * t, az + (bz - az) * t) === S.BUILDING) return false; } return true; };
   city.walkable = site.walkable;
@@ -101,6 +103,21 @@ function make(seed) {
 export function simple(pts, off) {
   const keep = [0]; const cut = (a, b) => { let m = 0; let at = -1; for (let i = a + 1; i < b; i++) { const { d } = toSegment(...pts[i], ...pts[a], ...pts[b]); if (d > m) { m = d; at = i; } } if (m > off) { cut(a, at); keep.push(at); cut(at, b); } };
   cut(0, pts.length - 1); keep.push(pts.length - 1); return keep.map((i) => pts[i]);
+}
+// Rolls a ball of radius r along the right-hand side of a line, which rounds off every bend that is too tight for it. corners: where the ball lay, the middle of the bend and half its width as seen from there.
+export function rolled(pts, r) {
+  // Both ends go straight on for a while, so that the ball is on its way before it comes to the first bend.
+  const [a, b, y, z] = [pts[0], pts[1], pts.at(-2), pts.at(-1)]; const on = (p, q) => { const l = dist(...p, ...q) || 1; return [q[0] + ((q[0] - p[0]) * r * 2) / l, q[1] + ((q[1] - p[1]) * r * 2) / l]; };
+  const p = new Path(even([on(b, a), ...pts, on(y, z)], 2, false)); const line = []; const corners = []; let last = null; let lost = false;
+  for (let s = 0; s <= p.len; s += 2) {
+    const m = p.at(s, r); const { x, z } = p.at(s); if (p.near(m.x, m.z).d < r - 0.3) { lost = true; continue; } const now = { m, yaw: Math.atan2(x - m.x, z - m.z) };
+    if (lost && last) {
+      const turn = wrapAngle(now.yaw - last.yaw); const n = Math.ceil((Math.abs(turn) * r) / 2); for (let k = 1; k < n; k++) { const t = k / n; const yaw = last.yaw + turn * t; line.push([last.m.x + (m.x - last.m.x) * t + Math.sin(yaw) * r, last.m.z + (m.z - last.m.z) * t + Math.cos(yaw) * r]); }
+      corners.push({ x: (last.m.x + m.x) / 2, z: (last.m.z + m.z) / 2, yaw: last.yaw + turn / 2, wide: Math.abs(turn) / 2 });
+    }
+    line.push([x, z]); last = now; lost = false;
+  }
+  return { line, corners };
 }
 // The part of the river's outline that runs round the terminal, from its quay in the west to its quay in the east, one step inside the building line.
 function quayToQuay(outline) {
@@ -118,22 +135,36 @@ function outskirts(c, around) {
   }
   // The dyke keeps the same distance from the last street all round, less where the world ends sooner, and follows the river out of sight.
   const rim = new Grid(WORLD); for (let k = 0; k < rim.v.length; k++) rim.v[k] = Math.max(Math.min(c.f.front.v[k], c.f.land.v[k]), RIM + 4 + Math.abs(WORLD.minZ + Math.floor(k / rim.w)) - WORLD.maxZ);
-  city.rim = contours(rim, RIM).filter((l) => !l.closed).map((l) => simple(l.pts, 0.5));
+  city.rim = contours(rim, RIM).filter((l) => !l.closed).map((l) => {
+    const { line, corners } = rolled(simple(l.pts, 0.5), SLOPE); const { front } = c.f;
+    // What a rounded corner adds to the town is grass, not farmland.
+    for (const q of corners) for (let z = Math.floor(q.z - 80); z < q.z + 80; z++) for (let x = Math.floor(q.x - 80); x < q.x + 80; x++) { const k = (z - front.z0) * front.w + x - front.x0; if (x < front.x0 || z < front.z0 || x >= front.x0 + front.w || z >= front.z0 + front.h || front.v[k] < 29 || dist(x, z, q.x, q.z) < SLOPE - 12) continue; const o = wrapAngle(Math.atan2(x - q.x, z - q.z) - q.yaw); if (Math.abs(o) < q.wide) front.v[k] = 29; }
+    return simple(line, 0.2);
+  });
   for (const l of city.rim) for (let i = 0; i < l.length - 1; i++) { const [a, b] = [l[i], l[i + 1]]; c.box((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 1.6, dist(...a, ...b) + 1.4, 40, { kind: 'edge', yaw: Math.atan2(b[0] - a[0], b[1] - a[1]) }); }
   for (const s of [-1, 1]) c.box(s * 494, 0, 2, H, 40, { kind: 'edge' });
   for (let k = 0; k < 900 && city.trees.length < 4000; k++) { const x = rng.range(-490, 490); const z = rng.range(-520, 520); const d = c.f.front.at(x, z); if (c.block[c.k(x, z)] || d < 5 || d > RIM - 3 || c.f.land.at(x, z) < 6 || Math.abs(x - 44) < 12 || city.surface(x, z) !== S.GRASS || !c.clear(x, z, 3)) continue; if (rng.chance(0.55)) c.tree(x, z, rng.range(0.9, 1.7)); }
 }
 
-function boats(city) {
-  // Houseboats on the river, Sjaan's own first. side: where the quay is.
-  for (const [x, color, side] of [[-100, 0xf2b632, 1], [-60, 0x3f7d74, 1], [-20, 0x8f3f3a, 1], [96, 0x2d6a8a, 1], [-60, 0xb5442e, -1], [-260, 0x4c7a4a, -1], [-220, 0xd8d2c4, -1]]) {
-    const at = heightAt(side > 0 ? BANKS.south : BANKS.north); const z = at(x); city.landmarks.push({ kind: 'houseboat', x, z: z - side * 7, quay: z, yaw: -Math.atan2(at(x + 6) - at(x - 6), 12), color, side });
+function boats(c) {
+  // Houseboats on the river, Sjaan's own first. side: where the quay is; ark: a house on a tray, the others are barges. They keep swimmers out, and so does the gate on each gangway.
+  for (const [x, color, side, ark] of [[-100, 0xf2b632, 1], [-60, 0x3f7d74, 1, true], [-20, 0x8f3f3a, 1], [96, 0x2d6a8a, 1, true], [-60, 0xb5442e, -1, true], [-260, 0x4c7a4a, -1], [-220, 0xd8d2c4, -1, true]]) {
+    const at = heightAt(side > 0 ? BANKS.south : BANKS.north); const quay = at(x); const z = quay - side * 7; const yaw = -Math.atan2(at(x + 6) - at(x - 6), 12); c.city.landmarks.push({ kind: 'houseboat', x, z, quay, yaw, color, side });
+    const u = side * (ark ? -1.28 : -7.2); const v = side * 6.8; const o = { yaw, kind: 'boat' };
+    c.box(x, z, ark ? 17 : 19.2, ark ? 5.4 : 5, ark ? 2.4 : 2.2, o); c.box(x + u * Math.cos(yaw) + v * Math.sin(yaw), z - u * Math.sin(yaw) + v * Math.cos(yaw), 1.2, 0.2, 2.2, o);
   }
+  // The ship, its bow, and the chain on its gangway.
+  for (const [x, z, w, d, top] of [[-370, 50, 86, 18, 6], [-321, 50, 12, 14, 6], [-394, 69.6, 1.1, 0.2, 2.2]]) c.box(x, z, w, d, top, { kind: 'boat' });
 }
 
 function trams(city, c, net) {
   const path = net.tram; const at = (x, z) => path.near(x, z).s; city.tram = { path, offset: TRAM.offset, stops: TRAM.stops.map(([x, z]) => at(x, z)), s0: 8, s1: path.len - 8, nodes: net.nodes.filter((n) => n.legs.some((e) => e.tram)).map((n) => ({ n, s: at(n.x, n.z), e: n.legs.find((e) => e.tram) })) };
-  for (const s of [-1, 1]) { const p = path.at(s < 0 ? 8 : path.len - 8); const yaw = Math.atan2(p.dx * s, p.dz * s); city.landmarks.push({ kind: 'portal', x: p.x, z: p.z, yaw }); const q = (a, b) => [p.x + a * Math.cos(yaw) + b * Math.sin(yaw), p.z - a * Math.sin(yaw) + b * Math.cos(yaw)]; for (const e of [-1, 1]) c.box(...q(e * 6.6, 0), 1.2, 16, 8, { yaw }); c.box(...q(0, 8), 14, 1, 8, { yaw }); }
+  // Two platforms at every stop, as long as the crossings allow, on the side where the doors open: which side of the line, from where, to where, and their middle.
+  const { stops, nodes } = city.tram; city.tram.platforms = stops.map((s) => [1, -1].map((side) => {
+    let [a, b] = side > 0 ? [s - 27, s + 1] : [s - 1, s + 27]; for (const n of nodes) { const r = n.n.r + 6; if (n.s < s && n.s + r > a) a = n.s + r; if (n.s > s && n.s - r < b) b = n.s - r; }
+    if (b - a < 14) { if (side > 0) b = Math.max(b, a + 14); else a = Math.min(a, b - 14); } const { x, z } = path.at((a + b) / 2); return { side, from: a + 1.2, to: b - 1.2, x, z };
+  }));
+  for (const s of [-1, 1]) { const p = path.at(s < 0 ? 8 : path.len - 8); const yaw = Math.atan2(p.dx * s, p.dz * s); city.landmarks.push({ kind: 'portal', x: p.x, z: p.z, yaw }); const q = (a, b) => [p.x + a * Math.cos(yaw) + b * Math.sin(yaw), p.z - a * Math.sin(yaw) + b * Math.cos(yaw)]; for (const e of [-1, 1]) c.box(...q(e * 6.6, 5.25), 1.2, 26.5, 8, { yaw }); for (const b of [8, 18]) c.box(...q(0, b), 14, 1, 8, { yaw }); c.paint([q(-7.2, 7.5), q(7.2, 7.5), q(7.2, 18.5), q(-7.2, 18.5)], S.BUILDING); }
 }
 
 // Lamps, trees, bins and bicycle racks along the kerbs, benches and bollards along the water.

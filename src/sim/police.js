@@ -144,8 +144,8 @@ export class PoliceDriver {
     const v = this.v;
     const p = game.player;
     const t = p.vehicle ?? p;
-    v.jet = null;
-    if (!known || d > 30 || !p.free || !game.city.lineOfSight(v.x, v.z, t.x, t.z)) return;
+    const [tip] = v.spec.jet; const reach = v.jet ? 0.6 : 0.35; v.jet = null; // its barrel points straight ahead, and once it sprays it does not stop at every swerve
+    if (!known || d > 30 || !p.free || Math.abs(wrapAngle(Math.atan2(t.x - v.x - v.sin * tip, t.z - v.z - v.cos * tip) - v.yaw)) > reach || !game.city.lineOfSight(v.x, v.z, t.x, t.z)) return;
     v.jet = { x: t.x, y: t.y + 0.8, z: t.z };
     const nx = (t.x - v.x) / d;
     const nz = (t.z - v.z) / d;
@@ -166,7 +166,11 @@ export function streetAhead(city, v, far) {
 }
 
 export class Police {
-  constructor(game) { this.game = game; this.timer = 0; this.heli = null; this.block = 20; }
+  constructor(game) {
+    this.game = game; this.timer = 0; this.heli = null; this.block = 20; const { buildings, colliders } = game.city;
+    // What the helicopter has to keep clear of, with its height: houses, towers, cranes and the pylon of the cable bridge.
+    this.tall = [...buildings.map((b) => [b.x, b.z, (b.y ?? 0) + b.h]), ...colliders.filter((c) => c.kind !== 'edge' && c.kind !== 'rail').map((c) => [c.x, c.z, c.top]), [40, -36, 84]].filter((q) => q[2] > 34);
+  }
   spawnUnit(type, patrol = false) {
     const g = this.game;
     const v = g.population.spawnOnLane(type, patrol ? 90 : 75, patrol ? 200 : 190);
@@ -228,7 +232,7 @@ export class Police {
   updateHeli(dt, lvl) {
     const g = this.game;
     const p = g.player;
-    if (lvl >= 5 && !this.heli) this.heli = { x: p.x + 160, z: p.z - 160, y: 70, vx: 0, vz: 0, yaw: 0, time: 45, rest: 0 };
+    if (lvl >= 5 && !this.heli) this.heli = { x: p.x + 160, z: p.z - 160, y: 130, vx: 0, vz: 0, yaw: 0, time: 45, lit: false };
     const h = this.heli;
     if (!h) return;
     h.time -= dt;
@@ -239,7 +243,8 @@ export class Police {
     h.vx = damp(h.vx, clamp((gx - h.x) * 0.8, -34, 34), 1.2, dt);
     h.vz = damp(h.vz, clamp((gz - h.z) * 0.8, -34, 34), 1.2, dt);
     h.x += h.vx * dt; h.z += h.vz * dt;
-    h.y = damp(h.y, leave ? 130 : 42, 0.6, dt);
+    h.lit = !leave && dist(h.x, h.z, p.x, p.z) < 90; // its searchlight
+    const roof = this.tall.reduce((m, [x, z, top]) => (top > m && dist(x, z, h.x, h.z) < 45 ? top : m), 34); const high = h.lit ? roof + 8 : 130; h.y = damp(h.y, high, high > h.y ? 1.8 : 1, dt);
     h.yaw += wrapAngle(Math.atan2(p.x - h.x, p.z - h.z) - h.yaw) * Math.min(1, 1.5 * dt);
     if (lvl < 4 && dist(h.x, h.z, p.x, p.z) > 260) this.heli = null;
   }

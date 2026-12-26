@@ -21,7 +21,7 @@ export const isStation = (b, l) => abs(b.x - l.x) < 1 && abs(b.z - l.z) < 1;
 export function station(yard, l) {
   const { x: X, z: Z } = l; const pile = (o) => yard.pile(X, Z, { cell: 400, key: 'station', ...o }).at(X, 0, Z); const low = uplight(0.35, 9, 0.1); const big = pile().lit(low); const fine = pile({ near: 340 }).lit(low);
   const close = pile({ near: 70 }); const c = yard.front(X, Z); const front = big.at(0, 0, 15);
-  const light = (x, y, z, yaw, h, w = 2.4, k = 1) => { const [a, b, e] = big.world(x, 0, z); yard.beam(a, y, e, yaw, w, h, k); }; const detail = fine.at(0, 0, 15);
+  const light = (x, y, z, yaw, h, w = 2.4, k = 1) => { const [a, , e] = big.world(x, 0, z); yard.beam(a, y, e, yaw, w, h, k); }; const detail = fine.at(0, 0, 15);
   const face = (x0, z0, x1, z1, y, h) => new Face(c, [X + x1, Z + z1], [X + x0, Z + z0], y, h); // from the left-hand to the right-hand end
   const look = { ...LOOK, cloth: CLOTH.BRICK, color: 0x8a4a38, frame: 0xd9d2c0, trim: 0xb8ab91, lintel: 1, sill: true, room: 2, drape: 0, wood: 0.07, bar: 0.025, deep: 0.28, share: 2, eaves: 0.25 };
   const tall = { ...look, w: 2.1, h: 4.4, rise: 1.05, lintel: 3, across: 3, up: 4, transom: 0.74, above: 3, lift: 0.1, seed: 9 };
@@ -157,7 +157,7 @@ export function station(yard, l) {
       big.walls(inner, 0, 10.6, BRICK, { closed: false }); big.walls([[x1, 5], [x0, 5]], 0, 10.5, BRICK, { closed: false });
       big.flat([[x1 + 0.05, 10.5, 14.7], [x1 + 0.05, 10.5, 4.8], [x0 + 4, 15.7, 4.8], [x0 + 4, 15.7, 14.7]], SLATE);
       big.flat([[x0 - 0.05, 10.5, 4.8], [x0 - 0.05, 10.5, 14.7], [x0 + 4, 15.7, 14.7], [x0 + 4, 15.7, 4.8]], SLATE); big.flat([[x1, 10.5, 4.95], [x0, 10.5, 4.95], [x0 + 4, 15.7, 4.95]], BRICK);
-      big.pipe([x0 + 4, 15.72, 14.7], [x0 + 4, 15.72, 4.8], 0.1, LEAD, 6); D.at(0, 17.7, -0.24).lathe([[0.001, 0], [0.3, 0], [0.3, 0.2], [0.13, 0.32], [0.24, 0.6], [0.03, 0.95]], 8, TRIM);
+      big.pipe([x0 + 4, 15.72, 14.7], [x0 + 4, 15.72, 4.8], 0.1, LEAD, 6); D.at(0, 16.5, -0.24).lathe([[0.001, 0], [0.3, 0], [0.3, 0.2], [0.13, 0.32], [0.24, 0.6], [0.03, 0.95]], 8, TRIM);
     }
     for (const [x, z] of [[s * 32.2, zw + 0.09], [s * 14.95, zw + 0.09]]) { fine.pipe([x, 0.4, z], [x, 9.2, z], 0.06, LEAD, 7); for (const y of [2, 4.4, 6.9]) close.block(x, y, z, 0.18, 0.07, 0.16, LEAD, ''); }
     // Lanterns beside the doors.

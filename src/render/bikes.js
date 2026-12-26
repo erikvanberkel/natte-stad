@@ -27,7 +27,7 @@ export function bike(type, lod) {
   const solid = new Skin(); const b = BIKES[type]; const near = !lod; const cargo = type === 'bakfiets'; const [cy, cz] = [b.crank[1], b.crank[2]]; const R = 0.345; const fz = cargo ? 1.0 : 0.55; const fr = cargo ? 0.25 : R; const seg = [10, 6, 4][lod];
   const arc = (p, n = 6) => bend(p, lod > 1 ? 2 : lod ? Math.min(n, 4) : n); const tube = (p, r, o = PAINT) => solid.tube(p, r, o, r < 0.011 ? Math.max(4, seg - 3) : seg); const fork = (fn) => { const from = solid.size; fn(); solid.tag(from, b.axis, 1); }; const steer = (o) => ({ ...o, kind: K.FORK });
   wheel(solid, -0.55, R, null, lod); wheel(solid, fz, fr, cargo ? fz : b.axis, lod);
-  const [sx, sy, sz] = b.saddle; const pair = (fn) => { const a = solid.size; const c = solid.i.length; fn(); solid.mirror(a, c); };
+  const [, sy, sz] = b.saddle; const pair = (fn) => { const a = solid.size; const c = solid.i.length; fn(); solid.mirror(a, c); };
   // Frame: seat tube, down tube, stays, and the low swinging top tubes of a town bicycle.
   const head = [[0, 0.98, b.axis - 0.03], [0, 0.72, b.axis + 0.05]];
   tube([[0, cy, cz], [0, 0.86, sz + 0.075]], 0.016); tube([[0, 0.86, sz + 0.075], [0, sy - 0.05, sz + 0.02]], 0.0125, CHROME); tube(head, 0.021);

@@ -5,12 +5,13 @@ import { Smith, ZINC, lift, made, rounded } from './smith.js';
 import { STOP_COUNT } from './prints.js';
 import { aside } from './places.js';
 import { CURB } from '../world/layout.js';
+import { KINDS, TRAM as LINE } from '../world/plan.js';
 import { S } from '../world/surface.js';
 
 const PI = Math.PI; const TEAL = made(0x1f6f6b, K.GILT, 0.35); const FRAME = made(0x33393d, K.PAINT, 0.38, 0.2); const OAK = made(0x9a7148, K.WOOD, 0.55); const PRINT = made(0xffffff, K.PRINT, 0.3); const GLASS = made(0xb4d2c6, K.PLASTIC, 0.05); const EDGE = made(0x5b8d7c, K.PLASTIC, 0.2); const DARK = made(0x15171a, K.PLASTIC, 0.6);
-const WIRE_Y = 5.42; const HALF = 9.6; // height of the contact wire above the rails, and half the width of the street
-// The platform of a stop is a strip between the trams, whose side passes 3.0 m from the middle of the street, and the lorries, which keep 3.97 m from it. Whatever stands on it has to keep clear of both.
-const DECK = [3.12, 3.87]; const POST = 3.49; const TOP = 0.12; const RAMP = 1.1;
+const WIRE_Y = 5.42; const HALF = KINDS.tram.half; // height of the contact wire above the rails, and half the width of the street
+// POST: where things stand on a platform, clear of trams and lorries.
+const POST = 3.49; const TOP = 0.12; const RAMP = LINE.ramp;
 
 export const TRAM = {
   // Slender mast beside the road that the wires are strung from.
@@ -106,10 +107,10 @@ function wires(lines) {
   mesh.userData.drop = (o, floor) => { lines.forEach((l, k) => { if (l.o !== o) return; lay({ ...l, a: [l.b[0] + (l.a[0] - l.b[0]) * 0.07, floor + 0.04, l.b[2] + (l.a[2] - l.b[2]) * 0.07] }, k); for (const name of ['position', 'other']) g.attributes[name].needsUpdate = true; }); }; return mesh;
 }
 
-// The platforms of one stop, each swept along the line in one piece: a kerb, a white line, a row of tiles and a kerb with a slanted edge, sloping down at both ends. ways: [side, from, to].
+// The platforms of one stop, each swept along the line in one piece: a kerb, a white line, a row of tiles and a kerb with a slanted edge, sloping down at both ends.
 function platforms(path, ways) {
-  const g = new Smith(); const [r0, r1] = DECK; const kerb = made(0xb9b6ab, K.STONE, 0.85); const white = made(0xf2f0e6, K.STONE, 0.75); const joint = lift(made(0x55534d, K.STONE, 0.95));
-  for (const [side, from, to] of ways) {
+  const g = new Smith(); const [r0, r1] = LINE.deck; const kerb = made(0xb9b6ab, K.STONE, 0.85); const white = made(0xf2f0e6, K.STONE, 0.75); const joint = lift(made(0x55534d, K.STONE, 0.95));
+  for (const { side, from, to } of ways) {
     const E = [from - RAMP]; for (let k = 0, n = Math.ceil(to - from); k <= n; k++) E.push(from + ((to - from) * k) / n); E.push(to + RAMP); const n = E.length - 1; const top = (k) => (k === 0 || k === n ? 0.025 : TOP);
     const at = (e, r, y) => { const p = path.at(e, side * r); return [p.x, y, p.z]; }; const slant = (k) => Math.min(0.07, top(k) * 0.6);
     // Strips from the side of the tram to that of the cars: where each begins and ends, and how far below the top.
@@ -124,7 +125,7 @@ function platforms(path, ways) {
 
 // put(kind, x, y, z, yaw, options) adds a thing, fix(parent, ...) a part of one; lamps: the lamp masts, to which it adds the shelters; room: what is taken along the kerb. Gives the mesh of the wires and the shapes of the platforms, one per stop.
 export function tramway(city, put, fix, lamps, room) {
-  const { path, offset, stops, nodes, s0, s1 } = city.tram; const lines = []; const deck = (p) => city.groundHeight(p.x, p.z);
+  const { path, offset, s0, s1 } = city.tram; const lines = []; const deck = (p) => city.groundHeight(p.x, p.z);
   // Masts along the line that are there already, with the height at which a wire is tied to them.
   const masts = lamps.filter((l) => l.kind === 'double' || l.y > 0.5).map((l) => ({ l, q: path.near(l.x, l.z) })).filter(({ q }) => q.d < HALF + 4).map(({ l, q }) => ({ o: l, x: l.x, y: l.y + (l.kind === 'double' ? 6.75 : 5.95), z: l.z, s: q.s, side: Math.sign(q.side) }));
   const turn = (s) => { const a = path.at(s - 6); const b = path.at(s + 6); return Math.abs(Math.atan2(a.dx * b.dz - a.dz * b.dx, a.dx * b.dx + a.dz * b.dz)) / 12; }; const tie = anchors(city, masts, put, room);
@@ -139,14 +140,12 @@ export function tramway(city, put, fix, lamps, room) {
     for (let i = 1; i <= n; i++) { const u = i / n; const p = path.at(at[k - 1] + (at[k] - at[k - 1]) * u); const q = i === n ? b : [a[0] + (b[0] - a[0]) * u, deck(p) + WIRE_Y - 0.05 * Math.sin(u * PI), a[2] + (b[2] - a[2]) * u]; lines.push({ a: was, b: q, r: 0.0075 }); was = q; }
   }
 
-  const decks = stops.map((s, i) => { const ways = []; for (const side of [1, -1]) {
-    // A platform as long as the crossings allow, on the side where the doors open.
-    let [a, b] = side > 0 ? [s - 27, s + 1] : [s - 1, s + 27]; for (const n of nodes) { const r = n.n.r + 6; if (n.s < s && n.s + r > a) a = n.s + r; if (n.s > s && n.s - r < b) b = n.s - r; } if (b - a < 14) { if (side > 0) b = Math.max(b, a + 14); else a = Math.min(a, b - 14); }
-    const [from, to] = [a + 1.2, b - 1.2]; ways.push([side, from, to]); const on = (e) => { const p = path.at(e, side * POST); return { ...p, yaw: Math.atan2(p.dx, p.dz) + (side < 0 ? PI : 0) }; };
+  const decks = city.tram.platforms.map((ways, i) => { for (const { side, from, to } of ways) {
+    const on = (e) => { const p = path.at(e, side * POST); return { ...p, yaw: Math.atan2(p.dx, p.dz) + (side < 0 ? PI : 0) }; };
     const h = on(side > 0 ? from - RAMP - 0.5 : to + RAMP + 0.5); put('pillar', h.x, 0, h.z, h.yaw + PI, { size: 0.1 });
     const f = on(side > 0 ? to - 1.2 : from + 1.2); const flag = put('flag', f.x, TOP, f.z, f.yaw, { tall: true }); for (const k of [-1, 1]) fix(flag, 'stopname', k * 0.0165, 2.57, -0.43, (k * PI) / 2, { print: ['stop:0', `stop:${i % STOP_COUNT}`], scale: [0.76, 1.2, 1] });
     // The shelter stands between the kerb and the line that people walk along, so that it takes nobody's door or shop window, as near to the middle of the platform as there is room.
-    const mid = (a + b) / 2; for (let k = 0; k < 60; k++) {
+    const mid = (from + to) / 2; for (let k = 0; k < 60; k++) {
       const p = path.at(mid + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.5, side * (HALF + 0.82)); const yaw = Math.atan2(p.dz * side, -p.dx * side); const c = Math.cos(yaw); const t = Math.sin(yaw); const beside = (u, v) => [p.x + u * c + v * t, p.z - u * t + v * c];
       if (![-1.7, 0, 1.7].every((u) => room.free(...beside(u, 0), 1)) || ![[-2.2, -0.6], [2.2, -0.6], [-2.2, 0.5], [2.2, 0.5]].every(([u, v]) => { const q = city.surface(...beside(u, v)); return q === S.WALK || q === S.PLAZA; })) continue;
       const box = put('shelter', p.x, CURB, p.z, yaw, { size: 0.6, reach: 1.6, tall: true }); lamps.push(box); for (const u of [-1.4, 0, 1.4]) room.take(...beside(u, 0), 1); const ads = [`ad:${(i * 2 + (side > 0 ? 1 : 0)) % 6}`, `ad:${(i * 2 + 3 + (side > 0 ? 1 : 0)) % 6}`];

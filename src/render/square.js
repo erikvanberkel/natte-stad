@@ -5,8 +5,8 @@ import { OWN, cloth, coat, print } from './stonework.js';
 import { CLOTH } from './fabrics.js';
 import { skin } from './mason.js';
 
-const { PI, cos, sin, abs } = Math; const TAU = PI * 2; const CURB = 0.12;
-const STONE = cloth(0x8f897c, 'STONE', 0.75); const SMOOTH = cloth(0x969084, 'PLASTER', 0.62); const STEEL = coat(0xa9b0b2, 0.1, 0.35); const BRASS = cloth(0xa57f33, 'PLAIN', 0.32, 0.85);
+const { PI, cos, sin } = Math; const TAU = PI * 2; const CURB = 0.12;
+const SMOOTH = cloth(0x969084, 'PLASTER', 0.62); const STEEL = coat(0xa9b0b2, 0.1, 0.35); const BRASS = cloth(0xa57f33, 'PLAIN', 0.32, 0.85);
 const DARK = coat(0x23292b, 0.1, 0.45); const LAMP = skin(0xffe2b4, CLOTH.PLAIN, 0.4, 0, -2.8);
 
 // ---- The umbrella ----
@@ -177,7 +177,7 @@ export function muziektent(yard, l) {
   }
   // Light: a crown of globes in the middle, bulbs along the eaves, and what they throw on the floor.
   yard.pool(l.x, l.z, 13.5, 13.5, 14, 0xffd9a0);
-  big.pipe([0, 5.5, 0], [0, 3.95, 0], 0.022, GOLD, 6); big.tube(circle(0, 0, 0.72, 24).map(([x, z]) => [x, 3.9, z]), 0.024, GOLD, 6, true);
+  big.pipe([0, 7.6, 0], [0, 3.95, 0], 0.022, GOLD, 6); big.tube(circle(0, 0, 0.72, 24).map(([x, z]) => [x, 3.9, z]), 0.024, GOLD, 6, true);
   for (let k = 0; k < 6; k++) {
     const a = (k / 6) * TAU; const [x, z] = [cos(a) * 0.72, sin(a) * 0.72]; fine.pipe([0, 4.25, 0], [x, 3.9, z], 0.012, GOLD, 5); big.ball(x, 4.0, z, 0.1, LAMP, 12);
     yard.lamp([l.x + x, CURB + 4.0, l.z + z], 1.1, 0xffd49a, 0, 0.9);

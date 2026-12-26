@@ -89,7 +89,7 @@ const LOOK = `
   // Dirt settles in patches, runs down in streaks and splashes up from the ground.
   c *= (.86 + .28 * dirt.r) * (1. - (kind == 4 || kind == 11 ? .08 : .22) * smoothstep(.55, .8, dirt.g) * (1. - level)); c = mix(c, vec3(.05, .045, .036), min(.75, foot * (.25 + dirt.b * .7)) * (kind == 14 ? 0. : 1.)); gRough = mix(gRough, .9, foot * .4);
   float wet = uWet * (1. - .5 * foot); c *= 1. - .34 * wet * soak; gRough = mix(gRough, mix(min(gRough, .5), .16, level), wet * .8);
-  vec3 glare = c * (glow < .5 ? 0. : glow < 127.5 ? glow / 16. * mix(.4, 1., uNight) : (glow - 128.) / 16. * uNight) * (glow > 128.5 && glow < 137.5 ? vec3(1.25, .82, .46) : vec3(1.)); gLit += glare; // faint light at night is that of a bulb on whatever hangs below it
+  vec3 glare = c * (glow < .5 ? 0. : glow < 127.5 ? glow / 16. * mix(.4, 1., uNight) : (glow - 128.) / 16. * uNight) * (glow > 128.5 && glow < 137.5 ? vec3(1.25, .82, .46) : vec3(1.)); gLit += glare * step(vState, 9.5); // state 10: knocked over. Faint light at night is that of a bulb on whatever hangs below it
   diffuseColor = vec4(c, kind == 19 ? vThere * .25 : vThere);`;
 
 const onto = (m, print, grain) => { const own = { uGrain: { value: grain }, uPrints: { value: print } }; m.userData.hook = (s) => {

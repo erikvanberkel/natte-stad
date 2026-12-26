@@ -8,6 +8,7 @@ import { body } from './carbody.js';
 import { CHROME, PAINT, PLASTIC, badge, cabin, driver, lightBar, mirrors, plate, sticker, wipers } from './fittings.js';
 import { wheel } from './wheels.js';
 import { SEATS } from './seats.js';
+import { SPECS } from '../sim/vehicle.js';
 
 const M = (x, y, z) => new THREE.Matrix4().makeTranslation(x, y, z); const OUT = new THREE.Matrix4().makeRotationY(-Math.PI / 2);
 const HEAD = { color: 0xfff1dc, rough: 0.12, kind: K.HEAD }; const DAY = { color: 0xf4f6ff, rough: 0.2, kind: K.DAY }; const TAIL = { color: 0xe01a0c, rough: 0.2, kind: K.TAIL }; const AMBER = { color: 0xff8a10, rough: 0.2, kind: K.NIGHT }; const FRAME = { color: 0x141517, rough: 0.8, ao: 0.6 }; const ALU = { color: 0xb4b8bb, rough: 0.38, metal: 0.85 };
@@ -55,7 +56,7 @@ export function truck(type, lod) {
   for (const z of axles) solid.tube([[-W + 0.2, 0.495, z], [W - 0.2, 0.495, z]], 0.075, FRAME, lod ? 5 : 10); box(0, 0.62, nose - 1.2, W * 1.4, 0.5, 1.9, { ...FRAME, ao: 0.3 });
   pair(() => { solid.place(M(W - 0.14, 0.495, axles[1]), () => solid.turn([[0.15, 0.56], [0.15, 0.6], [-0.44, 0.6], [-0.44, 0.56]], { ...PLASTIC, ao: 0.7 }, lod ? 8 : 18, 0.75, 1.25)); box(W - 0.28, 0.36, axles[1] - 0.66, 0.5, 0.46, 0.016, FRAME, 0.004); });
   // The cab: floor, seats, sun visor, mirrors on arms, steps, grab rails, lamps.
-  const front = nose - 0.75; if (lod < 2) cabin(solid, { S, W: W - 0.08, belt: 1.7, floor: 0.98, dash: { y: 1.72, z: nose - 0.22 }, rows: [] }, lod); box(0, 1.02, nose - 1.1, W * 1.7, 0.05, 1.7, FRAME); box(0, 1.75, nose - 1.99, W * 1.8, 1.4, 0.03, { ...FRAME, color: 0x3a3c3e });
+  if (lod < 2) cabin(solid, { S, W: W - 0.08, belt: 1.7, floor: 0.98, dash: { y: 1.72, z: nose - 0.22 }, rows: [] }, lod); box(0, 1.02, nose - 1.1, W * 1.7, 0.05, 1.7, FRAME); box(0, 1.75, nose - 1.99, W * 1.8, 1.4, 0.03, { ...FRAME, color: 0x3a3c3e });
   mirrors(solid, W + 0.02, 2.02, nose - 0.5, lod, 1.15, PLASTIC, 2.5); if (lod < 2) { mirrors(solid, W + 0.02, 1.62, nose - 0.5, lod, 0.9, PLASTIC, 1.2); pair(() => solid.tube([[W - 0.14, 2.42, nose - 0.62], [W + 0.12, 2.36, nose - 0.5], [W + 0.13, 1.56, nose - 0.49], [W - 0.03, 1.5, nose - 0.55]], 0.014, PLASTIC, 6)); }
   const visor = (u, v) => { const p = s.at(Math.min(0.62, u), 7.9); return [p[0], p[1] - v * 0.24, p[2] + 0.06 + v * 0.13]; }; if (!spuit) pair(() => { const us = steps(0, 0.62, lod ? 4 : 10); solid.sheet((u, v) => visor(u, 1 - v), us, [0, 1], { color: 0x14181a, rough: 0.15 }); solid.sheet((u, v) => visor(u, v), us, [0, 1], { color: 0x14181a, rough: 0.4 }); });
   if (lod < 2) pair(() => { for (const u of [0.13, 0.42]) { const p = s.at(u, 8.75); solid.pillow(p[0], p[1] + 0.012, p[2], 0.12, 0.035, 0.06, AMBER, { fine: 0.5 }); } solid.tube([[W - 0.03, 1.1, nose - 1.86], [W + 0.03, 1.15, nose - 1.86], [W + 0.03, 1.95, nose - 1.86], [W - 0.07, 2.0, nose - 1.86]], 0.013, CHROME, 6); box(W - 0.06, 0.62, nose - 0.64, 0.14, 0.05, 0.3, FRAME); const h = s.spot(s.uz(nose - 1.7), 1.36, 0.014).elements; solid.pillow(h[12], h[13], h[14], 0.03, 0.045, 0.2, PLASTIC, { fine: 0.6 }); });
@@ -110,9 +111,9 @@ function tank(out, s, W, back, lod, pair, box) {
   pair(() => { solid.tube([[W - 0.05, y1, z0 + 0.03], [W - 0.05, y1, z1 - 0.03]], 0.035, ALU, lod ? 4 : 8); solid.tube([[W - 0.03, y0, z0 + 0.02], [W - 0.03, y1, z0 + 0.02]], 0.03, ALU, lod ? 4 : 8); if (lod < 2) { box(W - 0.14, 1.9, z0 - 0.01, 0.14, 0.6, 0.03, { color: 0xc9260f, rough: 0.4 }); } });
   solid.place(new THREE.Matrix4().makeRotationY(Math.PI).setPosition(0, 1.95, z0 - 0.004), () => { sticker(solid, 'wacht', 1.7, 0.22, { rough: 0.4 }, 0.002, 0, 0.36); }); if (near) solid.place(new THREE.Matrix4().makeRotationY(Math.PI).setPosition(0, 1.85, z0 - 0.004), () => badge(solid, 'crest', 0.5));
   { const [a, b, c, d] = art('wacht'); for (const k of [1, -1]) solid.sheet((u, v) => [k * (W - 0.006), 2.42 + v * 0.18, mid + k * (0.5 - u) * 1.44], [0, 1], [0, 1], { ...PAINT, kind: K.DECAL }, (u, v) => [a + (c - a) * u, b + (d - b) * v]); }
-  // Turret: the jet leaves from z 2.6, y 3.1.
+  // Turret.
   solid.place(M(0, 0, 1.92).multiply(new THREE.Matrix4().makeRotationZ(Math.PI / 2)), () => solid.turn([[3.0, 0.001], [3.0, 0.2], [2.96, 0.24], [2.78, 0.26], [2.74, 0.36], [2.62, 0.36]], { color: 0x33373a, rough: 0.45, metal: 0.5 }, lod ? 10 : 24)); pair(() => box(0.17, 3.04, 1.95, 0.05, 0.28, 0.3, { color: 0x2a2d30, rough: 0.5 }, 0.02));
-  solid.place(M(0, 3.1, 0).multiply(OUT), () => solid.turn([[2.6, 0.045], [2.6, 0.07], [2.5, 0.075], [2.48, 0.055], [2.1, 0.07], [2.06, 0.1], [1.78, 0.1], [1.74, 0.001]], { color: 0xc9cdd0, rough: 0.25, metal: 0.9 }, lod ? 8 : 18)); solid.place(M(0, 3.1, 2.59).multiply(OUT), () => solid.turn([[0, 0.001], [0, 0.046]], FRAME, 10));
+  const [tip, high] = SPECS.spuit.jet; solid.place(M(0, high, 0).multiply(OUT), () => solid.turn([[tip, 0.045], [tip, 0.07], [2.5, 0.075], [2.48, 0.055], [2.1, 0.07], [2.06, 0.1], [1.78, 0.1], [1.74, 0.001]], { color: 0xc9cdd0, rough: 0.25, metal: 0.9 }, lod ? 8 : 18)); solid.place(M(0, high, tip - 0.01).multiply(OUT), () => solid.turn([[0, 0.001], [0, 0.046]], FRAME, 10));
   // Blue lights, bull bar and wire over the windscreen.
   const n = s.zF + 0.75; lightBar(out, 2.74, s.zF, 1.8, lod);
   const bar = (p, r, o = { color: 0x1d2022, rough: 0.5, metal: 0.4 }) => solid.tube(p, r, o, lod ? 4 : 8); const f = n + 0.03; if (lod < 2) { bar([[-0.95, 0.62, f - 0.1], [-0.9, 0.72, f], [0.9, 0.72, f], [0.95, 0.62, f - 0.1]], 0.04); bar([[-0.95, 1.18, f - 0.08], [-0.88, 1.12, f], [0.88, 1.12, f], [0.95, 1.18, f - 0.08]], 0.035); for (const x of [-0.6, 0.6]) bar([[x, 0.5, f - 0.05], [x, 0.6, f + 0.01], [x, 1.42, f + 0.01], [x, 1.5, f - 0.05]], 0.035);

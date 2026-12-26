@@ -296,3 +296,53 @@ test('a car that turns right lets a cyclist go first', () => {
   }
   console.log(`${turns} turns, cut off at ${hit.join(' ') || 'none'}`); assert.ok(turns > 20); assert.ok(hit.length <= turns * 0.05, `${hit.length} of ${turns} cyclists cut off`);
 });
+
+test('the gate on a gangway keeps her dry, and nobody swims through a boat', () => {
+  const g = free(); g.population.update = () => {}; g.vehicles = []; g.peds = []; const p = g.player; const gates = g.city.colliders.filter((c) => c.kind === 'boat' && c.hx < 1); assert.equal(gates.length, 8);
+  const go = (x, z, yaw, secs, o = {}) => { g.teleport(x, z); p.vx = p.vz = 0; for (let t = 0; t < secs; t += DT) { g.cutscene = null; g.story.run = null; g.step(DT, { ...idle(), my: 1, yaw, ...o }); } };
+  for (const c of gates) {
+    const yaw = c.yaw ?? 0; const [s, k] = [Math.sin(yaw), Math.cos(yaw)]; const out = [1, -1].find((e) => !g.city.isWater(c.x + s * e * 2.5, c.z + k * e * 2.5)); assert.ok(out, `no quay at ${c.x.toFixed(0)}, ${c.z.toFixed(0)}`);
+    for (const run of [false, true]) { go(c.x + s * out * 2.5, c.z + k * out * 2.5, yaw + (out > 0 ? Math.PI : 0), 2.5, { run }); assert.ok(!p.swim && p.y > -0.3, `she falls through the gangway at ${c.x.toFixed(0)}, ${c.z.toFixed(0)}`); }
+  }
+  for (const c of g.city.colliders.filter((q) => q.kind === 'boat' && q.hx > 5 && q.hz < 4)) for (const e of [1, -1]) {
+    const yaw = c.yaw ?? 0; const at = (d) => [c.x + Math.sin(yaw) * e * d, c.z + Math.cos(yaw) * e * d]; const [x, z] = at(c.hz + 2.2); if (!g.city.isWater(x, z)) continue; go(x, z, yaw + (e > 0 ? Math.PI : 0), 5); const left = ((p.x - c.x) * Math.sin(yaw) + (p.z - c.z) * Math.cos(yaw)) * e;
+    assert.ok(p.swim, 'she does not swim'); assert.ok(left > c.hz, `she swims into the boat at ${c.x.toFixed(0)}, ${c.z.toFixed(0)}`);
+  }
+});
+
+test('a tram only appears and disappears behind the end of the tunnel that one sees', () => {
+  const g = free(); const t = g.trams[0]; g.trams = [t]; const portals = g.city.landmarks.filter((l) => l.kind === 'portal'); let flips = 0; const was = t.cars.map((c) => c.hidden);
+  for (let i = 0; i < 60 * 420; i++) {
+    t.update(DT, g); g.time += DT;
+    t.cars.forEach((c, k) => {
+      if (c.hidden === was[k]) return; was[k] = c.hidden; flips++; const l = portals.reduce((a, b) => (dist(a.x, a.z, c.x, c.z) < dist(b.x, b.z, c.x, c.z) ? a : b)); const deep = (c.x - l.x) * Math.sin(l.yaw) + (c.z - l.z) * Math.cos(l.yaw);
+      assert.ok(deep - c.hz > 7.4 && deep + c.hz < 18.5, `car ${k + 1} ${c.hidden ? 'vanishes' : 'appears'} standing from ${(deep - c.hz).toFixed(1)} to ${(deep + c.hz).toFixed(1)} m`);
+    });
+  }
+  assert.ok(flips >= 12, `only ${flips} times in or out`);
+});
+
+test('nobody walks behind the end of the tunnel that one sees', () => {
+  const g = new Game(); g.warm = true;
+  for (const l of g.city.landmarks.filter((o) => o.kind === 'portal')) {
+    const inside = (p) => { const x = p.x - l.x; const z = p.z - l.z; const across = x * Math.cos(l.yaw) - z * Math.sin(l.yaw); const deep = x * Math.sin(l.yaw) + z * Math.cos(l.yaw); return Math.abs(across) < 6 && deep > 8.5 && deep < 17.5; };
+    assert.ok(g.city.walks.some((w) => w.path.pts.some(([x, z]) => inside({ x, z }))), 'no footpath here any more: this test has nothing to look at');
+    g.player.x = l.x - 40 * Math.sin(l.yaw); g.player.z = l.z - 40 * Math.cos(l.yaw); g.peds.length = 0; for (let k = 0; k < 300; k++) populatePeds(g, 999);
+    assert.ok(g.peds.length > 100); assert.equal(g.peds.filter(inside).length, 0, 'somebody appears in the tunnel');
+  }
+});
+
+test('cars that stand parked stay there while nobody touches them', () => {
+  const g = free(); g.peds = []; g.player.safe = 1e9; const c = corner(g.city); g.teleport(c.x, c.z); g.population.cars = g.population.bikes = 0; const parked = () => g.vehicles.filter((v) => v.parkedAt);
+  for (let i = 0; i < 60; i++) g.step(DT, idle()); const first = parked(); assert.ok(first.length > 20, `only ${first.length} parked`); const far = first.filter((v) => dist(v.x, v.z, c.x, c.z) > 122).length; assert.ok(far > 0, 'none far away');
+  for (let i = 0; i < 60 * 12; i++) g.step(DT, idle()); const now = new Set(parked()); const lost = first.filter((v) => !now.has(v)).length; assert.equal(lost, 0, `${lost} of ${first.length} were replaced`);
+});
+
+test('the helicopter flies over towers, not through them', () => {
+  const g = free(); g.population.update = () => {}; g.vehicles = []; g.peds = []; const p = g.player; const { tall } = g.police; assert.ok(tall.length > 10);
+  for (const [x, z, top] of [...tall].sort((a, b) => b[2] - a[2]).filter((q, i) => i % Math.ceil(tall.length / 12) === 0)) {
+    p.x = x + 22; p.z = z + 6; g.police.heli = null; let close = Infinity; let low = Infinity;
+    for (let i = 0; i < 60 * 40; i++) { g.time += DT; g.police.updateHeli(DT, 5); const h = g.police.heli; low = Math.min(low, h.y); for (const [a, b, t] of tall) if (dist(a, b, h.x, h.z) < 9) close = Math.min(close, h.y - t); }
+    assert.ok(close > 3, `${close.toFixed(0)} m above a roof of ${top.toFixed(0)} m at ${x.toFixed(0)}, ${z.toFixed(0)}`);
+  }
+});
