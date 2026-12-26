@@ -7,6 +7,7 @@ import { FLUSH, GLASS, shopOf, shopfront } from './shopfronts.js';
 import { STALLS } from './goods.js';
 import { harvest } from './mural.js';
 import { makeRng } from '../core/util.js';
+import { HALL } from '../world/plan.js';
 
 const { PI, cos, sin, abs, max, hypot } = Math;
 const STONE = cloth(0xa79c89, 'STONE', 0.85); const TRIM = cloth(0xc4bba9, 'PLASTER', 0.75); const SOFFIT = cloth(0x8f8676, 'WOOD', 0.7); const ROOF = cloth(0x5d5a54, 'GRAVEL', 0.95);
@@ -14,7 +15,7 @@ const SOIL = cloth(0x33431f, 'FELT', 0.95); const DARK = coat(0x23272a, 0, 0.45)
 const PANES = skin(0x9fb2b4, CLOTH.PLAIN, 0.04, 0.05); const RAIL = skin(0x55686a, CLOTH.PLAIN, 0.08, 0.1); const TROUGH = cloth(0x8c8579, 'CONCRETE', 0.85);
 const BULB = skin(0xffdba8, CLOTH.PLAIN, 0.5, 0, 1.5);
 // Half widths of the arch outside and inside at height y.
-const OUT = (y) => 28 * max(0, 1 - (y / 35) ** 2.6) ** (1 / 1.9); const IN = (y) => 20.4 * max(0, 1 - (y / 26.6) ** 2.3) ** (1 / 2.1); const SHOP = 4.6; const H = 3.2; const FLOORS = 9;
+const OUT = (y) => 28 * max(0, 1 - (y / 35) ** 2.6) ** (1 / 1.9); const IN = (y) => HALL * max(0, 1 - (y / 26.6) ** 2.3) ** (1 / 2.1); const SHOP = 4.6; const H = 3.2; const FLOORS = 9;
 // The shops on the west and on the east side. What hangs behind their windows follows from the name (shopOf).
 const NAMES = [['De Kaaskoning', 'Bakkerij Korst', 'Koffie Boven', 'Boek & Bol', 'Bami Express', 'Plantenbak', 'Slager Worst', 'Snoep van Toen', 'Paraplu Piet'], ['Haring Harry', 'Bloem & Blad', 'De Tostibar', 'Drogist Druppel', 'Kaas uit het Vuistje', 'Supermarkt Jet', 'Vis van Vandaag', 'De Knipperij', 'IJzerwaren Ida']];
 

@@ -363,4 +363,11 @@ test('the helicopter flies over towers, not through them', () => {
     for (let i = 0; i < 60 * 40; i++) { g.time += DT; g.police.updateHeli(DT, 5); const h = g.police.heli; low = Math.min(low, h.y); for (const [a, b, t] of tall) if (dist(a, b, h.x, h.z) < 9) close = Math.min(close, h.y - t); }
     assert.ok(close > 3, `${close.toFixed(0)} m above a roof of ${top.toFixed(0)} m at ${x.toFixed(0)}, ${z.toFixed(0)}`);
   }
+  // A crane is higher than its legs, and a church tower than its walls: up to 55.5 and 61.1 m.
+  const high = g.city.landmarks.filter((l) => ['quayCrane', 'kerk'].includes(l.kind)); assert.equal(high.length, 5);
+  for (const { kind, x: a, z: b } of high) {
+    const [x, z] = tall.filter((q) => dist(q[0], q[1], a, b) < 45).sort((q, r) => r[2] - q[2])[0]; p.x = x - 6; p.z = z + 7; g.police.heli = null; let low = Infinity;
+    for (let i = 0; i < 60 * 40; i++) { g.time += DT; g.police.updateHeli(DT, 5); const h = g.police.heli; if (dist(x, z, h.x, h.z) < 15) low = Math.min(low, h.y); }
+    assert.ok(low > (kind === 'kerk' ? 62 : 57) && low < 90, `flies ${low.toFixed(0)} m high over the ${kind} at ${x.toFixed(0)}, ${z.toFixed(0)}`);
+  }
 });

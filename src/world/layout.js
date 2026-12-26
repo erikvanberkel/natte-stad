@@ -1,6 +1,6 @@
 // The city as plain data: streets, blocks, buildings, props, colliders and a raster of one metre with kinds of ground. Nothing here touches the DOM or Three.js.
 import { makeRng, clamp, dist, wrapAngle } from '../core/util.js';
-import { BANKS, BLOCKS, BRIDGES, CRANE, MASTS, POI, TRAM } from './plan.js';
+import { BANKS, BLOCKS, BRIDGES, CRANE, HULLS, MASTS, POI, SHIP, TRAM, TUNNEL } from './plan.js';
 import { BRIDGE_H, CURB, S, WATER_Y, WORLD } from './surface.js';
 import { Grid, Path, contours, even, heightAt, streetFields } from './fields.js';
 import { area, centre, inside, toSegment } from './shape.js';
@@ -149,22 +149,23 @@ function outskirts(c, around) {
 function boats(c) {
   // Houseboats on the river, Sjaan's own first. side: where the quay is; ark: a house on a tray, the others are barges. They keep swimmers out, and so does the gate on each gangway.
   for (const [x, color, side, ark] of [[-100, 0xf2b632, 1], [-60, 0x3f7d74, 1, true], [-20, 0x8f3f3a, 1], [96, 0x2d6a8a, 1, true], [-60, 0xb5442e, -1, true], [-260, 0x4c7a4a, -1], [-220, 0xd8d2c4, -1, true]]) {
-    const at = heightAt(side > 0 ? BANKS.south : BANKS.north); const quay = at(x); const z = quay - side * 7; const yaw = -Math.atan2(at(x + 6) - at(x - 6), 12); c.city.landmarks.push({ kind: 'houseboat', x, z, quay, yaw, color, side });
-    const u = side * (ark ? -1.28 : -7.2); const v = side * 6.8; const o = { yaw, kind: 'boat' };
-    c.box(x, z, ark ? 17 : 19.2, ark ? 5.4 : 5, ark ? 2.4 : 2.2, o); c.box(x + u * Math.cos(yaw) + v * Math.sin(yaw), z - u * Math.sin(yaw) + v * Math.cos(yaw), 1.2, 0.2, 2.2, o);
+    const at = heightAt(side > 0 ? BANKS.south : BANKS.north); const quay = at(x); const z = quay - side * 7; const yaw = -Math.atan2(at(x + 6) - at(x - 6), 12); c.city.landmarks.push({ kind: 'houseboat', x, z, quay, yaw, color, side, ark: !!ark });
+    const { long, wide, gate } = HULLS[ark ? 'ark' : 'barge']; const u = side * gate; const v = side * 6.8; const o = { yaw, kind: 'boat' };
+    c.box(x, z, long, wide, ark ? 2.4 : 2.2, o); c.box(x + u * Math.cos(yaw) + v * Math.sin(yaw), z - u * Math.sin(yaw) + v * Math.cos(yaw), 1.2, 0.2, 2.2, o);
   }
   // The ship, its bow, and the chain on its gangway.
-  for (const [x, z, w, d, top] of [[-370, 50, 86, 18, 6], [-321, 50, 12, 14, 6], [-394, 69.6, 1.1, 0.2, 2.2]]) c.box(x, z, w, d, top, { kind: 'boat' });
+  for (const [a, b, z, d, top] of [[SHIP.stern, 34, 0, SHIP.wide, 6], [34, 46, 0, 14, 6], [SHIP.gate - 0.55, SHIP.gate + 0.55, 19.6, 0.2, 2.2]]) c.box(SHIP.x + (a + b) / 2, SHIP.z + z, b - a, d, top, { kind: 'boat' });
 }
 
 function trams(city, c, net) {
+  const { inner, outer, front, seen, end } = TUNNEL;
   const path = net.tram; const at = (x, z) => path.near(x, z).s; city.tram = { path, offset: TRAM.offset, stops: TRAM.stops.map(([x, z]) => at(x, z)), s0: 8, s1: path.len - 8, nodes: net.nodes.filter((n) => n.legs.some((e) => e.tram)).map((n) => ({ n, s: at(n.x, n.z), e: n.legs.find((e) => e.tram) })) };
   // Two platforms at every stop, as long as the crossings allow, on the side where the doors open: which side of the line, from where, to where, and their middle.
   const { stops, nodes } = city.tram; city.tram.platforms = stops.map((s) => [1, -1].map((side) => {
     let [a, b] = side > 0 ? [s - 27, s + 1] : [s - 1, s + 27]; for (const n of nodes) { const r = n.n.r + 6; if (n.s < s && n.s + r > a) a = n.s + r; if (n.s > s && n.s - r < b) b = n.s - r; }
     if (b - a < 14) { if (side > 0) b = Math.max(b, a + 14); else a = Math.min(a, b - 14); } const { x, z } = path.at((a + b) / 2); return { side, from: a + 1.2, to: b - 1.2, x, z };
   }));
-  for (const s of [-1, 1]) { const p = path.at(s < 0 ? 8 : path.len - 8); const yaw = Math.atan2(p.dx * s, p.dz * s); city.landmarks.push({ kind: 'portal', x: p.x, z: p.z, yaw }); const q = (a, b) => [p.x + a * Math.cos(yaw) + b * Math.sin(yaw), p.z - a * Math.sin(yaw) + b * Math.cos(yaw)]; for (const e of [-1, 1]) c.box(...q(e * 6.6, 5.25), 1.2, 26.5, 8, { yaw }); for (const b of [8, 18]) c.box(...q(0, b), 14, 1, 8, { yaw }); c.paint([q(-7.2, 7.5), q(7.2, 7.5), q(7.2, 18.5), q(-7.2, 18.5)], S.BUILDING); }
+  for (const s of [-1, 1]) { const p = path.at(s < 0 ? 8 : path.len - 8); const yaw = Math.atan2(p.dx * s, p.dz * s); city.landmarks.push({ kind: 'portal', x: p.x, z: p.z, yaw }); const q = (a, b) => [p.x + a * Math.cos(yaw) + b * Math.sin(yaw), p.z - a * Math.sin(yaw) + b * Math.cos(yaw)]; for (const e of [-1, 1]) c.box(...q((e * (inner + outer)) / 2, (front + end) / 2), outer - inner, end - front, 8, { yaw }); for (const b of [seen, end - 0.5]) c.box(...q(0, b), 14, 1, 8, { yaw }); c.paint([q(-outer, seen - 0.5), q(outer, seen - 0.5), q(outer, end), q(-outer, end)], S.BUILDING); }
 }
 
 // Lamps, trees, bins and bicycle racks along the kerbs, benches and bollards along the water.

@@ -1,5 +1,6 @@
 // Lane-following drivers for cars and cyclists, the trams, and population control.
 import { SPECS } from './vehicle.js';
+import { TUNNEL } from '../world/plan.js';
 import { clamp, dist, wrapAngle } from '../core/util.js';
 
 const CAR_COLORS = [0x9aa3a8, 0x2b2f33, 0xe4e2da, 0x7a1f22, 0x1f3d5c, 0x5b6d5a, 0xb58a3a, 0x39474f, 0xc4c8c9, 0x46324a, 0xd2602c];
@@ -196,7 +197,7 @@ export class Tram {
       c.x = (a.x + b.x) / 2; c.z = (a.z + b.z) / 2; c.sin = (a.x - b.x) / l; c.cos = (a.z - b.z) / l; c.yaw = Math.atan2(c.sin, c.cos);
       const ya = this.city.groundHeight(a.x, a.z); const yb = this.city.groundHeight(b.x, b.z); c.y = (ya + yb) / 2; c.pitch = -Math.atan2(ya - yb, 7);
       c.vx = this.v * c.sin; c.vz = this.v * c.cos; c.speed = this.v; c.w = 0;
-      c.hidden = s < s0 - 12.9 || s > s1 + 12.9; // wholly behind the end of the tunnel that one sees
+      c.hidden = s < s0 - TUNNEL.seen - 4.9 || s > s1 + TUNNEL.seen + 4.9; // wholly behind the end of the tunnel that one sees
     });
   }
   update(dt, game) {
@@ -231,7 +232,7 @@ export class Tram {
     this.bell -= dt;
     this.v += clamp(want - this.v, -2.6 * dt, 1.3 * dt);
     this.s += this.v * dir * dt;
-    const tail = 39;
+    const tail = TUNNEL.seen + 31; // the whole tram
     if ((dir > 0 && this.s > s1 + tail) || (dir < 0 && this.s < s0 - tail)) {
       this.dir *= -1; this.lastStop = null; this.v = 4;
       this.s = this.dir > 0 ? s0 - 8 : s1 + 8;

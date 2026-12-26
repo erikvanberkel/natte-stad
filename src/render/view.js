@@ -182,7 +182,7 @@ export class View {
         g.world.query(x, z, 0.4, near); if (quay(x, yy, z) || near.some((c) => c.top > yy - 0.3 && wall(c) && circleVs(x, z, 0.28, c))) { D = Math.max(0.5, q - 0.5); break; }
       }
       this.pull = D < (this.pull ?? D) || this.snap ? D : damp(this.pull, D, 4, dt);
-      pos.set(at.x - fx * cp * this.pull, at.y + sp * this.pull, at.z - fz * cp * this.pull);
+      pos.set(at.x - fx * cp * this.pull, at.y + sp * this.pull, at.z - fz * cp * this.pull); if (!v) this.free(pos, wall);
       const floor = g.city.isWater(pos.x, pos.z) ? WATER_Y + 0.4 : g.city.groundHeight(pos.x, pos.z) + 0.35; if (p.y > -1) pos.y = Math.max(pos.y, floor); else pos.y = Math.max(pos.y, WATER_Y + 0.4);
       at.set(at.x + fx * cp * 10, at.y - sp * 10, at.z + fz * cp * 10); this.snap = false;
     }
@@ -196,9 +196,17 @@ export class View {
     if (Math.abs(cam.fov - lens) > 0.01) { cam.fov = lens; cam.updateProjectionMatrix(); }
     cam.updateMatrixWorld();
   }
-  // Where the crosshair points, seen from Sjaan's hands.
+  // With a wall or a quay right behind Sjaan there is no room for the camera: it moves aside until it is out of what it stands in. Walls are drawn from outside only, so from within one would look through them.
+  free(pos, wall) {
+    const g = this.game; const near = this._n; const R = 0.2; g.world.query(pos.x, pos.z, R, near);
+    for (const c of near) { const h = c.top > pos.y - 0.3 && wall(c) && circleVs(pos.x, pos.z, R, c); if (h) { pos.x += h.nx * h.depth; pos.z += h.nz * h.depth; } }
+    const { wet } = g.city; for (let k = 0; k < 3 && g.player.y < -1 && pos.y < 0.4 && wet.at(pos.x, pos.z) < R; k++) {
+      const a = wet.at(pos.x + 0.5, pos.z) - wet.at(pos.x - 0.5, pos.z); const b = wet.at(pos.x, pos.z + 0.5) - wet.at(pos.x, pos.z - 0.5); const l = (R + 0.01 - wet.at(pos.x, pos.z)) / (Math.hypot(a, b) || 1); pos.x += a * l; pos.z += b * l;
+    }
+  }
+  // Where the crosshair points, seen from Sjaan's hands. What stands between the camera and her does not count: the search begins just in front of her.
   aimFor() {
-    const g = this.game; const p = g.player; const c = this.cam; const d = c.getWorldDirection(this._d ??= new THREE.Vector3()); let t = 2.4; const near = this._n ??= [];
+    const g = this.game; const p = g.player; const c = this.cam; const o = c.position; const d = c.getWorldDirection(this._d ??= new THREE.Vector3()); let t = Math.max(2.4, (p.x - o.x) * d.x + (p.y + 1.45 - o.y) * d.y + (p.z - o.z) * d.z + 0.6); const near = this._n ??= [];
     for (; t < 90; t += 0.6) {
       const x = c.position.x + d.x * t; const y = c.position.y + d.y * t; const z = c.position.z + d.z * t;
       if (y < g.city.groundHeight(x, z)) break; g.world.query(x, z, 0.3, near); if (near.some((q) => q.top > y && q.kind !== 'edge' && circleVs(x, z, 0.1, q))) break;

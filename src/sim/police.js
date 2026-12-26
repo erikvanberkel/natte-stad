@@ -244,7 +244,8 @@ export class Police {
     h.vz = damp(h.vz, clamp((gz - h.z) * 0.8, -34, 34), 1.2, dt);
     h.x += h.vx * dt; h.z += h.vz * dt;
     h.lit = !leave && dist(h.x, h.z, p.x, p.z) < 90; // its searchlight
-    const roof = this.tall.reduce((m, [x, z, top]) => (top > m && dist(x, z, h.x, h.z) < 45 ? top : m), 34); const high = h.lit ? roof + 8 : 130; h.y = damp(h.y, high, high > h.y ? 1.8 : 1, dt);
+    const roof = this.tall.reduce((m, [x, z, top]) => (top > m && dist(x, z, h.x, h.z) < 45 ? top : m), 34); const high = h.lit ? (roof > 34 ? roof + 20 : 42) : 130; // high above what is tall: on top of a roof there may be a mast, on a crane its jib
+    h.y = damp(h.y, high, high > h.y ? 1.8 : 1, dt);
     h.yaw += wrapAngle(Math.atan2(p.x - h.x, p.z - h.z) - h.yaw) * Math.min(1, 1.5 * dt);
     if (lvl < 4 && dist(h.x, h.z, p.x, p.z) > 260) this.heli = null;
   }

@@ -8,10 +8,10 @@ import { Face, LOOK, skin } from './mason.js';
 import { SHOP } from './interiors.js';
 import { Stacks } from './containers.js';
 import { makeRng } from '../core/util.js';
+import { SHIP } from '../world/plan.js';
 
-export const BERTH = { x: -361, z: 50 }; // the middle of the ship
-const { PI, cos, sin, min, max, abs, round, sqrt, hypot } = Math; const { x: X, z: Z } = BERTH; const DECK = 5.2; const STERN = -52; const FORE = 38.6;
-const WAIST = -33; const GATE = 0.75; const MID = -1.7; // where the gangway comes aboard and half the width of the opening in the bulwark there; the middle of the ship
+const { PI, cos, sin, min, max, abs, round, sqrt, hypot } = Math; const { x: X, z: Z, stern: STERN, fore: FORE, gate: WAIST } = SHIP; const DECK = 5.2;
+const GATE = 0.75; const MID = -1.7; // where the gangway comes aboard and half the width of the opening in the bulwark there; the middle of the ship
 const BLUE = { ...coat(0x1c3148, 0.42, 0.42), cloth: OWN.HULL }; const RED = { ...coat(0x7c2a22, 0.55, 0.6), cloth: OWN.HULL }; const WHITE = coat(0xdedcd2, 0.34, 0.42);
 const LINE = coat(0xd6d6cc, 0.25, 0.5); const FLOOR = coat(0x4c5f55, 0.5, 0.75); const HATCH = coat(0x6e3a30, 0.5, 0.6); const DARK = coat(0x2b3236, 0.25, 0.5);
 const STEEL = cloth(0x8e9699, 'PLAIN', 0.4, 0.7); const RAIL = skin(0xe6e4da, CLOTH.PLAIN, 0.5, 0.1); const LAMP = skin(0xfff0d6, CLOTH.PLAIN, 0.4, 0, -2.6); const ORANGE = coat(0xd9541c, 0.08, 0.4);

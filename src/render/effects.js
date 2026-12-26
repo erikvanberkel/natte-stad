@@ -6,6 +6,7 @@ import { lampHead } from './props.js';
 import { BEAM, POOL, RIM, SPOT } from './shine.js';
 import { WIDE } from './heli.js';
 import { clamp } from '../core/util.js';
+import { HALL } from '../world/plan.js';
 import { CURB, S } from '../world/surface.js';
 
 // For things in the air: how much light there is at p, from the sky, the nearest lamps and whatever shines in the street. eye: where one looks
@@ -26,7 +27,7 @@ export class Rain {
   constructor(scene, count, city) {
     const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, -1, 1, 0, 1, 1, 0], 3)); g.setIndex([0, 1, 2, 2, 1, 3]); g.setAttribute('at', new THREE.InstancedBufferAttribute(Float32Array.from({ length: count * 4 }, Math.random), 4)); g.instanceCount = count;
     const m = city.landmarks.find((l) => l.kind === 'markt'); // the one roof over the heads of people
-    this.uniforms = { uTime: U.time, cam: { value: new THREE.Vector3() }, amount: { value: 1 }, px: { value: 0.001 }, hall: { value: new THREE.Vector4(m.x, m.z, 20, m.d / 2) } }; this.city = city; this.n = 0; this.due = 0;
+    this.uniforms = { uTime: U.time, cam: { value: new THREE.Vector3() }, amount: { value: 1 }, px: { value: 0.001 }, hall: { value: new THREE.Vector4(m.x, m.z, HALL - 0.4, m.d / 2) } }; this.city = city; this.n = 0; this.due = 0;
     this.o = new THREE.Mesh(g, new THREE.ShaderMaterial({ ...wet, side: THREE.DoubleSide, uniforms: this.uniforms,
       vertexShader: `attribute vec4 at; uniform float uTime, amount, px; uniform vec3 cam; uniform vec4 hall; varying vec2 q; varying vec4 c; ${LIGHT}
         void main() {
@@ -56,9 +57,11 @@ export class Rain {
 }
 
 const N = 2600;
+// All fields at once: an object that gets this many one by one is slow for good.
+const particle = () => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, t: 0, life: 1, s0: 0, s1: 0, rgb: null, alpha: 0, grav: 0, drag: 0, glow: false, low: 0, seed: 0 });
 export class Particles {
   constructor(scene) {
-    this.p = new Float32Array(N * 3); this.c = new Float32Array(N * 4); this.d = Array.from({ length: N }, () => ({ t: 0 })); this.i = 0; this.flashes = []; // light that a bang throws around
+    this.p = new Float32Array(N * 3); this.c = new Float32Array(N * 4); this.d = Array.from({ length: N }, particle); this.i = 0; this.flashes = []; // light that a bang throws around
     const g = new THREE.BufferGeometry(); this.m3 = new Float32Array(N * 3);
     g.setAttribute('position', new THREE.BufferAttribute(this.p, 3)); g.setAttribute('col', new THREE.BufferAttribute(this.c, 4)); g.setAttribute('more', new THREE.BufferAttribute(this.m3, 3));
     const m = new THREE.ShaderMaterial({

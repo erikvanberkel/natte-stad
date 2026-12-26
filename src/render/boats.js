@@ -6,6 +6,7 @@ import { CLOTH } from './fabrics.js';
 import { Face, LOOK, skin } from './mason.js';
 import { bicycle, bush } from './parts.js';
 import { makeRng } from '../core/util.js';
+import { HULLS } from '../world/plan.js';
 
 const { PI, cos, sin, min, max, abs, sqrt, sign, round } = Math; const QUAY = 0.12;
 const TAR = coat(0x17191b, 0.3, 0.42); const BOOT = coat(0x6e2620, 0.35, 0.6); const WHITE = coat(0xe6e1d2, 0.12, 0.45); const STEEL = cloth(0x8e9699, 'PLAIN', 0.4, 0.7);
@@ -14,18 +15,19 @@ const RUBBER = cloth(0x151718, 'PLAIN', 0.9); const BRASS = cloth(0xb08a3a, 'PLA
 const ROPE = skin(0xa8976c, OWN.ROPE, 0.9); const POT = cloth(0xa35a38, 'PLASTER', 0.8); const GLASS = skin(0x9fb4b4, CLOTH.PLAIN, 0.05, 0.1); const LAMP = skin(0xffd9a0, CLOTH.PLAIN, 0.5, 0, -2.4);
 const SUN = skin(0x101a2c, OWN.PANE, 0.12); const RAIL = skin(0x23282b, CLOTH.PLAIN, 0.5, 0.3);
 
-// name: painted on the bow or on a board; ark: the kind of roof, a barge has none.
-const HOMES = { '-100,1': { name: 'VROUWE SJAAN' }, '-60,1': { name: 'WATERRAT', ark: 'moss' }, '-20,1': { name: 'NOOIT VOLMAAKT' }, '96,1': { name: 'DROOG BROOD', ark: 'gable' }, '-60,-1': { name: 'ONS OPTREKJE', ark: 'round' }, '-260,-1': { name: 'DE GROENE ZEEP' }, '-220,-1': { name: 'ZORGENVRIJ', ark: 'sun' } };
+// name: painted on the bow or on a board; roof: that of an ark, a barge has none.
+const HOMES = { '-100,1': { name: 'VROUWE SJAAN' }, '-60,1': { name: 'WATERRAT', roof: 'moss' }, '-20,1': { name: 'NOOIT VOLMAAKT' }, '96,1': { name: 'DROOG BROOD', roof: 'gable' }, '-60,-1': { name: 'ONS OPTREKJE', roof: 'round' }, '-260,-1': { name: 'DE GROENE ZEEP' }, '-220,-1': { name: 'ZORGENVRIJ', roof: 'sun' } };
 
 const home = (l) => HOMES[`${l.x},${l.side}`] ?? HOMES['-60,1'];
 // Half its length and width, the height of its top and of the edge of its hull above the water, and its colours; for the reflection in the river.
-export const hullOf = (l) => ({ x: l.x, z: l.z, yaw: l.yaw, side: l.color, ...(home(l).ark ? { long: 8.5, wide: 2.7, top: 4.4, edge: 1.12, round: 1.45, foot: 0x8b897f } : { long: 9.6, wide: 2.5, top: 3.7, edge: 1.1, round: 1.14, foot: 0x17191b }) });
+const { ark: ARK, barge: BARGE } = HULLS; const halves = ({ long, wide }) => ({ long: long / 2, wide: wide / 2 });
+export const hullOf = (l) => ({ x: l.x, z: l.z, yaw: l.yaw, side: l.color, ...(l.ark ? { ...halves(ARK), top: 4.4, edge: 1.12, round: 1.45, foot: 0x8b897f } : { ...halves(BARGE), top: 3.7, edge: 1.1, round: 1.14, foot: 0x17191b }) });
 
 export function houseboat(yard, l) {
   const o = home(l); const yaw = l.yaw + (l.side < 0 ? PI : 0); const at = (q) => yard.pile(l.x, l.z, { cell: 60, key: 'boat', ...q }).at(l.x, 0, l.z, yaw).lit(0.35);
   const big = at({ rough: 130 }); const c = yard.front(l.x, l.z); const P = (x, z) => { const p = big.world(x, 0, z); return [p[0], p[2]]; }; const dir = [cos(yaw), -sin(yaw)];
   const b = {
-    big, fine: at({ near: 260 }), close: at({ near: 65 }), glass: at({ near: 260, kind: 'glass' }), color: l.color, name: o.name, ark: o.ark, reach: abs(l.quay - l.z), rng: makeRng(round(abs(l.x) * 7 + l.side)), prints: yard.prints,
+    big, fine: at({ near: 260 }), close: at({ near: 65 }), glass: at({ near: 260, kind: 'glass' }), color: l.color, name: o.name, roof: o.roof, reach: abs(l.quay - l.z), rng: makeRng(round(abs(l.x) * 7 + l.side)), prints: yard.prints,
     // A wall with windows from one point to another, going to the right as seen from outside.
     wall(x0, z0, x1, z1, y, h, look, n) {
       const f = new Face(c, P(x1, z1), P(x0, z0), y, h); if (look) f.patch(0, 0, f.len, h, look.w ? { ...look, seed: awake(c.walls, n, round(n * 0.7), look.seed) } : look, n); return f;
@@ -37,7 +39,7 @@ export function houseboat(yard, l) {
     shine(x, y, z, w, h) { const p = big.world(x, y, z); yard.beam(...p, yaw, -w, -h, 2.4, 0xffc98a); },
     pool(x, z, w, d, power) { const p = big.world(x, 0, z); yard.pool(p[0], p[2], w, d, power, 0xffcf96); },
   };
-  (o.ark ? ark : barge)(b);
+  (l.ark ? ark : barge)(b);
 }
 
 // The seed that leaves the wanted number of n windows lit at night, by the same sum as the wall material does.
@@ -244,16 +246,16 @@ function barge(b) {
     f.lathe([[0.16, 0.06], [0.2, 0.1], [0.3, 0.09], [0.33, 0], [0.3, -0.09], [0.2, -0.1], [0.16, -0.06], [0.16, 0.06]].reverse(), 18, RUBBER);
     fine.pipe([x, -1.14, half(x, -1.42) + 0.1], [x, rim(x), half(x, rim(x)) + 0.02], 0.014, ROPE, 5);
   }
-  { const f = b.wall(x1, w, x1, -w, deck(6.6), 1); bicycle(f, 1.35, 0, rng); } gangway(b, -7.4 + 0.2, deck(-7.2) + 0.16); moor(b, [8.3, deck(8.3) + 0.36, 1.3], 11.2);
+  { const f = b.wall(x1, w, x1, -w, deck(6.6), 1); bicycle(f, 1.35, 0, rng); } gangway(b, BARGE.gate, deck(BARGE.gate) + 0.16); moor(b, [8.3, deck(8.3) + 0.36, 1.3], 11.2);
   moor(b, [8.3, deck(8.3) + 0.3, 1.3], 4.6, 0.2); moor(b, [-8.6, deck(-8.6) + 0.36, 1.45], -11.4); bulbs(b, [-4.3, 2.2, 1.5], [6.2, 1.95, 1.55], 12, 0.28);
   fine.beam([6.2, y1 + 0.1, 1.55], [6.2, 1.98, 1.55], 0.045, 0.045, VARNISH);
 }
 
 // ---- The ark ----
 function ark(b) {
-  const { big, fine, rng, ark: kind } = b; const TRAY = cloth(0x8b897f, 'CONCRETE', 0.9); const Y = -1.02; const TRIM = kind === 'sun' ? 0x2a3033 : 0xe9e4d4; const FRAME = skin(TRIM, CLOTH.PLAIN, 0.45);
-  big.box(-8.5, -2.9, -2.7, 8.5, Y - 0.14, 2.7, TRAY, 'yY', 0.55); big.course(plot(-8.5, -2.7, 8.5, 2.7), Y - 0.14, [[0, 0], [0.05, 0.01], [0.05, 0.12], [0.02, 0.14], [-0.6, 0.14]], TRAY);
-  big.course(plot(-8.5, -2.7, 8.5, 2.7), -2.42, [[0.012, 0], [0.012, 0.4], [0.004, 0.46]], cloth(0x3a4630, 'FELT', 0.7)); big.lid(plot(-8.4, -2.6, 8.4, 2.6), Y + 0.012, DECKING, 0.9);
+  const { big, fine, rng, roof: kind } = b; const X = ARK.long / 2; const Z = ARK.wide / 2; const TRAY = cloth(0x8b897f, 'CONCRETE', 0.9); const Y = -1.02; const TRIM = kind === 'sun' ? 0x2a3033 : 0xe9e4d4; const FRAME = skin(TRIM, CLOTH.PLAIN, 0.45);
+  big.box(-X, -2.9, -Z, X, Y - 0.14, Z, TRAY, 'yY', 0.55); big.course(plot(-X, -Z, X, Z), Y - 0.14, [[0, 0], [0.05, 0.01], [0.05, 0.12], [0.02, 0.14], [-0.6, 0.14]], TRAY);
+  big.course(plot(-X, -Z, X, Z), -2.42, [[0.012, 0], [0.012, 0.4], [0.004, 0.46]], cloth(0x3a4630, 'FELT', 0.7)); big.lid(plot(-8.4, -2.6, 8.4, 2.6), Y + 0.012, DECKING, 0.9);
   // The house: boards in the owner's colour, wide windows, glass doors to the terrace at the end.
   const [x0, x1, w, y1] = [-4.7, 7.3, 2.06, 1.5]; const h = y1 - Y; const modern = kind === 'sun';
   const L = { ...LOOK, w: modern ? 1.9 : 1.35, h: modern ? 1.6 : 1.25, lift: modern ? 0.02 : 0.16, across: 2, up: 1, wood: modern ? 0.05 : 0.08, deep: 0.08, transom: kind === 'gable' ? 0.74 : 0, sill: !modern, cloth: modern ? CLOTH.WOOD : CLOTH.BOARDS, color: b.color, frame: TRIM, trim: TRIM, room: 1, share: 1, drape: 1, seed: 7 + rng.int(0, 80) };
@@ -318,7 +320,7 @@ function ark(b) {
     const f = fine.at(-7.6, Y, -1.5); f.pipe([0, 0, 0], [0, 2.35, 0], 0.025, CREAM, 6);
     f.lathe([[0.05, 0.75], [0.13, 1.1], [0.05, 2.3], [0.01, 2.34]], 10, skin([0xc8452e, 0xd9a02e, 0x2f6a6a][rng.int(0, 2)], OWN.CANVAS, 0.8));
   }
-  { const f = b.wall(2.5, w, x1, w, Y, 1); bicycle(f, 3.2, 0, rng); bicycle(f, 1.5, 0, rng); } gangway(b, x0 + d + 0.02, Y + 0.12);
+  { const f = b.wall(2.5, w, x1, w, Y, 1); bicycle(f, 3.2, 0, rng); bicycle(f, 1.5, 0, rng); } gangway(b, ARK.gate, Y + 0.12);
   for (const x of [-8.1, 8.1]) for (const z of [-2.35, 2.35]) {
     const f = fine.at(x, Y, z); f.block(0, 0, 0, 0.1, 0.3, 0.1, IRON); f.pipe([-0.18, 0.22, 0], [0.18, 0.22, 0], 0.035, IRON, 8, 0.035, true);
   }

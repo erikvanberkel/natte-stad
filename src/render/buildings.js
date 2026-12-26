@@ -11,20 +11,11 @@ import { STOREY, Trades, shopOf } from './shopfronts.js';
 import { DESIGNS } from './murals.js';
 import { NAMES, crown, ticker } from './crowns.js';
 import { wood } from './parts.js';
-import { centre, inside, rect, side } from '../world/shape.js';
-import { S } from '../world/layout.js';
+import { centre, inside, side } from '../world/shape.js';
 import { makeRng } from '../core/util.js';
 
 const KIOSK = STOREY + 0.25; // even the lowest one has a wall behind its name and a roof above it
 const STYLE = { canal, brick: block, house, flat: apartments, concrete: offices, glass: tower, plinth: podium, shed };
-
-// Older records are a box without an outline: work out what every side looks onto.
-function outline(b, city) {
-  if (b.poly) return tidy(b);
-  const poly = rect(b.x, b.z, b.w, b.d); const front = b.door === 'n' ? 0 : 2;
-  const walls = poly.map((p, i) => { const q = poly[(i + 1) % 4]; const s = side(p, q); const at = city.surface((p[0] + q[0]) / 2 + s.nx * 2.5, (p[1] + q[1]) / 2 + s.nz * 2.5); return i === front ? 'street' : at === S.BUILDING ? 'party' : at === S.GRASS ? 'back' : 'street'; });
-  return { ...b, poly, walls, front };
-}
 
 // Nothing fits on a wall shorter than a metre: a corner that is cut off by so little becomes a sharp one.
 function tidy(b) {
@@ -61,7 +52,7 @@ export function pictures(renderer, q) {
 
 // art: what the function above gives.
 export function buildingMeshes(city, q, art) {
-  const town = new Town(); const signs = city.signs.map((s) => ({ s, used: false })); const all = city.buildings.map((r) => outline(r, city)); for (const b of all) if (b.style === 'plinth') b.h = Math.max(b.h, KIOSK); stack(all); overlook(all); gallery(all); highlights(all, signs); const trades = new Trades(city.signs);
+  const town = new Town(); const signs = city.signs.map((s) => ({ s, used: false })); const all = city.buildings.map(tidy); for (const b of all) if (b.style === 'plinth') b.h = Math.max(b.h, KIOSK); stack(all); overlook(all); gallery(all); highlights(all, signs); const trades = new Trades(city.signs);
   for (const b of all) {
     const [x, z] = centre(b.poly); const [x0, z0] = centre(b.root.poly); const rng = makeRng(b.root.seed * 7919 + Math.round(x0 * 13 + z0 * 7)); const c = town.at(x, z); const hung = signsOn(b, signs); const name = hung.find((h) => h.s.y < 4.1); if (name) { b.front = name.side; b.shop = true; }
     b.kind = { ...shopOf((name ?? hung[0])?.s, rng, b.shop ? () => trades.pick(x, z, rng) : undefined), named: name ? name.s.w * 1.14 + 1 : 0, trades }; // named leaves room for the small sign that sticks out at one end of a name

@@ -1,9 +1,9 @@
 // The river, the canals and the pond. Canals lie nearly still, the river is choppier the farther you get from the quay.
 import * as THREE from 'three';
 import { hullOf } from './boats.js';
-import { BERTH } from './ship.js';
 import { NOISE, U } from './materials.js';
 import { paint, painter } from './painter.js';
+import { SHIP as BERTH } from '../world/plan.js';
 import { CURB, WATER_Y, WORLD } from '../world/surface.js';
 
 const TOP = (CURB - WATER_Y).toFixed(2); // from the water to the top of the quay
@@ -11,7 +11,7 @@ const TOP = (CURB - WATER_Y).toFixed(2); // from the water to the top of the qua
 // What lies or stands in the river, as boxes: the middle, the way it lies, half its length and width, the height of its top and of the edge between
 // the colours of its foot and its side, and how round its ends are (1.45: not at all). The street mirror shows nothing below the street, so the water paints that part of them itself.
 const PIER = { yaw: 0, foot: 0x3c4234, side: 0x9a978c, edge: 0.5, round: 1.2 };
-const SHIP = { z: BERTH.z, yaw: 0, wide: 9, top: 22, edge: 0.7, foot: 0x7c2a22, side: 0x1c3148 };
+const SHIP = { z: BERTH.z, yaw: 0, wide: BERTH.wide / 2, top: 22, edge: 0.7, foot: 0x7c2a22, side: 0x1c3148 };
 const hulls = (city) => [
   ...city.landmarks.filter((l) => l.kind === 'houseboat').map(hullOf), { ...SHIP, x: BERTH.x - 13, long: 39, round: 1.25 }, { ...SHIP, x: BERTH.x + 24, long: 24.6, round: 1 }, // the stern and the bow
   { ...PIER, x: 40, z: -38, long: 19, wide: 3.2, top: 2.35 }, { ...PIER, x: -430, z: -77, long: 15, wide: 2.7, top: 1.2 }, { ...PIER, x: -430, z: 55, long: 15, wide: 2.7, top: 1.2 }, // under the bridges

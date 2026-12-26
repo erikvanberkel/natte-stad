@@ -1,9 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import * as THREE from 'three';
 import { Chase, fovFor } from '../src/render/chase.js';
+import { QUALITY, View } from '../src/render/view.js';
+import { circleVs } from '../src/sim/collide.js';
+import { Game } from '../src/sim/game.js';
 import { stick } from '../src/input.js';
 import { SPECS } from '../src/sim/vehicle.js';
 import { wrapAngle } from '../src/core/util.js';
+import { straight } from './places.js';
 
 const DEG = 180 / Math.PI;
 // A car that has turned by yaw(t) while driving at 15 m/s, as the camera sees it.
@@ -64,6 +69,32 @@ test('very wide screens do not stretch the edges, ordinary ones are left alone',
   const wide = (deg, aspect) => 2 * Math.atan(Math.tan(fovFor(deg, aspect) / 2 / DEG) * aspect) * DEG;
   for (const deg of [50, 62, 78]) for (const aspect of [4 / 3, 16 / 10, 16 / 9]) assert.equal(fovFor(deg, aspect), deg);
   for (const deg of [50, 62, 70, 78]) { assert.ok(wide(deg, 32 / 9) < 125, `${deg} deg shows ${wide(deg, 32 / 9).toFixed(0)}`); assert.ok(wide(deg, 32 / 9) > wide(deg, 16 / 9) + 10, 'a wide screen should still show more'); }
+});
+
+// The camera of the game itself, without a screen.
+function eye(aspect = 16 / 9) {
+  const game = new Game({}); game.story.intro = false; game.story.chapter = 99; game.population.update = () => {}; game.vehicles = []; game.peds = [];
+  const view = Object.assign(Object.create(View.prototype), { game, q: QUALITY.high, cam: new THREE.PerspectiveCamera(62, aspect, 0.12, 2200), mirrorCam: new THREE.PerspectiveCamera(), chase: new Chase(), yaw: 0, pitch: 0.16, idle: 9, shake: 0, fov: 62, t: 0, mode: 'play', cut: true });
+  return { game, view, look(yaw, pitch) { view.cut = true; game.player.yaw = yaw; for (let i = 0; i < 40; i++) { view.follow(1 / 60, {}); view.yaw = yaw; view.pitch = pitch; } view.follow(1 / 60, {}); return view.cam.position; } };
+}
+
+test('a shot from the hip goes where you look, also with a van right behind her', () => {
+  const { game, view, look } = eye(); const at = straight(game.city, 80, 6); const p = game.player;
+  for (const type of ['van', 'truck', 'suv', 'sedan']) for (const pitch of [0.05, 0.16, 0.3]) for (const turn of [0, 0.5, -0.5]) {
+    game.vehicles = []; const v = game.addVehicle(type, at.x, at.z, at.yaw); v.keep = v.asleep = true; game.board(v); game.leave(); const yaw = Math.atan2(p.x - v.x, p.z - v.z) + turn; look(yaw, pitch);
+    const d = view.aimFor(); const off = Math.abs(wrapAngle(Math.atan2(d.x, d.z) - view.facing)) * DEG; assert.ok(off < 12, `beside the ${type} a shot goes ${off.toFixed(0)} deg off`);
+  }
+});
+
+test('with a house or a quay right behind her the camera does not stand in it', () => {
+  const { game, look } = eye(32 / 9); const { city, world, player: p } = game; let s = 11; const R = () => ((s = (s * 48271) % 2147483647) / 2147483647); const near = []; let walls = 0; let quays = 0;
+  for (let i = 0; i < 200000 && walls + quays < 600; i++) {
+    const swim = walls >= 400; const x = -460 + R() * 920; const z = swim ? -100 + R() * 200 : -490 + R() * 980; const wet = city.wet.at(x, z); if (swim ? wet < 0.1 || wet > 0.8 : city.isWater(x, z)) continue;
+    world.query(x, z, 1.2, near); const house = (c, r) => (c.kind ?? 'building') === 'building' && circleVs(x, z, r, c); if (near.some((c) => c.kind !== 'edge' && circleVs(x, z, 0.36, c)) || (!swim && !near.some((c) => house(c, 0.7)))) continue;
+    Object.assign(p, { x, z, y: swim ? -2.6 : city.footHeight(x, z), swim, vx: 0, vz: 0 }); const c = look(R() * 6.283, 0.05 + R() * 0.25); if (swim) quays++; else walls++;
+    if (swim) assert.ok(c.y > 0 || city.wet.at(c.x, c.z) > 0, `in the quay at ${c.x.toFixed(1)}, ${c.z.toFixed(1)}`); else { world.query(c.x, c.z, 0.5, near); assert.ok(!near.some((o) => (o.kind ?? 'building') === 'building' && o.top > c.y && circleVs(c.x, c.z, 0.05, o)), `in a house at ${c.x.toFixed(1)}, ${c.z.toFixed(1)}`); }
+  }
+  assert.ok(walls > 300 && quays > 100, `${walls} walls and ${quays} quays`);
 });
 
 test('a gamepad stick starts from zero at the edge of its dead zone', () => {

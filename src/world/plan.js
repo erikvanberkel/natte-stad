@@ -100,3 +100,11 @@ export const POI = {
 // HavenBrein's four sensor masts, on corners south of the river.
 export const MASTS = [[258, 66], [-46, 79], [-138, 306], [34, 284]];
 export const CRANE = { x: -270, z: 83, legs: 9, reach: -52, back: 104 };
+// What follows is drawn in one place and solid in another, and both go by these measures.
+// The boats: length and width, and where along the hull the gangway comes aboard. An ark is a house on a tray. The ship is measured from its middle: stern, foredeck and gangway.
+export const HULLS = { ark: { long: 17, wide: 5.4, gate: -1.28 }, barge: { long: 19.2, wide: 5, gate: -7.2 } };
+export const SHIP = { x: -361, z: 50, wide: 18, stern: -52, fore: 38.6, gate: -33 };
+// The mouth of the tram tunnel, measured from the end of the line: half its width inside and outside, its front, how far one sees into it, and its back.
+export const TUNNEL = { inner: 6, outer: 7.2, front: -8, seen: 8, end: 18.5 };
+// Half the width of the market hall at the foot of its vault, where it is dry.
+export const HALL = 20.4;

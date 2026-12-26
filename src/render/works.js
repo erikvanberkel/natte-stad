@@ -7,6 +7,7 @@ import { CLOTH } from './fabrics.js';
 import { skin } from './mason.js';
 import { makeRng } from '../core/util.js';
 import { CURB } from '../world/layout.js';
+import { TUNNEL } from '../world/plan.js';
 
 const { PI, cos, sin, exp, max, min, abs, round, sqrt, ceil, hypot, atan2 } = Math;
 const CONCRETE = cloth(0x98958b, 'CONCRETE', 0.9); const STEEL = coat(0x868e91, 0.4, 0.45); const DARK = coat(0x23292b, 0.2, 0.5); const RAIL = skin(0x3a4244, CLOTH.PLAIN, 0.5, 0.3);
@@ -21,13 +22,14 @@ const HALL = `{
 
 export function portal(yard, l) {
   const at = (o) => yard.pile(l.x, l.z, { cell: 60, key: 'portal', ...o }).at(l.x, 0, l.z, l.yaw); const big = at(); const fine = at({ near: 260 }); const close = at({ near: 70 });
-  // The face is a frame 0.74 m thick whose front lies at z = -8, where the solid walls begin. Everything inside starts behind it, at IN.
-  const c = yard.front(l.x, l.z); const front = (f) => f.at(0, 0, -7.86, PI); const F = front(big); const D = front(fine); const IN = -7.26; const END = 18.5; yard.pool(l.x, l.z, 11.5, 14, 2.8, 0xffdca8);
+  // The face is a frame 0.74 m thick, where the solid walls begin. Everything inside starts behind it, at IN. One sees as far as SEEN.
+  const { front: FRONT, outer: W, seen: SEEN, end: END } = TUNNEL;
+  const c = yard.front(l.x, l.z); const front = (f) => f.at(0, 0, FRONT + 0.14, PI); const F = front(big); const D = front(fine); const IN = FRONT + 0.74; yard.pool(l.x, l.z, 11.5, 14, 2.8, 0xffdca8);
   for (const s of [-1, 1]) {
-    const [a, b] = s > 0 ? [IN, 8] : [-8, -IN]; const g = big.at(s * 6, 0, 0, (-s * PI) / 2).lit((y) => 0.12 + 0.6 * exp(-(((y - 4) / 1.6) ** 2))); g.flat([[a, 0, 0], [b, 0, 0], [b, 2.6, 0], [a, 2.6, 0]], CONCRETE, [0.55, 0.55, 0.5, 0.5]);
+    const [a, b] = s > 0 ? [IN, SEEN] : [-SEEN, -IN]; const g = big.at(s * 6, 0, 0, (-s * PI) / 2).lit((y) => 0.12 + 0.6 * exp(-(((y - 4) / 1.6) ** 2))); g.flat([[a, 0, 0], [b, 0, 0], [b, 2.6, 0], [a, 2.6, 0]], CONCRETE, [0.55, 0.55, 0.5, 0.5]);
     g.flat([[a, 2.6, 0], [b, 2.6, 0], [b, 5.2, 0], [a, 5.2, 0]], CONCRETE, 0.5); g.flat([[a, 5.2, 0], [b, 5.2, 0], [b, 6.1, 1], [a, 6.1, 1]], CONCRETE, 0.45);
     g.flat([[a, 0.9, 0.03], [b, 0.9, 0.03], [b, 3.3, 0.03], [a, 3.3, 0.03]], skin(0xcfc9b4, OWN.PANEL, 0.4, 0, 0.09), 0.6);
-    const [p, q] = s > 0 ? [-END, -IN] : [IN, END]; big.at(s * 7.2, 0, 0, (s * PI) / 2).flat([[p, 0, 0], [q, 0, 0], [q, 8.1, 0], [p, 8.1, 0]], CONCRETE, [0.7, 0.7, 1, 1]);
+    const [p, q] = s > 0 ? [-END, -IN] : [IN, END]; big.at(s * W, 0, 0, (s * PI) / 2).flat([[p, 0, 0], [q, 0, 0], [q, 8.1, 0], [p, 8.1, 0]], CONCRETE, [0.7, 0.7, 1, 1]);
     // Strips round the panels, lamps, cables on a tray, a handrail and the way out.
     const h = fine.at(s * 6, 0, 0, (-s * PI) / 2); for (const y of [0.84, 3.3]) h.box(a, y, 0, b, y + 0.06, 0.05, DARK, 'z');
     for (let z = -6; z <= 6; z += 4) {
@@ -43,25 +45,25 @@ export function portal(yard, l) {
     }
   }
   // Soffit with beams, and grass on top.
-  big.lit(0.25).flat([[-5, 6.1, IN], [5, 6.1, IN], [5, 6.1, 8], [-5, 6.1, 8]], CONCRETE, 0.45); for (let z = -5.4; z < 8; z += 2.6) big.lit(0.25).box(-5.4, 5.78, z - 0.2, 5.4, 6.1, z + 0.2, CONCRETE, 'xXY', 0.5);
-  big.flat([[-7.2, 8.06, END], [7.2, 8.06, END], [7.2, 8.06, -7.6], [-7.2, 8.06, -7.6]], cloth(0x46592b, 'FELT', 0.95));
+  big.lit(0.25).flat([[-5, 6.1, IN], [5, 6.1, IN], [5, 6.1, SEEN], [-5, 6.1, SEEN]], CONCRETE, 0.45); for (let z = -5.4; z < SEEN; z += 2.6) big.lit(0.25).box(-5.4, 5.78, z - 0.2, 5.4, 6.1, z + 0.2, CONCRETE, 'xXY', 0.5);
+  big.flat([[-W, 8.06, END], [W, 8.06, END], [W, 8.06, -7.6], [-W, 8.06, -7.6]], cloth(0x46592b, 'FELT', 0.95));
   // Behind the picture lies room for a tram to get out of sight, and a wall at the back.
-  big.at(0, 0, END).flat([[-7.2, 0, 0], [7.2, 0, 0], [7.2, 8.1, 0], [-7.2, 8.1, 0]], CONCRETE, [0.7, 0.7, 1, 1]);
+  big.at(0, 0, END).flat([[-W, 0, 0], [W, 0, 0], [W, 8.1, 0], [-W, 8.1, 0]], CONCRETE, [0.7, 0.7, 1, 1]);
   // Its outside: a plinth, ribs with a slanting head and a coping, on both sides and at the back.
-  for (const [f, p, q, n] of [[fine.at(7.2, 0, 0, PI / 2), -END, -IN, 7], [fine.at(-7.2, 0, 0, -PI / 2), IN, END, 7], [fine.at(0, 0, END), -7.2, 7.2, 3]]) {
+  for (const [f, p, q, n] of [[fine.at(W, 0, 0, PI / 2), -END, -IN, 7], [fine.at(-W, 0, 0, -PI / 2), IN, END, 7], [fine.at(0, 0, END), -W, W, 3]]) {
     f.box(p, 0, 0, q, 0.6, 0.1, CONCRETE, 'zy', 0.65); f.box(p - 0.16, 7.72, 0, q + 0.16, 8.16, 0.16, cloth(0xa9a599, 'PLASTER', 0.8), 'z', 0.8);
     for (let i = 0; i <= n; i++) { const x = p + 0.22 + ((q - p - 0.44) * i) / n; const [a, b] = [x - 0.22, x + 0.22]; f.box(a, 0.6, 0, b, 6.9, 0.26, CONCRETE, 'zyY', 0.7); f.flat([[a, 6.9, 0.26], [b, 6.9, 0.26], [b, 7.3, 0], [a, 7.3, 0]], CONCRETE); for (const [u, o] of [[a, 1], [b, -1]]) { const t = [[u, 6.9, 0], [u, 6.9, 0.26], [u, 7.3, 0]]; f.flat(o > 0 ? t : t.reverse(), CONCRETE, 0.85); } }
   }
   // The way in for whoever looks after the pumps, between two ribs of the long side, as the back lies in the dyke: a double door of steel under a lamp, a grille and a cabinet.
   {
-    const wash = (y) => 0.75 * exp(-(((y - 2.7) / 1.3) ** 2)); const [f, d] = [fine, close].map((g) => g.at(-7.2, 0, 0, -PI / 2).lit(wash).at(5.62, 0, 0)); const GREEN = coat(0x2f4a3e, 0.25, 0.5); const n = yard.prints.text('GEMAAL DIJKTUNNEL', { w: 512, h: 60, paper: '#e6ac22', ink: '#17191a' });
+    const wash = (y) => 0.75 * exp(-(((y - 2.7) / 1.3) ** 2)); const [f, d] = [fine, close].map((g) => g.at(-W, 0, 0, -PI / 2).lit(wash).at(5.62, 0, 0)); const GREEN = coat(0x2f4a3e, 0.25, 0.5); const n = yard.prints.text('GEMAAL DIJKTUNNEL', { w: 512, h: 60, paper: '#e6ac22', ink: '#17191a' });
     f.box(-1.06, 0, 0, 1.06, 2.42, 0.12, STEEL, 'zy'); for (const s of [-1, 1]) { const [a, b] = s < 0 ? [-0.98, -0.01] : [0.01, 0.98]; f.box(a, 0.03, 0.1, b, 2.34, 0.15, GREEN, 'z', 0.8); for (let y = 0.3; y < 0.75; y += 0.09) d.box(a + 0.16, y, 0.15, b - 0.16, y + 0.05, 0.17, DARK, 'z'); d.box(s * 0.12 - 0.02, 1.0, 0.15, s * 0.12 + 0.02, 1.2, 0.21, STEEL, 'z'); }
     f.flat([[-1.28, 2.6, 0.03], [1.28, 2.6, 0.03], [1.28, 2.9, 0.03], [-1.28, 2.9, 0.03]], print(-0.4), 1, n); f.box(-0.22, 3.2, 0, 0.22, 3.36, 0.2, DARK, 'z'); f.flat([[-0.2, 3.195, 0.02], [0.2, 3.195, 0.02], [0.2, 3.195, 0.18], [-0.2, 3.195, 0.18]].reverse(), skin(0xffdca8, CLOTH.PLAIN, 0.4, 0, -3)); yard.lamp(f.world(0, 3.1, 0.3), 0.8, 0xffdca8);
     f.box(2.4, 3.6, 0, 4.84, 5.3, 0.08, STEEL, 'z'); for (let y = 3.72; y < 5.2; y += 0.16) f.box(2.52, y, 0.08, 4.72, y + 0.1, 0.13, ZINC, 'z', 0.6); f.box(-4.12, 0.25, 0, -3.12, 1.75, 0.4, coat(0x8b928f, 0.2, 0.5), 'zy'); d.pipe([-3.62, 1.75, 0.12], [-3.62, 7.72, 0.12], 0.04, DARK, 6);
     const [x, , z] = f.world(0, 0, 1.3); yard.pool(x, z, 5, 5, 3, 0xffdca8, 0.2);
   }
   // The face: one thick frame with chamfered corners, a coping, the board with the name.
-  F.plate([[-7.2, 0], [-6, 0], [-6, 5.2], [-5, 6.1], [5, 6.1], [6, 5.2], [6, 0], [7.2, 0], [7.2, 8.1], [-7.2, 8.1]], -0.6, 0.14, CONCRETE, { back: true, shade: 0.95 });
+  F.plate([[-W, 0], [-6, 0], [-6, 5.2], [-5, 6.1], [5, 6.1], [6, 5.2], [6, 0], [W, 0], [W, 8.1], [-W, 8.1]], -0.6, 0.14, CONCRETE, { back: true, shade: 0.95 });
   F.dressed(0, 8.1, -0.22, 15.1, 0.3, 1, cloth(0xa9a599, 'PLASTER', 0.8), 0.05); for (const s of [-1, 1]) { F.box(s * 6.68 - 0.16, 0.3, 0.14, s * 6.68 + 0.16, 7.9, 0.2, CONCRETE, 'z', 0.8); }
   {
     const n = yard.prints.cell('dijktunnel', 720, 96, (p) => {
