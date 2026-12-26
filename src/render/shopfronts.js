@@ -9,7 +9,7 @@ import { side } from '../world/shape.js';
 
 const { PLAIN, STRIPES: STRIPED } = CLOTH;
 export const STOREY = 4.35; export const GLASS = 3.2; const BOARD = 4.3; export const DEPTH = 0.42; export const FLUSH = 0.2; const RISER = 0.5;
-const TRADES = [[/bakker/i, 'bakery'], [/fiets/i, 'bikes'], [/caf|koffie|kroeg/i, 'cafe'], [/nacht|super|markt/i, 'grocer'], [/paraplu/i, 'umbrellas'], [/kapper|knip/i, 'barber'], [/haring|vis/i, 'fish'], [/slager|worst/i, 'butcher'], [/kaas/i, 'cheese'], [/bami|tosti|meeuw|koek|friet|snack/i, 'snacks'], [/wasser/i, 'laundry'], [/boek|plat/i, 'books'], [/plant|bloem/i, 'flowers'], [/drogist/i, 'chemist'], [/ijzer/i, 'hardware'], [/kansje|tweede/i, 'junk'], [/schoen|mode|jas/i, 'clothes'], [/snoep|speel/i, 'sweets'], [/stadswacht/i, 'police'], [/druppel/i, 'hospital'], [/centraal/i, 'public', 'station'], [/haven|kantoor/i, 'lobby', 'brain']];
+const TRADES = [[/bakker/i, 'bakery'], [/fiets/i, 'bikes'], [/caf|koffie|kroeg/i, 'cafe'], [/nacht|super|markt/i, 'grocer'], [/paraplu/i, 'umbrellas'], [/kapper|knip/i, 'barber'], [/haring|vis/i, 'fish'], [/slager|worst/i, 'butcher'], [/kaas/i, 'cheese'], [/bami|tosti|meeuw|koek|friet|snack/i, 'snacks'], [/wasser/i, 'laundry'], [/boek/i, 'books'], [/plat/i, 'records'], [/plant|bloem/i, 'flowers'], [/drogist/i, 'chemist'], [/ijzer/i, 'hardware'], [/kansje|tweede/i, 'junk'], [/schoen/i, 'shoes'], [/mode|jas/i, 'clothes'], [/snoep|speel/i, 'sweets'], [/stadswacht/i, 'police'], [/druppel/i, 'hospital'], [/centraal/i, 'public', 'station'], [/haven|kantoor/i, 'lobby', 'brain']];
 const CIVIC = ['public', 'police', 'hospital', 'lobby']; const KINDS = Object.keys(SHOP).filter((k) => !CIVIC.includes(k));
 const PAINT = [0x284a40, 0x30406a, 0x642825, 0x34393d, 0x664628, 0x2f5a5c, 0x4a5944, 0x74341f, 0xd8cfb8, 0x484458];
 const BRASS = skin(0xa88a4a, PLAIN, 0.3, 0.9); const OAK = skin(0x7a5a3c, CLOTH.WOOD); const DEAL = skin(0xa8885c, CLOTH.WOOD); const ZINC = skin(0x8a9296, PLAIN, 0.45, 0.6);
@@ -30,7 +30,7 @@ export class Trades {
 // What kind of shop hangs behind a sign, what its boards say and how it is painted. Without a sign seek finds a trade.
 export function shopOf(sign, rng, seek = () => ({ trade: rng.pick(KINDS), line: 0 })) {
   const known = tradeOf(sign); const { trade, line } = known ? { trade: known[1], line: Math.abs(Math.round(sign.x + sign.z)) || 0 } : seek(); const smart = CIVIC.includes(trade);
-  return { trade, line, says: known?.[2] ?? trade, room: 8 + SHOP[trade], paint: smart ? 0x363f47 : rng.pick(PAINT), awning: !smart && rng.chance(0.6) ? rng.pick(AWNINGS) : null, modern: smart || rng.chance(0.2), warm: trade === 'laundry' || smart ? 0xcfe4ff : trade === 'cafe' || trade === 'books' ? 0xffb060 : 0xffd9a0, rng };
+  return { trade, line, says: known?.[2] ?? trade, room: 8 + SHOP[trade], paint: smart ? 0x363f47 : rng.pick(PAINT), awning: !smart && rng.chance(0.6) ? rng.pick(AWNINGS) : null, modern: smart || rng.chance(0.2), warm: trade === 'laundry' || smart ? 0xcfe4ff : ['cafe', 'books', 'records'].includes(trade) ? 0xffb060 : 0xffd9a0, rng };
 }
 
 // Cloth over the points of T, from the wall outwards: w metres out, y high, slope there; from a to b along the wall and l and r wider per metre of depth. The number of the stripe,

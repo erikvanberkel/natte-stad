@@ -166,11 +166,13 @@ function lampMap(city, heads) {
 }
 // What falls out of shop windows onto the pavement and whoever passes by.
 function shopLight(city) {
+  // Which walls have shops: those on the street, and round the corner those of towers, blocks and podiums as well, see blocks.js.
+  const opens = (wall, style) => wall === 'street' || (wall === 'side' && style === 'plinth') || (wall !== 'party' && (style === 'glass' || style === 'concrete'));
   const { w, h, x0, z0 } = city.kerb; const sum = new Float32Array(w * h * 3); const R = 11;
   for (const b of city.buildings) {
     if (!b.shop || b.y > 1) continue; const rng = makeRng(b.seed + 5); const tint = rng.pick([[1, 0.72, 0.42], [1, 0.8, 0.56], [1, 0.76, 0.48], [0.82, 0.92, 1], [1, 0.62, 0.45]]);
     b.poly.forEach((p, i) => {
-      if (b.walls[i] !== 'street') return; const s = side(p, b.poly[(i + 1) % b.poly.length]); const n = Math.max(1, Math.round(s.len / 1.6));
+      if (!opens(b.walls[i], b.style)) return; const s = side(p, b.poly[(i + 1) % b.poly.length]); const n = Math.max(1, Math.round(s.len / 1.6));
       for (let k = 0; k < n; k++) {
         const x = p[0] + (s.ux * s.len * (k + 0.5)) / n - x0; const z = p[1] + (s.uz * s.len * (k + 0.5)) / n - z0;
         for (let j = Math.max(0, Math.ceil(z - R)); j <= Math.min(h - 1, z + R); j++) for (let e = Math.max(0, Math.ceil(x - R)); e <= Math.min(w - 1, x + R); e++) {

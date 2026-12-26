@@ -3,7 +3,7 @@
 import { TAU } from '../core/util.js';
 import { shade } from './stage.js';
 import { basket, bicycle, book, bottle, BRIGHT, brolly, bucket, cake, candle, CLOTHES, crate, croissant, CRUST, cup, disk, fish, furled, glass, guest, HANDLE, ice, jar, label, loaf, METAL, model,
-  mound, pack, parsley, pill, posy, pot, PRAWN, roll, shirt, slab, stand, steak, tin, TOOLS, towel, tray, wedge, wheel } from './wares.js';
+  mound, pack, parsley, pill, posy, pot, PRAWN, roll, shirt, shoe, slab, sleeve, stand, steak, tin, TOOLS, towel, tray, wedge, wheel } from './wares.js';
 
 // Trades: how wide a picture is in metres, how many there are across and down, the colour of the step they stand on, whether they are seen a little from above, and two rows.
 // A row: how far behind the glass, how high above the pavement, how far apart, the first picture and how many it chooses from, how often there is one. A row whose distance is
@@ -348,6 +348,62 @@ export const DISPLAYS = {
     (s) => {
       [0x7a2e24, 0x2f4a5c, 0xb0894a, 0x3f5a3c, 0x4a3350, 0xd8cdb4].forEach((c, i) => { const h = 0.24 + ((i * 7) % 4) * 0.018; s.box(-0.13 + i * 0.045, 0, 0, 0.041, h, 0.17, c); s.box(-0.13 + i * 0.045, h * 0.7, -0.087, 0.03, 0.02, 0.002, 0xe8d8a0); });
       s.box(0.17, 0, 0, 0.05, 0.2, 0.12, 0x2a2a2c); s.ball(0.17, 0.23, 0, 0.045, 0x2a2a2c);
+    }
+  ]],
+  records: [0.44, 4, 2, 0x5a3f28, 0.2, [[0.3, 0.56, 0.41, 0, 5, 1], [0.72, 0.9, 0.42, 3, 5, 1]], [
+    (s) => sleeve(s, -0.045, 0.01, 0, 0x2f6a7a, 0.1, (x, y, z) => {
+      s.disc(x, y + 0.01, z, 0.105, 0xe0a52e); s.disc(x, y + 0.01, z - 0.001, 0.066, 0xd86a2e); for (let i = 0; i < 4; i++) s.box(x, y - 0.13 + i * 0.026, z, 0.27 - i * 0.03, 0.011, 0.002, 0x1c4450);
+    }),
+    (s) => sleeve(s, -0.05, 0.01, 0, 0xe8dcc0, 0.11, (x, y, z) => { // the crane
+      const c = 0xc23b2e; s.box(x - 0.03, y - 0.13, z, 0.014, 0.21, 0.002, c); s.box(x + 0.03, y - 0.13, z, 0.014, 0.21, 0.002, c); s.box(x + 0.01, y + 0.075, z, 0.25, 0.018, 0.002, c); s.rod(x - 0.03, y - 0.12, x + 0.03, y + 0.07, z - 0.001, 0.008, c);
+      s.rod(x, y + 0.09, x, y + 0.13, z - 0.001, 0.01, c); s.rod(x, y + 0.13, x + 0.12, y + 0.09, z - 0.001, 0.005, c); s.rod(x + 0.1, y + 0.08, x + 0.1, y - 0.03, z - 0.001, 0.004, 0x1c1c1e); s.box(x + 0.1, y - 0.08, z, 0.06, 0.05, 0.002, 0x2f4a5c); s.box(x - 0.09, y - 0.13, z, 0.07, 0.016, 0.002, 0x1c1c1e);
+    }),
+    (s) => sleeve(s, 0, 0.01, 0, 0x26282e, 0, (x, y, z) => { // the umbrella
+      const c = 0xe8b830; for (let i = 0; i < 6; i++) { const [a, b] = [i, i + 1].map((k) => Math.PI - (k / 6) * Math.PI); s.face([[x, y - 0.01, z], [x + Math.cos(a) * 0.11, y - 0.01 + Math.sin(a) * 0.1, z], [x + Math.cos(b) * 0.11, y - 0.01 + Math.sin(b) * 0.1, z], [x, y - 0.01, z]], 0, 0, -1, s.tone(i % 2 ? c : shade(c, 0.8)), 0); }
+      s.rod(x, y - 0.1, x, y, z, 0.007, 0xe8dcc0); s.rod(x, y - 0.1, x + 0.022, y - 0.104, z, 0.007, 0xe8dcc0); for (const [u, v] of [[-0.1, 0.11], [-0.04, 0.13], [0.05, 0.12], [0.11, 0.1], [-0.12, -0.05], [0.12, -0.06]]) s.rod(x + u, y + v, x + u - 0.007, y + v - 0.022, z, 0.005, 0x7fb0c8);
+    }),
+    (s) => sleeve(s, 0.04, 0.01, 0, 0xc8456a, -0.1, (x, y, z) => { for (let i = 0; i < 5; i++) s.rod(x - 0.15 + i * 0.05, y - 0.15, x + i * 0.05 - 0.05, y + 0.15, z, 0.022, [0xf0c050, 0xf4f0e6, 0x4fa3b0, 0xf4f0e6, 0xf0c050][i]); s.box(x + 0.06, y + 0.09, z - 0.002, 0.16, 0.034, 0.002, 0x26282e); }),
+    (s) => sleeve(s, -0.05, 0.01, 0, 0x3f5a3c, 0.1, (x, y, z) => { s.box(x, y - 0.1, z, 0.22, 0.22, 0.002, 0xd8cdb4); s.ball(x, y + 0.02, z + 0.002, 0.052, 0x7a4a2c, 0, 1.15, 0.12); s.box(x, y - 0.1, z - 0.002, 0.13, 0.066, 0.002, 0x7a2e24); s.box(x, y + 0.055, z - 0.007, 0.11, 0.024, 0.002, 0x26282e); s.box(x, y + 0.12, z, 0.22, 0.012, 0.002, 0xe0a52e); }),
+    (s) => { // a record player
+      s.box(0, 0, 0, 0.4, 0.085, 0.3, 0x7a4a2c); s.box(0, 0.085, 0, 0.38, 0.006, 0.28, 0xd0d4d4); disk(s, -0.045, 0.091, 0, 0.13, 0.014, 0x141416); disk(s, -0.045, 0.105, 0, 0.045, 0.002, 0xe0a52e); s.can(-0.045, 0.107, 0, 0.004, 0.004, 0.012, METAL, 0, 6);
+      s.can(0.15, 0.091, 0.09, 0.022, 0.02, 0.03, 0x2a2a2c, 0, 12); s.limb([0.15, 0.125, 0.09], [0.13, 0.118, -0.05], 0.005, 0.005, METAL, 6); s.limb([0.13, 0.118, -0.05], [0.06, 0.112, -0.07], 0.005, 0.008, METAL, 6); s.can(0.15, 0.091, -0.1, 0.014, 0.012, 0.014, 0x2a2a2c, 0, 10); label(s, 0.1, 0.012, -0.156);
+    },
+    (s) => { // headphones on a stand
+      stand(s, 0.04, 0.09, 0x3a3a3e); s.limb([0, 0.04, 0], [0, 0.31, 0], 0.012, 0.012, METAL, 8); for (let i = 0; i < 10; i++) { const [a, b] = [i, i + 1].map((k) => (k / 10) * Math.PI); s.limb([Math.cos(a) * 0.095, 0.24 + Math.sin(a) * 0.1, 0], [Math.cos(b) * 0.095, 0.24 + Math.sin(b) * 0.1, 0], 0.011, 0.011, 0x26282e, 6); }
+      for (const k of [-1, 1]) { s.ball(k * 0.092, 0.215, 0, 0.048, 0x26282e, 0, 1.15, 1.1); s.ball(k * 0.122, 0.215, 0, 0.036, 0xc23b2e, 0, 1.15, 1.1); }
+    },
+    (s) => { // a crate to leaf through
+      [0x2f6a7a, 0xe0a52e, 0xc23b2e, 0xe8dcc0, 0x3f5a3c, 0xc8456a, 0x26282e, 0x4fa3b0, 0xd86a2e, 0xf0ece0].forEach((c, i) => s.box(-0.012 + (i % 3) * 0.011, 0.03, 0.13 - i * 0.027, 0.31, 0.29 + ((i * 5) % 3) * 0.011, 0.01, c));
+      const c = 0xb08a5a; for (let i = 0; i < 3; i++) s.box(0, 0.01 + i * 0.075, -0.155, 0.37, 0.062, 0.012, shade(c, 1 - i * 0.06)); for (const k of [-1, 1]) { s.box(k * 0.175, 0, 0, 0.02, 0.225, 0.3, c); s.box(k * 0.168, 0, -0.162, 0.03, 0.23, 0.008, shade(c, 0.85)); }
+    }
+  ]],
+  shoes: [0.5, 4, 2, 0xb09a78, 0.24, [[0.32, 0.52, 0.5, 0, 5, 1], [0.78, 0.86, 0.5, 3, 5, 1]], [
+    (s) => { const c = 0x7a4424; shoe(s, -0.05, 0, 0.09, c, { laces: 0x2a1a10 }); shoe(s, 0.05, 0, -0.06, c, { laces: 0x2a1a10 }); label(s, 0.19, 0, -0.1); },
+    (s) => { for (const [x, z, k] of [[-0.02, 0.1, 1], [0.03, -0.05, 1]]) shoe(s, x, 0, z, 0x2f6a48, { k, l: 0.29, high: 0.34, thick: 0.022, heel: 0.012, sole: 0xe8dcb0, rim: 0xe8dcb0, inside: 0x1c3020 }); label(s, -0.17, 0, -0.1); }, // for the rain
+    (s) => { // clogs
+      for (const [x, z] of [[-0.05, 0.1], [0.05, -0.06]]) {
+        const c = 0xe0b040; const at = (u, y, a, w) => [x + u, y, z, a, w]; s.loft([at(0, 0, 0.115, 0.04), at(0.002, 0.012, 0.135, 0.048), at(0.004, 0.04, 0.142, 0.05), at(-0.008, 0.066, 0.122, 0.046), at(-0.04, 0.09, 0.084, 0.04), at(-0.062, 0.1, 0.062, 0.036)], c, 0, 18);
+        s.loft([at(-0.062, 0.1, 0.055, 0.031), at(-0.062, 0.101, 0.001, 0.001)], 0x6a4a20, 0, 16); s.limb([x + 0.12, 0.045, z], [x + 0.158, 0.082, z], 0.024, 0.008, c, 9); for (const u of [0.02, 0.05]) s.limb([x + u, 0.077 - u * 0.36, z - 0.034], [x + u + 0.008, 0.088 - u * 0.36, z], 0.006, 0.006, 0xc23b2e, 6);
+      }
+      label(s, 0.2, 0, -0.1);
+    },
+    (s) => { // trainers
+      for (const [x, z, k] of [[-0.04, 0.09, 1], [0.04, -0.06, -1]]) { shoe(s, x, 0, z, 0x2f5f9a, { k, high: 0.105, thick: 0.034, heel: 0, sole: 0xf4f4f0, laces: 0xf4f4f0, rim: 0xf4f4f0 }); for (let i = 0; i < 3; i++) s.limb([x + k * (-0.012 - i * 0.022), 0.038, z - 0.046], [x + k * (-0.034 - i * 0.022), 0.08, z - 0.039], 0.005, 0.005, 0xf4f4f0, 5); s.ball(x + k * 0.105, 0.045, z, 0.036, 0xf4f4f0, 0, 0.62, 1.15); }
+    },
+    (s) => { // high heels on a stand
+      stand(s, 0.12, 0.17, 0xeae4d8);
+      for (const [x, z] of [[-0.04, 0.05], [0.03, -0.05]]) {
+        const c = 0xb8283a; const y = 0.135; s.limb([x + 0.03, y + 0.02, z], [x - 0.085, y + 0.075, z], 0.024, 0.024, c, 10); s.loft([[x + 0.075, y, z, 0.056, 0.032], [x + 0.072, y + 0.014, z, 0.058, 0.034], [x + 0.055, y + 0.034, z, 0.046, 0.03], [x + 0.045, y + 0.04, z, 0.036, 0.024]], c, 0, 14);
+        s.limb([x - 0.095, y + 0.07, z], [x - 0.1, y, z], 0.018, 0.006, 0x26181a, 8); s.ball(x - 0.092, y + 0.092, z, 0.03, c, 0, 0.9, 1); s.loft([[x - 0.02, y + 0.062, z, 0.05, 0.018], [x - 0.02, y + 0.063, z, 0.001, 0.001]], 0x3a1a1e, 0, 12);
+      }
+    },
+    (s) => { for (const [x, z, k] of [[-0.03, 0.1, -1], [0.02, -0.05, -1]]) shoe(s, x, 0, z, 0x26262a, { k, high: 0.19, heel: 0.026, sole: 0x3a2a1c, rim: 0x4a4a50 }); label(s, 0.19, 0, -0.1); },
+    (s) => { // slippers in a check
+      for (const [x, z] of [[-0.05, 0.09], [0.05, -0.06]]) { shoe(s, x, 0, z, 0x9a4a38, { high: 0.075, heel: 0, thick: 0.012, sole: 0x4a3a2c, rim: 0xe8dcc0, inside: 0xe8dcc0 }); for (let i = 0; i < 4; i++) s.limb([x + 0.1 - i * 0.034, 0.02, z - 0.042], [x + 0.092 - i * 0.034, 0.04 + i * 0.005, z - 0.036], 0.004, 0.004, 0xe0b84a, 5); s.ball(x + 0.045, 0.072, z, 0.021, 0xe8dcc0); }
+    },
+    (s) => { // boxes
+      [[0xe8e2d2, 0xc23b2e, 0], [0xb08a5a, 0x6a4a2c, 0.02], [0x3a4a5c, 0x26303c, -0.015]].forEach(([a, b, x], i) => { s.box(x, i * 0.112, 0, 0.32, 0.09, 0.2, a); s.box(x, i * 0.112 + 0.082, 0, 0.332, 0.03, 0.212, b); s.box(x - 0.09, i * 0.112 + 0.022, -0.102, 0.08, 0.042, 0.003, 0xf4f0e6); s.box(x - 0.09, i * 0.112 + 0.03, -0.104, 0.05, 0.01, 0.002, 0x26282e); });
+      shoe(s, 0, 0.338, 0, 0xc89048, { l: 0.24, laces: 0x4a2c1a });
     }
   ]],
   flowers: [0.64, 4, 2, 0x6a5a48, 0.24, [[0.3, 0.36, 0.44, 0, 5, 1], [0.74, 0.7, 0.46, 3, 5, 1]], [

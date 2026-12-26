@@ -18,11 +18,11 @@ const WORDS = {
   umbrellas: ['DROOG THUIS OF GELD TERUG', 'REGENKLEDING · LAARZEN', 'PARAPLUS IN ALLE MATEN'], barber: ['KNIPPEN · SCHEREN · KLETSEN', 'DAMES · HEREN · KINDEREN', 'ZONDER AFSPRAAK'], cheese: ['JONG · BELEGEN · OUD', 'KAAS · NOTEN · WIJN', 'BOERENKAAS · ROOMBOTER'],
   snacks: ['FRIET · KROKET · FRIKANDEL', 'FRIET MET · FRIET ZONDER', 'AFHAAL · EETHOEK'], laundry: ['WASSEN · DROGEN · WACHTEN', 'STOMERIJ · STRIJKGOED', 'ZEVEN DAGEN OPEN'], books: ['BOEKEN · PLATEN · PRULLEN', 'ANTIQUARIAAT · STRIPS', 'NIEUW EN STUKGELEZEN'],
   flowers: ['BLOEMEN · PLANTEN', 'BOEKETTEN · KRANSEN · SPIJT', 'VERSE BLOEMEN'], hardware: ['SPIJKERS · VERF · TOUW', 'SLEUTELS · SLOTEN', 'GEREEDSCHAP · VERHUUR'], junk: ['INKOOP · VERKOOP · RUIL', 'LAMPEN · MEUBELS · RAADSELS', 'WIJ KOPEN ALLES'],
-  clothes: ['JASSEN · SCHOENEN · PETTEN', 'DAMESMODE · HERENMODE', 'UITVERKOOP WEGENS REGEN'], sweets: ['ZUUR · ZOET · ZOUT', 'DROP · TOFFEES · SPEELGOED', 'SNOEP PER ONS'], chemist: ['ZEEP · DROP · PLEISTERS', 'DROGISTERIJ · PARFUMERIE', 'HOESTSIROOP · ZAKDOEKEN'],
+  clothes: ['JASSEN · SCHOENEN · PETTEN', 'DAMESMODE · HERENMODE', 'UITVERKOOP WEGENS REGEN'], shoes: ['SCHOENEN · LAARZEN · KLOMPEN', 'PANTOFFELS · VETERS', 'OOK LINKS EN RECHTS APART'], records: ['ELPEES · SINGLES · CASSETTES', 'NIEUW · OUD · GRIJSGEDRAAID', 'DRAAIT DE HELE DAG'], sweets: ['ZUUR · ZOET · ZOUT', 'DROP · TOFFEES · SPEELGOED', 'SNOEP PER ONS'], chemist: ['ZEEP · DROP · PLEISTERS', 'DROGISTERIJ · PARFUMERIE', 'HOESTSIROOP · ZAKDOEKEN'],
   hospital: ['SPOEDHULP · POLIKLINIEK'], police: ['AANGIFTE · BALIE · BOETES'], station: ['TREINEN · KAARTJES · VERTRAGING'], brain: ['WIJ ZIEN U GRAAG'],
 };
-// Every line has a place on the sheet: as many next to each other as fit.
-const PLACES = (() => { let x = 0; let y = LINES; return Object.fromEntries(Object.entries(WORDS).map(([k, list]) => [k, list.map((s) => { const w = Math.min(676, s.length * 28); if (x + w > W) { x = 0; y += 64; } x += w; return { s, x: x - w, y, w }; })])); })();
+// Every line has a place on the sheet: in the first of the 20 rows with room for it.
+const PLACES = (() => { const rows = []; return Object.fromEntries(Object.entries(WORDS).map(([k, list]) => [k, list.map((s) => { const w = Math.min(676, s.length * 28); let i = rows.findIndex((x) => x + w <= W); if (i < 0) i = rows.push(0) - 1; rows[i] += w; return { s, x: rows[i] - w, y: LINES + i * 64, w }; })])); })();
 
 // A line of text, made to fit in w. bend: how far the middle rises above the ends.
 function say(x, text, y, px, w, color, font = SLAB, bend = 0) {

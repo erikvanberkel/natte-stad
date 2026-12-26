@@ -20,6 +20,20 @@ export const stand = (s, h, r, c = 0xeae4d8) => s.loft(
 export const label = (s, x, y, z, w = 0.1, h = 0.07) => {
   s.box(x, y, z, w, h, 0.006, 0xf4f0e6); s.box(x, y + h * 0.6, z - 0.005, w * 0.74, h * 0.13, 0.002, 0x2a2a2c); s.box(x, y + h * 0.2, z - 0.005, w * 0.5, h * 0.22, 0.002, 0xb03a2a);
 };
+// A shoe, seen from the side with its toe towards k. high: up to the ankle, or up the leg for a boot; thick: the sole; heel: how high it stands at the back.
+export const shoe = (s, x, y, z, c, { k = 1, l = 0.28, high = 0.1, thick = 0.014, heel = 0.02, sole = 0x2a1c14, inside = 0x2a2018, laces = 0, rim = 0 } = {}) => {
+  const p = l / 2; const b = y + heel + thick; const at = (u, v, a, w) => [x + k * u * p, v, z, a * p, w];
+  s.loft([at(0, b - thick, 0.99, 0.044), at(0, b - thick / 2, 1.02, 0.047), at(0, b, 1, 0.045), at(0, b + 0.001, 0.001, 0.001)], sole); if (heel > 0.005) s.box(x - k * p * 0.68, y, z, p * 0.6, heel + 0.004, 0.078, sole);
+  const boot = high > 0.13; const top = boot ? 0.4 : 0.37; const e = y + high; const low = Math.min(0.074, high * 0.72 - heel * 0.4);
+  s.loft([at(0.01, b, 0.97, 0.043), at(0, b + 0.018, 0.96, 0.045), at(-0.08, b + low * 0.55, 0.87, 0.044), at(-0.3, b + low * 0.85, 0.65, 0.04), at(-0.5, b + low, 0.46, 0.036), ...(boot ? [at(-0.54, b + low + 0.03, 0.4, 0.036)] : []), at(-0.56, e, top, boot ? 0.042 : 0.032)], c, 0, 18);
+  s.loft([at(-0.56, e - 0.002, top * 0.99, boot ? 0.041 : 0.031), at(-0.56, e + 0.004, top * 1.03, boot ? 0.044 : 0.034), at(-0.56, e + 0.006, top * 0.9, boot ? 0.036 : 0.027)], rim || shade(c, 0.8), 0, 18); s.loft([at(-0.56, e + 0.005, top * 0.9, boot ? 0.036 : 0.027), at(-0.56, e + 0.006, 0.001, 0.001)], inside, 0, 18);
+  if (laces) for (let i = 0; i < 4; i++) { const [u, v] = [-0.04 - i * 0.085, b + low * (0.62 + i * 0.13)]; s.limb([x + k * u * p, v, z - 0.034], [x + k * (u - 0.04) * p, v + 0.012, z + 0.02], 0.0035, 0.0035, laces, 5); }
+};
+// A record sleeve, upright, with its record sticking out by that much; draw(x, y, z) prints the cover, x and y being its middle.
+export const sleeve = (s, x, y, z, c, out, draw) => {
+  if (out) { const [a, b] = [x + out, y + 0.158]; s.disc(a, b, z + 0.012, 0.15, 0x141416); for (const r of [0.13, 0.108, 0.086]) s.ring(a, b, z + 0.009, r, 0.002, 0x3c3c42); s.disc(a, b, z + 0.007, 0.05, 0xc23b2e); }
+  s.box(x, y, z, 0.31, 0.31, 0.01, c); draw?.(x, y + 0.155, z - 0.007);
+};
 export const slab = (s, w, d, c, h = 0.03) => s.box(0, 0, 0, w, h, d, c);
 export const mound = (s, y, a, b, h, n, f) => { for (let i = 0; i < n; i++) { const t = i * 2.4; const q = Math.sqrt((i + 0.5) / n); f(Math.cos(t) * q * a, y + (1 - q * q) * h, Math.sin(t) * q * b, i); } };
 export const basket = (s, r, h, c = WICKER) => {
