@@ -4,7 +4,7 @@ import { IDLE } from '../sim/engine.js';
 import { S } from '../world/layout.js';
 import { BAND } from './band.js';
 import { filter } from './dsp.js';
-import { ENGINES, REVS, engineLoop, engineMix, engineRate, engineSpeed, rpmAt } from './engines.js';
+import { ENGINES, REVS, engineBody, engineLoop, engineMix, engineRate, engineSpeed, rpmAt } from './engines.js';
 import { Radio, STATIONS } from './radio.js';
 import { LOOPS, SOUNDS } from './samples.js';
 import { enclosure, hear, waterside } from './space.js';
@@ -22,8 +22,8 @@ const CROWD = { siren: 1.1 }; // how loud several of a kind get together, compar
 // The desk: how loud each thing may get. The recordings are all about equally loud, so this is the balance of the whole game.
 const DESK = {
   rain: 0.25, roof: 0.29, canopy: 0.41, city: 0.2, quay: 0.25, wind: 0.5, // the weather and the town
-  own: 0.95, spray: 0.44, road: 0.41, skid: 0.59, dirt: 0.49, scrape: 0.6, gears: 0.66, ticks: 0.38, winch: 0.6, // your own vehicle, and your own crane
-  engine: 1.15, tyres: 0.94, siren: 0.56, horn: 0.8, tram: 0.75, heli: 0.8, jet: 0.75, fire: 0.77, line: 1, call: 0.62, // everybody else
+  own: 1.15, spray: 0.44, road: 0.41, skid: 0.59, dirt: 0.49, scrape: 0.6, gears: 0.66, ticks: 0.38, winch: 0.6, // your own vehicle, and your own crane
+  engine: 1.35, tyres: 0.94, siren: 0.56, horn: 0.8, tram: 0.75, heli: 0.8, jet: 0.75, fire: 0.77, line: 1, call: 0.62, // everybody else
   step: 0.62, grass: 0.62, gravel: 0.62, deck: 0.62, ui: 1.2, coin: 0.77, collect: 0.65, clear: 0.76, heat: 0.79, win: 0.79, lose: 0.79, start: 0.53, wiper: 0.78, door: 0.9, // one at a time; 1 if not here
   hit: 1.3, dent: 1.3, kerb: 1.2, crash: 1.55, boom: 2.4, rocket: 1.3, splash: 0.9, bell: 0.79, gull: 3, ship: 0.8,
 };
@@ -67,24 +67,26 @@ class Loop {
   set(gain, h = HERE, rate = 1, k = 0.05) { this.gain.to(gain, k); this.rate.to(rate, k); this.place?.aim(h, k); }
   stop() { this.gain.to(0, 0.05); this.s.stop(this.c.currentTime + 0.35); }
 }
-// Ten loops that turn at the same speed. One knob drives them all, so they stay in step to the sample.
+// Ten loops that turn at the same speed, heard through the car around them. One knob drives them all, so they stay in step to the sample.
 class Engine {
   constructor(a, kind, out) {
     const { c } = a; const t = c.currentTime + 0.01; this.c = c; this.kind = kind; this.per = engineSpeed(kind, RATE); this.place = new Place(c, out);
     this.revs = c.createConstantSource(); this.revs.offset.value = rpmAt(kind, IDLE) * this.per; this.revs.start(); this.speed = new Knob(c, this.revs.offset); // running before the loops start
+    this.body = c.createConvolver(); this.body.normalize = false; this.body.buffer = a.body(kind); this.body.connect(this.place.in);
+    this.drift = c.createBufferSource(); this.drift.buffer = a.drift(); this.drift.loop = true; const g = c.createGain(); g.gain.value = 0; this.drift.connect(g).connect(this.revs.offset); this.drift.start(0, Math.random() * this.drift.buffer.duration); this.sway = new Knob(c, g.gain); // no engine turns perfectly evenly
     this.parts = [0, 1].flatMap((load) => REVS.map((_, i) => {
       const s = c.createBufferSource(); s.buffer = a.buf(`engine ${kind} ${load} ${i}`, engineRate(kind, i, RATE)); s.loop = true; s.name = `engine ${kind}`; s.voice = this; s.playbackRate.value = 0;
-      this.revs.connect(s.playbackRate); const g = c.createGain(); g.gain.value = 0; s.connect(g).connect(this.place.in); s.start(t);
+      this.revs.connect(s.playbackRate); const g = c.createGain(); g.gain.value = 0; s.connect(g).connect(this.body); s.start(t);
       return { s, load, i, gain: new Knob(c, g.gain) };
     }));
   }
   // An idling engine only mutters: half as loud as one at the top of its revs.
   set(rev, load, gain, h) {
-    const gains = engineMix(rev); const on = [(1 - load) ** 0.8, load ** 0.8].map((k) => k * (0.5 + 0.5 * rev)); this.speed.to(rpmAt(this.kind, rev) * this.per * (h.rate ?? 1), 0.03);
+    const gains = engineMix(rev); const on = [(1 - load) ** 0.8, load ** 0.8].map((k) => k * (0.5 + 0.5 * rev)); const speed = rpmAt(this.kind, rev) * this.per * (h.rate ?? 1); this.speed.to(speed, 0.03); this.sway.to(speed * (0.012 - 0.008 * rev), 0.03);
     for (const p of this.parts) p.gain.to(gains[p.i] * on[p.load] * gain, 0.03);
     this.place.aim(h);
   }
-  stop() { const end = this.c.currentTime + 0.4; for (const p of this.parts) { p.gain.to(0, 0.06); p.s.stop(end); } this.revs.stop(end); }
+  stop() { const end = this.c.currentTime + 0.4; for (const p of this.parts) { p.gain.to(0, 0.06); p.s.stop(end); } this.revs.stop(end); this.drift.stop(end); }
 }
 
 // Someone talking. The recording is unpacked first, which takes a moment, but not of the picture's time.
@@ -128,6 +130,7 @@ export class Audio {
     const echo = c.createConvolver(); echo.buffer = this.street(); this.send = c.createGain(); this.send.gain.value = 0; this.world.connect(this.send).connect(echo).connect(this.mix);
     this.knobs = { master: new Knob(c, this.master.gain), world: new Knob(c, this.world.gain), air: new Knob(c, this.air.gain), pane: new Knob(c, this.pane.frequency), send: new Knob(c, this.send.gain), talk: new Knob(c, this.talk.gain) };
     this.radio = new Radio(c, this.music, (key) => (key === 'shout' ? this.shout() : this.buf(key))); this.shout();
+    for (const kind of Object.keys(ENGINES)) this.body(kind); this.drift(); // now, and not while you drive
   }
   // The answer of a street to a clap: first the houses across the road, then all the others at once.
   street() {
@@ -139,6 +142,17 @@ export class Audio {
       filter(x, rate, 'low', 3400, 0.6); filter(x, rate, 'high', 130, 0.7); b.copyToChannel(x, side);
     }
     return b;
+  }
+  // The car around an engine, as its answer to a single tick.
+  body(kind) {
+    const key = `body ${kind}`; let b = this.bufs.get(key); if (b) return b; const { c } = this; const x = new Float32Array(Math.round(c.sampleRate * 0.25)); x[0] = 1; engineBody(kind, x, c.sampleRate);
+    for (let i = 0, n = x.length >> 2; i < n; i++) x[x.length - 1 - i] *= i / n; b = c.createBuffer(1, x.length, c.sampleRate); b.copyToChannel(x, 0); this.bufs.set(key, b); return b;
+  }
+  // Ten seconds of wandering a little up and down, never more than 1 either way.
+  drift() {
+    let b = this.bufs.get('drift'); if (b) return b; const rate = 8000; const n = rate * 10; const r = makeRng(29); const at = Array.from({ length: 60 }, () => r.next() * 2 - 1); const x = new Float32Array(n);
+    for (let i = 0; i < n; i++) { const p = (i / n) * at.length; const k = Math.floor(p); const f = smooth(0, 1, p - k); x[i] = at[k] * (1 - f) + at[(k + 1) % at.length] * f; }
+    b = this.c.createBuffer(1, n, rate); b.copyToChannel(x, 0); this.bufs.set('drift', b); return b;
   }
   buf(key, rate = RATE) {
     let b = this.bufs.get(key); if (b) return b; const x = this.kit.raw.get(key); if (!x) return null;

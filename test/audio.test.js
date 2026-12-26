@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ENGINES, REVS, TURNS, engineLoop, engineMix, engineRate, engineSpeed, rpmAt } from '../src/audio/engines.js';
+import { ENGINES, REVS, TURNS, engineBody, engineLoop, engineMix, engineRate, engineSpeed, rpmAt } from '../src/audio/engines.js';
 import { readFileSync, readdirSync } from 'node:fs';
 import { SOUNDS, LOOPS } from '../src/audio/samples.js';
 import { FRAMES, lips } from '../src/audio/voice.js';
@@ -24,6 +24,8 @@ import { rms, peak, mean, tone, bright, loud, seam, channels, pitch } from './li
 const RATE = 32000;
 const KINDS = Object.keys(ENGINES);
 const loops = Object.fromEntries(KINDS.map((k) => [k, [0, 1].map((load) => REVS.map((_, i) => engineLoop(k, i, load, RATE)))]));
+// What comes out of the car: a loop of bangs, played so many times faster than recorded, through pipe, silencer and bodywork.
+const outside = (k, x, fast = 1) => engineBody(k, Float32Array.from(x), RATE * fast);
 const each = (fn) => { for (const k of KINDS) for (const load of [0, 1]) REVS.forEach((r, i) => fn(loops[k][load][i], `${k} at revs ${r}, load ${load}`, k, r, load)); };
 
 test('every motor vehicle has an engine sound of its own class', () => {
@@ -44,15 +46,25 @@ test('an engine sounds at its firing frequency', () => {
     const wanted = (rpmAt(k, r) / 120) * ENGINES[k].cylinders; // each cylinder fires once every two turns of the crank
     const i = REVS.indexOf(r); const firing = (RATE * TURNS[i] * ENGINES[k].cylinders) / x.length; assert.ok(Math.abs(firing / wanted - 1) < 0.03, `${name}: recorded at ${firing.toFixed(1)} Hz instead of ${wanted.toFixed(1)}`);
     // Halfway between two firing harmonics there should be far less than on them.
-    const on = Math.max(...[1, 2, 3, 4].map((n) => tone(x, firing * n, RATE)));
-    const off = Math.max(...[1, 2, 3].map((n) => tone(x, firing * (n + 0.5) + 3, RATE)));
+    const y = outside(k, x); const on = Math.max(...[1, 2, 3, 4].map((n) => tone(y, firing * n, RATE)));
+    const off = Math.max(...[1, 2, 3].map((n) => tone(y, firing * (n + 0.5) + 3, RATE)));
     assert.ok(on > off * 3, `${name}: ${firing.toFixed(0)} Hz does not stand out (${(on / off).toFixed(1)}x)`);
+  });
+});
+
+test('an engine is a rough bundle of notes and no organ: no two cylinders alike, and no two bangs', () => {
+  each((x, name, k, r) => {
+    const y = outside(k, x); const { cylinders } = ENGINES[k]; const turns = TURNS[REVS.indexOf(r)]; const per = y.length / turns; let on = 0; let between = 0;
+    for (let n = 1; n <= cylinders * 4; n++) { const p = tone(y, (n * RATE) / per, RATE) ** 2; if (n % cylinders) between += p; else on += p; }
+    assert.ok(between < on * 2, `${name}: ${(between / on).toFixed(1)} times as much between the firing notes as on them; it seems to turn at half its speed`);
+    let same = 0; let all = 0; for (let i = per; i < y.length; i++) { same += y[i] * y[i - per]; all += y[i] ** 2; } same /= all;
+    assert.ok(same > 0.15 && same < 0.95, `${name}: one round is ${(same * 100).toFixed(0)}% the same as the next`);
   });
 });
 
 test('pressing the pedal makes an engine louder and brighter', () => {
   for (const k of KINDS) REVS.forEach((r, i) => {
-    const [off, on] = [loops[k][0][i], loops[k][1][i]];
+    const [off, on] = [outside(k, loops[k][0][i]), outside(k, loops[k][1][i])];
     assert.ok(loud(on, RATE) > loud(off, RATE) * 1.3, `${k} at ${r}: ${(loud(on, RATE) / loud(off, RATE)).toFixed(2)}x as loud`);
     assert.ok(bright(on, RATE) > bright(off, RATE) * 1.1, `${k} at ${r}: ${bright(off, RATE).toFixed(0)} to ${bright(on, RATE).toFixed(0)} Hz`);
   });
@@ -63,7 +75,7 @@ const stretch = (k, j, rev) => (engineRate(k, j, RATE) * engineSpeed(k, RATE) * 
 
 test('revving through the loops never dips or jumps in level', () => {
   // Plays the loops the way the mixer does: each at its own rate, faded into the next.
-  const play = (k, rev) => { const n = 32768; const out = new Float32Array(n); engineMix(rev).forEach((g, j) => { if (!g) return; const x = loops[k][1][j]; for (let i = 0; i < n; i++) { const p = i * stretch(k, j, rev); const a = Math.floor(p); const f = p - a; out[i] += g * (x[a % x.length] * (1 - f) + x[(a + 1) % x.length] * f); } }); return loud(out, RATE, n); };
+  const play = (k, rev) => { const n = 32768; const out = new Float32Array(n); engineMix(rev).forEach((g, j) => { if (!g) return; const x = loops[k][1][j]; for (let i = 0; i < n; i++) { const p = i * stretch(k, j, rev); const a = Math.floor(p); const f = p - a; out[i] += g * (x[a % x.length] * (1 - f) + x[(a + 1) % x.length] * f); } }); return loud(outside(k, out), RATE, n); };
   for (const k of KINDS) {
     let was = play(k, REVS[0]);
     for (let rev = REVS[0] + 0.03; rev <= 1; rev += 0.03) { const now = play(k, rev); assert.ok(now / was > 0.78 && now / was < 1.28, `${k}: level goes ${was.toFixed(3)} to ${now.toFixed(3)} at revs ${rev.toFixed(2)}`); was = now; }
@@ -347,8 +359,8 @@ test('a tab you cannot see makes no sound, and wakes up again', () => {
 // How loud the sources with these names are at your ears together, in dB: each recording times every knob on its way.
 const strength = new WeakMap();
 function dB(c, names) {
-  // As loud as it is at the speed it is played at.
-  const force = (s) => { const step = Math.round(Math.log2(s.buffer.sampleRate * c.ctx.at(s.playbackRate)) * 12); const known = strength.get(s.buffer) ?? strength.set(s.buffer, {}).get(s.buffer); return known[step] ??= loud(s.buffer.getChannelData(0), 2 ** (step / 12)); };
+  // As loud as it is at the speed it is played at. An engine is heard through the car around it.
+  const force = (s) => { const step = Math.round(Math.log2(s.buffer.sampleRate * c.ctx.at(s.playbackRate)) * 12); const known = strength.get(s.buffer) ?? strength.set(s.buffer, {}).get(s.buffer); const x = s.buffer.getChannelData(0); const fast = 2 ** (step / 12); return known[step] ??= loud(s.name.startsWith('engine') ? outside(s.voice.kind, x, fast / RATE) : x, fast); };
   let sum = 0; for (const s of c.ctx.sources) if (names.test(s.name)) sum += (c.ctx.level(s) * force(s)) ** 2;
   return 10 * Math.log10(sum + 1e-12);
 }
@@ -423,6 +435,13 @@ test('one speed drives all loops of an engine, from the first moment', () => {
     const turns = [...speeds][0] * (parts[0].s.buffer.sampleRate / (parts[0].s.buffer.length / TURNS[0])); const rpm = rpmAt('sport', Math.min(1.02, c.game.player.vehicle.rpm));
     if (secs > STEP) assert.ok(Math.abs((turns * 120) / rpm - 1) < 0.01, `${(turns * 120).toFixed(0)} heard, ${rpm.toFixed(0)} on the dial`);
   }
+});
+
+test('an engine is heard through the car around it, and never turns perfectly evenly', () => {
+  const c = city((g) => { inCar('van', 14)(g); alone(g); }); c.run(3, { my: 0.6 }); const { parts, body, drift, sway, revs, speed } = c.audio.own;
+  for (const { s } of parts) for (const g of s.out) assert.deepEqual([...g.out], [body], 'some of it goes past the car');
+  assert.equal(body.normalize, false); assert.equal(body.buffer.sampleRate, c.ctx.sampleRate, 'browsers refuse any other'); const x = body.buffer.getChannelData(0); assert.ok(x.every(Number.isFinite) && peak(x) > 0.01 && Math.abs(x.at(-1)) < 1e-4, 'the answer of the car is cut off');
+  const way = drift.buffer.getChannelData(0); assert.ok(peak(way) <= 1 && peak(way) > 0.8 && seam(way) < 2); assert.ok([...drift.out].some((g) => g.out.has(revs.offset)), 'it drifts without the revs'); assert.ok(sway.v / speed.v > 0.002 && sway.v / speed.v < 0.015, `${((sway.v / speed.v) * 100).toFixed(1)}% up and down`);
 });
 
 test('switching cars switches engines', () => {
