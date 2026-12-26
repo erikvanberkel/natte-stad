@@ -5,7 +5,7 @@ import { smooth } from '../core/util.js';
 import { K } from './paint.js';
 import { SKIN, body } from './carbody.js';
 import { art } from './carart.js';
-import { PLASTIC, STEEL, badge, crew, driver, sticker } from './fittings.js';
+import { PLASTIC, STEEL, badge, crew, driver, sticker, wipers } from './fittings.js';
 
 const W = 1.22; const TEAL = 0x1f6f6b; const u = (z) => (z < -4 ? 3 - Math.atan2(1, -4 - z) * 2 / Math.PI : z > 4 ? Math.atan2(1, z - 4) * 2 / Math.PI : 1 + (4 - z) / 8); // along the side, see plan() in carbody.js
 const pane = (z1, z0, y0, y1, k) => [[[z1, y0], [z0, y0], [z0, y1], [z1, y1]], k, [u(z1) - 0.05, u(z0) + 0.05, -1, 9]];
@@ -40,11 +40,11 @@ const PARTS = {
 const ROOM = { kind: K.NIGHT, paint: 0.3 }; // the light of the lamps inside, which nothing else gives
 const IN = { ...ROOM, color: 0xb9b6ab, rough: 0.8, ao: 0.6 }; const FLOOR = { ...ROOM, color: 0x3c4144, rough: 0.9, ao: 0.5 }; const SEAT = { ...ROOM, color: 0x1c5a5a, rough: 0.9, ao: 0.6 }; const CAB = { color: 0x26282a, rough: 0.8, ao: 0.5 }; const POLE = { ...ROOM, color: 0xe8b21c, rough: 0.35, ao: 0.8 }; const LIGHT = { color: 0xfff2dc, rough: 0.5, kind: K.NIGHT }; const DARK = { color: 0x101113, rough: 0.9, ao: 0.4 }; const ROOF = { color: 0x8a8f92, rough: 0.6, metal: 0.3 };
 
-for (const k in PARTS) PARTS[k] = { bulbs: [[0.5, 0.735, 0.055], [0.61, 0.75, 0.055]], w: W * 2, l: 10, h: 3.2, zF: 4, zR: -4, arches: [], deck: 4, fine: [0.002, 0.005, 0.02, 0.06], bow: [0, 0, 0], glass: [0.05, 0, 0], g: [[0, 0.5, 1, 1.5, 2, 2.5, 3], [0, 0.5, 1, 1.5, 2, 2.5, 3]], pane: { color: 0x0e1517, rough: 0.03, ao: 0.3 }, lining: IN, ...PARTS[k] };
+for (const k in PARTS) PARTS[k] = { wipe: k === 'end' ? 0.8 : 0, bulbs: [[0.5, 0.735, 0.055], [0.61, 0.75, 0.055]], w: W * 2, l: 10, h: 3.2, zF: 4, zR: -4, arches: [], deck: 4, fine: [0.002, 0.005, 0.02, 0.06], bow: [0, 0, 0], glass: [0.05, 0, 0], g: [[0, 0.5, 1, 1.5, 2, 2.5, 3], [0, 0.5, 1, 1.5, 2, 2.5, 3]], pane: { color: 0x0e1517, rough: 0.03, ao: 0.3 }, lining: IN, ...PARTS[k] };
 
 export function tram(part, lod) {
-  const t = PARTS[part]; const out = { solid: new Skin(), glass: new Skin() }; const { solid } = out; const s = body(out, t, lod); const end = part === 'end'; const near = !lod; const box = (x, y, z, w, h, d, o, r = 0.01) => solid.box(x, y, z, w, h, d, r, o); const across = (z, f, y0, y1, o) => solid.sheet((a, y) => [f * a * inside(y), y, z], [-1, 1], [y0, 1.1, 2.5, y1], o); const pair = (fn) => { const a = solid.size; const b = solid.i.length; fn(); solid.mirror(a, b); };
-  // Ends that join the next section, floor from below, bogie. A wall across faces forward (1) or back (-1).
+  const t = PARTS[part]; const out = { solid: new Skin(), glass: new Skin() }; const { solid } = out; const s = body(out, t, lod); const end = part === 'end'; const near = !lod; const box = (x, y, z, w, h, d, o, r = 0.01) => solid.box(x, y, z, w, h, d, r, o); const across = (z, f, y0, y1, o, [w, lo, hi] = [0, 2.5, 2.5]) => { for (const [us, ys] of [[[-1, 1], [y0, 1.1, lo]], [[-1, 1], [hi, y1]], ...(w ? [[[-1, -w], [lo, hi]], [[w, 1], [lo, hi]]] : [])]) solid.sheet((a, y) => [f * a * inside(y), y, z], us, ys, o); }; const pair = (fn) => { const a = solid.size; const b = solid.i.length; fn(); solid.mirror(a, b); };
+  // Ends that join the next section, floor from below, bogie. A wall across faces forward (1) or back (-1), and may have a window in it.
   for (const k of end ? [-1] : [-1, 1]) { across(k * 5.004, k, 0.22, 2.9, DARK); if (lod < 2) across(k * 4.94, -k, 0.36, 2.76, IN); }
   box(0, 0.3, end ? -0.3 : 0, W * 2 - 0.12, 0.05, 9.2, DARK, lod > 2 ? 0 : 0.01);
   const arms = (n) => { // the pantograph
@@ -68,8 +68,12 @@ export function tram(part, lod) {
   if (lod < 2) { // inside: lit at night
     const back = -4.9; const front = end ? 3.3 : 4.9; const len = front - back; const mid = (front + back) / 2; const y0 = 0.37; const y1 = 2.76; for (const [x, a, b] of [[W - 0.05, front, 1.46], [0.76, 1.46, -1.46], [W - 0.05, -1.46, back]]) solid.quad([-x, y0, a], [x, y0, a], [x, y0, b], [-x, y0, b], FLOOR); solid.quad([W - 0.16, y1, front], [-W + 0.16, y1, front], [-W + 0.16, y1, back], [W - 0.16, y1, back], IN);
     pair(() => { box(0.65, 0.53, 0, 0.22, 0.34, 2.7, IN, 0.03); box(0.86, 0.64, 0, 0.62, 0.12, 2.7, IN, 0.03); box(0.55, y1 - 0.02, mid, 0.16, 0.03, len - 0.6, LIGHT, 0.004); for (const [a, b] of end ? [[1.82, -1.82], [-3.18, back]] : [[front, 3.18], [1.82, -1.82], [-3.18, back]]) solid.quad([W - 0.06, y0, b], [W - 0.06, y0, a], [W - 0.06, 1.14, a], [W - 0.06, 1.14, b], IN); });
-    if (end) { across(front + 0.02, 1, y0, y1, CAB); across(front - 0.02, -1, y0, y1, IN); solid.pillow(0, 1.02, 4.32, 1.8, 0.36, 0.8, CAB, { e: 0.3, fine: 0.7 }); solid.pillow(0, 0.9, 3.6, 0.5, 0.14, 0.5, CAB, { fine: 0.6 }); solid.pillow(0, 1.3, 3.4, 0.5, 0.8, 0.13, CAB, { fine: 0.6 }); crew(solid, 0, 1.02, 3.62, 0.42, 0x1c2a3c, { color: 0x2a1d14, rough: 0.9 }, false, near ? 1 : 0.6); }
+    if (end) { for (const [d, o] of [[1, CAB], [-1, IN]]) across(front + d * 0.02, d, y0, y1, o, [0.62, 1.42, 2.3]); out.glass.quad([-0.72, 1.42, front], [0.72, 1.42, front], [0.72, 2.3, front], [-0.72, 2.3, front], { color: 0x0b1012, rough: 0.05, ao: 0.45 }); solid.pillow(0, 1.02, 4.32, 1.8, 0.36, 0.8, CAB, { e: 0.3, fine: 0.7 }); solid.pillow(0, 0.9, 3.6, 0.5, 0.14, 0.5, CAB, { fine: 0.6 }); solid.pillow(0, 1.3, 3.4, 0.5, 0.8, 0.13, CAB, { fine: 0.6 }); crew(solid, [0, 1.02, 3.62], 0.42, { coat: 0x1c2a3c, hat: { color: 0x2a1d14, rough: 0.9 }, fine: near ? 1 : 0.6 }); }
     const rows = [1.35, 0.55, -0.3, -1.1, -3.6, -4.35, ...(end ? [] : [4.35, 3.6])]; for (const [i, z] of rows.entries()) for (const x of [0.86, 0.42, -0.86]) { const f = i % 2 ? -1 : 1; solid.box(x, 0.82, z, 0.42, 0.08, 0.42, 0.03, SEAT); solid.box(x, 1.16, z - f * 0.21, 0.42, 0.66, 0.07, 0.028, SEAT, 0, -0.12 * f); const on = Math.abs(z) < 1.4 && Math.abs(x) > 0.5 ? 0.69 : y0; if (near) box(x, (on + 0.79) / 2, z, 0.06, 0.79 - on, 0.3, { ...IN, color: 0x55585a }); }
+    // Passengers. Which of these seats are taken differs from tram to tram (see NIGHT in paint.js).
+    for (const [k, [i, x]] of [[0, 0.86], [0, -0.86], [1, 0.42], [2, 0.86], [1, -0.86], [3, 0.86], [3, -0.86], [4, 0.42], [4, -0.86], [5, 0.86], ...(end ? [] : [[6, -0.86], [6, 0.42], [7, 0.86]])].entries()) {
+      const look = (list) => list[(k * 5 + (end ? 0 : 3)) % list.length]; crew(solid, [x, 0.95, rows[i]], 0, { coat: look([0x26324a, 0x5c2f2b, 0x3c4630, 0x6f675a, 0x202226, 0x7d6030, 0x46587a, 0x8c867a]), hat: { color: look([0x15100c, 0x5b4024, 0x9a9488, 0x2a1d14, 0xb08a52, 0x7a2f24, 0x1d2a33]), rough: 0.9, ao: 0.8 }, skin: look([0xd0a184, 0xb4835f, 0x7c5236]), fine: near ? 0.6 : 0.3, turn: i % 2 ? Math.PI : 0, feet: Math.abs(rows[i]) < 1.4 && Math.abs(x) > 0.5 ? 0.21 : 0.54, kind: K.NIGHT, paint: 0.33 + k / 100 });
+    }
     if (near) pair(() => { for (const z of [1.78, -1.78, -3.2, ...(end ? [] : [3.2])]) solid.tube([[W - 0.18, y0, z], [W - 0.18, y1, z]], 0.017, POLE, 6, true); solid.tube([[0.34, 2.2, front - 0.02], [0.34, 2.2, back + 0.02]], 0.014, POLE, 6, true); for (const z of steps(front - 0.5, back + 0.5, 6)) solid.tube([[0.34, 2.2, z], [0.34, y1, z]], 0.009, POLE, 5, true); });
   }
   if (lod < 2) { // lettering on the skirt and a sign in a window, on both sides
@@ -80,8 +84,8 @@ export function tram(part, lod) {
     if (near) pair(() => { for (const z of [2.5, -2.5]) solid.place(s.spot(u(z), 1.24, 0.004), () => solid.pillow(0, 0, 0, 0.062, 0.062, 0.02, { color: 0x27a85a, rough: 0.4, kind: K.NIGHT }, { fine: 0.5 })); });
   }
   if (!end || lod > 1) return out;
-  pair(() => { for (const [a, y, r] of t.bulbs) solid.place(s.spot(a, y, -0.045), () => solid.pillow(0, 0, 0, r * 2, r * 2, r * 1.3, { color: 0xfff1dc, rough: 0.12, kind: K.HEAD }, { e: 0.95, fine: near ? 0.8 : 0.5 })); });
-  const at = (a, v) => { const p = s.at(Math.abs(a), v); return [Math.sign(a || 1) * p[0], p[1], p[2] + 0.02]; }; if (near) solid.tube(steps(-0.35, 0.3, 6).map((a, i) => at(a, 6.15 + i * 0.09)), 0.012, PLASTIC, 5);
+  pair(() => { for (const [a, y, r] of t.bulbs) solid.place(s.spot(a, y, -0.045), () => solid.pillow(0, 0, 0, r * 2, r * 2, r * 1.3, { color: 0xfff1dc, rough: 0.12, kind: K.HEAD, paint: 0.6 }, { e: 0.95, fine: near ? 0.8 : 0.5 })); });
+  wipers(solid, s, t, lod);
   solid.box(0, 0.42, 4.92, 0.5, 0.16, 0.1, 0.03, PLASTIC); solid.place(s.spot(0, 0.88, 0.003), () => badge(solid, 'sjouwer', 0.16, near, { paint: 0, color: TEAL }));
   return out;
 }

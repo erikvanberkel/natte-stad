@@ -79,7 +79,7 @@ const POSTERS = [
   (x, w, h) => {
     flood(x, '#efe7d6', w, h); x.fillStyle = '#7a2436'; x.fillRect(0, h * 0.58, w, h * 0.45); tram(x, '#1f6f6b', '#efe7d6', w / 2, h * 0.37, w * 0.62);
     text(x, 'De Laatste Tram', w / 2, h * 0.68, w * 0.14, { font: SERIF, max: w * 0.9 }); text(x, 'een musical in elf vertragingen', w / 2, h * 0.77, w * 0.066, { font: SERIF, max: w * 0.88 });
-    text(x, 'THEATER DE REGENPIJP', w / 2, h * 0.9, w * 0.07, { max: w * 0.88 }); text(x, '"Ik zat droog", een bezoeker', w / 2, h * 0.07, w * 0.07, { color: '#7a2436', font: SERIF });
+    text(x, 'THEATER DE REGENPIJP', w / 2, h * 0.9, w * 0.07, { max: w * 0.88 }); text(x, '"Ik zat droog", een bezoeker', w / 2, h * 0.07, w * 0.07, { color: '#7a2436', font: SERIF, max: w * 0.88 });
   },
   (x, w, h) => {
     flood(x, '#d9e2df', w, h); x.fillStyle = '#e0702a'; x.beginPath(); x.arc(w * 0.5, h * 0.4, w * 0.32, 0, TAU); x.fill(); for (let k = 0; k < 7; k++) line(x, '#d9e2df', 6, [[0, h * (0.36 + k * 0.035)], [w, h * (0.3 + k * 0.035)]]);

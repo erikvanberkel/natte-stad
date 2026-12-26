@@ -13,7 +13,6 @@ import { VehicleView, heliMesh } from './vehicles.js';
 import { PeopleView } from './people.js';
 import { craneRig } from './landmarks.js';
 import { PropsView } from './props.js';
-import { surroundings } from './surroundings.js';
 import { Rain, Particles, Lights, Skids } from './effects.js';
 import { Markers } from './markers.js';
 import { circleVs } from '../sim/collide.js';
@@ -77,7 +76,7 @@ export class View {
     this.game = game; const { r, scene: s } = this;
     // Light and air first: every shader depends on them.
     yield [0.12, 'Blowing up the clouds']; AIR.uClouds.value = this.art.clouds(); this.sky = new THREE.Mesh(new THREE.SphereGeometry(1500, 32, 20), skyMaterial()); this.sky.frustumCulled = false; this.sky.renderOrder = 9; s.add(this.sky); // after everything solid, so that only what shows of it costs anything
-    this.envScene = new THREE.Scene(); this.envSky = new THREE.Mesh(new THREE.SphereGeometry(50, 24, 16), this.sky.material); this.around = surroundings(); this.envScene.add(this.envSky, this.around);
+    this.envScene = new THREE.Scene(); this.envSky = new THREE.Mesh(new THREE.SphereGeometry(50, 24, 16), this.sky.material); this.envScene.add(this.envSky);
     this.pmrem = new THREE.PMREMGenerator(r); this.envAt = -9; this.envFoul = 0; s.environmentIntensity = 0.68;
     this.hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 1); s.add(this.hemi);
     const sun = this.sun = new THREE.DirectionalLight(0xffffff, 2); sun.castShadow = true; sun.shadow.mapSize.set(this.q.shadow, this.q.shadow);

@@ -5,7 +5,7 @@ import { smooth } from '../core/util.js';
 import { K } from './paint.js';
 import { art } from './carart.js';
 import { SKIN, body } from './carbody.js';
-import { CHROME, PAINT, PLASTIC, STEEL, badge, cabin, driver, lightBar, mirrors, plate, sticker } from './fittings.js';
+import { CHROME, PAINT, PLASTIC, STEEL, badge, cabin, driver, lightBar, mirrors, plate, sticker, wipers } from './fittings.js';
 import { wheel } from './wheels.js';
 import { SEATS } from './seats.js';
 
@@ -17,7 +17,7 @@ const CARS = {
     lines: [
       [[1.73, , , -1.72], [0.795, 0.75, 0.79], [3.5, 4], [0.205, 0.195, 0.19, 0.185, 0.195, 0.29, 0.33], [0.03, 0.02, 0.03]],
       [[1.8, , , -1.81], [0.835, 0.79, 0.83], [3.8, 4.5], [0.28, 0.275, 0.27, 0.265, 0.275, 0.37, 0.41], [0.04, 0.02, 0.03]],
-      [[1.85, , , -1.85], [0.85, 0.84, 0.85], [3.6, 4.5], [0.46, 0.47, 0.49, 0.49, 0.57, 0.58, 0.56], [0.1, 0.04, 0.05]],
+      [[1.85, , , -1.85], [0.85, 0.84, 0.85], [3.6, 4.5], [0.46, 0.47, 0.49, 0.49, 0.57, 0.58, 0.56], [0.1, 0.15, 0.06]],
       [[1.765, , , -1.8], [0.838, 0.83, 0.842], [3, 4.2], [0.7, 0.7, 0.765, 0.8, 0.855, 0.87, 0.8], [0.05, 0.03, 0.03]],
       [[1.66, , , -1.775], [0.775, 0.775, 0.78], [2.8, 4], [0.765, 0.765, 0.845, 0.905, 0.955, 0.975, 0.975], [0.05, 0.03, 0.02]],
       [[0.95, 0.17, -1.22, -1.765], [0.765, 0.768, 0.765], [3, 4.5], [0.95, 0.945, 0.93, 0.925, 0.965, 0.985, 0.99], [0.01, 0.01, 0.01]],
@@ -40,14 +40,14 @@ const CARS = {
       bumper: [[[-1, 0], [0.67, 0], [0.67, 0.6], [-1, 0.6]], [[2.34, 0], [4, 0], [4, 0.545], [2.34, 0.545]]],
     },
     wheels: { look: 'seven', rim: 0.67 }, cabin: { rows: [-0.98] },
-    trim: { lamps: [[0.52, 0.67, 0.043], [0.39, 0.655, 0.03]], fogs: [[0.58, 0.36, 0.028]], drl: [[0.31, 0.607], [0.58, 0.627]], tails: [[[2.44, 0.895], [2.6, 0.905]], [[2.44, 0.83], [2.6, 0.835]], [[2.43, 0.655], [2.6, 0.64]]], slats: [[0.627, 0.2], [0.33, 0.4], [0.39, 0.4]], mirror: [0.8, 0.98, 0.56], handles: [[-0.42, 0.8]], plates: [0.42, 0.69], badge: ['tuffer', 0.7, 0.86], name: ['kleintje', -0.4, 0.84], spoiler: [0.13, 0.03], wipers: [0.16, 0.24], exhaust: [-0.42, 0.375], reflex: 0.43, aerial: 1 },
+    trim: { lamps: [[0.52, 0.67, 0.043], [0.39, 0.655, 0.03]], fogs: [[0.58, 0.36, 0.028]], drl: [[0.31, 0.607], [0.58, 0.627]], tails: [[[2.44, 0.895], [2.6, 0.905]], [[2.44, 0.83], [2.6, 0.835]], [[2.43, 0.655], [2.6, 0.64]]], slats: [[0.627, 0.2], [0.33, 0.4], [0.39, 0.4]], mirror: [0.8, 0.98, 0.56], handles: [[-0.42, 0.8]], plates: [0.42, 0.69], badge: ['tuffer', 0.7, 0.86], name: ['kleintje', -0.4, 0.84], spoiler: [0.13, 0.03], exhaust: [-0.42, 0.375], reflex: 0.43, aerial: 1 },
   },
   sedan: {
     w: 1.84, l: 4.6, h: 1.45, arch: 0.365, deck: 2.12, bow: [0.045, 0, 0.012], glass: [0.035, 0.03, 0.03], g: [[0, 0.7, 1, 1.2, 1.34, 2, 2.4, 3], [0, 0.42, 0.6, 0.7, 1.02, 1.965, 2.42, 3]], lid: 0.56,
     lines: [
       [[2.17, , , -2.15], [0.84, 0.81, 0.84], [3.6, 4], [0.2, 0.19, 0.18, 0.18, 0.19, 0.27, 0.31], [0.03, 0.02, 0.03]],
       [[2.26, , , -2.25], [0.88, 0.85, 0.88], [3.6, 4.2], [0.28, 0.275, 0.26, 0.255, 0.265, 0.35, 0.39], [0.04, 0.02, 0.03]],
-      [[2.3, , , -2.3], [0.912, 0.9, 0.912], [3.3, 4], [0.48, 0.49, 0.51, 0.51, 0.57, 0.58, 0.58], [0.1, 0.04, 0.06]],
+      [[2.3, , , -2.3], [0.912, 0.9, 0.912], [3.3, 4], [0.48, 0.49, 0.51, 0.51, 0.57, 0.58, 0.58], [0.1, 0.15, 0.06]],
       [[2.235, , , -2.265], [0.9, 0.893, 0.9], [2.9, 3.6], [0.68, 0.7, 0.775, 0.815, 0.86, 0.875, 0.88], [0.05, 0.03, 0.035]],
       [[2.12, , , -2.21], [0.83, 0.835, 0.83], [2.7, 3.5], [0.75, 0.76, 0.84, 0.89, 0.945, 0.965, 0.975], [0.05, 0.03, 0.03]],
       [[1.03, 0.55, -1.42, -1.82], [0.79, 0.8, 0.765], [3, 3.4], [0.965, 0.96, 0.94, 0.925, 0.955, 0.975, 0.995], [0.01, 0.01, 0.01]],
@@ -67,14 +67,14 @@ const CARS = {
       bumper: [[[-1, 0], [0.7, 0], [0.7, 0.59], [-1, 0.59]], [[2.3, 0], [4, 0], [4, 0.55], [2.3, 0.55]]],
     },
     wheels: { look: 'ten', rim: 0.7 }, cabin: { rows: [-0.98] },
-    trim: { lamps: [[0.58, 0.675, 0.042], [0.46, 0.665, 0.036]], drl: [[0.36, 0.612], [0.64, 0.638]], tails: [[[2.38, 0.83], [2.67, 0.835]], [[2.39, 0.72], [2.67, 0.725]]], slats: [[0.54, 0.2], [0.575, 0.21], [0.61, 0.215], [0.645, 0.22], [0.68, 0.225], [0.31, 0.52]], mirror: [0.88, 0.98, 0.66], handles: [[-0.18, 0.79], [-1.02, 0.82]], plates: [0.42, 0.74], badge: ['baron', 0.765, 0.905], name: ['baron300', -0.46, 0.64], wipers: [0.16, 0.24], exhaust: [-0.5, 0.35, 0.5], reflex: 0.41, fin: [1.44, -0.95], chrome: true },
+    trim: { lamps: [[0.58, 0.675, 0.042], [0.46, 0.665, 0.036]], drl: [[0.36, 0.612], [0.64, 0.638]], tails: [[[2.38, 0.83], [2.67, 0.835]], [[2.39, 0.72], [2.67, 0.725]]], slats: [[0.54, 0.2], [0.575, 0.21], [0.61, 0.215], [0.645, 0.22], [0.68, 0.225], [0.31, 0.52]], mirror: [0.88, 0.98, 0.66], handles: [[-0.18, 0.79], [-1.02, 0.82]], plates: [0.42, 0.74], badge: ['baron', 0.765, 0.905], name: ['baron300', -0.46, 0.64], exhaust: [-0.5, 0.35, 0.5], reflex: 0.41, fin: [1.44, -0.95], chrome: true },
   },
   suv: {
     w: 1.98, l: 4.7, h: 1.85, wheel: 0.38, arch: 0.435, deck: 4, bow: [0.05, 0, 0], glass: [0.03, 0.025, 0.02], g: [[0, 0.7, 1, 1.22, 1.38, 2, 2.4, 3], [0, 0.42, 0.6, 0.7, 1.02, 1.95, 2.42, 3]],
     lines: [
       [[2.22, , , -2.2], [0.9, 0.86, 0.9], [4, 4.5], [0.34, 0.31, 0.29, 0.285, 0.3, 0.39, 0.43], [0.03, 0.02, 0.03]],
       [[2.31, , , -2.31], [0.955, 0.92, 0.955], [4, 4.6], [0.42, 0.41, 0.4, 0.4, 0.41, 0.48, 0.51], [0.04, 0.03, 0.04]],
-      [[2.35, , , -2.35], [0.982, 0.97, 0.982], [3.9, 4.6], [0.66, 0.67, 0.7, 0.7, 0.75, 0.75, 0.74], [0.09, 0.04, 0.05]],
+      [[2.35, , , -2.35], [0.982, 0.97, 0.982], [3.9, 4.6], [0.66, 0.67, 0.7, 0.7, 0.75, 0.75, 0.74], [0.09, 0.14, 0.05]],
       [[2.3, , , -2.31], [0.97, 0.965, 0.972], [3.5, 4.4], [0.96, 0.97, 1.02, 1.04, 1.07, 1.08, 1.06], [0.06, 0.03, 0.03]],
       [[2.2, , , -2.27], [0.905, 0.91, 0.91], [3.2, 4.3], [1.04, 1.045, 1.09, 1.12, 1.16, 1.175, 1.175], [0.06, 0.03, 0.02]],
       [[1.12, 0.52, -1.5, -2.24], [0.86, 0.875, 0.87], [3.4, 4.6], [1.185, 1.18, 1.16, 1.145, 1.175, 1.19, 1.2], [0.01, 0.01, 0.01]],
@@ -94,14 +94,14 @@ const CARS = {
       bumper: [[[-1, 0], [0.72, 0], [0.72, 0.8], [-1, 0.8]], [[2.3, 0], [4, 0], [4, 0.73], [2.3, 0.73]]],
     },
     clad: 0.045, wheels: { look: 'five', rim: 0.68, w: 0.24 }, cabin: { rows: [-1.02], floor: 0.4 },
-    trim: { lamps: [[0.62, 0.935, 0.045], [0.5, 0.925, 0.04]], fogs: [[0.65, 0.55, 0.03]], drl: [[0.43, 0.875], [0.68, 0.895]], tails: [[[2.41, 1.1], [2.54, 1.1]], [[2.41, 1.03], [2.54, 1.03]], [[2.4, 0.83], [2.54, 0.83]]], slats: [[0.8, 0.31], [0.845, 0.32], [0.89, 0.33], [0.935, 0.34], [0.53, 0.52]], mirror: [0.95, 1.24, 0.66], handles: [[-0.16, 1.02], [-1.12, 1.05]], plates: [0.68, 0.94], badge: ['dijk', 0.865, 1.1, { paint: 0, color: 0x0b0c0d }], name: ['dijkgraaf', -0.45, 0.8], spoiler: [0.14, 0.035], wipers: [0.16, 0.24], exhaust: [-0.55, 0.5, 0.55], reflex: 0.6, fin: [1.835, -1.5], rails: [8.62], chrome: true },
+    trim: { lamps: [[0.62, 0.935, 0.045], [0.5, 0.925, 0.04]], fogs: [[0.65, 0.55, 0.03]], drl: [[0.43, 0.875], [0.68, 0.895]], tails: [[[2.41, 1.1], [2.54, 1.1]], [[2.41, 1.03], [2.54, 1.03]], [[2.4, 0.83], [2.54, 0.83]]], slats: [[0.8, 0.31], [0.845, 0.32], [0.89, 0.33], [0.935, 0.34], [0.53, 0.52]], mirror: [0.95, 1.24, 0.66], handles: [[-0.16, 1.02], [-1.12, 1.05]], plates: [0.68, 0.94], badge: ['dijk', 0.865, 1.1, { paint: 0, color: 0x0b0c0d }], name: ['dijkgraaf', -0.45, 0.8], spoiler: [0.14, 0.035], exhaust: [-0.55, 0.5, 0.55], reflex: 0.6, fin: [1.835, -1.5], rails: [8.62], chrome: true },
   },
   sport: {
     w: 1.92, l: 4.3, h: 1.2, arch: 0.37, deck: 2.05, bow: [0.05, 0, 0.02], glass: [0.035, 0.03, 0.03], g: [[0, 0.7, 1, 1.18, 1.34, 2, 2.4, 3], [0, 0.42, 0.58, 0.69, 1.02, 2.02, 2.42, 3]], lid: 0.62,
     lines: [
       [[2.06, , , -2.0], [0.86, 0.83, 0.87], [3, 4], [0.13, 0.125, 0.125, 0.125, 0.135, 0.22, 0.26], [0.02, 0.02, 0.02]],
       [[2.13, , , -2.09], [0.91, 0.87, 0.92], [2.8, 3.8], [0.19, 0.19, 0.19, 0.2, 0.215, 0.3, 0.34], [0.03, 0.03, 0.03]],
-      [[2.15, , , -2.15], [0.952, 0.915, 0.952], [2.6, 3.4], [0.36, 0.38, 0.44, 0.43, 0.5, 0.52, 0.53], [0.08, 0.04, 0.06]],
+      [[2.15, , , -2.15], [0.952, 0.915, 0.952], [2.6, 3.4], [0.36, 0.38, 0.44, 0.43, 0.5, 0.52, 0.53], [0.08, 0.12, 0.06]],
       [[2.05, , , -2.14], [0.935, 0.9, 0.945], [2.4, 3], [0.51, 0.575, 0.74, 0.725, 0.76, 0.785, 0.78], [0.05, 0.05, 0.03]],
       [[1.9, , , -2.1], [0.83, 0.845, 0.86], [2.3, 3], [0.56, 0.62, 0.79, 0.78, 0.83, 0.855, 0.86], [0.08, 0.04, 0.02]],
       [[1.02, 0.4, -1.1, -1.72], [0.77, 0.785, 0.7], [2.8, 2.8], [0.77, 0.765, 0.765, 0.765, 0.815, 0.85, 0.86], [0.01, 0.01, 0.01]],
@@ -121,7 +121,7 @@ const CARS = {
       bumper: [[[-1, 0], [0.7, 0], [0.7, 0.44], [-1, 0.44]], [[2.3, 0], [4, 0], [4, 0.6], [2.3, 0.6]]],
     },
     wheels: { look: 'twin', rim: 0.76, w: 0.22, color: 0x959b9f, brake: 0xd8b21c }, cabin: { rows: [], floor: 0.17, cloth: { color: 0x4a1210, rough: 0.6 } },
-    trim: { lamps: [[0.6, 0.522, 0.032], [0.7, 0.55, 0.026]], drl: [[0.45, 0.468], [0.7, 0.528]], tails: [[[2.34, 0.735], [2.69, 0.75]]], slats: [[0.25, 0.36]], mirror: [0.88, 0.83, 0.5], handles: [[-0.5, 0.66]], plates: [0.375, 0.555], badge: ['zoef', 0.515, 0.72], name: ['zoefr', -0.42, 0.69], wing: [1.42, 1.0, -1.98], wipers: [0.16, 0.24], exhaust: [-0.4, 0.34, 0.4], reflex: 0.4 },
+    trim: { lamps: [[0.6, 0.522, 0.032], [0.7, 0.55, 0.026]], drl: [[0.45, 0.468], [0.7, 0.528]], tails: [[[2.34, 0.735], [2.69, 0.75]]], slats: [[0.25, 0.36]], mirror: [0.88, 0.83, 0.5], handles: [[-0.5, 0.66]], plates: [0.375, 0.555], badge: ['zoef', 0.515, 0.72], name: ['zoefr', -0.27, 0.727, 0x090a0b], wing: [1.42, 1.0, -1.98], exhaust: [-0.4, 0.34, 0.4], reflex: 0.4 },
   },
 };
 CARS.van = {
@@ -148,7 +148,7 @@ CARS.van = {
     bumper: [[[-1, 0], [0.68, 0], [0.68, 0.68], [-1, 0.68]], [[2.3, 0], [4, 0], [4, 0.5], [2.3, 0.5]]],
   },
   wheels: { look: 'steel', rim: 0.6, w: 0.22, color: 0x9a9fa3 }, cabin: { rows: [], floor: 0.5, dash: { y: 1.27, z: 1.84 }, wall: 0.5 },
-  trim: { lamps: [[0.63, 0.905, 0.055], [0.74, 0.96, 0.04]], drl: [[0.5, 0.825], [0.74, 0.88]], tails: [[[2.5, 0.84], [2.5, 1.0]], [[2.5, 1.06], [2.5, 1.24]]], slats: [[0.76, 0.41], [0.82, 0.42], [0.88, 0.43], [0.47, 0.5]], mirror: [0.95, 1.36, 1.42], mirrors: PLASTIC, tall: 1.6, handles: [[0.74, 1.12], [0.44, 1.12]], plates: [0.56, 0.62], badge: ['sjouwer', 0.98, 1.02], name: ['sjouwerxl', -0.45, 1.2], wipers: [0.16, 0.24], rail: [1.2, 0.5, -1.95], hinges: [0.8, 1.15, 1.9], flaps: true, letters: [['firm', -1.58, 1.66, 1.76, 0.667]] },
+  trim: { lamps: [[0.63, 0.905, 0.055], [0.74, 0.96, 0.04]], drl: [[0.5, 0.825], [0.74, 0.88]], tails: [[[2.5, 0.84], [2.5, 1.0]], [[2.5, 1.06], [2.5, 1.24]]], slats: [[0.76, 0.41], [0.82, 0.42], [0.88, 0.43], [0.47, 0.5]], mirror: [0.95, 1.36, 1.42], mirrors: PLASTIC, tall: 1.6, handles: [[0.74, 1.12], [0.44, 1.12]], plates: [0.56, 0.62], badge: ['sjouwer', 0.98, 1.02], name: ['sjouwerxl', -0.45, 1.2], rail: [1.2, 0.5, -1.95], hinges: [0.8, 1.15, 1.9], flaps: true, letters: [['firm', -1.58, 1.66, 1.76, 0.667]], behind: ['firm', 0.375, 1.66, 0.6, 0.227] },
 };
 const change = (t, o) => ({ ...t, ...o, parts: { ...t.parts, ...o.parts, face: { ...t.parts.face, ...o.parts?.face } }, trim: { ...t.trim, ...o.trim } });
 {
@@ -173,7 +173,7 @@ const change = (t, o) => ({ ...t, ...o, parts: { ...t.parts, ...o.parts, face: {
       doors: [[[[1.46, 0.36], [1.55, 0.8], [1.57, 1.28], [1.5, 1.45], [1.12, 2.18], [0.66, 2.22], [0.66, 0.36]], 0.06], [[[0.58, 0.36], [0.58, 2.24], [-0.73, 2.24], [-0.73, 0.36]], 0.05]],
       bonnet: van.parts.bonnet.map(([x, z]) => [x * 1.05, z * 1.037]), gate: van.parts.gate.map(([x, y]) => [x * 1.05, y > 2 ? y + 0.12 : y]) },
     cabin: { rows: [-0.5, -1.4], floor: 0.5, dash: { y: 1.3, z: 1.91 } }, wheels: { look: 'steel', rim: 0.6, w: 0.24, color: 0x24272a },
-    trim: { mirror: [1, 1.42, 1.48], name: ['wacht', 0, 1.36], badge: ['crest', 0.98, 1.62], bar: [2.47, 0.7], wide: 1.25, rail: [1.24, 0.52, -2.05], letters: [['wacht', -0.075, 0.635, 1.2, 0.155]], handles: [[0.78, 1.24], [0.42, 1.24]] } });
+    trim: { mirror: [1, 1.42, 1.48], name: ['wacht', 0, 1.36], badge: ['crest', 0.98, 1.62], bar: [2.47, 0.7], wide: 1.25, rail: [1.24, 0.52, -2.05], letters: [['wacht', -0.075, 0.635, 1.2, 0.155]], behind: undefined, handles: [[0.78, 1.24], [0.42, 1.24]] } });
   CARS.limo = change(sedan, {
     w: 1.9, l: 5.6, lines: sedan.lines.map(([z, w, n, y, r]) => [Array.from({ length: 4 }, (_, i) => (z[i] === undefined ? undefined : i < 2 ? z[i] + 0.5 : z[i] - 0.5)), w.map((k) => k * 1.9 / 1.84), n, y, r]), g: [[0, 0.7, 1, 1.18, 1.3, 2, 2.4, 3], [0, 0.42, 0.6, 0.7, 1.02, 1.98, 2.42, 3]],
     parts: { posts: [1.18, 2.36], bposts: [[0.2, -0.08, 0.04], [-0.72, 0, 0.07], [-1.5, -0.24, 0.014]], win: { side: [6.1, 7.8, 0.05, 0.2] },
@@ -200,6 +200,9 @@ export function car(type, lod) {
   for (const [n, z, y, w, h] of f.letters ?? []) for (const k of [1, -1]) for (const [u0, u1, e] of z.call && lod < 2 ? [[0, 0.5, 0.006], [0.5, 1, -0.006]] : [[0, 1, 0]]) {
     const [a, b, c, d] = art(n); solid.sheet((u, v) => { const q = y + (v - 0.5) * h; const m = on((z.call ? z(q) : z) + k * (w * (0.5 - u) + e), q, up); return [m[12] * k, m[13], m[14]]; }, steps(u0, u1, cols), steps(0, 1, rows), { ...SKIN, kind: K.DECAL }, (u, v) => [a + (c - a) * u, b + (d - b) * v]);
   }
+  // The same on a door at the back, given in x and height. Where that is on the skin, and which way it looks there:
+  const back = (x, y, out) => { let e; let t = 0.2; for (let k = 0; k < 5; k++) { e = s.spot(3 - t, y, out).elements; t = Math.min(0.69, t * Math.abs(x) / Math.max(e[12], 1e-6)); } const q = x < 0 ? -1 : 1; return [[e[12] * q, e[13], e[14]], [e[8] * q, e[9], e[10]]]; };
+  if (f.behind) { const [n, x, y, w, h] = f.behind; const [a, b, c, d] = art(n); solid.sheet((u, v) => back(x + (0.5 - u) * w, y + (v - 0.5) * h, up)[0], steps(0, 1, Math.min(4, cols)), [0, 1], { ...SKIN, kind: K.DECAL }, (u, v) => [a + (c - a) * u, b + (d - b) * v]); }
   for (const [z, front] of [[zF, true], [zR, false]]) wheel(solid, { x: W - 0.1, z, r: s.wheel, steer: front, ...t.wheels }, lod);
   const spot = (u, y) => s.spot(u, y, 0.06).elements.slice(12, 15); const mean = (k) => f.tails.flat().reduce((sum, p) => sum + p[k], 0) / f.tails.length / 2; out.lamps = [spot(...f.lamps[0]), spot(mean(0), mean(1)), f.bar && [0.35 * (f.wide ?? 1), f.bar[0] + 0.06, f.bar[1]]];
   if (lod > 1) { const e = s.at(3, 7.72); solid.box(0, e[1], e[2] - 0.01, 0.3, 0.03, 0.02, 0, { ...BRAKE, color: 0x900f07 }); }
@@ -219,12 +222,12 @@ export function car(type, lod) {
   if (f.flaps) pair(() => solid.box(W - 0.12, 0.3, zR - s.arches[0][2] - 0.05, 0.22, 0.34, 0.012, 0.005, UNDER));
   if (f.rail) { const [y, a, b] = f.rail; strip(line(s.uz(a), y, s.uz(b), y, lod > 1 ? 4 : 10), 0.004, 0.014, { ...PLASTIC, ao: 0.6 }, lod > 1 ? 4 : 6); }
   lights(out, f, lod); if (lod > 1) { driver(solid, S); return out; }
-  if (f.hinges) pair(() => f.hinges.forEach((y) => { const e = s.spot(2.52, y, 0.004).elements; solid.box(e[12] - 0.03, e[13], e[14] - 0.004, 0.13, 0.05, 0.02, 0.006, PAINT); }));
+  if (f.hinges) pair(() => f.hinges.forEach((y) => { const e = s.spot(2.52, y, 0.004).elements; solid.box(e[12] - 0.03, e[13], e[14] - 0.004, 0.13, 0.05, 0.02, 0.006, PAINT); })); if (f.hinges) { const [p] = back(-0.1, 1.05, 0.006); solid.pillow(...p, 0.05, 0.22, 0.035, PLASTIC, { e: 0.6, fine: 0.7 }); }
   for (const [z, y] of f.handles) pair(() => { const e = s.spot(s.uz(z), y, 0.012).elements; solid.pillow(e[12] - 0.012, e[13], e[14], 0.012, 0.055, 0.17, { ...PLASTIC, ao: 0.6 }, { e: 0.6, fine: 0.6 }); solid.pillow(e[12], e[13] + 0.008, e[14], 0.028, 0.026, 0.2, f.chrome ? CHROME : PAINT, { e: 0.55, fine: 0.7 }); });
   if (f.spoiler) { // the roof runs on over the rear window
     const [deep, drop] = f.spoiler; const us = steps(2.42, 3, near ? 12 : 5); const root = (u) => s.at(u, 8.72); const foot = (u) => s.at(u, 7.8); const tip = (u) => { const p = s.at(u, 8); const k = smooth(2.42, 2.62, u); return [p[0] * (1 + 0.01 * k), p[1] + drop * k, p[2] - (0.015 + deep) * k]; }; const low = (u) => { const p = tip(u); return [p[0], p[1] - 0.004 - 0.018 * smooth(2.42, 2.5, u), p[2]]; }; const mix = (a, b, k) => a.map((c, i) => c + (b[i] - c) * k);
-    pair(() => { solid.sheet((u, v) => mix(tip(u), root(u), v), us, [0, 0.12, 0.5, 1], PAINT); solid.sheet((u, v) => mix(low(u), tip(u), v), us, [0, 1], PAINT); const c = us.findIndex((u) => u > 2.6); for (const [part, o] of [[us.slice(0, c + 1), PAINT], [us.slice(c), { ...PLASTIC, ao: 0.5 }]]) solid.sheet((u, v) => mix(foot(u), low(u), v), part, [0, 1], o); });
-    const e = tip(3); solid.box(0, e[1] - 0.012, e[2] - 0.001, 0.34, 0.014, 0.012, 0.004, BRAKE);
+    pair(() => { solid.sheet((u, v) => { const p = s.at(u, 8 + 0.72 * v); p[1] += 0.003; return mix(p, mix(tip(u), root(u), v), smooth(2.42, 2.66, u)); }, us, [0, 0.12, 0.3, 0.5, 0.75, 1], PAINT); solid.sheet((u, v) => mix(low(u), tip(u), v), us, [0, 1], PAINT); solid.sheet((u, v) => mix(foot(u), low(u), v), us, [0, 1], { ...PAINT, ao: 0.45 });
+      const end = steps(2.5, 3, 50).find((u) => tip(u)[0] < 0.17); solid.sheet((u, v) => { const p = mix(low(u), tip(u), 0.15 + 0.7 * v); return [p[0], p[1], p[2] - 0.003]; }, steps(end, 3, near ? 5 : 2), [0, 1], BRAKE); });
   } else if (!f.wing) { const e = s.at(3, 7.72); solid.box(0, e[1], e[2] + 0.03, 0.26, 0.016, 0.03, 0.005, BRAKE, 0, 0.5); }
   for (const [y, u, end] of f.slats) strip(end ? line(end, y, u, y) : line(0, y, u, y), near ? 0.012 : -0.002, 0.007, f.chrome ? CHROME : PLASTIC);
   if (f.chrome) { const g = t.parts.face.grille[0].slice(1, 3); const [lo, hi] = [g[0][1], g[1][1]]; strip([...line(0, lo, g[0][0], lo, 5), ...line(g[0][0], lo, g[1][0], hi, 3).slice(1), ...line(g[1][0], hi, 0.001, hi, 5).slice(1)], -0.003, 0.011, CHROME); }
@@ -241,13 +244,13 @@ export function car(type, lod) {
   pair(() => [...f.lamps, ...(f.fogs ?? [])].forEach(([u, y, r], i) => solid.place(s.spot(u, y, near || i < f.lamps.length ? -0.05 : -0.015).multiply(OUT), () => { const n = near ? 20 : 8; solid.turn(near ? [[0.022, 0.001], [0.019, r * 0.5], [0.01, r * 0.85], [0, r]] : [[0.022, 0.001], [0, r]], HEAD, n); solid.turn(near ? [[0, r], [0.012, r * 1.06], [0.01, r * 1.22], [-0.03, r * 1.3]] : [[0, r], [0.011, r * 1.15], [-0.03, r * 1.3]], { ...CHROME, ao: 0.8 }, n); })));
   { const [n, y, yr, on] = f.badge; solid.place(s.spot(0, y, on ? 0.008 : 0), () => badge(solid, n, 0.1, near, on)); solid.place(s.spot(3, yr), () => badge(solid, n, 0.1, near)); }
   { // The name lies on the skin and faces the way it does, or a strip of paint would show round it.
-    const [n, x, y] = f.name; const [a, b, c, d] = art(n); let last;
+    const [n, x, y, color] = f.name; const [a, b, c, d] = art(n); const o = { ...SKIN, kind: K.DECAL, ...(color && { paint: 0, color }) }; let last; // color: of what it lies on, if that is not the paint
     for (const i of steps(0, 1, near ? 6 : 3)) {
-      const id = [0, 1].map((j) => { const X = Math.abs(x + (0.5 - i) * 0.27); let e; let t = 0.2; for (let k = 0; k < 5; k++) { e = s.spot(3 - t, y + (j - 0.5) * 0.045, 0.002).elements; t = Math.min(0.69, t * X / Math.max(e[12], 1e-6)); } const q = x + (0.5 - i) * 0.27 < 0 ? -1 : 1; return solid.vert([e[12] * q, e[13], e[14]], [e[8] * q, e[9], e[10]], { ...SKIN, kind: K.DECAL }, a + (c - a) * i, b + (d - b) * j); });
+      const id = [0, 1].map((j) => solid.vert(...back(x + (0.5 - i) * 0.27, y + (j - 0.5) * 0.045, 0.002), o, a + (c - a) * i, b + (d - b) * j));
       if (last) { solid.tri(last[0], id[0], id[1]); solid.tri(last[0], id[1], last[1]); } last = id;
     }
   }
-  for (const x of f.exhaust ? [f.exhaust[0], f.exhaust[2]].filter(Boolean) : []) { const y = f.exhaust[1]; const n = near ? 16 : 8; solid.place(M(x, y, s.spot(tail(x), y).elements[14] + 0.005).multiply(new THREE.Matrix4().makeRotationY(Math.PI / 2)), () => { solid.turn([[-0.05, 0.03], [0.03, 0.03], [0.034, 0.033], [0.03, 0.036], [-0.12, 0.036]], { ...STEEL, color: 0x9ea3a6, rough: 0.3 }, n); solid.turn([[-0.05, 0.001], [-0.05, 0.03]], UNDER, n); }); }
+  for (const x of f.exhaust ? [f.exhaust[0], f.exhaust[2]].filter(Boolean) : []) { const y = f.exhaust[1]; const n = near ? 16 : 8; solid.place(M(x, y, s.spot(tail(x), y).elements[14] + 0.005).multiply(new THREE.Matrix4().makeRotationY(Math.PI / 2)), () => { solid.turn([[0.026, 0.029], [0.034, 0.033], [0.03, 0.036], [-0.12, 0.036]], { ...STEEL, color: 0x9ea3a6, rough: 0.3 }, n); solid.turn([[-0.05, 0.001], [-0.05, 0.029], [0.026, 0.029]], UNDER, n); }); } // sooty inside
   if (f.aerial) solid.tube([[0, t.h - 0.03, zR + 0.05], [0, t.h + 0.16, zR - 0.09]], [0.006, 0.0025], PLASTIC, near ? 5 : 3);
   if (f.reflex) pair(() => solid.place(s.spot(2.66, f.reflex, 0.001), () => solid.box(0, 0, 0, 0.15, 0.03, 0.01, near ? 0.004 : 0, { color: 0x8a1510, rough: 0.2 })));
   for (const [a, b] of f.tails) { // light guides: flat bands behind the red glass
@@ -255,14 +258,7 @@ export function car(type, lod) {
     pair(() => solid.sheet(at, steps(0, 1, near ? 8 : 3), [-h, h], { ...TAIL, paint: 1 }));
   }
   strip(line(...f.drl[0], ...f.drl[1], near ? 8 : 4), 0.022, 0.0075, DAY);
-  if (!near) return out;
-  for (const x of f.wipers) { // the blade lies along the foot of the windscreen
-    const at = (u, v) => { const p = s.at(Math.abs(u), v); return [Math.sign(u || 1) * p[0], p[1] + 0.012, p[2] + 0.012]; };
-    const a = x > 0.2 ? 0.05 : -0.75; const blade = steps(a, a + 0.72, 6).map((u, i) => at(u, 6.16 + i * 0.035)); solid.tube(blade, 0.008, PLASTIC, 5); solid.tube([at(a + 0.62, 5.9), at(a + 0.36, 6.3)], 0.007, PLASTIC, 5);
-  }
-  if (t.deck > 3 && !t.cabover) { // and one behind, across the foot of the window
-    const at = (u, v) => { const p = s.at(u, v); return [p[0], p[1] + 0.006, p[2] - 0.012]; }; solid.tube(steps(2.985, 2.66, 5).map((u) => at(u, 6.42)), 0.0075, PLASTIC, 5); solid.tube([at(3, 6.12), at(2.97, 6.3), at(2.84, 6.44)], [0.011, 0.008, 0.006], PLASTIC, 6); const p = at(3, 6.12); solid.pillow(...p, 0.036, 0.036, 0.03, PLASTIC, { e: 0.9 });
-  }
+  wipers(solid, s, t, lod);
   return out;
 }
 

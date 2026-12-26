@@ -1,7 +1,7 @@
 // What stands where in the street, by district: the city names places for benches, bins and stalls, this picks what suits the spot.
 import { GOODS } from './goods.js';
-import { HARD, QUAINT, blockAt, doorstep, front, halve, lines } from './places.js';
-import { CURB, WATER_Y } from '../world/layout.js';
+import { HARD, QUAINT, aside, blockAt, doorstep, front, halve, lines } from './places.js';
+import { CURB, POI, WATER_Y } from '../world/layout.js';
 import { S } from '../world/surface.js';
 import { makeRng } from '../core/util.js';
 
@@ -18,7 +18,7 @@ export function dress(city, add, fix, room, trade) {
   const near = (x, z, yaw = 0) => { for (const d of [-4, -8, 0, 15, 22]) { const b = blockAt(city, x + Math.sin(yaw) * d, z + Math.cos(yaw) * d); if (b) return b.kind; } return 'none'; };
   // A round table with chairs and, for the look of it, a parasol, a little askew because two that stand corner to corner would touch. seats: angles of the chairs.
   const table = (x, z, yaw, seats, cane, shade = null) => {
-    put('table', x, CURB, z, yaw, { size: 0.2 }); for (const s of seats) { const a = yaw + s + rng.range(-0.18, 0.18); const r = rng.range(0.6, 0.72); put('chair', x + Math.sin(a) * r, CURB, z + Math.cos(a) * r, a + Math.PI + rng.range(-0.25, 0.25), { color: cane }); }
+    put('table', x, CURB, z, yaw, { size: 0.2 }); for (const s of seats) { const a = yaw + s + rng.range(-0.18, 0.18); const r = rng.range(0.6, 0.72); const [u, v] = [x + Math.sin(a) * r, z + Math.cos(a) * r]; room.take(u, v, 0.3); put('chair', u, CURB, v, a + Math.PI + rng.range(-0.25, 0.25), { color: cane }); }
     if (shade !== null) { const a = yaw + (seats[0] + seats[1]) / 2; put('parasol', x + Math.sin(a) * 0.7, CURB, z + Math.cos(a) * 0.7, yaw + rng.range(0.14, 0.26), { color: shade, tall: true }); }
   };
   for (const p of city.props) {
@@ -33,8 +33,6 @@ export function dress(city, add, fix, room, trade) {
   }
   // A lit case with a poster on both sides.
   const panel = (x, z, yaw, size) => { const o = put('panel', x, CURB, z, yaw, { size, tall: true }); for (const j of [0, 1]) fix(o, 'poster', 0, 1.32, j ? -0.088 : 0.088, j * Math.PI, { print: ['ad:0', `ad:${rng.int(0, 5)}`] }); };
-  // Whether whoever walks along the street stays at least r metres away from here.
-  const aside = (x, z, r) => !city.walks.some((w) => x > w.x0 - r && x < w.x1 + r && z > w.z0 - r && z < w.z1 + r && w.path.near(x, z).d < r);
   // ---- along the kerb, between the lamps and trees and out of the way of who walks there ----
   const open = (x, z, r) => city.groundHeight(x, z) === 0 && room.free(x, z, r); const pave = (x, z) => { const q = city.surface(x, z); return q === S.WALK || q === S.PLAZA; };
   const food = trade.filter((q) => FOOD.test(q.s.text));
@@ -59,18 +57,19 @@ export function dress(city, add, fix, room, trade) {
       table(x, z, s.yaw, v > 2 ? [0.6, 2.2, 4.4] : [Math.PI / 2, -Math.PI / 2], cane, v > 2 && Math.round(u * 2) % 2 === 0 ? CANVAS[Math.abs(Math.round(s.x)) % 5] : null);
     }
     if (l > 13.8) for (const u of [-5.3, 5.3]) { const [x, z] = at(u, 0.75); if (!pave(x, z) || city.kerb.at(x, z) < 3.1 || city.front.at(x, z) > -0.45 || !open(x, z, 0.8)) continue; room.take(x, z, 0.3); put('trough', x, CURB, z, s.yaw + Math.PI / 2, { size: 0.2, scale: 0.8 }); }
-    if (door === null || seated || bare++ % 2) continue; const pair = [-1.15, 1.15].map((d) => at(door + d, 0.42)); if (pair.every(([x, z]) => pave(x, z) && aside(x, z, 0.62) && open(x, z, 0.38))) for (const [x, z] of pair) { room.take(x, z, 0.3); put('tub', x, CURB, z, s.yaw, { size: 0.2, scale: 0.85, color: 0x6f7472 }); }
+    if (door === null || seated || bare++ % 2) continue; const pair = [-1.15, 1.15].map((d) => at(door + d, 0.42)); if (pair.every(([x, z]) => pave(x, z) && aside(city, x, z, 0.62) && open(x, z, 0.38))) for (const [x, z] of pair) { room.take(x, z, 0.3); put('tub', x, CURB, z, s.yaw, { size: 0.2, scale: 0.85, color: 0x6f7472 }); }
   }
   // At two shops in five what there is to eat today stands on a board by the door, turned to who comes along.
   food.forEach(({ s, door }, i) => {
     if (door === null || i % 5 > 1) return; const [, ...texts] = BOARDS.find(([re]) => re.test(s.text)); const [a, b] = [Math.cos(s.yaw), Math.sin(s.yaw)];
     for (const [d, v] of [[1.05, 0.5], [-1.05, 0.5], [1.05, 0.9], [-1.05, 0.9], [1.2, 1.7], [-1.2, 1.7]]) {
-      const x = s.x + a * (door + d) + b * v; const z = s.z - b * (door + d) + a * v; if (!pave(x, z) || !aside(x, z, 0.62) || !open(x, z, 0.36)) continue;
+      const x = s.x + a * (door + d) + b * v; const z = s.z - b * (door + d) + a * v; if (!pave(x, z) || !aside(city, x, z, 0.62) || !open(x, z, 0.36)) continue;
       room.take(x, z, 0.3); put('chalk', x, CURB, z, s.yaw + Math.PI / 2 - Math.sign(d) * rng.range(0.2, 0.7), { size: 0.15, print: ['chalk:0', `chalk:${texts[i % texts.length]}`] }); break;
     }
   });
-  // ---- squares: columns, bottle banks and lit cases, well away from kerb and front, and tubs in pairs on either side of a bench ----
+  // ---- squares: columns, bottle banks and lit cases, well away from kerb and front and from where the story has its scenes, and tubs in pairs on either side of a bench ----
   const clear = (x, z, r) => {
+    if (Object.values(POI).some((p) => Math.hypot(p.x - x, p.z - z) < 18)) return false;
     for (let a = 0; a < 8; a++) { const q = city.surface(x + Math.cos(a * 0.785) * r, z + Math.sin(a * 0.785) * r); if (q === S.BUILDING || q === S.WATER || q === S.YARD) return false; }
     return open(x, z, r);
   };
@@ -105,20 +104,20 @@ export function dress(city, add, fix, room, trade) {
     const p = path.at(s); if (!pave(p.x, p.z) || !open(p.x, p.z, 1)) continue; const yaw = Math.atan2(-p.dz, p.dx); const back = city.wet.at(p.x + Math.sin(yaw), p.z + Math.cos(yaw)) > city.wet.at(p.x, p.z);
     room.take(p.x, p.z); put('buoy', p.x, CURB, p.z, yaw + (back ? Math.PI : 0));
   }
-  for (const { path, closed } of shore(1.05)) {
+  const tide = makeRng(2024); for (const { path, closed } of shore(1.05)) { // dice of their own, so that the boats stay where they are when something in the street changes
     const canal = closed && path.len < 700; const straight = (p, q) => Math.abs(p.dx * q.dz - p.dz * q.dx) < 0.12;
-    for (let s = 6; s < path.len - 4; s += canal ? rng.range(6, 24) : rng.range(40, 90)) {
+    for (let s = 6; s < path.len - 4; s += canal ? tide.range(5, 15) : tide.range(35, 80)) {
       const p = path.at(s); if (!city.isWater(p.x, p.z) || !straight(p, path.at(s - 2.4)) || !straight(p, path.at(s + 2.4)) || !room.free(p.x, p.z, 2.6)) continue;
       // Not between a houseboat and the quay, where its gangway is, nor among the ships of the harbour.
       if (city.landmarks.some((l) => l.kind === 'houseboat' && Math.abs(l.x - p.x) < 14 && Math.abs(l.z - p.z) < 12) || (!canal && Math.abs(p.x) > 330)) continue;
-      room.take(p.x, p.z, 2); const o = put(rng.chance(0.6) ? 'boat' : 'dinghy', p.x, WATER_Y, p.z, Math.atan2(p.dx, p.dz) + (rng.chance(0.5) ? Math.PI : 0) + rng.range(-0.05, 0.05), { loose: false, color: rng.pick(HULLS), roll: rng.range(-0.03, 0.03) });
-      if (o.kind === 'boat') fix(o, 'cover', 0, 0, 0, 0, { color: rng.pick(SHEETS) });
+      room.take(p.x, p.z, 2); const o = put(tide.chance(0.6) ? 'boat' : 'dinghy', p.x, WATER_Y, p.z, Math.atan2(p.dx, p.dz) + (tide.chance(0.5) ? Math.PI : 0) + tide.range(-0.05, 0.05), { loose: false, color: tide.pick(HULLS), roll: tide.range(-0.03, 0.03) });
+      if (o.kind === 'boat') fix(o, 'cover', 0, 0, 0, 0, { color: tide.pick(SHEETS) });
     }
   }
   // Along the quays where ships load they stand in rows of four, except where the ship lies.
   for (const { path } of shore(5.5)) {
     if (path.len < 700) continue; const quay = (p) => [9, 16, 30, 45].some((d) => [1, -1].some((f) => { const [x, z] = [p.x + p.dz * d * f, p.z - p.dx * d * f]; return HARD.has(blockAt(city, x, z)?.kind) || (d < 12 && city.surface(x, z) === S.YARD); }));
-    let n = 0; for (let s = 8; s < path.len; s += 13.5) { const p = path.at(s); if (!quay(p) || (p.z > 0 && p.x < -306) || !room.free(p.x, p.z, 7)) { n = 0; continue; } if (n++ % 6 < 4) put('dolphin', p.x, WATER_Y, p.z, Math.atan2(p.dx, p.dz) + rng.range(-0.3, 0.3), { loose: false }); }
+    let n = 0; for (let s = 8; s < path.len; s += 13.5) { const p = path.at(s); if (!quay(p) || (p.z > 0 && p.x < -306) || !room.free(p.x, p.z, 7)) { n = 0; continue; } if (n++ % 6 < 4) put('dolphin', p.x, WATER_Y, p.z, Math.atan2(p.dx, p.dz) + tide.range(-0.3, 0.3), { loose: false }); }
   }
   // ---- work in progress: one scaffold on a wide street in either half of town, and three holes in the pavement ----
   for (const south of [false, true]) {

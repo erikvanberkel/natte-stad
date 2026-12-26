@@ -5,7 +5,7 @@ import { lerp } from '../core/util.js';
 import { K } from './paint.js';
 import { art } from './carart.js';
 import { body } from './carbody.js';
-import { CHROME, PAINT, PLASTIC, badge, cabin, driver, lightBar, mirrors, plate, sticker } from './fittings.js';
+import { CHROME, PAINT, PLASTIC, badge, cabin, driver, lightBar, mirrors, plate, sticker, wipers } from './fittings.js';
 import { wheel } from './wheels.js';
 import { SEATS } from './seats.js';
 
@@ -14,9 +14,9 @@ const HEAD = { color: 0xfff1dc, rough: 0.12, kind: K.HEAD }; const DAY = { color
 const STRIPE = { ...PAINT, kind: K.LIVERY, paint: 0, color: (Math.round(1.02 / 4 * 255) << 16) | (Math.round(1.42 / 4 * 255) << 8) | Math.round(0.62 * 255) }; const RIB = { color: 0xa9aeb1, rough: 0.42, metal: 0.7 }; // blocks of the police and roller shutters
 
 // n: z of the nose, w: half width, axle: z of the front wheels.
-const CAB = (n, w, axle) => ({
+const CAB = (n, w, axle) => ({ wipe: 0.72,
   w: w * 2, zF: n - 0.75, zR: n - 1.85, wheel: 0.495, arch: 0.57, arches: [[axle, 0.495, 0.57]], deck: 4, cabover: true, bow: [0, 0, 0], glass: [0.05, 0.01, 0], g: [[0, 0.5, 1, 1.5, 2, 2.5, 3], [0, 0.5, 1, 1.5, 2, 2.5, 3]],
-  bulbs: [[0.5, 0.71, 0.07], [0.65, 0.71, 0.06]], // headlights, as in cars.js
+  bulbs: [[0.5, 0.71, 0.07], [0.65, 0.71, 0.06]], drl: [[0.45, 0.635], [0.7, 0.635]], // headlights and light guides, as in cars.js
   lines: [
     [[n - 0.1, , , n - 2.02], [w - 0.07, w - 0.05, w - 0.05], [5, 12], [0.36, 0.38, 0.42, 0.44, 0.5, 0.5, 0.5], [0.04, 0.03, 0.03]],
     [[n - 0.03, , , n - 2.05], [w - 0.03, w - 0.02, w - 0.02], [4.6, 12], [0.5, 0.52, 0.55, 0.56, 0.62, 0.62, 0.62], [0.05, 0.03, 0.03]],
@@ -63,10 +63,9 @@ export function truck(type, lod) {
   if (lod < 2) {
     for (const [u, y, r] of t.cab.bulbs) pair(() => solid.place(s.spot(u, y, -0.05).multiply(OUT), () => { solid.turn(near ? [[0.03, 0.001], [0.026, r * 0.5], [0.014, r * 0.85], [0, r]] : [[0.03, 0.001], [0, r]], HEAD, near ? 20 : 8); solid.turn(near ? [[0, r], [0.014, r * 1.06], [0.01, r * 1.18], [-0.03, r * 1.25]] : [[0, r], [0.012, r * 1.15], [-0.03, r * 1.25]], CHROME, near ? 20 : 8); }));
     const [, [a, lo], [b, hi]] = t.cab.parts.face.grille[0]; for (let k = 0; k < 5; k++) { const q = (k + 0.5) / 5; strip(lo + (hi - lo) * q, 0, lerp(a, b, q) - 0.004, near ? -0.012 : -0.004, near ? 0.013 : 0.016, PLASTIC); } // slats from side to side of the opening
-    pair(() => strip(0.635, 0.45, 0.7, near ? -0.03 : 0.003, 0.008, DAY));
+    const [[a0, y0], [b0]] = t.cab.drl; pair(() => strip(y0, a0, b0, near ? -0.03 : 0.003, 0.008, DAY)); wipers(solid, s, t.cab, lod);
   }
-  if (near) {
-    solid.place(s.spot(0, 1.5, 0.004), () => badge(solid, spuit ? 'crest' : 'sjouwer', 0.2, near)); const at = (u, v) => { const p = s.at(Math.abs(u), v); return [Math.sign(u || 1) * p[0], p[1], p[2] + 0.02]; }; for (const a of [-0.5, 0.02]) solid.tube(steps(a, a + 0.44, 6).map((u, i) => at(u, 6.14 + i * 0.05)), 0.011, PLASTIC, 5); }
+  if (near) solid.place(s.spot(0, 1.5, 0.004), () => badge(solid, spuit ? 'crest' : 'sjouwer', 0.2, near));
   plate(solid, s.spot(0, 0.59, 0.02), false, lod); plate(solid, new THREE.Matrix4().makeRotationY(Math.PI).setPosition(0, 0.68, back + 0.05), false, lod);
   // Lamps at the back, in a bar that keeps cars from sliding underneath.
   box(0, 0.5, back + 0.12, W * 1.8, 0.12, 0.08, FRAME); pair(() => { box(W * 0.66, 0.72, back + 0.08, 0.46, 0.16, 0.07, PLASTIC); box(W * 0.66 + 0.06, 0.72, back + 0.05, 0.28, 0.11, 0.03, TAIL, 0.008); box(W * 0.66 - 0.13, 0.72, back + 0.05, 0.08, 0.11, 0.03, { color: 0xf2f2ea, rough: 0.2, kind: K.BACK }, 0.008); box(W * 0.66, 0.6, back + 0.1, 0.05, 0.16, 0.05, FRAME); });

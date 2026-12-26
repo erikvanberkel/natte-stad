@@ -48,7 +48,7 @@ export function quayCrane(yard, l) {
     const g = big.at(s * 9.49, 11.6, 0, (s * PI) / 2); const name = yard.prints.text('HAVENBREIN', { w: 640, h: 96, paper: l.twelve ? '#1d3b45' : '#123a3e', ink: '#f4f2ea' });
     g.box(-5.4, -0.68, 0, 5.4, 0.68, 0.06, DARK, 'z'); g.flat([[-5.3, -0.6, 0.065], [5.3, -0.6, 0.065], [5.3, 0.6, 0.065], [-5.3, 0.6, 0.065]], print(-0.7), 1, name);
   }
-  yard.pool(x, 91, 54, 42, 12);
+  yard.pool(x, 91, 66, 52, 11);
   // Girders of lattice work with a gangway along the outside, tied together above the carriage.
   for (const s of [-1, 1]) {
     top.lattice([s * G, 32, OUT], [s * G, 32, BACK], 0.9, 0.9, 30, PAINT, { t: 0.27, thin: 0.14, d0: 3, d1: 3 }); top.beam([s * 8.15, 30.42, OUT], [s * 8.15, 30.42, BACK], 0.16, 0.3, STEEL);

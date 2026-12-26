@@ -41,7 +41,7 @@ export function spriet(yard, l) {
   for (let y = 6; y < NEST; y += 6) { fine.box(-1.15, y, R(y) * 0.9 - 0.12, 1.15, y + 0.09, R(y) * 0.9 + 0.02, LAMP, 'z'); }
   // Slits that light the stairs climb round the shaft.
   for (let i = 0; i < 22; i++) {
-    const y = 9 + i * 3.35; const a = 0.9 + i * 0.41; const q = Math.atan2(sin(a), cos(a)); if (abs(q) < 0.6) continue; const k = Math.round((q - PI / 12) / (TAU / 12)) * (TAU / 12);
+    let y = 9 + i * 3.35; const ring = Math.ceil((y - 0.3) / 7.5) * 7.5; if (ring < y + 2.3) y = ring + 0.3; const a = 0.9 + i * 0.41; const q = Math.atan2(sin(a), cos(a)); if (abs(q) < 0.6) continue; const k = Math.round((q - PI / 12) / (TAU / 12)) * (TAU / 12);
     const f = fine.at(0, y, 0, k).at(0, 0, R(y) - 0.02); f.box(-0.22, 0, 0, 0.22, 2, 0.1, DARK, 'z');
     f.flat([[-0.14, 0.08, 0.105], [0.14, 0.08, 0.105], [0.14, 1.92, 0.105], [-0.14, 1.92, 0.105]], skin(0xffd59a, OWN.PANE, 0.08, 0, -1));
   }

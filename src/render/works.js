@@ -22,7 +22,7 @@ const HALL = `{
 export function portal(yard, l) {
   const at = (o) => yard.pile(l.x, l.z, { cell: 60, key: 'portal', ...o }).at(l.x, 0, l.z, l.yaw); const big = at(); const fine = at({ near: 260 }); const close = at({ near: 70 });
   // The face is a frame 0.74 m thick whose front lies at z = -8, where the solid walls begin. Everything inside starts behind it, at IN.
-  const c = yard.front(l.x, l.z); const front = (f) => f.at(0, 0, -7.86, PI); const F = front(big); const D = front(fine); const IN = -7.26; yard.pool(l.x, l.z, 11, 13, 2.2, 0xffdca8);
+  const c = yard.front(l.x, l.z); const front = (f) => f.at(0, 0, -7.86, PI); const F = front(big); const D = front(fine); const IN = -7.26; yard.pool(l.x, l.z, 11.5, 14, 2.8, 0xffdca8);
   for (const s of [-1, 1]) {
     const [a, b] = s > 0 ? [IN, 8] : [-8, -IN]; const g = big.at(s * 6, 0, 0, (-s * PI) / 2).lit((y) => 0.12 + 0.6 * exp(-(((y - 4) / 1.6) ** 2))); g.flat([[a, 0, 0], [b, 0, 0], [b, 2.6, 0], [a, 2.6, 0]], CONCRETE, [0.55, 0.55, 0.5, 0.5]);
     g.flat([[a, 2.6, 0], [b, 2.6, 0], [b, 5.2, 0], [a, 5.2, 0]], CONCRETE, 0.5); g.flat([[a, 5.2, 0], [b, 5.2, 0], [b, 6.1, 1], [a, 6.1, 1]], CONCRETE, 0.45);

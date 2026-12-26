@@ -3,8 +3,6 @@
 import * as THREE from 'three';
 import { makeRng } from '../core/util.js';
 
-export function surroundings() { return new THREE.Group(); }
-
 const W = 1024; const H = 128; // units of half a pixel; once round, and up to where a house 18 metres away is 18 metres high
 const BRICK = ['#6d4334', '#86735c', '#a19a8c', '#3f3a38', '#744a38', '#5d5a57', '#94836c']; const TILES = ['#4a2f28', '#35383c', '#5a3a2c']; const BOARD = ['#7a1f22', '#1f4a48', '#24324f', '#c9a23a', '#d8d2c2', '#2a2d30']; const LEAF = ['#6b6a2e', '#94792c', '#4d5a2c', '#a0632a'];
 const LAMP = ['#ffb468', '#ffc88a', '#dfeaff', '#ffd9a0']; const NEON = ['#ff5a6e', '#4fd8c8', '#ffcf5a', '#7fe08a', '#f4f0e2'];

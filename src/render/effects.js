@@ -125,9 +125,9 @@ export class Lights {
     this.max = 1500; this.gp = new Float32Array(this.max * 3); this.gc = new Float32Array(this.max * 3); this.gs = new Float32Array(this.max);
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(this.gp, 3)); g.setAttribute('col', new THREE.BufferAttribute(this.gc, 3)); g.setAttribute('size', new THREE.BufferAttribute(this.gs, 1));
     this.gm = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { h: { value: 900 }, fog: { value: 0.004 }, uRain: U.rain },
-      // Close by one sees the lamp itself, with only a haze around it. Far off the spot of light is all there is.
-      vertexShader: 'attribute vec3 col; attribute float size; varying vec3 c; varying float far; uniform float h, fog; void main() { vec4 v = modelViewMatrix * vec4(position, 1.); float d = -v.z; far = smoothstep(10., 70., d); c = col * exp(-d * fog); gl_Position = projectionMatrix * v; gl_PointSize = clamp(size * h / d, 2., h * .2); }',
-      fragmentShader: `varying vec3 c; varying float far; uniform float uRain; void main() { float r = length(gl_PointCoord * 2. - 1.); if (r > 1.) discard; float s = 1. - r; gl_FragColor = vec4(c * (far * exp(-r * r * 34.) + s * s * s * (.05 + .05 * uRain + .1 * far)), 1.); }` });
+      // Close by one sees the lamp itself, with only a haze around it. Far off the spot of light is all there is. It counts as ninety centimetres nearer, or the front of a car would stick out of it.
+      vertexShader: 'attribute vec3 col; attribute float size; varying vec3 c; varying float far; uniform float h, fog; void main() { vec4 v = modelViewMatrix * vec4(position, 1.); float d = -v.z; far = smoothstep(10., 70., d); c = col * exp(-d * fog); v.xyz *= 1. - min(.3, .9 / d); gl_Position = projectionMatrix * v; gl_PointSize = clamp(size * h / d, 2., h * .2); }',
+      fragmentShader: `varying vec3 c; varying float far; uniform float uRain; void main() { float r = length(gl_PointCoord * 2. - 1.); if (r > 1.) discard; float s = 1. - r; gl_FragColor = vec4(c * (far * exp(-r * r * 34.) + s * s * s * mix(s * s, 1., far) * (.05 + .05 * uRain + .1 * far)), 1.); }` });
     this.glow = new THREE.Points(g, this.gm); this.glow.frustumCulled = false; scene.add(this.glow);
     this.city = city; this.shine = shine;
   }
@@ -142,15 +142,15 @@ export class Lights {
       if (Math.abs(l.x - cam.x) > 170 || Math.abs(l.z - cam.z) > 170 || props.signals[i].hit) return; const c = this.city.light(l.n, l.e, game.time);
       if ((cam.x - l.x) * Math.sin(l.yaw) + (cam.z - l.z) * Math.cos(l.yaw) > -1) this.add(l.x + Math.sin(l.yaw) * 0.3, CURB + (c === 'r' ? 3.21 : c === 'y' ? 2.88 : 2.55), l.z + Math.cos(l.yaw) * 0.3, c === 'g' ? 0.1 : 2.4, c === 'r' ? 0.12 : c === 'y' ? 1.4 : 2.2, c === 'g' ? 1.1 : 0.05, 1.2);
     });
+    // How much the lamps of something in front of the camera dazzle: those at its front, and those at the back.
+    const glare = ({ x, y, z, sin, cos }, k) => { const away = Math.hypot(cam.x - x, cam.y - y, cam.z - z) || 1; const face = ((cam.x - x) * sin + (cam.z - z) * cos) / away; const near = k * (1 + 3 * clamp(1.3 - away / 50, 0, 1)); return [near * clamp(face * 1.8 - 0.1, 0.03, 1), near * clamp(0.1 - face * 1.5, 0.03, 1)]; };
     for (const v of game.vehicles) {
       const lit = v.driver && v.alive; if (!lit && !v.siren) continue;
       if (Math.abs(v.x - cam.x) > 230 || Math.abs(v.z - cam.z) > 230) continue;
-      const f = v.spec.l / 2; const k = on * (v.spec.bike ? 0.4 : 1); const away = Math.hypot(cam.x - v.x, cam.y - v.y, cam.z - v.z) || 1; const face = ((cam.x - v.x) * v.sin + (cam.z - v.z) * v.cos) / away; // 1: seen from the front
-      const near = k * (1 + 3 * clamp(1.3 - away / 50, 0, 1)); const fore = near * clamp(face * 1.8 - 0.1, 0.03, 1); const aft = near * clamp(0.1 - face * 1.5, 0.03, 1); // they dazzle
+      const f = v.spec.l / 2; const k = on * (v.spec.bike ? 0.4 : 1); const [fore, aft] = glare(v, k);
       if (k > 0.02) {
-        for (const s of v.spec.bike ? [0] : [-1, 1]) {
-          let p = cars.lamp(v, 'front', s); if (p) this.add(p.x, p.y, p.z, 4 * fore, 3.6 * fore, 2.9 * fore, 2);
-          p = cars.lamp(v, 'rear', s); if (p) this.add(p.x, p.y, p.z, 2.2 * aft, 0.1 * aft, 0.05 * aft, v.brake > 0.05 ? 2 : 1.2);
+        for (const s of v.spec.bike ? [0] : [-1, 1]) for (const [end, l, r, g, b, size] of [['front', fore, 4, 3.6, 2.9, 2], ['rear', aft, 2.2, 0.1, 0.05, v.brake > 0.05 ? 2 : 1.2]]) {
+          const p = cars.lamp(v, end, s); if (!p) continue; const turn = cars.blinks(v, s); const m = turn ? l * 0.4 : l; this.add(p.x, p.y, p.z, r * m, g * m, b * m, size); if (turn) this.add(p.x, p.y, p.z, 4.5 * l, 1.5 * l, 0.06 * l, 1.8);
         }
         // The player's car has a real light in front.
         const p = v === game.player.vehicle ? 1.2 : 3.6; if (v.spec.bike) shine.add(POOL, v.x + v.sin * 3.4, v.z + v.cos * 3.4, 0, 1, 2.6, 0, v.y, 0.7, 0.65, 0.5); else shine.add(BEAM, v.x + v.sin * f, v.z + v.cos * f, v.sin, v.cos, 11, 34, v.y, p, p * 0.92, p * 0.74);
@@ -161,8 +161,11 @@ export class Lights {
     const h = game.police.heli;
     if (h) { const p = game.player; shine.add(SPOT, p.x + Math.sin(time) * 0.8, p.z + Math.sin(time * 0.7) * 0.6, 0, 1, 6.5, 0, Math.max(0, p.y), 2.6, 2.9, 3.4); this.add(h.x + Math.sin(h.yaw) * 1.68, h.y - 1.49, h.z + Math.cos(h.yaw) * 1.68, 3, 3.4, 4, 5); }
     for (const s of game.shots) if (s.kind === 'pijl') this.add(s.x, s.y, s.z, 5, 2.4, 0.7, 2); else if (s.kind === 'pellet') this.add(s.x, s.y, s.z, 1, 1.6, 2.4, 0.4); else if (Math.sin(time * 40) > 0) this.add(s.x, s.y + 0.1, s.z, 4, 1.5, 0.3, 0.7);
-    // What the windows of a tram throw on the street, rockets on their way, and bangs.
-    for (const t of game.trams) for (const c of t.cars) if (!c.hidden) shine.add(RIM, c.x, c.z, c.sin, c.cos, 1.2, 4.6, c.y, 0.62, 0.6, 0.5);
+    // Trams: the lamps at both ends and what the windows throw on the street. Then rockets on their way, and bangs.
+    for (const t of game.trams) t.cars.forEach((c, i) => {
+      if (c.hidden) return; shine.add(RIM, c.x, c.z, c.sin, c.cos, 1.2, 4.6, c.y, 0.62, 0.6, 0.5); if (i === 1 || on < 0.02) return; const d = i ? -4.74 : 4.74; const l = glare(c, on)[i ? 1 : 0];
+      for (const s of [-0.96, 0.96]) this.add(c.x + c.sin * d + c.cos * s, c.y + (i ? 0.57 : 0.74), c.z + c.cos * d - c.sin * s, (i ? 2.2 : 4) * l, (i ? 0.1 : 3.6) * l, (i ? 0.05 : 2.9) * l, i ? 1.4 : 2); if (!i) shine.add(BEAM, c.x + c.sin * 5, c.z + c.cos * 5, c.sin, c.cos, 11, 34, c.y, 3, 2.8, 2.2);
+    });
     for (const s of game.shots) if (s.kind === 'pijl') shine.add(POOL, s.x, s.z, 0, 1, 7, 0, 0, 1.6, 0.8, 0.25);
     for (let i = flashes.length - 1; i >= 0; i--) { const q = flashes[i]; q.t -= dt; if (q.t <= 0) { flashes.splice(i, 1); continue; } const e = (q.t / q.life) ** 2; shine.add(POOL, q.x, q.z, 0, 1, q.wide, 0, q.y, q.rgb[0] * e, q.rgb[1] * e, q.rgb[2] * e); }
     if (on > 0) shine.paint(cam.x, cam.z); else shine.n = 0;

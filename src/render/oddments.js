@@ -13,14 +13,18 @@ const planksOn = (g, y, n, w, d, s) => { for (let k = 0; k < n; k++) g.board(0, 
 
 export const ODDMENTS = {
   post: { near: 36, far: 150, make(g, at) {
-    const o = made(0xe0601f, K.PAINT, 0.35); const f = made(0x3a4146, K.PAINT, 0.45); g.board(0, 0, 0, 0.4, 0.5, 0.3, f, 0.01, [0.6, 1]); g.board(0, 0.48, 0, 0.86, 0.72, 0.42, o, 0.02);
-    g.at(0, 1.2, 0, () => g.sheet((u, v) => { const a = v * PI; return [(u - 0.5) * 0.86, Math.sin(a) * 0.07, Math.cos(a) * 0.21]; }, 1, 8, o));
-    for (const s of [-1, 1]) g.at(s * 0.43, 1.2, 0, () => g.poly(Array.from({ length: 9 }, (_, k) => [Math.cos((k / 8) * PI) * 0.21, Math.sin((k / 8) * PI) * 0.07, 0]), o), (s * PI) / 2);
+    const o = made(0xe0601f, K.PAINT, 0.35); const f = made(0x3a4146, K.PAINT, 0.45); g.board(0, 0, 0, 0.46, 0.02, 0.36, f, 0.004, 0.6); g.board(0, 0.02, 0, 0.36, 0.5, 0.25, f, 0.02, [0.6, 1]);
+    g.at(0, 0.83, 0, () => g.plate(rounded(0.86, 0.68, 0.06, g.fine ? 5 : 2), -0.2, 0.2, o, { e: 0.018 }));
+    // The lid is a barrel vault that comes a little way down over the box.
+    g.board(0, 1.15, 0, 0.89, 0.04, 0.43, o, 0.006); g.at(0, 1.188, 0, () => g.sheet((u, v) => { const a = v * PI; return [(u - 0.5) * 0.878, Math.sin(a) * 0.075, Math.cos(a) * 0.209]; }, 1, g.fine ? 12 : 6, o));
+    for (const s of [-1, 1]) g.at(s * 0.439, 1.188, 0, () => g.poly(Array.from({ length: 13 }, (_, k) => [Math.cos((k / 12) * PI) * 0.209, Math.sin((k / 12) * PI) * 0.075, 0]), o), (s * PI) / 2);
     for (const x of [-0.21, 0.21]) {
-      g.board(x, 1.06, 0.205, 0.34, 0.05, 0.02, made(0x0a0a0b, K.PLASTIC, 0.9), 0); g.board(x, 1.11, 0.215, 0.36, 0.016, 0.05, f, 0.003); g.print(x, 0.93, 0.2115, 0.3, 0.1, at.post, PRINT);
+      g.board(x, 1.05, 0.195, 0.34, 0.05, 0.02, made(0x0a0a0b, K.PLASTIC, 0.9), 0); g.board(x, 1.1, 0.205, 0.36, 0.016, 0.05, f, 0.003); g.print(x, 0.92, 0.2015, 0.3, 0.1, at.post, PRINT);
     }
-    g.print(0.21, 0.72, 0.2115, 0.2, 0.15, at['times:post'], PRINT); if (g.fine) { g.board(-0.21, 0.55, 0.207, 0.36, 0.3, 0.012, made(0xd05818, K.PAINT, 0.4), 0.004);
-      g.at(-0.06, 0.7, 0.215, () => g.turn(0, 0, 0, [[0.014, 0], [0.014, 0.006]], ZINC, { seg: 8 }), 0, PI / 2); } } },
+    g.at(0, 0, 0, () => g.print(0, 0.9, 0.2015, 0.66, 0.22, at.post, PRINT), PI); for (const s of [-1, 1]) g.at(s * 0.4315, 0, 0, () => g.print(0, 0.94, 0, 0.3, 0.1, at.post, PRINT), (s * PI) / 2); // cars see its back
+    g.print(0.21, 0.71, 0.2015, 0.2, 0.15, at['times:post'], PRINT); if (g.fine) {
+      g.board(-0.21, 0.55, 0.197, 0.36, 0.3, 0.012, made(0xd05818, K.PAINT, 0.4), 0.004); g.at(-0.06, 0.7, 0.205, () => g.turn(0, 0, 0, [[0.014, 0], [0.014, 0.006]], ZINC, { seg: 8 }), 0, PI / 2);
+      g.at(0.24, 0.62, -0.2015, () => g.print(0, 0, 0, 0.13, 0.13, at['sticker:0'], PRINT), PI, 0, 0.2); for (const x of [-0.19, 0.19]) for (const z of [-0.14, 0.14]) g.turn(x, 0.02, z, [[0.014, 0], [0.014, 0.01], [0.009, 0.014]], ZINC, { seg: 6 }); } } },
   // Cabinet of the power company, with whatever people stick and spray on it.
   cabinet: { near: 36, far: 150, make(g, at) {
     const s = own(made(0xffffff, K.PAINT, 0.55)); g.board(0, 0, 0, 1.3, 0.12, 0.42, CONCRETE, 0.012, 0.7); g.board(0, 0.12, 0, 1.24, 1.12, 0.36, s, 0.012, [0.7, 1]); g.board(0, 1.24, 0, 1.32, 0.05, 0.46, s, 0.012);
@@ -39,8 +43,8 @@ export const ODDMENTS = {
   panel: { near: 45, far: 300, make(g) { const s = made(0x3a4146, K.PAINT, 0.4); g.board(0, 0, 0, 0.5, 0.42, 0.13, s, 0.012, [0.6, 1]); g.board(0, 0.4, 0, 1.22, 1.78, 0.17, s, 0.025); } },
   meter: { near: 34, far: 150, make(g, at) {
     const s = made(0x3d4a52, K.PAINT, 0.4); g.board(0, 0, 0, 0.26, 0.05, 0.2, DARK, 0.01); g.board(0, 0.04, 0, 0.22, 1.2, 0.16, s, 0.02, [0.6, 1]); g.board(0, 1.2, 0, 0.3, 0.46, 0.22, s, 0.03);
-    g.print(0, 1.44, 0.1105, 0.23, 0.33, at.meter, PRINT); g.board(0, 1.64, 0, 0.045, 0.82, 0.045, s, 0.006);
-    g.at(0, 2.34, 0.034, () => g.plate(rounded(0.32, 0.32, 0.03), -0.012, 0.012, made(0x1b4f9c, K.PAINT, 0.35), { face: made(0xffffff, K.PRINT, 0.35), uv: (x, y) => [at.parking.u0 + (at.parking.u1 - at.parking.u0) * (x / 0.32 + 0.5), at.parking.v0 + (at.parking.v1 - at.parking.v0) * (y / 0.32 + 0.5)] }));
+    g.print(0, 1.44, 0.1105, 0.23, 0.33, at.meter, PRINT); g.board(0, 1.64, 0, 0.045, 0.56, 0.045, s, 0.006);
+    g.at(0, 2.34, 0, () => g.plate(rounded(0.34, 0.34, 0.03), -0.012, 0.012, made(0x1b4f9c, K.PAINT, 0.35))); for (const a of [0, PI]) g.at(0, 2.34, 0, () => g.print(0, 0, 0.0125, 0.32, 0.32, at.parking, PRINT), a);
     g.at(0, 1.706, -0.02, () => g.board(0, 0, 0, 0.3, 0.012, 0.2, made(0x101a2c, K.PLASTIC, 0.15), 0.002), 0, 0.5);
   } },
   // A slim red post with a grey head: a lug for the key on top, an outlet with a cap on a chain on either side.

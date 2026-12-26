@@ -69,7 +69,8 @@ export function gull(yard, l) {
   {
     const far = (t, d) => { const [a, b] = [sin(t), cos(t)]; let r = 0.6; while (solid(a * r, 4.2 + b * r, 0.8) < 0) r += 0.02; return [a * (r + d), 4.2 + b * (r + d), 0.8]; };
     big.tube(Array.from({ length: 31 }, (_, i) => far(mix(-2.35, 2.35, i / 30), 0.07)), 0.034, neon(0xa8e2ff), 6);
-    big.tube(Array.from({ length: 21 }, (_, i) => { const t = i / 20; return skinAt(mix(-1.02, 1.02, t), 0.98 + 1.0 * abs(2 * t - 1) ** 2.2, 0.06); }), 0.03, neon(0xa8e2ff), 6); }
+    big.tube(Array.from({ length: 21 }, (_, i) => { const t = i / 20; return skinAt(mix(-1.02, 1.02, t), 0.98 + 1.0 * abs(2 * t - 1) ** 2.2, 0.06); }), 0.03, neon(0xa8e2ff), 6);
+  }
 }
 
 function half(f) {

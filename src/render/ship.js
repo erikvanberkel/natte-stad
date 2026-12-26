@@ -221,7 +221,7 @@ export function moorings(yard, ends, edge) {
   };
   const { bow, stern, waist } = ends;
   for (const [d, sag] of [[13, 0.5], [15.5, 0.7], [-19, 0.9]]) line(bow, ring(bow[0] + d), sag); for (const [d, sag] of [[2.5, 0.3], [5, 0.4], [13.5, 0.7]]) line(stern, ring(stern[0] + d), sag);
-  const f = at(waist[0]); const [x, y, z] = waist; const foot = edge(x) + 0.08; const Y = (q) => mix(y, 0.24, (q - z) / (foot - z)); f.steps([x, Y(foot), foot], waist, 0.9, STEEL, { rail: 1.05 });
+  const f = at(waist[0]); const [x, y, z] = waist; const foot = edge(x) - 0.04; const Y = (q) => mix(y, 0.24, (q - z) / (foot - z)); f.steps([x, Y(foot), foot], waist, 0.9, STEEL, { rail: 1.05 });
   f.box(x - 0.5, 0.12, foot - 0.15, x + 0.5, 0.17, foot + 0.2, STEEL, 'y'); f.pipe([x - 0.5, 0.25, foot], [x + 0.5, 0.25, foot], 0.08, DARK, 10, 0.08, true);
   // The name on canvas along either rail.
   const uv = yard.prints.text('TEGENWIND', { w: 256, h: 48, paper: '#1c3148', ink: '#f4f2ea' });

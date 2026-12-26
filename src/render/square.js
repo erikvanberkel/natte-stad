@@ -176,7 +176,7 @@ export function muziektent(yard, l) {
     roof.pipe([-0.27, y + 0.56, 0], [0.27, y + 0.56, 0], 0.024, GOLD, 6); for (const x of [-0.12, -0.04, 0.04, 0.12]) fine.pipe([x, y + 0.04, 0], [x, y + 0.56, 0], 0.008, GOLD, 4);
   }
   // Light: a crown of globes in the middle, bulbs along the eaves, and what they throw on the floor.
-  yard.pool(l.x, l.z, 11.5, 11.5, 14, 0xffd9a0);
+  yard.pool(l.x, l.z, 13.5, 13.5, 14, 0xffd9a0);
   big.pipe([0, 5.5, 0], [0, 3.95, 0], 0.022, GOLD, 6); big.tube(circle(0, 0, 0.72, 24).map(([x, z]) => [x, 3.9, z]), 0.024, GOLD, 6, true);
   for (let k = 0; k < 6; k++) {
     const a = (k / 6) * TAU; const [x, z] = [cos(a) * 0.72, sin(a) * 0.72]; fine.pipe([0, 4.25, 0], [x, 3.9, z], 0.012, GOLD, 5); big.ball(x, 4.0, z, 0.1, LAMP, 12);

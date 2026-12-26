@@ -132,9 +132,9 @@ const LOOK = `${WAYS} int k = int(vSkin.x + .5); float extra = vSkin.z, light = 
   gPane = glaze; gShade = vTint.a * (1. - .25 * foot); gGlow += c * light; diffuseColor.rgb = c;`;
 // Glass, water and pictures that move do without all that: they only need to know where they are.
 const BARE = `${WAYS} gShade = vTint.a;`;
-// The relief: gN leans over in the directions in which the place on the surface, in metres, goes up.
+// The relief: gN leans over in the directions in which the place on the surface, in metres, goes up. (Where that cannot be told, the surface stays as it is.)
 const RELIEF = when('uGlimpse < .5 && (gN.x != 0. || gN.y != 0.)', `vec3 e = gE + nil, across = cross(gF + nil, normal), along = cross(normal, e);
-  normal = normalize(normal * (abs(dot(e, across)) * gN.z) + across * dot(gX, gN.xy) + along * dot(gY, gN.xy));`);
+  normal = normalize(normal * (max(abs(dot(e, across)), 1e-14) * gN.z) + across * dot(gX, gN.xy) + along * dot(gY, gN.xy));`);
 // Floodlight comes from below, and so does a little of what the street throws back. Metal shows the lamps themselves, where it mirrors what lies at its foot.
 const NIGHT = `float up = dot(normal, viewMatrix[1].xyz), spot = vLay.w * vTint.a * min(1.1, .1 + .85 * max(.62 - up, 0.)); if (gMetal > .5) spot *= .25 + 2.6 * pow(max(-dot(reflect(-normalize(vViewPosition), normal), viewMatrix[1].xyz), 0.), 3.);
   totalEmissiveRadiance += gGlow + diffuseColor.rgb * (vec3(1., .66, .38) * spot + hemisphereLights[0].skyColor * (.18 * max(-up, 0.) * vTint.a * (1. - gPane)));`;
@@ -187,19 +187,20 @@ export function finishes(root, { prints, mural }) {
       key: 'hands', uniforms: { uHour: U.hour ?? { value: 10.13 } }, vertexHead: 'uniform float uHour;',
       vertex: 'float turn = 6.2831853 * (tint.a > .95 ? fract(uHour) : uHour / 12.); transformed += normalize(vec3(normal.z, 0., -normal.x)) * (uv.x * cos(turn) + uv.y * sin(turn)); transformed.y += uv.y * cos(turn) - uv.x * sin(turn);',
     }),
+    // By day the light fans and the pools of light fold up into one point, so that they cost nothing.
     light: new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6, uniforms: { uNight: U.night },
-      vertexShader: 'attribute vec4 tint, skin; varying vec2 r; varying vec3 c; void main() { r = uv; c = tint.rgb * tint.rgb * skin.w * 3.984; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+      vertexShader: 'attribute vec4 tint, skin; uniform float uNight; varying vec2 r; varying vec3 c; void main() { r = uv; c = tint.rgb * tint.rgb * skin.w * 3.984; gl_Position = uNight < .02 ? vec4(2.) : projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
       fragmentShader: 'uniform float uNight; varying vec2 r; varying vec3 c; void main() { float k = abs(r.x) / (.16 + .84 * sqrt(max(r.y, 0.))), a = smoothstep(1., 0., k) * (1. - r.y) * (1. - r.y) / (.5 + r.y * 2.) * smoothstep(0., .05, r.y); gl_FragColor = vec4(c * a * uNight * .32, 1.); }',
     }),
     // Floodlight on the ground makes what lies there brighter, so that its joints and puddles stay visible. At dusk that takes much less than at night.
     pool: new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.DstColorFactor, blendDst: THREE.OneFactor, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -8, uniforms: { uNight: U.night },
-      vertexShader: 'attribute vec4 tint, skin; varying vec2 r; varying vec3 c; void main() { r = uv; c = tint.rgb * tint.rgb * skin.w * 31.875; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-      fragmentShader: 'uniform float uNight; varying vec2 r; varying vec3 c; void main() { float a = max(0., 1. - dot(r, r)); gl_FragColor = vec4(c * a * a * uNight * uNight * uNight, 0.); }',
+      vertexShader: 'attribute vec4 tint, skin; uniform float uNight; varying vec2 r; varying vec3 c; void main() { r = uv; c = tint.rgb * tint.rgb * skin.w * 31.875; gl_Position = uNight < .1 ? vec4(2.) : projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+      fragmentShader: 'uniform float uNight; varying vec2 r; varying vec3 c; void main() { float a = max(0., 1. - dot(r, r)); gl_FragColor = vec4(c * a * a * a * uNight * uNight * uNight, 0.); }',
     }),
     // Clear glass adds what it mirrors to what is behind it, less and less through the haze. metal value: how much it hides.
-    glass: make({ side: THREE.DoubleSide, forceSinglePass: true, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }, { key: 'glass', look: 'diffuseColor.rgb = c; gGlow = c * vSkin.w; gPane = 1.; gN = vec3((vec2(h12(floor(vRun / 1.4)), h12(floor(vRun / 1.4) + 7.)) - .5) * .018, 1.); gRough = own;', end: 'float veil = vSkin.z; gl_FragColor = vec4((totalDiffuse * veil + min(totalSpecular * 1.6, vec3(mix(3., .35, uNight))) + totalEmissiveRadiance) * exp(-.0012 * length(vViewPosition)), veil + .5 * pow(max(1. - abs(dot(normal, normalize(vViewPosition))), 0.), 4.));' }),
+    glass: make({ side: THREE.DoubleSide, forceSinglePass: true, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }, { key: 'glass', look: 'diffuseColor.rgb = c; gGlow = c * vSkin.w; gPane = 1.; gN = vec3((vec2(h12(floor(vRun / 1.4)), h12(floor(vRun / 1.4) + 7.)) - .5) * .018, 1.); gRough = own;', end: 'float veil = vSkin.z; gl_FragColor = vec4((totalDiffuse * veil + min(totalSpecular * 1.6, vec3(mix(3., .07, uNight))) + totalEmissiveRadiance) * exp(-.0012 * length(vViewPosition)), veil + .5 * pow(max(1. - abs(dot(normal, normalize(vViewPosition))), 0.), 4.));' }),
   };
 }
 
@@ -259,7 +260,7 @@ export class Yard {
       const part = (more) => this.pile(x, z, { shadow: true, mirror: true, ...o, rough: 0, ...more }); const [a, b] = [part({ near: o.rough }), part({ far: o.rough })]; b.heap.twin = a.heap; return new Twin(a, b);
     }
     const { near = 0, far = 0, cell = near ? 60 : 400, kind = 'solid', shadow = !near && !far, mirror = !near, key = '' } = o;
-    const id = [Math.floor(x / cell), Math.floor(z / cell), near, far, kind, shadow, mirror, cell, key].join(); let p = this.piles.get(id);
+    const id = `${Math.floor(x / cell)},${Math.floor(z / cell)},${near},${far},${kind},${shadow},${mirror},${cell},${key}`; let p = this.piles.get(id);
     if (!p) this.piles.set(id, p = { heap: new Heap(far * 0.0018), near, far, kind, shadow, mirror }); return new Craft(p.heap);
   }
   // Walls with windows and rooms, drawn like those of the houses.

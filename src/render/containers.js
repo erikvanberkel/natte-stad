@@ -5,6 +5,7 @@ import { OWN, cloth, coat } from './stonework.js';
 import { CLOTH } from './fabrics.js';
 import { skin } from './mason.js';
 import { makeRng } from '../core/util.js';
+import { CURB } from '../world/layout.js';
 
 const { PI, sin, cos, abs, round, hypot, min, max } = Math; const L = 12.1; const W = 2.44; const H = 2.59;
 // The shipping lines, one for every colour the city uses: name, code, mark, and where the name stands on the side (left, bottom, right, top in metres).
@@ -52,18 +53,34 @@ function cells(prints) {
   return out;
 }
 
-// At night the lanes get their light from frames clamped on top of the stacks: one on a high box near the middle of every row that is long enough.
-export function lights(yard, boxes) {
-  const near = (list, c, d) => list.filter((o) => hypot(o.x - c.x, o.z - c.z) < d).length; const tops = boxes.filter((c) => !boxes.some((o) => o.y > c.y && hypot(o.x - c.x, o.z - c.z) < 1));
-  const FRAME = coat(0xd9a51e, 0.35, 0.5); const PANEL = skin(0xfff0d8, CLOTH.PLAIN, 0.4, 0, -3); const done = [];
-  for (const [c, n] of tops.map((c) => [c, near(tops, c, 11)]).sort(([a, n], [b, m]) => b.y - a.y || m - n || a.x - b.x || a.z - b.z)) {
-    if (n < 6 || near(done, c, 24)) continue; done.push(c); const f = yard.pile(c.x, c.z, { near: 420, cell: 400, key: 'yard light' }).at(c.x, c.y + H, c.z, c.yaw);
+// Between the rows of the terminal: their numbers and roads in paint, and at night the light of a frame clamped on top of the highest box near the middle.
+const SEGMENTS = [[0.3, 2.1, 1, 2.4], [1, 1.35, 1.3, 2.1], [1, 0.3, 1.3, 1.05], [0.3, 0, 1, 0.3], [0, 0.3, 0.3, 1.05], [0, 1.35, 0.3, 2.1], [0.3, 1.05, 1, 1.35]]; // of a figure painted with stencils
+const DIGITS = ['012345', '12', '01643', '01632', '5612', '05623', '056432', '012', '0123456', '012356'];
+export function terminal(yard, boxes) {
+  const FRAME = coat(0xd9a51e, 0.35, 0.5); const PANEL = skin(0xfff0d8, CLOTH.PLAIN, 0.4, 0, -3); const WHITE = cloth(0xb4b1a4, 'PLASTER', 0.8); const rows = [];
+  for (const c of boxes) { const row = rows.find((r) => r.some((o) => hypot(o.x - c.x, o.z - c.z) < 3 && abs(sin(o.yaw - c.yaw)) < 0.05)); if (row) row.push(c); else rows.push([c]); }
+  // x runs across the containers, z along them.
+  const across = (c) => c.x * cos(c.yaw) - c.z * sin(c.yaw); const along = (c) => c.x * sin(c.yaw) + c.z * cos(c.yaw); const columns = (row) => row.map(across).sort((a, b) => a - b).filter((x, i, all) => !i || x - all[i - 1] > 1);
+  const long = rows.filter((row) => columns(row).length > 4); const roads = new Set(); let no = 0;
+  for (const row of long) {
+    const { x: x0, z: z0, yaw } = row[0]; const X = columns(row); const mid = (X[0] + X.at(-1)) / 2; const Z = along(row[0]); no++;
+    const ground = yard.pile(x0, z0, { near: 450, cell: 400, kind: 'floor', key: 'paint' }).at(0, CURB + 0.012, 0, yaw); const bar = (f, x0, z0, x1, z1) => f.flat([[x0, 0, z1], [x1, 0, z1], [x1, 0, z0], [x0, 0, z0]], WHITE);
+    // The roads between the rows are driven on the right.
+    for (const z of [Z - 18, Z + 18]) {
+      const id = `${round(mid)},${round(z)}`; if (roads.has(id) || !long.some((r) => along(r[0]) < z) || !long.some((r) => along(r[0]) > z)) continue; roads.add(id);
+      for (let i = -2; i <= 2; i++) bar(ground, mid + i * 5.6 - 1.4, z - 0.07, mid + i * 5.6 + 1.4, z + 0.07);
+      for (const s of [-1, 1]) {
+        const q = z + s * 1.9; bar(ground, mid - 14, z + s * 3.8 - 0.07, mid + 14, z + s * 3.8 + 0.07); bar(ground, mid - 1.5, q - 0.1, mid + 1.5, q + 0.1); ground.flat([[mid + s * 1.5, 0, q + s * 0.42], [mid + s * 2.9, 0, q], [mid + s * 1.5, 0, q - s * 0.42]], WHITE);
+      }
+    }
+    const top = row.reduce((a, b) => (b.y > a.y + 0.1 || (b.y > a.y - 0.1 && abs(across(b) - mid) < abs(across(a) - mid)) ? b : a)); const f = yard.pile(top.x, top.z, { near: 420, cell: 400, key: 'yard light' }).at(top.x, top.y + H, top.z, yaw);
     for (const e of [-1, 1]) {
+      const g = ground.at(mid, 0, Z + e * (L / 2 + 1.9), e > 0 ? 0 : PI, 0, 0, 1.4); [Math.trunc(no / 10), no % 10].forEach((n, i) => { for (const k of DIGITS[n]) { const [a, b, c, d] = SEGMENTS[k]; bar(g, a + i * 1.8 - 1.55, 2.4 - d, c + i * 1.8 - 1.55, 2.4 - b); } });
       f.box(-1.2, 0, e * 0.55 - 0.08, 1.2, 0.14, e * 0.55 + 0.08, FRAME, ''); f.beam([-1.1, 0.12, e * 0.5], [0, 2.3, 0], 0.07, 0.07, FRAME); f.beam([1.1, 0.12, e * 0.5], [0, 2.3, 0], 0.07, 0.07, FRAME); f.beam([-1.2, 4.4, e * 0.12], [1.2, 4.4, e * 0.12], 0.08, 0.08, FRAME);
       for (const x of [-0.7, 0.7]) {
-        const g = f.at(x, 4.3, e * 0.3, e > 0 ? 0 : PI, 0.6); g.box(-0.44, -0.3, -0.12, 0.44, 0.3, 0, BLACK, 'Z'); g.flat([[-0.4, -0.26, 0], [0.4, -0.26, 0], [0.4, 0.26, 0], [-0.4, 0.26, 0]], PANEL); yard.lamp(g.world(0, 0, 0.1), 2.6, 0xffe9c8, 0, 1.5);
+        const q = f.at(x, 4.3, e * 0.3, e > 0 ? 0 : PI, 0.6); q.box(-0.44, -0.3, -0.12, 0.44, 0.3, 0, BLACK, 'Z'); q.flat([[-0.4, -0.26, 0], [0.4, -0.26, 0], [0.4, 0.26, 0], [-0.4, 0.26, 0]], PANEL); yard.lamp(q.world(0, 0, 0.1), 2.6, 0xffe9c8, 0, 1.5);
       }
-      const p = f.world(0, 0, e * (L / 2 + 9)); yard.pool(p[0], p[2], 34, 34, 8, 0xffe2b8);
+      const p = f.world(0, 0, e * (L / 2 + 9)); yard.pool(p[0], p[2], 44, 44, 7, 0xffe2b8);
     }
     f.pipe([0, 0.1, 0], [0, 4.5, 0], 0.075, STEEL, 8, 0.06); f.box(0.45, 0.14, -0.3, 1.05, 0.95, 0.3, coat(0x4e585c, 0.3, 0.5), 'y');
   }

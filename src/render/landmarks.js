@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { houseboat } from './boats.js';
 import { boog, reiger } from './bridges.js';
 import { church } from './church.js';
-import { Stacks, lights } from './containers.js';
+import { Stacks, terminal } from './containers.js';
 import { craneRig, quayCrane } from './cranes.js';
 import { die, landings } from './dice.js';
 import { brein } from './eye.js';
@@ -49,6 +49,6 @@ export const LANDMARK = {
 };
 // The ship comes last: it lies in a group of its own, which the view lets ride on the water. hand: called for what is ready, so that its shaders can be translated while the rest is built.
 export function buildShip(solid, root, rng, hand = () => {}) {
-  const y = open(); yard = null; landings(y); const afloat = new Yard(y.prints); const { cargo, ends } = ship(afloat); moorings(y, ends, edge); lights(y, y.stacks.list); y.then((f) => y.stacks.meshes(f, y.prints));
+  const y = open(); yard = null; landings(y); const afloat = new Yard(y.prints); const { cargo, ends } = ship(afloat); moorings(y, ends, edge); terminal(y, y.stacks.list); y.then((f) => y.stacks.meshes(f, y.prints));
   afloat.then((f) => cargo.meshes(f, y.prints)); const f = finishes(root, y); const [town, group] = [y.build(f), afloat.build(f)]; for (const o of [town, group]) { root.add(o); hand(o); } return group;
 }

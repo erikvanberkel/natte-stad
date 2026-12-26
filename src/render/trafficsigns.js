@@ -2,7 +2,7 @@
 import { K } from './finish.js';
 import { ZINC, made, rounded, disc, soften } from './smith.js';
 import { PLACES, SHAPES } from './prints.js';
-import { OLD, blockAt } from './places.js';
+import { OLD, blockAt, crossed } from './places.js';
 import { CURB } from '../world/layout.js';
 import { S } from '../world/surface.js';
 import { makeRng } from '../core/util.js';
@@ -47,7 +47,7 @@ export function trafficSigns(city, put, fix, room) {
   const stand = (e, k, d, leaving, names, { from = CURB, pole = 'pole' } = {}) => {
     const side = (k ? 1 : -1) * (leaving ? -1 : 1);
     for (let t = 0; t < 7; t++) {
-      const q = d + t * 0.9; if (q > e.len * 0.6) return null; const p = beside(e, k ? e.len - q : q, side); if (!p || !room.free(p.x, p.z, 1.3)) continue; const f = (k === 1) === !leaving ? -1 : 1; const yaw = Math.atan2(p.dx * f, p.dz * f); room.take(p.x, p.z); const o = put(pole, p.x, from, p.z, yaw, { tall: true, color: 0xffffff, print: ['sticker:0', `sticker:${rng.int(0, 4)}`] });
+      const q = d + t * 0.9; if (q > e.len * 0.6) return null; const p = beside(e, k ? e.len - q : q, side); if (!p || !room.free(p.x, p.z, 1.3) || crossed(city, p.x, p.z, 0.42)) continue; const f = (k === 1) === !leaving ? -1 : 1; const yaw = Math.atan2(p.dx * f, p.dz * f); room.take(p.x, p.z); const o = put(pole, p.x, from, p.z, yaw, { tall: true, color: 0xffffff, print: ['sticker:0', `sticker:${rng.int(0, 4)}`] });
       let y = 2.62; for (const n of names) { const h = n === 'zone' ? 0.625 : n === 'give' || KIND[n][0] === 'warn' ? 0.72 : 0.6; if (n === 'zone') fix(o, 'zone', 0, y - h / 2, 0.036); else { const [kind, first] = KIND[n]; fix(o, kind, 0, y - h / 2 - (kind === 'warn' ? 0.03 : 0), 0.036, 0, { print: [first, n] }); } y -= h + 0.03; } return o;
     }
     return null;

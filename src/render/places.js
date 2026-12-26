@@ -16,6 +16,14 @@ export class Room {
   free(x, z, r) { const c = cell(x, z); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const q of this.cells.get(c + i * 1000 + j) ?? []) if ((q[0] - x) ** 2 + (q[1] - z) ** 2 < (r + q[2]) ** 2) return false; return true; }
 }
 
+// Whether whoever walks along the street, or crosses it, stays at least r metres away from here.
+const ways = new WeakMap();
+export function crossed(city, x, z, r) {
+  if (!ways.has(city)) ways.set(city, city.walks.flatMap((w) => w.cross.map((c) => [w.path.at(c.s, 0), c.to.path.at(c.ts, 0)])).filter(([a, b]) => a.x < b.x)); // each is there from both sides
+  return ways.get(city).some(([a, b]) => { if (x < a.x - r || x > b.x + r) return false; const u = b.x - a.x; const v = b.z - a.z; const t = Math.max(0, Math.min(1, ((x - a.x) * u + (z - a.z) * v) / (u * u + v * v))); return Math.hypot(x - a.x - u * t, z - a.z - v * t) < r; });
+}
+export const aside = (city, x, z, r) => !city.walks.some((w) => x > w.x0 - r && x < w.x1 + r && z > w.z0 - r && z < w.z1 + r && w.path.near(x, z).d < r) && !crossed(city, x, z, r);
+
 // The front of a building: its middle and how long it is.
 export const front = (b) => { const p = b.poly[b.front]; const q = b.poly[(b.front + 1) % b.poly.length]; return { x: (p[0] + q[0]) / 2, z: (p[1] + q[1]) / 2, l: Math.hypot(q[0] - p[0], q[1] - p[1]) }; };
 // The shops: s is the sign, l the length of the front, door how far to the right of the sign the door is. As shopfronts.js has it that is the middle of a wide front, or half a window
@@ -38,6 +46,22 @@ const byTram = (city, x, z) => { rails ??= Array.from({ length: Math.ceil(city.t
 export function lampKind(city, l) {
   if (l.fixed) return 'mast'; if (byTram(city, l.x, l.z)) return 'double'; const c = Math.sin(l.yaw); const s = Math.cos(l.yaw);
   for (const d of [-3, -7, -11, -15, 14, 18, 24, 32]) { const b = blockAt(city, l.x + c * d, l.z + s * d); if (b) return OLD.has(b.kind) ? 'lantern' : HARD.has(b.kind) ? 'harbour' : 'mast'; } return 'mast';
+}
+
+// The lamps along the streets begin well away from a crossing, so that the middle of a wide one stays dark. There lamps stand on its corners, beside the tram of the sort that its wires can hang from.
+export function cornerLamps(city, room) {
+  const out = [];
+  for (const n of city.nodes) {
+    if (city.groundHeight(n.x, n.z) > 0) continue; const near = city.lamps.filter((l) => Math.hypot(l.x - n.x, l.z - n.z) < 60); const dark = (x, z) => [...near, ...out].reduce((m, l) => Math.min(m, Math.hypot(l.x - x, l.z - z)), 99); const spots = [];
+    for (let r = 4; r < n.r + 9; r += 0.7) for (let k = 0; k < 48; k++) {
+      const x = n.x + Math.sin(k * 0.1309) * r; const z = n.z + Math.cos(k * 0.1309) * r; const e = city.kerb.at(x, z); if (e < 0.75 || e > 1.1 || city.surface(x, z) !== S.WALK || city.groundHeight(x, z) > 0 || !room.free(x, z, 2.2) || crossed(city, x, z, 0.7)) continue; // people walk 1.9 m from the kerb
+      spots.push({ x, z, yaw: Math.atan2(city.kerb.at(x - 0.5, z) - city.kerb.at(x + 0.5, z), city.kerb.at(x, z - 0.5) - city.kerb.at(x, z + 0.5)) });
+    }
+    // The first as near to the middle as can be, the others where it is still too dark.
+    const put = (s) => { if (s) { room.take(s.x, s.z); out.push({ ...s, kind: city.tram.path.near(s.x, s.z).d < 14 ? 'double' : null }); } }; if (dark(n.x, n.z) > 17) put(spots[0]);
+    for (let t = 0; t < 2; t++) put(spots.reduce((m, s) => { const d = dark(s.x, s.z); return d > (m?.d ?? 21) ? { ...s, d } : m; }, null));
+  }
+  return out;
 }
 
 // Squares, courts and car parks are too wide for the lamps along their kerbs, so they have some of their own. Per kind of block: how far from a lamp it gets too dark.

@@ -9,7 +9,7 @@ import { makeRng } from '../core/util.js';
 
 const { PI, cos, sin, abs, max, hypot } = Math;
 const STONE = cloth(0xa79c89, 'STONE', 0.85); const TRIM = cloth(0xc4bba9, 'PLASTER', 0.75); const SOFFIT = cloth(0x8f8676, 'WOOD', 0.7); const ROOF = cloth(0x5d5a54, 'GRAVEL', 0.95);
-const SOIL = cloth(0x33431f, 'FELT', 0.95); const DARK = coat(0x23272a, 0, 0.45); const STEEL = coat(0xb9bec0, 0, 0.35); const CABLE = cloth(0x8d9294, 'PLAIN', 0.35, 0.8);
+const SOIL = cloth(0x33431f, 'FELT', 0.95); const DARK = coat(0x23272a, 0, 0.45); const STEEL = coat(0xb9bec0, 0, 0.35); const CABLE = cloth(0x8d9294, 'PLAIN', 0.6, 0.6);
 const PANES = skin(0x9fb2b4, CLOTH.PLAIN, 0.04, 0.05); const RAIL = skin(0x55686a, CLOTH.PLAIN, 0.08, 0.1); const TROUGH = cloth(0x8c8579, 'CONCRETE', 0.85);
 const BULB = skin(0xffdba8, CLOTH.PLAIN, 0.5, 0, 1.5);
 // Half widths of the arch outside and inside at height y.
@@ -122,10 +122,10 @@ export function market(yard, l) {
     // A net of cables carries the panes; people walk in underneath.
     const Y0 = 6.4; const glass = yard.pile(X, Z, { cell: 400, kind: 'glass', key: 'markt', near: 800 }).at(X, 0, Z, s > 0 ? 0 : PI);
     const O = [[-IN(Y0), Y0], [IN(Y0), Y0], ...curve.filter((p) => p[1] > Y0).reverse()]; glass.plate(O, D - 0.9, D - 0.9, PANES, { sides: false });
-    e.pipe([-IN(Y0) - 0.2, Y0, D - 0.9], [IN(Y0) + 0.2, Y0, D - 0.9], 0.16, STEEL, 10); const roof = (x) => { let y = Y0; for (let t = Y0; t < 26.6; t += 0.05) if (IN(t) > abs(x)) y = t; return y; };
+    e.pipe([-IN(Y0) - 0.2, Y0, D - 0.9], [IN(Y0) + 0.2, Y0, D - 0.9], 0.16, STEEL, 10); const roof = (x) => { let y = 26.6; while (IN(y) < abs(x)) y -= 0.05; return y; };
     for (let i = -7; i <= 7; i++) { const x = i * 2.6; m.beam([x, Y0, D - 0.9], [x, roof(x), D - 0.9], 0.05, 0.05, CABLE, { cap: false }); }
     for (let y = Y0 + 2.6; y < 26; y += 2.6) m.beam([-IN(y), y, D - 0.9], [IN(y), y, D - 0.9], 0.05, 0.05, CABLE, { cap: false });
-    for (let i = -7; i <= 7; i++) for (let y = Y0 + 2.6; y < roof(i * 2.6); y += 2.6) g.at(i * 2.6, y, D - 0.9, 0, PI / 2).lathe([[0.001, -0.07], [0.12, 0], [0.001, 0.07]], 7, STEEL);
+    for (let i = -7; i <= 7; i++) { const top = roof(i * 2.6); for (let y = Y0 + 2.6; y < top; y += 2.6) g.at(i * 2.6, y, D - 0.9, 0, PI / 2).lathe([[0.001, -0.07], [0.12, 0], [0.001, 0.07]], 7, STEEL); }
     m.strip(curve.filter((p) => p[1] > SHOP), 0.5, D - 1.1, D + 0.14, TRIM);
     const uv = yard.prints.text('DE OOGST', { w: 640, h: 112, paper: '#16191b', ink: '#f6e7c2', font: '700 {h}px "Bahnschrift", "DIN Condensed", Arial, sans-serif' });
     m.box(-3.5, Y0 + 0.25, D - 0.82, 3.5, Y0 + 1.55, D - 0.6, coat(0x16191b, 0, 0.4), 'Z');

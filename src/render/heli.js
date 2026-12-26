@@ -1,6 +1,7 @@
 // The police helicopter. Built two metres higher than it hangs, because blocks of paint are measured up from zero (see LIVERY in paint.js).
 import * as THREE from 'three';
 import { Patch, Skin, curve, outline, steps } from './carskin.js';
+import { U } from './materials.js';
 import { K, carMaterial, glassMaterial, slimMaterial } from './paint.js';
 import { STEEL, crew } from './fittings.js';
 import { art } from './carart.js';
@@ -43,7 +44,7 @@ function body(near) {
   solid.tube([[0, 1.05, -1.2], [0, 0.72, -1.45]], [0.012, 0.005], DARK, 5);
   // Lettering on the boom, and two people in front.
   const [a, b, c, d] = art('wacht'); for (const k of [1, -1]) solid.quad([k * 0.29, 2.44, k > 0 ? -2.75 : -4.55], [k * (k > 0 ? 0.195 : 0.29), 2.44 + 0.02, k > 0 ? -4.55 : -2.75], [k * (k > 0 ? 0.195 : 0.29), 2.68, k > 0 ? -4.55 : -2.75], [k * (k > 0 ? 0.29 : 0.195), 2.68, k > 0 ? -2.75 : -4.55], { ...PAINT, kind: K.DECAL }, [[a, b], [c, b], [c, d], [a, d]]);
-  pair(() => { solid.pillow(0.36, 1.42, 0.42, 0.46, 0.14, 0.5, LINER); solid.pillow(0.36, 1.78, 0.16, 0.46, 0.8, 0.14, LINER, { pitch: -0.15 }); crew(solid, 0.36, 1.53, 0.34, 0.44, 0x1d3040, { color: 0xdfe3e2, rough: 0.3, ao: 0.8 }, true); solid.pillow(0.36, 2.29, 0.45, 0.2, 0.1, 0.12, { color: 0x0a0c0e, rough: 0.05 }, { e: 0.8 }); }); solid.pillow(0, 1.5, 1.35, 1.1, 0.5, 0.4, DARK, { e: 0.35 });
+  pair(() => { solid.pillow(0.36, 1.42, 0.42, 0.46, 0.14, 0.5, LINER); solid.pillow(0.36, 1.78, 0.16, 0.46, 0.8, 0.14, LINER, { pitch: -0.15 }); crew(solid, [0.36, 1.53, 0.34], 0.44, { coat: 0x1d3040, hat: { color: 0xdfe3e2, rough: 0.3, ao: 0.8 }, helmet: true }); solid.pillow(0.36, 2.29, 0.45, 0.2, 0.1, 0.12, { color: 0x0a0c0e, rough: 0.05 }, { e: 0.8 }); }); solid.pillow(0, 1.5, 1.35, 1.1, 0.5, 0.4, DARK, { e: 0.35 });
   return out;
 }
 
@@ -56,6 +57,16 @@ function rotor(near) {
   });
   if (near) for (const q of [1, -1]) glass.sheet((u, v) => { const x = 0.3 + v * 5.1; const a = u * Math.PI * 2 * q; return [Math.cos(a) * x, 0.02 + 0.045 * x, -Math.sin(a) * x]; }, steps(0, 1, 48), [0, 0.12, 0.6, 0.85, 1], (u, v) => ({ color: 0x30353a, rough: 0.9, ao: v === 1 ? 0 : [0.02, 0.11, 0.12, 0.07][[0, 0.12, 0.6, 0.85].indexOf(v)] }));
   return { solid, glass };
+}
+
+// The beam of its searchlight, as far as haze and rain show it: a cone from the lamp to the spot on the ground. Only its far side is drawn, so that one can also stand in it.
+export function beamMesh() {
+  const o = new THREE.Mesh(new THREE.CylinderGeometry(6.5, 0.16, 1, 40, 1, true).translate(0, 0.5, 0).rotateX(Math.PI / 2), new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side: THREE.BackSide, blending: THREE.AdditiveBlending, uniforms: { uNight: U.night, uRain: U.rain, uTime: U.time },
+    vertexShader: 'varying vec3 at, eye; void main() { float l = length(modelMatrix[2].xyz); at = vec3(position.xy, position.z * l); eye = (inverse(modelMatrix) * vec4(cameraPosition, 1.)).xyz * vec3(1., 1., l); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    // Brightest where one looks through the middle of the cone, thinner the wider it gets, and in veils because rain and haze drift through it.
+    fragmentShader: 'varying vec3 at, eye; uniform float uNight, uRain, uTime; void main() { vec3 v = at - eye; float d = length(v), s = max(length(v.xy) / d, .2), r = length(at.xy), c = max(0., dot(at.xy, v.xy)) / (r * length(v.xy)); float veil = .8 + .2 * sin(at.z * .7 - uTime * 2.6 + 2. * sin(at.z * .31 + atan(at.y, at.x) * 2. + uTime)); gl_FragColor = vec4(vec3(.8, .9, 1.) * min(.5, uNight * (.06 + .1 * uRain) * c * c * veil / (r * s)) * smoothstep(6.5, 5.5, r) * exp(-d * .008), 1.); }',
+  })); o.renderOrder = 3; o.frustumCulled = false; o.layers.set(1); return o;
 }
 
 export function heliMesh() {

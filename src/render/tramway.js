@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { K } from './finish.js';
 import { Smith, ZINC, lift, made, rounded } from './smith.js';
 import { STOP_COUNT } from './prints.js';
+import { aside } from './places.js';
 import { CURB } from '../world/layout.js';
 import { S } from '../world/surface.js';
 
@@ -51,7 +52,7 @@ export const TRAM = {
 
 // Picks the place on either side that wires can be tied to: a mast that is there already, a house, or a mast of their own. Gives where that is and, of a mast, which one.
 function anchors(city, masts, put, room) {
-  const { path } = city.tram; const walk = (p) => { const s = city.surface(p.x, p.z); return (s === S.WALK || s === S.PLAZA) && city.kerb.at(p.x, p.z) > 0.25; };
+  const { path } = city.tram; const walk = (p) => { const s = city.surface(p.x, p.z); return (s === S.WALK || s === S.PLAZA) && city.kerb.at(p.x, p.z) > 0.45 && aside(city, p.x, p.z, 0.5); };
   const wall = (s, side) => {
     const p = path.at(s, side * HALF); const n = [-p.dz * side, p.dx * side]; let best = null;
     for (const b of city.buildings) { if (Math.abs(b.x - p.x) > 45 || Math.abs(b.z - p.z) > 45 || b.h < 8.6) continue; for (let i = 0; i < b.poly.length; i++) {
@@ -67,7 +68,7 @@ function anchors(city, masts, put, room) {
     const w = wall(s, side); if (w && ['canal', 'brick', 'house', 'plinth'].includes(w.b.style)) { const y = w.b.h < 11 ? 8.4 : 7.22; put('rosette', w.x, y, w.z, w.yaw, { loose: false }); return [[w.x + Math.sin(w.yaw) * 0.13, y, w.z + Math.cos(w.yaw) * 0.13]]; } // on the brick between two rows of windows
     const far = mast(s, side, 7.2); if (far) return far;
     for (let k = 0; k < 24; k++) {
-      const e = s + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.8; if (masts.some((q) => q.side === side && Math.abs(q.s - e) < 3.4)) continue; const p = path.at(e, side * (HALF + 0.45)); if (!walk(p) || !room.free(p.x, p.z, 1.1)) continue;
+      const e = s + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.8; if (masts.some((q) => q.side === side && Math.abs(q.s - e) < 3.4)) continue; const p = path.at(e, side * (HALF + 0.6)); if (!walk(p) || !room.free(p.x, p.z, 1.1)) continue;
       const o = put('pylon', p.x, CURB, p.z, Math.atan2(-p.dz * side, p.dx * side), { tall: true }); room.take(o.x, o.z); masts.push({ o, x: o.x, y: 6.75, z: o.z, s: e, side }); return [[o.x, 6.75, o.z], o];
     }
     return [];
@@ -125,7 +126,7 @@ function platforms(path, ways) {
 export function tramway(city, put, fix, lamps, room) {
   const { path, offset, stops, nodes, s0, s1 } = city.tram; const lines = []; const deck = (p) => city.groundHeight(p.x, p.z);
   // Masts along the line that are there already, with the height at which a wire is tied to them.
-  const masts = lamps.filter((l) => l.kind === 'double' || l.y > 0.5).map((l) => ({ l, q: path.near(l.x, l.z) })).filter(({ q }) => q.d < HALF + 1.3).map(({ l, q }) => ({ o: l, x: l.x, y: l.y + (l.kind === 'double' ? 6.75 : 5.95), z: l.z, s: q.s, side: Math.sign(q.side) }));
+  const masts = lamps.filter((l) => l.kind === 'double' || l.y > 0.5).map((l) => ({ l, q: path.near(l.x, l.z) })).filter(({ q }) => q.d < HALF + 4).map(({ l, q }) => ({ o: l, x: l.x, y: l.y + (l.kind === 'double' ? 6.75 : 5.95), z: l.z, s: q.s, side: Math.sign(q.side) }));
   const turn = (s) => { const a = path.at(s - 6); const b = path.at(s + 6); return Math.abs(Math.atan2(a.dx * b.dz - a.dz * b.dx, a.dx * b.dx + a.dz * b.dz)) / 12; }; const tie = anchors(city, masts, put, room);
   const at = []; for (let s = s0 + 2; s < s1;) { at.push(s); let bent = 1e-4; for (let k = 0; k <= 7; k++) bent = Math.max(bent, turn(Math.min(s1, s + k * 4))); const most = Math.min(30, Math.max(10, Math.sqrt(2.2 / bent))); const next = masts.filter((m) => m.s > s + most * 0.55 && m.s <= s + most).sort((a, b) => b.s - a.s)[0]; s = next ? next.s : s + most; } at.push(s1);
   const hung = at.map((s) => {

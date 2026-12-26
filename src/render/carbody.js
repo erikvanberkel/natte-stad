@@ -1,7 +1,7 @@
 // Car bodies. Eleven lines run right round a car, from the sill to the middle of the roof, and its skin is stretched over them.
-import { Patch, cross, curve, mix3, outline, smax, steps, unit } from './carskin.js';
+import { Patch, cross, curve, long, mix3, outline, smax, steps, unit } from './carskin.js';
 import { K } from './paint.js';
-import { BLACK, PLASTIC, RUBBER, facing } from './fittings.js';
+import { BLACK, PLASTIC, RUBBER, facing, reach } from './fittings.js';
 import { lerp, smooth } from '../core/util.js';
 
 // u: 0 middle of the nose, 1 front wheel, 2 rear wheel, 3 middle of the tail. v: the line, whole numbers lie on it.
@@ -30,7 +30,7 @@ function shape(t) {
   };
   const S = 9 * (n + 1); const table = new Float64Array(602 * S);
   for (let i = 0; i < 602; i++) {
-    const { p, r } = column(Math.min(3, i / 200)); const s = p.slice(1).map((q, k) => Math.hypot(q[0] - p[k][0], q[1] - p[k][1], q[2] - p[k][2]));
+    const { p, r } = column(Math.min(3, i / 200)); const s = p.slice(1).map((q, k) => long(q[0] - p[k][0], q[1] - p[k][1], q[2] - p[k][2]));
     for (let k = 0; k <= n; k++) { const m = Math.min(r[k], 0.4 * (s[k - 1] ?? 0), 0.4 * (s[k] ?? 0)); for (let d = -1; d < 2; d++) { const q = d ? p[k + d] ?? p[k] : p[k]; const f = d && q !== p[k] ? m / Math.max(1e-6, s[d > 0 ? k : k - 1]) : 0; for (let j = 0; j < 3; j++) table[i * S + k * 9 + (d + 1) * 3 + j] = p[k][j] + (q[j] - p[k][j]) * f; } }
   }
   const at = (u, v) => {
@@ -38,7 +38,8 @@ function shape(t) {
     if (h <= 0.25 && h >= -0.25 && k > 0 && k < n) { const t = h * 2 + 0.5; a = k * 9; b = a + 3; c = a + 6; wa = (1 - t) * (1 - t); wb = 2 * t * (1 - t); wc = t * t; } else { k = Math.min(n - 1, Math.floor(v)); const lo = k > 0 ? 0.25 : 0; const hi = k < n - 1 ? 0.75 : 1; a = k * 9 + 6; b = k * 9 + 9; wb = (v - k - lo) / (hi - lo); wa = 1 - wb; }
     for (let j = 0; j < 3; j++) p[j] = (table[o + a + j] * wa + table[o + b + j] * wb + table[o + c + j] * wc) * (1 - f) + (table[o + S + a + j] * wa + table[o + S + b + j] * wb + table[o + S + c + j] * wc) * f;
     // Flared arches: full width round the opening, running out into the panel.
-    if (v < 3.4 && p[0] > W * 0.6) for (const [z, y, r] of arches) { const d = Math.hypot(p[2] - z, p[1] - y) - r; if (d < 0.16) p[0] = lerp(p[0], W - 0.004, (1 - smooth(0.02, 0.15, d)) * (1 - smooth(2.6, 3.4, v))); }
+    if (v < 3.4 && p[0] > W * 0.6) for (const [z, y, r] of arches) { const d = long(p[2] - z, p[1] - y) - r; if (d < 0.16) p[0] = lerp(p[0], W - 0.004, (1 - smooth(0.02, 0.15, d)) * (1 - smooth(2.6, 3.4, v))); }
+    if (!c && k === n - 1) { const rise = (q) => table[q + b + 1] - table[q + a + 1]; p[1] -= wb * wb / 2 * (rise(o) * (1 - f) + rise(o + S) * f); } // the roof is level in the middle, where the other half begins
     return p;
   };
   // The point on the skin at u and this height, below the roof, with the matrix for whatever is mounted there.
@@ -49,7 +50,7 @@ function shape(t) {
 
 // Grid rows, near to far. The last level is for the shadow map, for reflections in the street and for the far end of a street: no wheel arches, no trim.
 const ROWS = [
-  [0, 0.25, 0.75, 1, 1.25, 1.75, 2, 2.25, 2.75, 2.9, 3.1, 3.25, 3.75, 4, 4.25, 4.5, 4.75, 4.87, 5, 5.13, 5.25, 5.5, 5.75, 6, 6.25, 6.75, 7, 7.25, 7.75, 7.9, 8.1, 8.25, 8.75, 9, 9.25, 9.75, 10],
+  [0, 0.25, 0.75, 1, 1.25, 1.75, 2, 2.25, 2.75, 2.9, 3.1, 3.25, 3.75, 4, 4.25, 4.5, 4.75, 4.87, 5, 5.13, 5.25, 5.5, 5.75, 6, 6.25, 6.75, 7, 7.25, 7.75, 7.9, 8.1, 8.25, 8.75, 9, 9.25, 9.5, 9.75, 10],
   [0, 0.75, 1.25, 2, 2.75, 3.25, 4, 4.5, 5, 6, 6.5, 7, 7.75, 8.25, 9, 9.5, 10], [0, 1, 1.25, 2, 3, 4, 5, 6, 7, 8, 9, 10], [0, 2, 3, 4, 6, 8, 9, 10],
 ];
 const COLUMNS = [[16, 14, 16], [9, 8, 9], [6, 5, 6], [4, 3, 4]]; // from the nose to the front wheel, between the wheels, behind them
@@ -61,10 +62,12 @@ const GLASS = { color: 0x10171a, rough: 0.03, ao: 0.36 }; const COVER = { color:
 const CHROMED = { color: 0x34383a, rough: 0.45, metal: 0.25, ao: 0.7 }; // a grille with bright slats, from too far off to see them
 const HEAD = { color: 0xfff1dc, rough: 0.15, kind: K.HEAD }; const TAIL = { color: 0xd01008, rough: 0.2, kind: K.TAIL }; const REVERSE = { color: 0xc4c9c8, rough: 0.25, metal: 0.4, ao: 0.8, kind: K.BACK };
 
-// Far away the whole lamp burns instead of the bulbs in it, and so much weaker that it gives as much light.
-function dimmed(t, s) {
-  const p = t.parts.face.lamp[0].map(([u, y]) => { const e = s.spot(u, y).elements; return [e[12], e[13]]; }); const area = p.reduce((sum, [a, b], i) => { const [c, d] = p[(i + 1) % p.length]; return sum + (a * d - c * b) / 2; }, 0);
-  const k = Math.min(1, (t.bulbs ?? t.trim.lamps).reduce((sum, [, , r]) => sum + Math.PI * r * r, 0) / Math.abs(area)); return [1, 0.885, 0.725].reduce((hex, c) => (hex << 8) | Math.round((c * k) ** (1 / 2.2) * 255), 0);
+// Far away the whole lamp burns instead of the bulbs and the light guide in it, and so much weaker that it gives as much light. out: how far in front of the skin it lies.
+function dimmed(t, s, out = 0) {
+  const { lamps = t.bulbs, fogs = [], drl } = t.trim ?? t; const at = (u, y, d) => s.spot(u, y, d).elements; // everything as it is seen from ahead
+  const area = Math.abs(t.parts.face.lamp[0].map(([u, y]) => at(u, y, out)).reduce((sum, a, i, p) => { const b = p[(i + 1) % p.length]; return sum + (a[12] * b[13] - a[13] * b[12]) / 2; }, 0));
+  const bulbs = [...lamps, ...fogs].reduce((sum, [u, y, r]) => sum + Math.PI * r * r * at(u, y)[10], 0); const k = Math.min(1, 1.2 * bulbs / area); // more, because a lens bulges
+  return { ...HEAD, color: [1, 0.885, 0.725].reduce((hex, c) => (hex << 8) | Math.round((c * k) ** (1 / 2.2) * 255), 0), paint: drl ? Math.min(1, (at(...drl[1])[12] - at(...drl[0])[12]) * 0.03 / bulbs) : 0.6 };
 }
 
 // out: { solid, glass }, two skins. lod: 0 near, 1 further off, 2 far away, where glass is opaque, 3 hardly more than the outline.
@@ -82,8 +85,8 @@ export function body(out, t, lod = 0) {
   const side = (p, u, v) => smax(smax(smax(win.side[2] - front(p), win.side[3] - back(p), 0.04), high(v, win.side[0], win.side[1]), 0.05), along(p), 0.05);
   const screen = (p, u, v) => smax(front(p) + win.screen[2], high(v, win.screen[0], win.screen[1]), 0.05);
   const rear = (p, u, v) => smax(back(p) + win.rear[2], high(v, win.rear[0], win.rear[1]), 0.09);
-  bit.arch = rough ? 0 : s.arches.map(([z, y, r]) => c.cut((p) => Math.hypot(p[2] - z, p[1] - y) - r, [s.uz(z) - 0.6, s.uz(z) + 0.6, -1, 3])).reduce((a, b) => a | b, 0);
-  if (t.clad && !rough) bit.clad = s.arches.map(([z, y, r]) => c.cut((p) => Math.hypot(p[2] - z, p[1] - y) - r - t.clad, [s.uz(z) - 0.7, s.uz(z) + 0.7, -1, 3.2])).reduce((a, b) => a | b);
+  bit.arch = rough ? 0 : s.arches.map(([z, y, r]) => c.cut((p) => long(p[2] - z, p[1] - y) - r, [s.uz(z) - 0.6, s.uz(z) + 0.6, -1, 3])).reduce((a, b) => a | b, 0);
+  if (t.clad && !rough) bit.clad = s.arches.map(([z, y, r]) => c.cut((p) => long(p[2] - z, p[1] - y) - r - t.clad, [s.uz(z) - 0.7, s.uz(z) + 0.7, -1, 3.2])).reduce((a, b) => a | b);
   const S1 = [1, 2.7, 5.5, 8.6]; const S0 = [-1, 1.6, 5.5, 8.6]; const S2 = [2, 4, 5.5, 8.6]; const inner = (g, w) => (p, u, v) => g(p, u, v) + w;
   bit.side = c.cut(side, S1); if (lod < 2) { bit.sideRim = c.cut(inner(side, -0.014), S1); bit.screenRim = c.cut(screen, S0); if (!f.blind) bit.rearRim = c.cut(rear, S2); }
   bit.screen = c.cut(lod < 2 ? inner(screen, 0.03) : screen, S0); if (!f.blind) bit.rear = c.cut(lod < 2 ? inner(rear, 0.03) : rear, S2);
@@ -109,17 +112,18 @@ export function body(out, t, lod = 0) {
   const clear = lod < 2 ? glass : solid; const rim = bit.sideRim ?? bit.side;
   c.emit(solid, (m) => is('paint')(m) || (is('post')(m) && !(m & rim)), PAINT); c.emit(solid, (m) => is('post')(m) && m & rim, BLACK); c.emit(solid, is('skirt', 'band', 'clad', 'cowl', 'seal'), LOW);
   if (t.livery) c.emit(solid, is('livery'), { ...PAINT, kind: K.LIVERY, paint: 0, color: (Math.round(t.livery[0] / 4 * 255) << 16) | (Math.round(t.livery[1] / 4 * 255) << 8) | Math.round(t.livery[2] * 255) });
-  c.emit(solid, is('sideRim'), RUBBER); c.emit(solid, is('screenRim', 'rearRim', 'frame'), BLACK); c.emit(clear, is('side', 'screen', 'rear'), lod < 2 ? t.pane ?? GLASS : FAR, { hold: [6.3, 7.7] }); if (f.panes) c.emit(clear, is('pane'), lod < 2 ? t.pane : LIT);
+  c.emit(solid, is('sideRim'), RUBBER); c.emit(solid, is('screenRim', 'rearRim', 'frame'), BLACK); const wiped = (name) => { const o = t.pane ?? GLASS; const long = name !== 'side' && reach(t, name === 'rear'); return long ? { ...o, paint: s.at(...(name === 'rear' ? [3, 6.12] : [0.6, 5.9]))[1] / 4, reach: long } : o; }; // for the clean arcs that wipers leave
+  for (const name of ['side', 'screen', 'rear']) c.emit(clear, is(name), lod < 2 ? wiped(name) : FAR, { hold: [6.3, 7.7] }); if (f.panes) c.emit(clear, is('pane'), lod < 2 ? t.pane : LIT);
   f.bands?.forEach(([, , color], i) => c.emit(solid, is('own' + i), { ...PAINT, paint: 0, color })); if (f.bogie) c.wall(solid, is('bogie'), (p) => [p[0] - 0.45, p[1], p[2]], WELL);
   if (bit.arch) c.wall(solid, (m) => m & bit.arch, (p) => [Math.min(p[0] - 0.05, s.W - 0.3), p[1], p[2]], WELL);
   const sink = (d) => (p, n) => [p[0] - n[0] * d, p[1] - n[1] * d, p[2] - n[2] * d];
   if (bit.recess) { c.wall(solid, is('recess'), sink(0.028), { ...PAINT, ao: 0.6 }); c.emit(solid, is('recess'), { ...PAINT, ao: 0.75 }, { move: sink(0.028) }); } // for the number plate
   if (rough) { // lamps, grille and air intake are flat pieces laid on the skin
-    const from = solid.size; const start = solid.i.length; const on = (u, y) => s.spot(u, y, 0.07).elements.slice(12, 15); for (const [k, o] of [['lamp', f.face.lamp && { ...HEAD, color: dimmed(t, s), paint: 1 }], ['tail', { ...TAIL, color: 0x9c0c08 }]]) if (f.face[k]) solid.quad(...f.face[k][0].map(([u, y]) => on(u, y)), o);
+    const from = solid.size; const start = solid.i.length; const on = (u, y) => s.spot(u, y, 0.07).elements.slice(12, 15); for (const [k, o] of [['lamp', f.face.lamp && dimmed(t, s, 0.07)], ['tail', { ...TAIL, color: 0x9c0c08 }]]) if (f.face[k]) solid.quad(...f.face[k][0].map(([u, y]) => on(u, y)), o);
     for (const k of ['grille', 'intake']) if (f.face[k]) { const [us, ys] = [0, 1].map((i) => f.face[k][0].map((q) => q[i])); const lo = Math.min(...ys); const hi = Math.max(...ys); solid.sheet((u, v) => on(u, lo + (hi - lo) * v), steps(0, Math.max(...us), 3), [0, 1], k === 'grille' && t.trim?.chrome ? CHROMED : { ...WELL, ao: 0.6 }); }
     solid.mirror(from, start); return s;
   }
-  if (lod < 2) { c.wall(solid, is('lamp'), sink(0.06), { color: 0x2b2e31, rough: 0.35, metal: 0.5, ao: 0.7 }); c.emit(solid, is('lamp'), { color: 0x4b5054, rough: 0.25, metal: 0.8, ao: 0.6 }, { move: sink(0.06) }); c.emit(glass, is('lamp'), COVER); } else if (bit.lamp) c.emit(solid, is('lamp'), { ...HEAD, color: dimmed(t, s), paint: 1, rough: 0.1, ao: 0.8 });
+  if (lod < 2) { c.wall(solid, is('lamp'), sink(0.06), { color: 0x2b2e31, rough: 0.35, metal: 0.5, ao: 0.7 }); c.emit(solid, is('lamp'), { color: 0x4b5054, rough: 0.25, metal: 0.8, ao: 0.6 }, { move: sink(0.06) }); c.emit(glass, is('lamp'), COVER); } else if (bit.lamp) c.emit(solid, is('lamp'), { ...dimmed(t, s), rough: 0.1, ao: 0.8 });
   if (near) {
     c.wall(solid, is('tail'), sink(0.03), { color: 0x400808, rough: 0.4 }); c.emit(solid, is('tail'), { ...TAIL, color: 0xa00c08 }, { move: sink(0.03) }); c.emit(glass, is('tail'), { color: 0x9a120c, rough: 0.04, ao: 0.3 });
     if (bit.clear) { c.wall(solid, is('clear'), sink(0.03), { color: 0x59605f, rough: 0.3 }); c.emit(solid, is('clear'), REVERSE, { move: sink(0.03) }); c.emit(glass, is('clear'), COVER); }

@@ -4,7 +4,7 @@ import { Stock } from './stock.js';
 import { Prints } from './prints.js';
 import { finishes } from './finish.js';
 import { LAMPS, SIGNALS } from './lamps.js';
-import { Room, doorstep, hallLamps, lampKind, shops, squareLamps } from './places.js';
+import { Room, cornerLamps, doorstep, hallLamps, lampKind, shops, squareLamps } from './places.js';
 import { FURNITURE } from './furniture.js';
 import { GOODS } from './goods.js';
 import { dress } from './dressing.js';
@@ -30,10 +30,10 @@ function settle(o) {
 export class PropsView {
   constructor(scene, city, solid, q = { detail: 1 }) {
     const prints = new Prints(city.streets.map((s) => s.name)); this.stock = new Stock({ ...LAMPS, ...SIGNALS, ...FURNITURE, ...GOODS, ...TRAM, ...SIGNS, ...ODDMENTS }, prints, q); this.city = city; this.grid = new Map(); this.flying = [];
-    this.lamps = city.lamps.map((l) => { const kind = lampKind(city, l); return this.add(kind, l.x, l.fixed ? city.footHeight(l.x, l.z) : CURB, l.z, l.yaw, { loose: !l.fixed, tall: true, dim: PAVEMENT[kind] }); });
+    const lamp = (l) => { const kind = l.kind ?? lampKind(city, l); return this.add(kind, l.x, l.fixed ? city.footHeight(l.x, l.z) : CURB, l.z, l.yaw, { loose: !l.fixed, tall: true, dim: PAVEMENT[kind] }); }; this.lamps = city.lamps.map(lamp);
     const room = new Room(city.lamps, city.trees, city.props, city.signals); for (const { kind, x, z, yaw } of city.props) if (kind === 'table') room.take(x, z, 2); else if (kind === 'rack') for (const k of [-1.8, 1.8]) room.take(x + Math.cos(yaw) * k, z - Math.sin(yaw) * k, 0.6); // a table has its parasol, and a row of hoops is long
     const trade = shops(city); for (const q of trade) if (q.door !== null) room.take(...doorstep(q, 0.8), 0.7); // nothing stands before the door of a shop
-    for (const l of squareLamps(city, room)) this.lamps.push(this.add(l.kind, l.x, CURB, l.z, l.yaw, { tall: true })); this.lamps.push(...hallLamps(city));
+    this.lamps.push(...cornerLamps(city, room).map(lamp)); for (const l of squareLamps(city, room)) this.lamps.push(this.add(l.kind, l.x, CURB, l.z, l.yaw, { tall: true })); this.lamps.push(...hallLamps(city));
     // A few of the traffic lights are so near the kerb that their foot would stick out over it: these move back a hand's breadth.
     const back = (x, z) => { const d = Math.max(0, 0.2 - city.kerb.at(x, z)); if (!d) return [x, z]; const [a, b] = [city.kerb.at(x + 0.6, z) - city.kerb.at(x - 0.6, z), city.kerb.at(x, z + 0.6) - city.kerb.at(x, z - 0.6)]; const l = Math.hypot(a, b) || 1; return [x + (a / l) * d, z + (b / l) * d]; };
     this.signals = city.signals.map((s) => { const [x, z] = back(s.x, s.z); return this.add(s.e.street.kind === 'tram' ? 'gantry' : 'signal', x, CURB, z, s.yaw, { tall: true, light: s }); });

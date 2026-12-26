@@ -96,7 +96,7 @@ function gangway(b, x, y) {
     const g = close.at(x - 0.5, Y(e) + 1.33, e); g.lathe([[0.02, 0], [0.07, 0.02], [0.07, 0.035]], 10, IRON); g.lathe([[0.05, 0.035], [0.05, 0.15]], 10, LAMP);
     g.lathe([[0.085, 0.15], [0.07, 0.18], [0.02, 0.23], [0.001, 0.24]], 10, IRON);
   }
-  b.lamp(x - 0.5, Y(e) + 1.45, e, 1.5, 1.2); b.pool(x, b.reach + 2.8, 10, 7.5, 9);
+  b.lamp(x - 0.5, Y(e) + 1.45, e, 1.5, 1.2); b.pool(x, b.reach + 2.8, 12, 9, 13);
 }
 // Glow worms: bulbs on a sagging wire.
 function bulbs(b, p, q, n, d = 0.25) {

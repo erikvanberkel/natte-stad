@@ -236,7 +236,7 @@ function shed(yard, l, big, fine, mid, face, look) {
   }
   for (const [z, x0, col] of [[-9, -37, 0x1f6f78], [-1, -14, 0xb8502c]]) for (const i of [0, 1]) carriage(mid, fine, x0 + 13 + i * 26.4, z, col, i ? 1 : -1);
   for (let i = 0; i < 9; i++) {
-    const x = -L + 5 + i * 8.8; yard.pool(l.x + x, l.z + zc, 9.5, 9, 5, 0xffdca8, 1.18); mid.pipe([x, 1.1, zc], [x, 4.6, zc], 0.07, STEEL, 7); mid.beam([x, 4.6, zc - 1.6], [x, 4.6, zc + 1.6], 0.08, 0.1, STEEL);
+    const x = -L + 5 + i * 8.8; yard.pool(l.x + x, l.z + zc, 9.5, 10.4, 5.5, 0xffdca8, 1.18); mid.pipe([x, 1.1, zc], [x, 4.6, zc], 0.07, STEEL, 7); mid.beam([x, 4.6, zc - 1.6], [x, 4.6, zc + 1.6], 0.08, 0.1, STEEL);
     for (const s of [-1, 1]) {
       mid.at(x, 4.25, zc + s * 1.5).lathe([[0.26, 0], [0.12, 0.2], [0.04, 0.3]], 8, STEEL); mid.at(x, 4.26, zc + s * 1.5).flat(circle(0, 0, 0.24, 8).map(([a, b]) => [a, 0, b]), LAMP);
       yard.lamp([l.x + x, 4.2, l.z + zc + s * 1.5], 1.3, 0xffdca8, 0, 0.8);
@@ -254,8 +254,8 @@ function carriage(f, fine, x, z, color, end) {
     for (let i = 0; i < 11; i++) {
       const u = -X + 1.6 + i * 2.35;
       if (i % 5 === 2) {
-        F.box(u - 0.62, 0.08, 0, u + 0.62, 2.1, 0.03, LIGHT, 'z'); F.flat([[u - 0.4, 1, 0.035], [u - 0.06, 1, 0.035], [u - 0.06, 1.95, 0.035], [u - 0.4, 1.95, 0.035]], g);
-        F.flat([[u + 0.06, 1, 0.035], [u + 0.4, 1, 0.035], [u + 0.4, 1.95, 0.035], [u + 0.06, 1.95, 0.035]], g);
+        F.box(u - 0.62, 0.08, 0, u + 0.62, 2.1, 0.012, LIGHT, 'z'); F.flat([[u - 0.4, 1, 0.017], [u - 0.06, 1, 0.017], [u - 0.06, 1.95, 0.017], [u - 0.4, 1.95, 0.017]], g);
+        F.flat([[u + 0.06, 1, 0.017], [u + 0.4, 1, 0.017], [u + 0.4, 1.95, 0.017], [u + 0.06, 1.95, 0.017]], g);
       } else F.flat([[u - 0.95, 1.02, 0], [u + 0.95, 1.02, 0], [u + 0.95, 1.92, 0], [u - 0.95, 1.92, 0]], g);
     }
   }

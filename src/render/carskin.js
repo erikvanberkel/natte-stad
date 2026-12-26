@@ -5,7 +5,8 @@ const V = new THREE.Vector3(); const N3 = new THREE.Matrix3();
 export const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-export const unit = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+export const long = (x, y = 0, z = 0) => Math.sqrt(x * x + y * y + z * z); // Math.hypot takes ten times as long, and this is asked for millions of times
+export const unit = (a) => { const l = long(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 export const mix3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 export const steps = (a, b, n) => Array.from({ length: n + 1 }, (_, i) => a + ((b - a) * i) / n);
 
@@ -55,7 +56,7 @@ export class Skin {
     const base = this.size; const e = 1e-3; const n = vs.length; const U = [us[0], us[us.length - 1]]; const W = [vs[0], vs[n - 1]]; const side = (U[1] - U[0]) * (W[1] - W[0]) < 0 ? -1 : 1; const hold = (x, [a, b]) => Math.min(Math.max(x, Math.min(a, b)), Math.max(a, b));
     for (const u of us) for (const v of vs) {
       const q = (a, b) => at(hold(u + a, U), hold(v + b, W)); let t = cross(sub(q(e, 0), q(-e, 0)), sub(q(0, e), q(0, -e)));
-      if (Math.hypot(...t) < 1e-10) { const w = v + (hold(v + 0.02, W) === v ? -0.02 : 0.02); t = cross(sub(at(hold(u + e, U), w), at(hold(u - e, U), w)), sub(at(u, w + e), at(u, w - e))); }
+      if (long(t[0], t[1], t[2]) < 1e-10) { const w = v + (hold(v + 0.02, W) === v ? -0.02 : 0.02); t = cross(sub(at(hold(u + e, U), w), at(hold(u - e, U), w)), sub(at(u, w + e), at(u, w - e))); }
       this.vert(at(u, v), t.map((c) => c * side), typeof o === 'function' ? o(u, v) : o, ...uv(u, v)); // counting down turns it round
     }
     for (let i = 0; i < us.length - 1; i++) for (let j = 0; j < n - 1; j++) { const a = base + i * n + j; this.tri(a, a + n, a + n + 1); this.tri(a, a + n + 1, a + 1); }
@@ -137,7 +138,7 @@ export class Patch {
     const put = (a, b, c) => { if (a !== b && b !== c && a !== c) this.T.push([a, b, c, 0]); };
     for (let i = 0; i < us.length - 1; i++) for (let j = 0; j < n - 1; j++) { const [a, d] = [id[i][j], id[i][j + 1]]; const [b, c] = [id[i + 1][j], id[i + 1][j + 1]]; if (this.gap(a, c) <= this.gap(b, d)) { put(a, b, c); put(a, c, d); } else { put(a, b, d); put(b, c, d); } }
   }
-  gap(a, b) { const p = this.P[a]; const q = this.P[b]; const x = p[0] - q[0]; const y = p[1] - q[1]; const z = p[2] - q[2]; return Math.sqrt(x * x + y * y + z * z); }
+  gap(a, b) { const p = this.P[a]; const q = this.P[b]; return long(p[0] - q[0], p[1] - q[1], p[2] - q[2]); }
   add(u, v, fixed, p = this.at(u, v)) { this.U.push(u); this.V.push(v); this.P.push(p); this.fixed.push(fixed); return this.P.length - 1; }
   // On a coarse grid a new point between a and b is lit like the grid round it, or it would show as a bump.
   blend(i, a, b, t) { if (this.fine > 0.004) { const [p, q] = [this.normal(a), this.normal(b)]; this.N[i] = unit(p.map((c, k) => c + (q[k] - c) * t)); } return i; }
@@ -182,7 +183,7 @@ export class Patch {
     // Grid points close to the line move onto it where that turns nothing over, which keeps the triangles well shaped. One inside something narrow
     // stays, or an edge from there to the far side would pass over it unseen.
     const move = new Map(); for (const t of T) for (let e = 0; e < 3; e++) { const a = t[e]; const b = t[(e + 1) % 3]; if (!meets(a, b)) continue; const r = d[a] / (d[a] - d[b]); const i = r < 0.3 ? a : r > 0.7 ? b : -1; if (i >= 0 && !fixed[i] && !move.has(i)) move.set(i, [i === a ? b : a]); }
-    for (const i of move.keys()) FLAG[i] = 1; for (const list of [T, rest, far]) for (const t of list) for (let e = 0; e < 3; e++) if (FLAG[t[e]]) move.get(t[e]).push(t); for (const i of move.keys()) FLAG[i] = 0;
+    const all = [...move.keys()].every((i) => here[i]) ? [T, rest] : [T, rest, far]; for (const i of move.keys()) FLAG[i] = 1; for (const list of all) for (const t of list) for (let e = 0; e < 3; e++) if (FLAG[t[e]]) move.get(t[e]).push(t); for (const i of move.keys()) FLAG[i] = 0;
     const face = ([a, b, c]) => cross(sub(P[b], P[a]), sub(P[c], P[a]));
     for (const [i, [to, ...fan]] of move) { if (!meets(i, to)) continue; const was = fan.map(face); const p = P[i]; const m = meet(i, to); P[i] = m.p; const over = (j) => { if (j === i || d[j] <= 0) return false; const k = Math.min(0.5, 0.015 / this.gap(i, j)); const u = m.u + (U[j] - m.u) * k; const v = m.v + (V[j] - m.v) * k; return f(this.at(u, v), u, v) < -0.002; };
       if (fan.some((t, k) => dot(face(t), was[k]) < 0.2 * dot(was[k], was[k]) || (d[i] < 0 && (over(t[0]) || over(t[1]) || over(t[2]))))) { P[i] = p; continue; } this.blend(i, i, to, m.t); U[i] = m.u; V[i] = m.v; d[i] = 0; fixed[i] = true; }
@@ -197,9 +198,9 @@ export class Patch {
   // The way the skin faces at u, v.
   facing(u, v) {
     const [u0, u1, v0, v1] = this.lim; const e = 0.005; const { at } = this; const a = Math.max(u0, u - e); const b = Math.min(u1, u + e); const n = cross(sub(at(b, v), at(a, v)), sub(at(u, Math.min(v1, v + e)), at(u, Math.max(v0, v - e))));
-    return Math.hypot(...n) < 3e-7 ? cross(sub(at(b, v - 0.05), at(a, v - 0.05)), sub(at(u, v), at(u, v - 0.05))) : n;
+    return long(n[0], n[1], n[2]) < 3e-7 ? cross(sub(at(b, v - 0.05), at(a, v - 0.05)), sub(at(u, v), at(u, v - 0.05))) : n;
   }
-  // hold: glass has no part in the bends along its edges, so it takes its direction from between these two lines. It hands on how far up from one to the other a point is.
+  // hold: glass has no part in the bends along its edges, so it takes its direction from between these two lines. It hands on how far up from one to the other a point is, and o.reach.
   normal(i, hold) {
     if (this.N[i] && !hold) return this.N[i]; const v = this.V[i]; let n = this.facing(this.U[i], hold ? Math.min(hold[1], Math.max(hold[0], v)) : v);
     if (Math.abs(this.P[i][0]) < 1e-5) n[0] = 0; n = unit(n); return hold ? n : this.N[i] = n; // no crease where the two halves meet
@@ -222,7 +223,7 @@ export class Patch {
   emit(skin, pass, o, { move, flip = false, single = false, hold } = {}) {
     const from = skin.size; const start = skin.i.length; const k = new Int32Array(this.P.length).fill(-1); const f = flip ? -1 : 1;
     const far = (l, i) => { let m = 9; const u = this.U[i]; const v = this.V[i]; for (const [g, [u0, u1, v0, v1]] of l) if (u > u0 && u < u1 && v > v0 && v < v1) m = Math.min(m, Math.abs(g(this.P[i], u, v))); return m; };
-    const seams = o.paint !== undefined; const get = (i) => { if (k[i] < 0) { const n = this.normal(i, hold); const p = move ? move(this.P[i], n) : this.P[i]; k[i] = skin.vert(p, flip ? [-n[0], -n[1], -n[2]] : n, o, hold ? (this.V[i] - hold[0]) / (hold[1] - hold[0]) : seams ? far(this.lines[0], i) : 9, seams ? far(this.lines[1], i) : 9); } return k[i]; };
+    const seams = o.paint !== undefined && !hold; const get = (i) => { if (k[i] < 0) { const n = this.normal(i, hold); const p = move ? move(this.P[i], n) : this.P[i]; k[i] = skin.vert(p, flip ? [-n[0], -n[1], -n[2]] : n, o, hold ? (this.V[i] - hold[0]) / (hold[1] - hold[0]) : seams ? far(this.lines[0], i) : 9, seams ? far(this.lines[1], i) : o.reach ?? 9); } return k[i]; };
     for (const t of this.pieces(pass)) if (flip) skin.tri(get(t[0]), get(t[2]), get(t[1])); else skin.tri(get(t[0]), get(t[1]), get(t[2]));
     if (!single) skin.mirror(from, start);
   }
