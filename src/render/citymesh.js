@@ -22,8 +22,8 @@ export function* buildCityMeshes(city, solid, q, art, hand) {
 
   yield [0.2, 'Laying the streets, brick by brick']; const pave = art.paving(); const ground = buildGround(city, pave); add(ground);
   yield [0.28, 'Leaning the houses against each other']; add(...buildingMeshes(houses(city), solid, q, art.houses()));
-  yield [0.42, 'Watering the trees']; add(...treeMeshes(city, solid, q, { green: art.green, stain: pave.stain }));
-  yield [0.5, 'Mooring the boats'];
+  yield [0.34, 'Watering the trees']; add(...treeMeshes(city, solid, q, { green: art.green, stain: pave.stain }));
+  yield [0.39, 'Mooring the boats'];
   for (const c of city.containers) container(ch.at(c.x, c.z), c);
   for (const f of city.fences) fence(ch.at((f.x0 + f.x1) / 2, (f.z0 + f.z1) / 2), f);
   for (const r of city.ramps) ramp(ch.at(r.x, r.z), r);

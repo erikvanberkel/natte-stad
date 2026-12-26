@@ -53,6 +53,9 @@ function cutBelow(cam, y) {
   const e = cam.projectionMatrix.elements; CORNER.set((Math.sign(CUT.x) + e[8]) / e[0], (Math.sign(CUT.y) + e[9]) / e[5], -1, (1 + e[10]) / e[14]); CUT.multiplyScalar(2 / CUT.dot(CORNER)); e[2] = CUT.x; e[6] = CUT.y; e[10] = CUT.z + 1; e[14] = CUT.w;
 }
 
+// Whole numbers in bytes make the driver on Windows translate a shader all over again for the first picture. As small floats they do not.
+const easy = (o) => globalThis.Float16Array && o.traverse(({ geometry }) => { for (const a of Object.values(geometry?.attributes ?? {})) if (!a.normalized && !a.isInterleavedBufferAttribute && a.array instanceof Uint8Array) a.array = new Float16Array(a.array); });
+
 export class View {
   constructor(canvas, quality) {
     this.q = QUALITY[quality] ?? QUALITY.high;
@@ -78,15 +81,15 @@ export class View {
     this.pmrem = new THREE.PMREMGenerator(r); this.envAt = -9; this.envFoul = 0; s.environmentIntensity = 0.68;
     this.hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 1); s.add(this.hemi);
     const sun = this.sun = new THREE.DirectionalLight(0xffffff, 2); sun.castShadow = true; sun.shadow.mapSize.set(this.q.shadow, this.q.shadow);
-    Object.assign(sun.shadow.camera, { left: -NEAR / 2, right: NEAR / 2, top: NEAR / 2, bottom: -NEAR / 2, near: 10, far: 420 }); sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.05; s.add(sun, sun.target);
+    Object.assign(sun.shadow.camera, { left: -NEAR / 2, right: NEAR / 2, top: NEAR / 2, bottom: -NEAR / 2, near: 10, far: 420 }); sun.shadow.bias = -0.00015; sun.shadow.normalBias = 0.05; s.add(sun, sun.target);
     this.head = new THREE.SpotLight(0xfff0d0, 0, 55, 0.62, 0.7, 1.3); s.add(this.head, this.head.target);
     this.solid = solidMaterial(); this.props = new PropsView(s, game.city, this.solid, this.q); this.town = new TownLight(game.city, r, this.q, this.props.lamps);
     this.rainNow = 0.1; this.daylight(0); this.hand(s);
 
     this.city = yield* buildCityMeshes(game.city, this.solid, this.q, this.art, (o) => this.hand(o));
-    yield [0.58, 'Parking on the cycle path']; this.vehicles = new VehicleView(s, this.solid, this.q); this.hand(s);
-    yield [0.68, 'Handing out raincoats']; this.people = new PeopleView(s, this.q); this.hand(s); s.add(this.city.root);
-    yield [0.82, 'Opening the sluices'];
+    yield [0.46, 'Parking on the cycle path']; this.vehicles = new VehicleView(s, this.solid, this.q); this.hand(s);
+    yield [0.55, 'Handing out raincoats']; this.people = new PeopleView(s, this.q); this.hand(s); s.add(this.city.root);
+    yield [0.65, 'Opening the sluices'];
     this.rain = new Rain(s, this.q.rain, game.city); this.particles = new Particles(s); this.lights = new Lights(s, game.city, this.town.shine); this.skids = new Skids(s); this.markers = new Markers(s, game.city, this.town.shine);
     this.heli = heliMesh(this.solid); this.heli.visible = false; s.add(this.heli);
     this.cable = craneRig(); s.add(this.cable.g);
@@ -96,12 +99,15 @@ export class View {
 
     this.yaw = Math.PI * 0.75; this.pitch = 0.16; this.idle = 9; this.dist = 5; this.shake = 0; this.fov = 62; this.t = 0; this.mode = 'title'; this.chase = new Chase();
     this.pos = new THREE.Vector3(); this.look = new THREE.Vector3(); this.hurt = 0;
-    this.resize(); this.update(0, {}); r.setRenderTarget(this.post.scene); const ready = r.compileAsync(s, this.cam); r.setRenderTarget(null);
-    yield [0.9, 'Waiting for the rain', ready]; this.render();
+    this.resize(); this.update(0, {}); r.setRenderTarget(this.post.scene); const all = [...r.compile(s, this.cam)]; r.setRenderTarget(null);
+    // The driver is still translating shaders, and the bar follows it.
+    const busy = () => all.filter((m) => r.properties.get(m).currentProgram?.isReady() === false).length; const most = busy();
+    for (let n = most; n; n = busy()) yield [0.95 - 0.28 * (n / most), 'Waiting for the rain', new Promise((ok) => setTimeout(ok, 40))];
+    this.render();
   }
   // Hands over the shaders of o. The driver translates them side by side while we go on building; without this each has to wait until something
   // shows that needs it.
-  hand(o) { this.r.setRenderTarget(this.post.scene); this.r.compile(o, this.cam, this.scene); this.r.setRenderTarget(null); }
+  hand(o) { easy(o); this.r.setRenderTarget(this.post.scene); this.r.compile(o, this.cam, this.scene); this.r.setRenderTarget(null); }
   resize() {
     const w = window.innerWidth; const h = window.innerHeight;
     this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix();

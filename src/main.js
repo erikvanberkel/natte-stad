@@ -29,6 +29,8 @@ const fx = {
 // The start, in steps: each yields how far it is, what comes next, and sometimes what to wait for.
 function* boot() {
   const v = new View($('view'), opts.quality); // its first shaders are translated while the city is drawn up
+  // A graphics card that drops out for a moment forgets everything that was painted on it: begin again from the last save, but not over and over.
+  $('view').addEventListener('webglcontextrestored', () => { if (Date.now() - store.get('nattestad.again', 0) > 60000) { store.set('nattestad.again', Date.now()); location.reload(); } });
   yield [0.02, 'Filling the river']; game = new Game({ fx, save: store.get('nattestad.save', null) });
   game.story.intro = false;
   yield* v.build(game); view = v; view.mouth = (p) => audio.mouth(p); ui = new UI(game); input = new Input($('view'), opts);
