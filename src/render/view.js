@@ -20,6 +20,8 @@ import { SPIN } from '../sim/vehicle.js';
 import { clamp, damp, lerp, smooth, wrapAngle } from '../core/util.js';
 import { S, WATER_Y } from '../world/layout.js';
 import { Chase, fovFor } from './chase.js';
+import { SHEET, release, rich } from './thrift.js';
+import { ratioFor } from './sharpness.js';
 
 // A dry day. hour, sky top, horizon, sun colour, sun power, sky light, ground light, ambient power, night, glow round the sun, clouds in the sun, clouds in the shade
 const NIGHT = [0x08111f, 0x2b3444, 0xa8c2e6, 0.6, 0x5577a0, 0x34302f, 1.5, 1, 0x000000, 0x3a4658, 0x1b222e];
@@ -58,12 +60,13 @@ function cutBelow(cam, y) {
 const easy = (o) => globalThis.Float16Array && o.traverse(({ geometry }) => { for (const a of Object.values(geometry?.attributes ?? {})) if (!a.normalized && !a.isInterleavedBufferAttribute && a.array instanceof Uint8Array) a.array = new Float16Array(a.array); });
 
 export class View {
-  constructor(canvas, quality) {
-    this.q = QUALITY[quality] ?? QUALITY.high;
+  // small: on a phone or a tablet, which has little memory.
+  constructor(canvas, quality, small = false) {
+    this.level = quality; this.q = { ...(QUALITY[quality] ?? QUALITY.high), small }; SHEET.k = small ? 0.5 : 1; this.sharp = 1;
     const r = this.r = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
     r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.12;
-    r.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.q.ratio));
+    r.setPixelRatio(this.ratio());
     r.info.autoReset = false;
     const s = this.scene = new THREE.Scene();
     s.fog = new THREE.Fog(0x000000); // light.js puts its own haze in the place of this one
@@ -71,7 +74,7 @@ export class View {
     this.mirrorCam = new THREE.PerspectiveCamera(); this.mirrorCam.layers.set(0);
 
     this.post = new Post(r, this.q.samples, this.q.glow);
-    this.art = { clouds: cloudTexture(r), paving: paving(r, this.q.detail > 0.8 ? 1024 : 512, this.q.detail > 0.8, this.q.detail > 0.5), waves: waves(r), houses: houses(r, this.q), green: greenery(this.q, r) }; // painted later
+    this.art = { clouds: cloudTexture(r), paving: paving(r, rich(this.q) && this.q.detail > 0.8 ? 1024 : 512, this.q.detail > 0.8, this.q.detail > 0.5), waves: waves(r), houses: houses(r, this.q), green: greenery(this.q, r) }; // painted later
   }
   // Everything there is to see, in steps: each yields how far the start is, what comes next, and sometimes what to wait for.
   *build(game) {
@@ -89,7 +92,7 @@ export class View {
 
     this.city = yield* buildCityMeshes(game.city, this.solid, this.q, this.art, (o) => this.hand(o)); for (const c of this.city.solids) game.clutter.add(c);
     yield [0.46, 'Parking on the cycle path']; this.vehicles = new VehicleView(s, this.q); this.hand(s);
-    yield [0.55, 'Handing out raincoats']; this.people = new PeopleView(s, this.q); this.hand(s); s.add(this.city.root);
+    yield [0.55, 'Handing out raincoats']; this.people = new PeopleView(s, this.q); this.hand(s); s.add(this.city.root); release(s); // from here on come the things that change shape
     yield [0.65, 'Opening the sluices'];
     this.rain = new Rain(s, this.q.rain, game.city); this.particles = new Particles(s); this.lights = new Lights(s, game.city, this.town.shine); this.skids = new Skids(s); this.markers = new Markers(s, game.city, this.town.shine);
     this.heli = heliMesh(); this.heli.visible = false; s.add(this.heli);
@@ -109,10 +112,16 @@ export class View {
   // Hands over the shaders of o. The driver translates them side by side while we go on building; without this each has to wait until something
   // shows that needs it.
   hand(o) { easy(o); this.r.setRenderTarget(this.post.scene); this.r.compile(o, this.cam, this.scene); this.r.setRenderTarget(null); }
+  ratio() { const most = window.devicePixelRatio || 1; return this.q.small ? ratioFor(this.level, window.innerWidth, window.innerHeight, most) : Math.min(most, this.q.ratio); }
   resize() {
-    const w = window.innerWidth; const h = window.innerHeight; this.r.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.q.ratio)); // another screen, or the page zoomed in
+    const w = window.innerWidth; const h = window.innerHeight; this.r.setPixelRatio(this.ratio()); // another screen, or the page zoomed in
     this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix();
-    const p = this.r.getPixelRatio(); this.post.size(Math.floor(w * p), Math.floor(h * p));
+    this.sizes();
+  }
+  // The 3D picture may be smaller than the canvas it is shown on: that much of its width and height.
+  sharpen(k) { this.sharp = k; this.sizes(); }
+  sizes() {
+    const w = window.innerWidth; const h = window.innerHeight; const p = this.r.getPixelRatio() * this.sharp; this.post.size(Math.floor(w * p), Math.floor(h * p));
     this.mirror?.setSize(Math.max(2, Math.floor(w * p * this.q.mirror)), Math.max(2, Math.floor(h * p * this.q.mirror)));
     this.pxH = h * p;
   }

@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { clamp, makeRng } from '../core/util.js';
 import { smooth } from './bones.js';
+import { spend } from './thrift.js';
 
 const rng = makeRng(1123); const TABLE = Float32Array.from({ length: 4096 }, () => rng.next() * 2 - 1);
 const mod = (a, n) => ((a % n) + n) % n;
@@ -136,6 +137,6 @@ function blur(h, n, x0, w, rx, ry) {
 }
 export function reliefTexture(maps) {
   const n = maps[0].n; const data = new Uint8Array(n * n * 4 * maps.length); maps.forEach((m, i) => m.bake(data, i * n * n * 4));
-  const t = new THREE.DataArrayTexture(data, n, n, maps.length); t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true;
+  const t = spend(new THREE.DataArrayTexture(data, n, n, maps.length)); t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true;
   return t;
 }

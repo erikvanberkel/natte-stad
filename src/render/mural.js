@@ -1,6 +1,7 @@
 // The painting on the vault of the market hall: the whole harvest tumbling down, fruit, vegetables, flowers, fish and cheese, each many metres wide.
 import * as THREE from 'three';
 import { TAU, makeRng } from '../core/util.js';
+import { sheet, spend } from './thrift.js';
 
 // Every painter works in a circle with a radius of about 1 around the middle; p is the pen, r gives random numbers.
 const shade = (p, a, b, c, x = -0.35, y = -0.4, r = 1.5) => { const g = p.createRadialGradient(x, y, 0.05, x * 0.3, y * 0.3, r); g.addColorStop(0, a); g.addColorStop(0.45, b); g.addColorStop(1, c); return g; };
@@ -204,8 +205,8 @@ const BIG = ['orange', 'strawberry', 'fish', 'cheese', 'tomato', 'sunflower', 'a
 const SMALL = ['cherries', 'tulip', 'lemon', 'gerbera', 'pea', 'carrot', 'corn', 'mushroom', 'apple', 'tulip', 'wheat', 'strawberry', 'butterfly', 'tomato', 'pear', 'butterfly'];
 
 // Seen from below: across the canvas runs the length of the hall, from top to bottom the vault from one side to the other.
-export function harvest(size = 2048) {
-  const c = document.createElement('canvas'); c.width = c.height = size; const p = c.getContext('2d'); const r = makeRng(20711); const S = size; const sky = p.createLinearGradient(0, 0, 0, S);
+export function harvest() {
+  const S = 2048; const [c, p] = sheet(S, S); const r = makeRng(20711); const sky = p.createLinearGradient(0, 0, 0, S);
   for (const [k, h] of [[0, '#17607a'], [0.2, '#3fa0b0'], [0.38, '#f2c86a'], [0.5, '#fbe9b4'], [0.62, '#f0a56a'], [0.8, '#c2527a'], [1, '#4a2a6a']]) sky.addColorStop(k, h); p.fillStyle = sky;
   p.fillRect(0, 0, S, S);
   const put = (name, x, y, q, a) => { p.save(); p.translate(x, y); p.rotate(a); p.scale(q, q); PAINTERS[name](p, r); p.restore(); };
@@ -231,5 +232,5 @@ export function harvest(size = 2048) {
   };
   lay(BIG, 44, 105, 185, 0.82); lay(SMALL, 90, 48, 92, 0.72); lay(SMALL, 70, 26, 44, 0.8); p.globalAlpha = 0.55;
   for (let i = 0; i < 260; i++) dot(p, r.range(0, S), r.range(0, S), r.range(1.5, 5), r.pick(['#fff', '#ffe9a0', '#ffd0d8']));
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+  const t = spend(new THREE.CanvasTexture(c)); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }

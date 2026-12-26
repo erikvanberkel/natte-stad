@@ -106,7 +106,7 @@ export class Game {
     this.time += dt;
     if (!this.cutscene) this.clock = (this.clock + dt / 55) % 24;
     this.view = { x: Math.sin(inp.yaw), z: Math.cos(inp.yaw) };
-    this.prompt = null;
+    this.prompt = this.ride = null;
     this.story.update(dt, inp);
     const p = this.player;
 
@@ -220,6 +220,7 @@ export class Game {
     }
     const v = this.nearestVehicle();
     if (v && !p.airborne) {
+      this.ride = v.locked ? null : v; // within reach, whatever the prompt is about
       this.prompt ??= { key: 'F', text: v.locked ? 'Locked' : v.driver ? `Borrow ${v.spec.name}, against advice` : v.own ? 'Your trusty Tuffer' : `Take ${v.spec.name}` };
       if (inp.enter && !v.locked) {
         const left = (p.x - v.x) * v.cos - (p.z - v.z) * v.sin; let side = left < 0 ? -1 : 1; const { door } = v.spec;

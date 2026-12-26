@@ -76,11 +76,11 @@ function anchors(city, masts, put, room) {
   };
 }
 // Lines at least about a pixel wide that grow fainter instead of thinner, so that they neither shimmer nor break up into dots. Each is the part from u to v of the way from a to b, r thick; o: the mast that holds it up at a.
-function wires(lines) {
+export function wires(lines) {
   const n = lines.length; const p = new Float32Array(n * 12); const q = new Float32Array(n * 12); const e = new Float32Array(n * 8); const i = [];
   const lay = ({ a, b, u = 0, v = 1 }, k) => { const [c, d] = [u, v].map((t) => a.map((x, j) => x + (b[j] - x) * t)); for (let j = 0; j < 4; j++) { p.set(j > 1 ? d : c, (k * 4 + j) * 3); q.set(j > 1 ? c : d, (k * 4 + j) * 3); } };
   lines.forEach((l, k) => { lay(l, k); for (let j = 0; j < 4; j++) e.set([j % 3 ? 1 : -1, l.r], (k * 4 + j) * 2); i.push(k * 4, k * 4 + 1, k * 4 + 3, k * 4, k * 4 + 3, k * 4 + 2); });
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('other', new THREE.BufferAttribute(q, 3)); g.setAttribute('edge', new THREE.BufferAttribute(e, 2)); g.setIndex(i); g.computeBoundingSphere();
+  const g = new THREE.BufferGeometry(); for (const [name, list] of [['position', p], ['other', q]]) g.setAttribute(name, new THREE.BufferAttribute(list, 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('edge', new THREE.BufferAttribute(e, 2)); g.setIndex(i); g.computeBoundingSphere();
   const size = new THREE.Vector2(); const m = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: true, uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uSize: { value: size } },
     vertexShader: `attribute vec3 other; attribute vec2 edge; uniform vec2 uSize; varying float vThin;

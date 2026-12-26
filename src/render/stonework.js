@@ -6,6 +6,7 @@ import { NOISE, U } from './materials.js';
 import { CLOTH, SPANS } from './fabrics.js';
 import { Iron, Solid, Walls, skin } from './mason.js';
 import { Craft, Heap, Twin, circle } from './craft.js';
+import { SHEET, sheet, spend } from './thrift.js';
 
 // Surfaces the houses do not have. PANEL is cladding in sheets of 1.25 m, metal 1 for sheets of twice that size. For painted steel (COAT to STENCIL) the metal
 // value says how rusty it is; FLUTED has upright folds, STENCIL is lettering sprayed on it, light or dark by its glow. What follows is no cloth at all: PRINT is a
@@ -221,17 +222,17 @@ function lampPoints(list) {
 // A sheet on which signs, dials and lettering are drawn one beside the other.
 export class Prints {
   constructor(w = 2048, h = 4096) {
-    this.canvas = document.createElement('canvas'); this.canvas.width = w; this.canvas.height = h; this.pen = this.canvas.getContext('2d'); this.pen.fillStyle = '#000'; this.pen.fillRect(0, 0, w, h);
+    this.w = w; this.h = h; [this.canvas, this.pen] = sheet(w, h); this.pen.fillStyle = '#000'; this.pen.fillRect(0, 0, w, h);
     this.free = [{ x: 0, y: 0, w, h }]; this.done = new Map();
   }
   // A picture w by h pixels, drawn once: gives its corners on the sheet, anticlockwise from bottom left.
   cell(key, w, h, draw) {
-    let c = this.done.get(key); if (c) return c; const { free, pen } = this; const { width: W, height: H } = this.canvas; const spare = (r) => (r.w < w || r.h < h ? Infinity : Math.min(r.w - w, r.h - h));
+    let c = this.done.get(key); if (c) return c; const { free, pen, w: W, h: H } = this; const spare = (r) => (r.w < w || r.h < h ? Infinity : Math.min(r.w - w, r.h - h));
     // It goes where it fits best; what is left beside and below it stays free.
     const r = free.reduce((a, b) => (spare(b) < spare(a) ? b : a)); if (spare(r) === Infinity) throw new Error(`No room left on the sheet for ${key}`); const { x, y } = r; const wide = r.w - w > r.h - h;
     free.splice(free.indexOf(r), 1, { x: x + w, y, w: r.w - w, h: wide ? r.h : h }, { x, y: y + h, w: wide ? w : r.w, h: r.h - h });
     pen.save(); pen.beginPath(); pen.rect(x, y, w, h); pen.clip(); pen.translate(x, y); draw(pen, w, h); pen.restore();
-    const e = 0.75; const [a, b, c1, d] = [(x + e) / W, (x + w - e) / W, 1 - (y + h - e) / H, 1 - (y + e) / H]; c = [[a, c1], [b, c1], [b, d], [a, d]]; this.done.set(key, c); return c;
+    const e = 0.75 / SHEET.k; const [a, b, c1, d] = [(x + e) / W, (x + w - e) / W, 1 - (y + h - e) / H, 1 - (y + e) / H]; c = [[a, c1], [b, c1], [b, d], [a, d]]; this.done.set(key, c); return c;
   }
   // Lettering: white on black for a stencil, or in the given colours.
   text(words, { w = 512, h = 96, ink = '#fff', paper = '#000', font = '700 {h}px "Bahnschrift", "DIN Condensed", "Arial Narrow", Arial, sans-serif', size = 0.78, extra = null, pad = 0.06 } = {}) {
@@ -243,7 +244,7 @@ export class Prints {
       });
     });
   }
-  texture() { const t = new THREE.CanvasTexture(this.canvas); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; }
+  texture() { const t = spend(new THREE.CanvasTexture(this.canvas)); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; }
 }
 
 // Gives a shape the bounding sphere of its twin for good: they are measured from the same middle, or there would be a distance from which both are seen, or neither.

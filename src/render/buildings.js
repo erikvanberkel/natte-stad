@@ -4,6 +4,7 @@ import { Face, Iron, Solid, Walls } from './mason.js';
 import { fabrics } from './fabrics.js';
 import { interiors } from './interiors.js';
 import { adverts } from './adverts.js';
+import { rich } from './thrift.js';
 import { materials } from './facade.js';
 import { block, canal, house } from './houses.js';
 import { apartments, offices, podium, shed, tower } from './blocks.js';
@@ -46,7 +47,7 @@ class Town {
 
 // What is painted once: bricks and tiles, the rooms behind the windows and adverts. Returns the function that does it; see painter.js.
 export function pictures(renderer, q) {
-  const size = q.detail > 0.5 ? 1024 : 512; const cloth = fabrics(renderer, size); const rooms = interiors(renderer, size / 2);
+  const size = rich(q) ? 1024 : 512; const cloth = fabrics(renderer, size); const rooms = interiors(renderer, size / 2);
   return () => ({ cloth: cloth(), ...rooms(), paint: adverts(size) });
 }
 

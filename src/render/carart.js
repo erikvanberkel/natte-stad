@@ -1,6 +1,7 @@
 // Everything written or drawn on vehicles, on one sheet: badges, lettering, and what number plates are put together from (see PLATE in paint.js). And the raindrops and dirt that lie over them.
 import * as THREE from 'three';
 import { makeRng } from '../core/util.js';
+import { spend } from './thrift.js';
 
 const SIZE = 1024;
 // Place on the sheet in pixels: left, top, width, height.
@@ -49,7 +50,7 @@ export function artTexture() {
   firm(1, 'DE NATTE KRANT', 'elke ochtend door de brievenbus', 'bold 56px Arial', () => { x.strokeRect(196, 26, 120, 78); for (const y of [46, 65, 84]) { x.beginPath(); x.moveTo(214, y); x.lineTo(y > 80 ? 270 : 298, y); x.stroke(); } });
   firm(2, 'Kaaskoerier', 'rond, geel en op tijd', 'italic bold 66px Georgia', () => { x.beginPath(); x.moveTo(256, 66); x.arc(256, 66, 48, 0.35, 5.93); x.closePath(); x.fill(); });
   firm(3, 'VLOTTENTIL', 'verhuizers op hoog water', 'bold 64px Arial', () => { x.beginPath(); x.moveTo(176, 66); x.lineTo(336, 66); x.lineTo(306, 104); x.lineTo(206, 104); x.closePath(); x.fill(); x.fillRect(222, 22, 30, 36); x.fillRect(262, 34, 40, 24); });
-  sheet = new THREE.CanvasTexture(c); sheet.colorSpace = THREE.SRGBColorSpace; sheet.anisotropy = 8;
+  sheet = spend(new THREE.CanvasTexture(c)); sheet.colorSpace = THREE.SRGBColorSpace; sheet.anisotropy = 8;
   return sheet;
 }
 
@@ -70,6 +71,6 @@ export function grimeTexture() {
     amp *= 0.5;
   }
   for (let i = 0; i < N * N; i++) d[i * 4 + 3] = Math.min(255, Math.max(0, ((cloud[i] / 0.97 - 0.5) * 1.9 + 0.5) * 255));
-  grime = new THREE.DataTexture(d, N, N, THREE.RGBAFormat); grime.wrapS = grime.wrapT = THREE.RepeatWrapping; grime.magFilter = THREE.LinearFilter; grime.minFilter = THREE.LinearMipmapLinearFilter; grime.generateMipmaps = true; grime.anisotropy = 4; grime.needsUpdate = true;
+  grime = spend(new THREE.DataTexture(d, N, N, THREE.RGBAFormat)); grime.wrapS = grime.wrapT = THREE.RepeatWrapping; grime.magFilter = THREE.LinearFilter; grime.minFilter = THREE.LinearMipmapLinearFilter; grime.generateMipmaps = true; grime.anisotropy = 4; grime.needsUpdate = true;
   return grime;
 }

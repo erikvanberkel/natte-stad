@@ -2,6 +2,7 @@
 // the town a second time: that map holds nothing but the sky. Vehicles find the houses across the street in a strip of their own.
 import * as THREE from 'three';
 import { makeRng } from '../core/util.js';
+import { spend } from './thrift.js';
 
 const W = 1024; const H = 128; // units of half a pixel; once round, and up to where a house 18 metres away is 18 metres high
 const BRICK = ['#6d4334', '#86735c', '#a19a8c', '#3f3a38', '#744a38', '#5d5a57', '#94836c']; const TILES = ['#4a2f28', '#35383c', '#5a3a2c']; const BOARD = ['#7a1f22', '#1f4a48', '#24324f', '#c9a23a', '#d8d2c2', '#2a2d30']; const LEAF = ['#6b6a2e', '#94792c', '#4d5a2c', '#a0632a'];
@@ -29,5 +30,5 @@ export function streetTexture() {
     if (R() < 0.45) { rect('#101416', a, 0, 1.1, 31); rect('#101416', a - 1.6, 31, 4.3, 5); rect('#fff0cf', a - 1.4, 31, 3.9, 4, 1); continue; }
     rect('#2b2520', a - 1, 0, 2.2, 30); for (let i = 0; i < 26; i++) { const t = R() * 6.28; const r = Math.sqrt(R()) * 15; const [p, q, s] = [a + Math.cos(t) * r, 45 + Math.sin(t) * r * 1.1, 3 + R() * 4]; const color = pick(LEAF); for (const [o, f, g] of [[H, color, 0.85], [2 * H, '#000', 0.6]]) { x.globalAlpha = g; x.fillStyle = f; x.beginPath(); x.arc(p, o - q, s, 0, 7); x.fill(); } }
   }
-  strip = new THREE.CanvasTexture(c); strip.colorSpace = THREE.SRGBColorSpace; strip.premultiplyAlpha = true; strip.wrapS = THREE.RepeatWrapping; return strip;
+  strip = spend(new THREE.CanvasTexture(c)); strip.colorSpace = THREE.SRGBColorSpace; strip.premultiplyAlpha = true; strip.wrapS = THREE.RepeatWrapping; return strip;
 }

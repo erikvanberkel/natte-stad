@@ -2,18 +2,31 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Natte Stad</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%2310181d'/><path d='M4 17a12 12 0 0 1 24 0z' fill='%23f2b632'/><path d='M16 17v8a3 3 0 0 0 6 0' fill='none' stroke='%23f4efe2' stroke-width='2.4' stroke-linecap='round'/></svg>">
+<link rel="apple-touch-icon" href="icons/180.png">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <canvas id="view" aria-label="Game view"></canvas>
 
 <div id="hud" hidden>
-  <div id="task"><span id="taskText"></span><div id="clockbar" hidden><label></label><b></b><i></i></div><div id="meter" hidden><label></label><b></b><i></i></div></div>
-  <div id="purse"><div id="money">€0</div><div id="lamps" aria-label="Heat"><i></i><i></i><i></i><i></i><i></i></div><div id="search" hidden></div><div id="item"></div></div>
-  <div id="mapbox"><canvas id="mini" width="440" height="440"></canvas><div id="health"><i></i></div></div>
+  <div id="touch"><div id="reach" data-touch="stick"></div><div id="stick"><i></i></div></div>
+  <div id="left">
+    <div id="task"><span id="taskText"></span><div id="clockbar" hidden><label></label><b></b><i></i></div><div id="meter" hidden><label></label><b></b><i></i></div></div>
+    <div id="mapbox"><canvas id="mini" width="440" height="440"></canvas><div id="health"><i></i></div></div>
+  </div>
+  <div id="purse"><div id="money">€0</div><div id="lamps" aria-label="Heat"><i></i><i></i><i></i><i></i><i></i></div><div id="search" hidden></div><div id="item" data-touch="next"></div><div id="brolly" class="key small" data-touch="brolly" data-in="foot">umbrella</div></div>
+  <div id="stop" class="key small" data-touch="pause" aria-label="Pause"><i></i><i></i></div>
+  <div id="keys">
+    <div class="row"><div class="key small" data-touch="horn" data-in="car bike" id="horn">horn</div><div class="key small" data-touch="radio" data-in="car">radio</div><div class="key small" data-touch="use" data-in="car" id="siren">siren</div><div class="key small" data-touch="enter" data-in="car bike">out</div></div>
+    <div class="row"><div class="key wide" data-touch="hand" data-in="car bike">handbrake</div></div>
+    <div class="row"><div class="key small" data-touch="enter" data-in="foot" id="ride">get in</div><div class="key" data-touch="jump" data-in="foot">jump</div><div class="key" data-touch="attack" data-in="foot car bike" id="hit">hit</div><div class="key" data-touch="brake" data-in="car bike">brake</div><div class="key" data-touch="gas" data-in="car bike" id="gas">gas</div><div class="key" data-touch="down" data-in="crane">hook down</div><div class="key" data-touch="up" data-in="crane">hook up</div></div>
+  </div>
   <div id="dash" hidden><div id="speed"><b>0</b><span>km/h</span></div><div id="radio"></div></div>
   <div id="cross" hidden></div>
   <div id="arrest" hidden><span>Being arrested. Run!</span><i></i></div>
@@ -52,7 +65,15 @@
   </section>
   <section id="controls" hidden>
     <h2>Controls</h2>
-    <table>
+    <table class="fingers">
+      <tr><th>Left thumb</th><td>Walk, and run when pushed all the way. Steer.</td></tr>
+      <tr><th>Drag anywhere</th><td>Look around</td></tr>
+      <tr><th>Yellow button</th><td>Do what it says: get in, talk, eat</td></tr>
+      <tr><th>Aim</th><td>With rockets: hold to aim, let go to fire</td></tr>
+      <tr><th>Top right</th><td>Tap what is in her hands for the next thing</td></tr>
+      <tr><th>On a bike</th><td>Push up to pedal, all the way to pedal harder</td></tr>
+    </table>
+    <table class="typing">
       <tr><th>W A S D</th><td>Walk, drive</td><th>Mouse</th><td>Look around</td></tr>
       <tr><th>Shift</th><td>Run, pedal harder</td><th>Left button</th><td>Hit, throw, fire</td></tr>
       <tr><th>Space</th><td>Jump, handbrake</td><th>Right button</th><td>Aim</td></tr>
@@ -61,7 +82,8 @@
       <tr><th>H</th><td>Horn or bell</td><th>R</th><td>Next radio station</td></tr>
       <tr><th>Q</th><td>Look behind</td><th>P, Esc or M</th><td>Pause and map</td></tr>
     </table>
-    <p>Burn rubber: stand still and hold Space and W, then steer. It takes a car with rear-wheel drive, like the Baron 300, the taxi or a van.</p>
+    <p class="typing">Burn rubber: stand still and hold Space and W, then steer. It takes a car with rear-wheel drive, like the Baron 300, the taxi or a van.</p>
+    <p class="fingers">Burn rubber: stand still, put one thumb on gas and handbrake together, then steer. It takes a car with rear-wheel drive, like the Baron 300, the taxi or a van.</p>
     <p>Being chased? Break line of sight. Nobody looks twice at a cyclist, and an open umbrella makes you one of hundreds. A gamepad works too.</p>
     <nav><button data-do="back">Back</button></nav>
   </section>
@@ -69,7 +91,7 @@
     <h2>Settings</h2>
     <label>Volume <input type="range" id="sVol" min="0" max="1" step="0.05"></label>
     <label>Radio <input type="range" id="sMus" min="0" max="1" step="0.05"></label>
-    <label>Mouse speed <input type="range" id="sSens" min="0.3" max="2.5" step="0.1"></label>
+    <label><span class="typing">Mouse speed</span><span class="fingers">Look speed</span> <input type="range" id="sSens" min="0.3" max="2.5" step="0.1"></label>
     <label>Invert look <input type="checkbox" id="sInv"></label>
     <label>Picture <select id="sQ"><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select></label>
     <p id="sNote" hidden>Picture quality changes when the page reloads. Progress is saved after each chapter.</p>
@@ -83,6 +105,7 @@
   </section>
 </main>
 <div id="toasts" aria-live="polite"></div>
+<div id="turn" data-do="turn"><p>Turn your phone on its side</p></div>
 <div id="load"><p>Filling the river</p><i></i></div>
 <script src="dist/voices.js" async></script>
 <script src="dist/natte-stad.js" defer></script>

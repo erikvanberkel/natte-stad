@@ -3,12 +3,13 @@
 import * as THREE from 'three';
 import { contours, streetFields } from '../world/fields.js';
 import { S, WORLD } from '../world/surface.js';
+import { spend } from './thrift.js';
 
 export const PERIOD = 2.4; // metres after which the paving patterns repeat
 const half = typeof Float16Array === 'function' ? (a) => new Uint16Array(new Float16Array(a).buffer) : (a) => Uint16Array.from(a, THREE.DataUtils.toHalfFloat);
 
 export function dataTexture(data, w, h, filter) {
-  const wide = data instanceof Float32Array; const t = new THREE.DataTexture(wide ? half(data) : data, w, h, THREE.RGBAFormat, wide ? THREE.HalfFloatType : THREE.UnsignedByteType);
+  const wide = data instanceof Float32Array; const t = spend(new THREE.DataTexture(wide ? half(data) : data, w, h, THREE.RGBAFormat, wide ? THREE.HalfFloatType : THREE.UnsignedByteType));
   t.minFilter = t.magFilter = filter; t.generateMipmaps = false; t.needsUpdate = true; return t;
 }
 const wrap = (s) => s - Math.floor(s / PERIOD) * PERIOD;

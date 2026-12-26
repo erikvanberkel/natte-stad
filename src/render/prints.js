@@ -2,6 +2,7 @@
 // chalk boards, stickers and tags. All makes, shops and shows are invented.
 import * as THREE from 'three';
 import { makeRng } from '../core/util.js';
+import { sheet, spend } from './thrift.js';
 
 const SIZE = 2048; const TAU = Math.PI * 2; const SANS = 'Bahnschrift, "DIN Alternate", "Arial Narrow", Arial, sans-serif'; const SERIF = 'Georgia, "Times New Roman", serif'; const HAND = '"Segoe Script", "Brush Script MT", cursive'; const CHALK = '"Segoe Print", "Comic Sans MS", cursive';
 const BLUE = '#1b4f9c'; const RED = '#c0231f'; const WHITE = '#f1f0ea'; const BLACK = '#17181a'; const YELLOW = '#f0b323';
@@ -102,16 +103,16 @@ const STOPS = ['Centraal', 'Markthal', 'Natte Kade', 'Nieuwe Kop', 'Rondeel', 'S
 
 // Finds a place for every picture, row by row, and paints it.
 export class Sheet {
-  constructor(width = SIZE, height = SIZE) { const c = this.canvas = document.createElement('canvas'); c.width = width; c.height = height; this.x = c.getContext('2d'); this.at = {}; this.list = []; }
+  constructor(width = SIZE, height = SIZE) { this.w = width; this.h = height; [this.canvas, this.x] = sheet(width, height); this.at = {}; this.list = []; }
   put(name, w, h, paint) { this.list.push({ name, w, h, paint }); }
   // Highest first, each in the first row that has room for it, so that the rows fill up.
   fill() {
-    const rows = []; let end = 2; const { x } = this; const { width: W, height: H } = this.canvas;
+    const rows = []; let end = 2; const { x, w: W, h: H } = this;
     for (const { name, w, h, paint } of this.list.sort((a, b) => b.h - a.h)) {
       let row = rows.find((r) => r.x + w + 6 <= W); if (!row) { rows.push(row = { x: 2, y: end }); end += h + 6; if (end > H + 4) throw new Error(`no room for ${name}`); } const { x: px, y: py } = row; row.x += w + 6;
       x.save(); x.beginPath(); x.rect(px - 2, py - 2, w + 4, h + 4); x.clip(); x.translate(px, py); paint(w, h); x.restore(); this.at[name] = { u0: px / W, u1: (px + w) / W, v0: 1 - (py + h) / H, v1: 1 - py / H };
     }
-    this.list = null; const t = this.texture = new THREE.CanvasTexture(this.canvas); t.colorSpace = THREE.SRGBColorSpace; t.premultiplyAlpha = true; t.anisotropy = 8; return this;
+    this.list = null; const t = this.texture = spend(new THREE.CanvasTexture(this.canvas)); t.colorSpace = THREE.SRGBColorSpace; t.premultiplyAlpha = true; t.anisotropy = 8; return this;
   }
   // How far the print of a plate has to move from the picture it was made with to another one of the same size.
   shift(from, to) { return [this.at[to].u0 - this.at[from].u0, this.at[to].v0 - this.at[from].v0]; }

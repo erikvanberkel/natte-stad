@@ -6,7 +6,7 @@ Sjaan Verhulst ran Crane 12 for twenty-three years, until the port replaced her 
 
 ## Play
 
-Open `index.html` in Chrome, Edge or Firefox on a computer. There is nothing to install and it works offline.
+Play it at https://erikvanberkel.github.io/natte-stad/, on a computer, a tablet or a phone. Or open `index.html` in Chrome, Edge or Firefox on a computer: there is nothing to install and it works offline.
 
 | Key | Action |
 | --- | --- |
@@ -17,6 +17,19 @@ Open `index.html` in Chrome, Edge or Firefox on a computer. There is nothing to 
 | 1 to 4, wheel | Hands, umbrella, bangers, rockets |
 | U / H / R / Q | Umbrella / horn / radio / look behind |
 | P, M or Esc | Pause and map |
+
+On a phone or tablet, hold it on its side:
+
+| Finger | Action |
+| --- | --- |
+| Left thumb | Walk, and run when pushed all the way. Steer |
+| Drag anywhere else | Look |
+| Buttons on the right | What they say: gas, brake, jump, hit, get out |
+| Yellow button | What it says: get in, talk, eat |
+| Aim | With rockets: hold to aim, let go to fire |
+| Top right | Tap what is in her hands for the next thing |
+
+For the whole screen on an iPhone or iPad, choose Share, then Add to Home Screen. Add `?fps` to the address to see how fast it runs.
 
 Progress is saved in the browser after each chapter and each umbrella you find.
 

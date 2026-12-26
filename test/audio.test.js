@@ -547,3 +547,8 @@ test('who sits beside you is not on the phone', () => {
   const c = city((g) => alone(g)); const direct = (passenger) => { c.game.passenger = passenger; c.game.story.line = line(); c.run(0.1); return c.audio.voice.out === c.audio.talk; };
   assert.ok(!direct(null), 'nobody there, and yet no phone'); assert.ok(direct(RINUS.who), 'phones from the next seat');
 });
+
+test('an iPhone that was called, or locked, gets its sound back when you play on', () => {
+  let asked = 0; class Phone extends DeafContext { resume() { asked++; this.state = 'running'; return Promise.resolve(); } }
+  const a = new Audio(kit.kit); a.Context = Phone; a.start(); assert.equal(asked, 0); a.c.state = 'interrupted'; a.start(); assert.equal(asked, 1); assert.equal(a.c.state, 'running');
+});

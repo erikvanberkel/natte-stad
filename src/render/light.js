@@ -9,6 +9,7 @@ import { dataTexture } from './groundmap.js';
 import { AIR, HAZE } from './sky.js';
 import { Shine } from './shine.js';
 import { lampHead } from './props.js';
+import { rich, spend } from './thrift.js';
 
 // Maps of the town from above. Heights are in metres.
 const TOWN = {
@@ -94,7 +95,7 @@ const target = (w, h) => new THREE.WebGLRenderTarget(w, h, { format: THREE.RGFor
 export class TownLight {
   constructor(city, renderer, q, posts) {
     const W = WORLD.maxX - WORLD.minX; const H = WORLD.maxZ - WORLD.minZ; TOWN.uTown.value.set(WORLD.minX, WORLD.minZ, 1 / W, 1 / H);
-    this.r = renderer; this.posts = posts; TOWN.uTownMost.value = q.lamps; const fine = q.detail > 0.5 ? 2 : 1;
+    this.r = renderer; this.posts = posts; TOWN.uTownMost.value = q.lamps; const fine = rich(q) ? 2 : 1;
     this.heights = this.survey(city, W * fine, H * fine); this.open = target(W, H); this.draw(this.open, OPEN(), { uH: { value: this.heights.texture }, uPx: { value: new THREE.Vector2(1 / W, 1 / H) } });
     TOWN.uTownOpen.value = this.open.texture; this.shine = new Shine(renderer, shopLight(city)); TOWN.uTownShops.value = this.shine.map.texture;
     // Shadows of the town: two maps to work with, and two to show, one of them being made.
@@ -162,7 +163,7 @@ function lampMap(city, heads) {
     }
   });
   const out = new Float32Array(w * h * 4); for (let k = 0; k < out.length; k++) { const o = (k >> 2) * 8 + (k & 3); out[k] = near[o] + near[o + 4] * 4096; }
-  const t = new THREE.DataTexture(out, w, h, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; return t; // half precision would not do for these
+  const t = spend(new THREE.DataTexture(out, w, h, THREE.RGBAFormat, THREE.FloatType)); t.needsUpdate = true; return t; // half precision would not do for these
 }
 // What falls out of shop windows onto the pavement and whoever passes by.
 function shopLight(city) {

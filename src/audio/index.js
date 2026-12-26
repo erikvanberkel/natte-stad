@@ -115,7 +115,7 @@ export class Audio {
   // Browsers only allow sound after a click. ctx: somewhere else to play to.
   start(ctx) {
     if (!this.c) { try { this.c = ctx ?? new this.Context(); this.wire(); } catch { this.c = null; return; } } // no sound card: play on in silence
-    if (this.c.state === 'suspended') this.c.resume?.()?.catch?.(() => {});
+    if (this.c.state === 'suspended' || this.c.state === 'interrupted') this.c.resume?.()?.catch?.(() => {});
   }
   // For a tab that nobody is looking at.
   sleep() { if (!this.c) return; const now = this.c.currentTime; for (const k of [this.knobs.world, this.knobs.talk]) { k.p.cancelScheduledValues(now); k.p.setValueAtTime(0, now); k.v = 0; } this.c.suspend?.()?.catch?.(() => {}); }

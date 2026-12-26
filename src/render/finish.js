@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { U } from './materials.js';
 import { makeRng } from '../core/util.js';
+import { spend } from './thrift.js';
 
 // Kinds of surface. STRIPES, PRINT and what follows borrow the picture of another one; INK is a print that takes the colour of the corner, on black; GILT is gold leaf and signwriter's paint, which do not rust; PANE is glass seen from afar, a mere veil.
 // OWN: coloured per thing, SHIFT: the print differs per thing, LIFT: lies on something, as prints do.
@@ -57,7 +58,7 @@ function pictures() {
   });
   // Dirt: blotches, streaks that run down, splashes and specks.
   const G = [layers(4, 4, 101), layers(42, 3, 104), layers(13, 13, 107), noise(80, 80, 110)]; const o = PICTURES.length * n * 4; for (let e = 0; e < n; e++) for (let c = 0; c < 4; c++) data[o + e * 4 + c] = G[c][e] * 255;
-  const t = new THREE.DataArrayTexture(data, SIZE, SIZE, PICTURES.length + 1); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t;
+  const t = spend(new THREE.DataArrayTexture(data, SIZE, SIZE, PICTURES.length + 1)); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t;
 }
 
 export const DISSOLVE = 0.08; // the last part of its reach in which a thing dissolves

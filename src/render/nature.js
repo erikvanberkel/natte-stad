@@ -10,11 +10,12 @@ import { Foliage } from './leaves.js';
 import { parks } from './parks.js';
 import { blockAt } from './places.js';
 import { Thicket } from './thicket.js';
+import { rich } from './thrift.js';
 
 // The pictures of leaves and bark: stacks of textures that are empty until the first plant is about to be drawn. Given a renderer, the driver gets what
 // paints them right away and translates it while the city is drawn up.
 export function pictures(q, renderer) {
-  const size = q.detail > 0.5 ? 512 : 256; const foliage = new Foliage(size); const skins = new Skins(size);
+  const size = rich(q) ? 512 : 256; const foliage = new Foliage(size); const skins = new Skins(size);
   if (renderer) {
     const flat = new THREE.PlaneGeometry().deleteAttribute('normal'); const all = new THREE.Group(); for (const m of [...foliage.painters, ...skins.painters]) all.add(new THREE.Mesh(flat, m));
     const was = renderer.getRenderTarget(); renderer.setRenderTarget(foliage.leafTarget, 0); renderer.compile(all, new THREE.Camera()); renderer.setRenderTarget(was); flat.dispose();

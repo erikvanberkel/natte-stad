@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { CLOTH } from './fabrics.js';
 import { TAU } from '../core/util.js';
+import { spend } from './thrift.js';
 
 // The sheet: eight pictures of 512 pixels, below them eight chalked boards of 256 by 320, six names of 1024 by 128, the figures, lines of 64 pixels high for shops, eight boards
 // for house fronts and eight neon signs of 256 by 192, eight graffiti of 512 by 192, and the news, one
@@ -116,7 +117,7 @@ export function adverts(size) {
   NAMES.forEach((s, i) => { x.setTransform(k, 0, 0, k, ((i % 2) * 1024 + 256) * k, (NAMED + (i >> 1) * 128) * k); say(x, s, 70, 124, 960, '#fff', SANS); });
   for (let i = 0; i < 10; i++) { x.setTransform(k, 0, 0, k, (i * 128 - 192) * k, FIGURES * k); say(x, String(i), 70, 134, 110, '#fff', SANS); }
   Object.values(PLACES).forEach((list, i) => { for (const p of list) { x.setTransform(k, 0, 0, k, (p.x + p.w / 2 - 256) * k, p.y * k); say(x, p.s, 34, 50, p.w - 8, '#fff', i % 3 ? SLAB : SANS); } });
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.wrapS = THREE.RepeatWrapping; return t;
+  const t = spend(new THREE.CanvasTexture(c)); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.wrapS = THREE.RepeatWrapping; return t;
 }
 
 // Paints a piece of the sheet on a wall, h metres high. cloth: what the wall is made of, because the bricks show through the paint.
