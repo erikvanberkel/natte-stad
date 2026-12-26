@@ -50,7 +50,7 @@ export const SPECIES = {
   chestnut: { high: 13.5, clear: 2.7, wide: 5.3, form: crown(0.4, 0.46), lead: 0.62, limbs: 19, steep: 0.55, droop: 0.3, girth: 0.3, leaf: ['fingers'], size: 0.72, skin: SKIN.FURROW, bark: [0x75685a, 0x62634a], crook: 0.05, turn: [[0x44561f, 0x868030, 0xa97f33, 0x7d5229], 0.42] },
   beech: { high: 14.5, clear: 2.5, wide: 5.4, form: crown(0.44, 0.44), lead: 0.7, limbs: 20, steep: 0.8, droop: 0.22, girth: 0.3, leaf: ['ovateA', 'ovateB'], size: 0.62, skin: SKIN.SMOOTH, bark: [0x968870, 0x7a7259], crook: 0.04, turn: [[0x485a20, 0x918230, 0xb07b31, 0x82552c], 0.42] },
   oak: { high: 13, clear: 2.9, wide: 5.7, form: crown(0.42, 0.38), lead: 0.5, limbs: 16, steep: 0.35, droop: 0.05, girth: 0.32, leaf: ['oak'], size: 0.64, skin: SKIN.FURROW, bark: [0x6d6254, 0x5b6045], crook: 0.12, turn: [[0x41541f, 0x78782d, 0x967332, 0x6f4e2d], 0.36] },
-  willow: { high: 10.2, clear: 2, wide: 5, grow: weeping, limbs: 13, girth: 0.32, leaf: ['strand'], size: 0.8, skin: SKIN.FURROW, bark: [0x6b6354, 0x606843], crook: 0.07, turn: [[0x5c6a2a, 0x87872f, 0xb09a37, 0x9a7d3c], 0.35] },
+  willow: { high: 10.2, clear: 2, wide: 5, grow: weeping, limbs: 13, girth: 0.32, leaf: ['strand', 'tress', 'spring'], size: 0.8, skin: SKIN.FURROW, bark: [0x6b6354, 0x606843], crook: 0.07, turn: [[0x5c6a2a, 0x87872f, 0xb09a37, 0x9a7d3c], 0.35] },
   knot: { high: 4.7, clear: 2, wide: 1.9, grow: pollard, girth: 0.27, leaf: ['willow'], size: 0.5, skin: SKIN.FURROW, bark: [0x6f6757, 0x5f6646], turn: [[0x5c6a2a, 0x85852f, 0xa99537, 0x96793c], 0.4] },
   alder: { high: 10.5, clear: 2, wide: 3.1, form: crown(0.42, 0.5), lead: 0.9, limbs: 19, steep: 0.8, droop: 0.12, girth: 0.17, leaf: ['heart', 'ovateB'], size: 0.5, skin: SKIN.FURROW, bark: [0x5c554c, 0x4f5a3c], crook: 0.05, turn: [[0x3c4f20, 0x5b6a2a, 0x7c7830, 0x6d5a30], 0.25] },
   poplar: { high: 19, clear: 2.6, wide: 2.9, form: crown(0.32, 0.46), lead: 0.95, limbs: 27, steep: 1.9, droop: 0, girth: 0.28, leaf: ['delta'], size: 0.62, skin: SKIN.FURROW, bark: [0x757064, 0x5e6845], crook: 0.03, turn: [[0x53621f, 0x9a9228, 0xc9a42f, 0x9c7830], 0.5] },
@@ -88,19 +88,22 @@ function tree(rng, s) {
   P.sprays = P.sprays.filter((q) => Math.min(q.p[1], q.p[1] + q.d[1] * q.size * 1.8) > s.clear - 0.1); P.middle = middle; P.wide = s.wide; P.high = s.high; P.deep = (s.high - s.clear) * 0.56; return P;
 }
 
-// A weeping willow: a short trunk, limbs that rise and arch over, and whips that hang straight down from all along them, longest at the rim.
+// A weeping willow: a short trunk, limbs that rise and arch over, and whips that spring from all along them, bend over and hang down, longest at the rim.
 function weeping(rng, s) {
   const P = new Plant(rng, s); const top = [rng.range(-0.3, 0.3), 4.6, rng.range(-0.3, 0.3)]; const trunk = P.branch([0, -0.12, 0], UP, top, unit([top[0], 3, top[2]]), s.girth, s.girth * 0.55, 0, { crook: 0.03, order: 0, flex: [0, 0.1], steps: [0, 0.025, 0.04, 0.07, 0.13, 0.24, 0.42, 0.62, 0.82, 1] }); const phase = rng.range(0, 6.28);
-  const hang = (p, flex, rim) => {
-    const out = unit([p[0] - top[0], 0, p[2] - top[2]]); const az = Math.atan2(out[2], out[0]); const end = lerp(p[1] - 1.6, 1.1 + 0.9 * (1 + Math.sin(az * 5 + phase * 3)) + rng.range(0, 1.3), rim); const face = unit(add(out, [rng.range(-0.8, 0.8), 0.1, rng.range(-0.8, 0.8)])); let q = p; let d = unit(add([0, -1, 0], out, 0.3));
-    for (;;) { const size = s.size * rng.range(0.85, 1.1); P.spray(q, d, size, s.leaf[0], { face, flex }); q = add(q, d, size * 1.72); if (q[1] - s.size * 1.3 < end) break; d = unit(add([rng.range(-0.05, 0.05), -1, rng.range(-0.05, 0.05)], out, 0.03)); flex = Math.min(1.35, flex + 0.18); }
+  const hang = (p, flex, rim, way) => {
+    const out = unit([p[0] - top[0], 0, p[2] - top[2]]); const az = Math.atan2(out[2], out[0]); const end = lerp(p[1] - rng.range(1.4, 2.6), 0.9 + 0.8 * (1 + Math.sin(az * 5 + phase * 3)) + rng.range(0, 1.3), rim); const face = unit(add(out, [rng.range(-0.8, 0.8), 0.1, rng.range(-0.8, 0.8)])); let q = p;
+    // First a few that rise and fall over to all sides, then long ones, straight down.
+    P.spray(p, unit(add(UP, way, 0.35)), s.size * rng.range(0.8, 1.15), 'spring', { face: unit([rng.range(-1, 1), 0.2, rng.range(-1, 1)]), flex }); q = add(p, way, rng.range(0.15, 0.7));
+    const n = Math.max(1, Math.round((q[1] - end) / (s.size * 1.72))); const size = (q[1] - end) / n / 1.76;
+    for (let i = 1, d = unit(add([0, -1, 0], way, 0.12)); i <= n; i++) { P.spray(q, d, size, i < n ? 'strand' : 'tress', { face, flex }); q = add(q, d, size * 1.72); d = unit(add([rng.range(-0.05, 0.05), -1, rng.range(-0.05, 0.05)], out, 0.03)); flex = Math.min(1.35, flex + 0.18); }
   };
   for (let i = 0; i < s.limbs; i++) {
-    const k = (i + 0.5) / s.limbs; const az = phase + i * 2.39996 + rng.range(-0.25, 0.25); const share = Math.sqrt(1 - k) * rng.range(0.86, 1); const R = s.wide * share * 0.86; const side = [Math.cos(az), 0, Math.sin(az)]; const from = lerp(0.5, 0.99, k); const b = add([top[0], lerp(s.high - 0.5, s.high * 0.56, share ** 2.2), top[2]], side, R); P.limb = i + 1;
+    const k = (i + 0.5) / s.limbs; const az = phase + i * 2.39996 + rng.range(-0.25, 0.25); const share = Math.sqrt(1 - k) * rng.range(0.86, 1); const R = s.wide * share * 0.82; const side = [Math.cos(az), 0, Math.sin(az)]; const from = lerp(0.5, 0.99, k); const b = add([top[0], lerp(s.high - 0.9, s.high * 0.54, share ** 2.2), top[2]], side, R); P.limb = i + 1;
     const limb = P.branch(trunk.at(from), unit(add(side, UP, 1.3 + k)), b, unit(add(side, UP, -0.35)), trunk.thick(from) * 0.72, 0.014, 0, { crook: 0.06, flex: [0.1, 0.6], steps: [0, 0.12, 0.26, 0.42, 0.6, 0.8, 1] }); const m = Math.round(4 + limb.long * 1.1); let turned = rng.range(0, 6);
     for (let j = 0; j < m; j++) {
-      const t = lerp(0.4, 1, (j + rng.range(0.2, 0.8)) / m); const p = limb.at(t); const rim = clamp(Math.hypot(p[0] - top[0], p[2] - top[2]) / (s.wide * 0.6), 0, 1); hang(p, limb.bend(t), rim ** 1.5); turned += 2.4;
-      const d = unit(add(turn(limb.dir(t), 1.1, turned), side, 0.5)); d[1] = Math.abs(d[1]) * 0.5; const l = rng.range(0.7, 1.5) * (0.6 + 0.4 * rim); const e = add(add(p, unit(d), l), UP, -0.12); const twig = P.branch(p, unit(d), e, unit(add(d, UP, -0.9)), 0.016, 0.006, 3, { flex: [limb.bend(t), 0.75], order: 2 }); for (const q of [0.5, 1]) hang(twig.at(q), twig.bend(q), clamp(rim * 1.1, 0, 1) ** 1.5);
+      const t = lerp(0.4, 1, (j + rng.range(0.2, 0.8)) / m); const p = limb.at(t); const rim = clamp(Math.hypot(p[0] - top[0], p[2] - top[2]) / (s.wide * 0.6), 0, 1); turned += 2.4; if (j % 2 || t > 0.8) hang(p, limb.bend(t), rim ** 1.5, unit(add(side, [rng.range(-1, 1), 0, rng.range(-1, 1)], 0.8)));
+      const d = unit(add(turn(limb.dir(t), 1.1, turned), side, 0.5)); d[1] = Math.abs(d[1]) * 0.5; const l = rng.range(0.7, 1.5) * (0.6 + 0.4 * rim); const e = add(add(p, unit(d), l), UP, -0.12); const twig = P.branch(p, unit(d), e, unit(add(d, UP, -0.9)), 0.016, 0.006, 3, { flex: [limb.bend(t), 0.75], order: 2 }); hang(twig.at(1), twig.bend(1), clamp(rim * 1.1, 0, 1) ** 1.5, unit([d[0], 0, d[2]]));
     }
   }
   P.middle = [top[0], 5.4, top[2]]; P.wide = s.wide; P.high = s.high; P.deep = 4.7; return P;

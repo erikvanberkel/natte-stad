@@ -13,11 +13,11 @@ import { dist } from '../core/util.js';
 const UP = [0, 1, 0];
 const DRY = 64; // added to a kind that lies too high for the mirror of the wet streets
 
-// Triangles that carry their own kind of paving. at: metres along and across, T: the direction in which the courses run.
+// Triangles that carry their own kind of paving. at: metres along and across, T: the direction in which the courses run, n: the way they face, for all corners or for each.
 class Patches {
   constructor() { this.p = []; this.n = []; this.k = []; this.at = []; this.t = []; this.i = []; }
   poly(pts, at, kind, T, n = UP, faces = null) {
-    const b = this.p.length / 3; pts.forEach((q, i) => { this.p.push(...q); this.n.push(...n); this.k.push(kind); this.at.push(...at[i]); this.t.push(...T); });
+    const b = this.p.length / 3; pts.forEach((q, i) => { this.p.push(...q); this.n.push(...(n[0].length ? n[i] : n)); this.k.push(kind); this.at.push(...at[i]); this.t.push(...T); });
     if (faces) for (const f of faces) this.i.push(b + f[0], b + f[1], b + f[2]); else for (let i = 1; i < pts.length - 1; i++) this.i.push(b, b + i, b + i + 1);
   }
   // An outline [[x, z], ...] at height y, clockwise on the map, paved in line with its first side.
@@ -91,10 +91,14 @@ function bridgeDeck(g, b) {
 }
 
 // The town ends at a dyke with a cycle path on top. The country lies to the right of its line.
+// Its outline from the town to the country: metres from the line, height, and what lies on the strip up to the next point.
+const DYKE = [[-0.6, 0], [1, 0.24], [2.6, 0.84], [11.4, 4.88], [12.8, 5.38], [14, 5.58], [15, 5.6, true], [18, 5.6], [19, 5.56], [20.4, 5.3], [35, 0.62], [37, 0.16], [39, 0]];
 function dyke(g, city) {
+  const up = DYKE.map((_, i) => { const [p, q] = [DYKE[Math.max(0, i - 1)], DYKE[Math.min(DYKE.length - 1, i + 1)]]; const l = Math.hypot(q[0] - p[0], q[1] - p[1]); return [(p[1] - q[1]) / l, (q[0] - p[0]) / l]; }); // which way it looks at every point
+  let far = 0; const across = DYKE.map(([o, y], i) => (far += i ? Math.hypot(o - DYKE[i - 1][0], y - DYKE[i - 1][1]) : 0));
   for (const l of city.rim) {
-    const p = new Path(even(l, 8, false)); const row = Array.from({ length: Math.ceil(p.len / 8) + 1 }, (_, i) => { const s = Math.min(p.len, i * 8); return { s, at: [[0, 0], [13, 5.5], [14, 5.6], [17, 5.6], [18, 5.5], [36, 0]].map(([o, y]) => { const q = p.at(s, o); return [q.x, y + CURB, q.z]; }), T: p.at(s) }; });
-    for (let i = 0; i < row.length - 1; i++) { const [e, f] = [row[i], row[i + 1]]; const T = [e.T.dx, 0, e.T.dz]; const R = [-e.T.dz, e.T.dx]; [[0.39, KIND.polder], [0.1, KIND.polder], [0, KIND.cycle], [-0.1, KIND.polder], [-0.3, KIND.polder]].forEach(([lean, kind], k) => { const n = Math.hypot(1, lean); g.poly([e.at[k], f.at[k], f.at[k + 1], e.at[k + 1]], [[e.s, k * 6], [f.s, k * 6], [f.s, k * 6 + 6], [e.s, k * 6 + 6]], kind + DRY, T, [(-R[0] * lean) / n, 1 / n, (-R[1] * lean) / n], [[0, 2, 1], [0, 3, 2]]); }); }
+    const p = new Path(even(l, 8, false)); const row = Array.from({ length: Math.ceil(p.len / 8) + 1 }, (_, i) => { const s = Math.min(p.len, i * 8); const T = p.at(s); return { s, T, at: DYKE.map(([o, y]) => { const q = p.at(s, o); return [q.x, y + CURB, q.z]; }), n: up.map(([a, b]) => [-T.dz * a, b, T.dx * a]) }; });
+    for (let i = 0; i < row.length - 1; i++) { const [e, f] = [row[i], row[i + 1]]; for (let k = 0; k < DYKE.length - 1; k++) g.poly([e.at[k], f.at[k], f.at[k + 1], e.at[k + 1]], [[e.s, across[k]], [f.s, across[k]], [f.s, across[k + 1]], [e.s, across[k + 1]]], (DYKE[k][2] ? KIND.cycle : KIND.grass) + DRY, [e.T.dx, 0, e.T.dz], [e.n[k], f.n[k], f.n[k + 1], e.n[k + 1]], [[0, 2, 1], [0, 3, 2]]); }
   }
 }
 

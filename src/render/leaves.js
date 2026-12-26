@@ -66,6 +66,15 @@ const hand = (shape, n, fan, len, ratio, stalk, fused) => (s, x, y, a, k) => {
   const { rng } = s; const z = rng.next(); const px = x + Math.sin(a) * stalk * k; const py = y + Math.cos(a) * stalk * k; const o = { z, hue: rng.range(-0.3, 0.3), roll: rng.range(-0.75, 0.75), pitch: rng.range(-0.65, 0.65) }; s.stem([[x, y], [px, py]], 0.005, 0.004, z - 1e-4);
   for (let i = 0; i < n; i++) { const u = (i / (n - 1)) * 2 - 1; s.leaf(px, py, a + u * fan, len * k * (1 - 0.42 * Math.abs(u) ** 1.4), ratio, shape, { ...o, roll: fused ? o.roll : o.roll + u * 0.35, z: z - Math.abs(u) * 1e-3 }); }
 };
+// The whips of a weeping willow: side by side, leaves along them that point to the tip. At their ends each is as long as it happens to be, and the leaves get smaller.
+function whips(r, n, ends) {
+  const s = new Spray(r);
+  for (let k = 0; k < n; k++) {
+    const x = ((k + r.range(0.25, 0.75)) / n - 0.5) * 0.84; const len = ends ? r.range(0.7, 1.95) : r.range(1.86, 1.95); const P = s.line(x, -1, r.range(-0.07, 0.07), len, r.range(-0.2, 0.2), 10); s.stem(P, 0.005, ends ? 0.0015 : 0.004);
+    s.dress(P, len, 0.042, { from: 0, angle: [0.12, 0.48], put: (_, px, py, a, m) => s.leaf(px, py, a, 0.15 * m * (ends ? 1 - 0.6 * ((py + 1) / len) ** 2 : 1), 0.16, 'lance') });
+  }
+  return s.finish();
+}
 const FLOWER = { kind: 1, hue: 0 };
 function bloom(s, x, y, r, n, z) { const { rng } = s; const a0 = rng.range(0, 6); const hue = rng.range(-0.3, 0.3); for (let ring = 0; ring < 2; ring++) for (let i = 0; i < n; i++) s.leaf(x, y, a0 + ring * 0.6 + (i / n) * 2 * Math.PI, r * (ring ? 0.62 : 1), 0.95, 'petal', { kind: 1, hue, z: z + ring * 1e-3 + i * 1e-5, dark: ring ? 1 : 0.8 }); }
 // The feathery plume of reed and tall grass: fine threads that hang over to the lee side, thickest a third of the way up.
@@ -94,8 +103,9 @@ const PICTURES = {
   spikes: (r) => tuft(r, 60, 0.26, 0.72, (s, x, a, k) => { for (let i = 0; i < 3; i++) strap(s, x, -1, a * 1.25 + r.range(-0.3, 0.3), r.range(0.6, 1.15) * k, 0.008, a * 0.9); if (r.chance(0.42)) { const P = s.line(x, -1, a, 1.35 * k, a * 0.3, 5); const z = 1 + r.next(); s.stem(P, 0.005, 0.004, z - 0.5); plume(s, P[5], 0.4, a * 0.5, z); } }),
   // The blades of reed hang over, most of them to the side the wind blows to, as the plumes do.
   reed: (r) => tuft(r, 46, 0.5, 0.2, (s, x, a, k) => { const P = s.line(x, -1, a, 1.78 * k, a * 0.4 + 0.08, 7); const z = r.next(); s.stem(P, 0.005, 0.003, z); for (let i = 1; i < 7; i++) { if (r.chance(0.2)) continue; const q = r.chance(0.74) ? 1 : -1; strap(s, P[i][0], P[i][1], P[i][2] + q * r.range(0.2, 0.55), r.range(0.24, 0.5) * k, 0.011, q * r.range(0.8, 2.1), { z: z + 0.01 }); } if (k > 0.7) plume(s, P[7], r.range(0.24, 0.34), r.range(0.5, 1.1), z + 1, 38); }),
-  // A weeping willow: a few long whips, leaves along them that point to the tip.
-  strand: (r) => { const s = new Spray(r); for (let k = 0; k < 5; k++) { const x = (k - 2) * 0.085; const len = r.range(1.5, 1.95); const P = s.line(x + r.range(-0.02, 0.02), -1 + r.range(0, 0.25) * (k % 2), r.range(-0.05, 0.05), len, r.range(-0.1, 0.1), 9); s.stem(P, 0.005, 0.002); s.dress(P, len, 0.036, { from: 0, angle: [0.18, 0.6], put: simple('lance', 0.15, 0.17) }); } return s.finish(); },
+  strand: (r) => whips(r, 6, false),
+  tress: (r) => whips(r, 7, true),
+  spring: (r) => { const s = new Spray(r); for (let k = 0; k < 20; k++) { const side = k % 2 ? 1 : -1; const a = side * r.range(0.05, 1.2); const len = r.range(1.2, 1.9); const P = s.line(r.range(-0.08, 0.08), r.range(-0.1, 0.05), a, len, side * (3.05 - Math.abs(a)) * r.range(0.8, 1), 12); s.stem(P, 0.008, 0.002); s.dress(P, len, 0.036, { from: 0.1, angle: [0.12, 0.5], put: (_, x, y, b, m) => s.leaf(x, y, b, 0.12 * m, 0.17, 'lance') }); } return s.finish(true); },
   iris: (r) => tuft(r, 40, 0.3, 0.42, (s, x, a, k) => strap(s, x, -1, a, 1.75 * k, 0.032, a * (k > 0.8 ? 1.9 : 0.7))),
   lawn: (r) => { const s = new Spray(r); for (let i = 0; i < 170; i++) { const a = r.range(-0.42, 0.42); strap(s, r.range(-1, 1), -1, a, 0.78 * r.range(0.35, 1), 0.011, a + r.range(-0.8, 0.8)); } return s.finish(); },
   meadow: (r) => tuft(r, 110, 0.72, 0.55, (s, x, a, k) => { if (r.chance(0.8)) { strap(s, x, -1, a, 1.2 * k * k, 0.012, a * 1.6); return; } const P = s.line(x, -1, a, 1.5 * k, a * 0.8, 5); s.stem(P, 0.005, 0.003, 0.9); plume(s, P[5], 0.26, a * 0.4, 1.5); }),
