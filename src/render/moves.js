@@ -44,9 +44,10 @@ function worn(t, x, y, z, k) {
   const pitch = t[HP] + k * t[SP]; const yaw = t[HW] + k * (t[SW] + t[CW]); const roll = t[HR] + k * t[SR]; const h = y - 0.95 - k * 0.05;
   return [x + t[HX] + yaw * z - roll * h, y + t[HY] + roll * x - pitch * z, z + t[HZ] + pitch * h - yaw * x];
 }
+// Held in front of the shoulder, so that the shaft goes up beside the face and not across it.
 function umbrella(t, a, c) {
-  const w = a.cycle * TAU; const y = 1.21 + t[HY] * 0.7 + 0.004 * sin(c.time * 1.6); hand(t, RIGHT, 1, 0.155 - t[HX], y, 0.225 + t[HZ] * 0.5, [-0.42, 0.18, 0.9], [-0.1, 1, -0.1], 0.94, 0.8, LOW);
-  t[arm(RIGHT, SHRUG)] = 0.05; a.shaft[0] = 0.2 + 0.02 * sin(w); a.shaft[1] = 1; a.shaft[2] = 0.06 + min(0.32, a.speed * 0.05) + 0.02 * sin(c.time * 1.1 + a.seed);
+  const w = a.cycle * TAU; const y = 1.23 + t[HY] * 0.7 + 0.004 * sin(c.time * 1.6); hand(t, RIGHT, 1, 0.22 - t[HX], y, 0.195 + t[HZ] * 0.5, [-0.42, 0.18, 0.9], [-0.1, 1, -0.1], 0.94, 0.8, LOW);
+  t[arm(RIGHT, SHRUG)] = 0.05; a.shaft[0] = 0.05 + 0.02 * sin(w); a.shaft[1] = 1; a.shaft[2] = 0.06 + min(0.32, a.speed * 0.05) + 0.02 * sin(c.time * 1.1 + a.seed);
 }
 function rolled(t, a) { const r = arm(RIGHT, 0); t[r + CURL] = 0.95; t[r + PINCH] = 0.8; t[r + BEND] += 0.1; t[r + WIDE] += 0.05; a.shaft[0] = -0.1; a.shaft[1] = -0.78; a.shaft[2] = 0.55 + t[r + FLEX] * 0.9; }
 // A drainpipe on the shoulder, or carried by its handle like a suitcase.
@@ -110,7 +111,7 @@ export function inAir(t, a, p, c) {
   stand(t, c.time, a.style); const f = smooth(3, -5, p.vy ?? 0); const run = smooth(1.5, 5, a.speed);
   trunk(t, 0, -0.02, 0, lerp(0.2, 0.05, f) + 0.1 * run, 0, 0, lerp(0.12, 0.02, f), 0.05); look(t, lerp(-0.05, 0.3, f));
   foot(t, LEFT, 0.11, lerp(0.42, 0.24, f), lerp(0.28, 0.2, f) + 0.12 * run, lerp(0.1, -0.05, f), 0.12, 0, 0.1); foot(t, RIGHT, 0.12, lerp(0.22, 0.14, f), lerp(-0.22, -0.04, f) - 0.25 * run * (1 - f), lerp(0.95, 0.35, f), 0.16, 0.2, 0.1);
-  if (c.umbrella) { umbrella(t, a, c); hand(t, RIGHT, 1, 0.14, 1.5, 0.2, [-0.35, 0.5, 0.75], [-0.1, 0.9, -0.3], 0.95, 0.8, LOW); a.shaft[2] = 0.05; } else for (let i = 0; i < 2; i++) { const at = arm(i, 0); const m = i ? -1 : 1; t[at + FLEX] = lerp(0.5, 0.15, f) + m * 0.35 * (1 - f); t[at + WIDE] = lerp(0.5, 1.05, f) + 0.06 * sin(c.time * 13 + i); t[at + BEND] = lerp(1.0, 0.55, f); t[at + CURL] = 0.15; }
+  if (c.umbrella) { umbrella(t, a, c); hand(t, RIGHT, 1, 0.21, 1.5, 0.2, [-0.35, 0.5, 0.75], [-0.1, 0.9, -0.3], 0.95, 0.8, LOW); a.shaft[2] = 0.05; } else for (let i = 0; i < 2; i++) { const at = arm(i, 0); const m = i ? -1 : 1; t[at + FLEX] = lerp(0.5, 0.15, f) + m * 0.35 * (1 - f); t[at + WIDE] = lerp(0.5, 1.05, f) + 0.06 * sin(c.time * 13 + i); t[at + BEND] = lerp(1.0, 0.55, f); t[at + CURL] = 0.15; }
   if (c.umbrella) { const at = arm(LEFT, 0); t[at + WIDE] = 0.9; t[at + BEND] = 0.5; }
 }
 // Lying down: on the back or on the front. up: how far they have got up again, 0 to 1.
@@ -159,7 +160,7 @@ export function onBike(t, a, v, k, c) {
     const q = pedal(v.type, spin, side); const w = turn + (i ? PI : 0); const pitch = 0.18 - 0.22 * cos(w) + 0.12 * sin(w); const px = q[0] * k; const py = q[1] * k + 0.02 + 0.125 * sin(pitch) + 0.085 * cos(pitch); const pz = q[2] * k - 0.11 * cos(pitch) + 0.085 * sin(pitch) - 0.01;
     foot(t, i, side * px, py, pz, pitch, 0.05); if (go < 1 && i === LEFT) { const l = leg(0, 0); mix(t, l + LX, 0.27, 1 - go); mix(t, l + LY, 0.085, 1 - go); mix(t, l + LZ, -0.02, 1 - go); mix(t, l + LP, 0, 1 - go); mix(t, l + LW, 0.2, 1 - go); }
   }
-  if (c.umbrella) { hand(t, RIGHT, 1, 0.14, 1.52, z + 0.3, [-0.42, 0.18, 0.9], [-0.1, 1, -0.1], 0.94, 0.8, LOW); a.shaft[0] = 0.18; a.shaft[1] = 1; a.shaft[2] = 0.3; }
+  if (c.umbrella) { hand(t, RIGHT, 1, 0.22, 1.52, z + 0.3, [-0.42, 0.18, 0.9], [-0.1, 1, -0.1], 0.94, 0.8, LOW); a.shaft[0] = 0.05; a.shaft[1] = 1; a.shaft[2] = 0.3; }
 }
 // Hips, waist and chest of somebody at the wheel: n is 0 leaning back and 1 sitting up on the edge of the seat. How far the shoulders are then from hands at ten to two.
 const sit = (n, lean) => [-lean * lerp(0.92, 0.35, n), lerp(0.06, 0.16, n), lerp(0.08, 0.2, n)]; const SLIDE = 0.09;

@@ -4,9 +4,11 @@ import * as THREE from 'three';
 import { CLOTH } from './fabrics.js';
 import { TAU } from '../core/util.js';
 
-// The sheet: eight pictures of 512 pixels, below them eight chalked boards of 256 by 320, six names of 1024 by 128, the figures, and lines of 64 pixels high for shops.
-const W = 2048; const H = 3072; const SIZE = 512; const CHALKED = 1024; const NAMED = 1376; const FIGURES = 1776; const LINES = 1920;
+// The sheet: eight pictures of 512 pixels, below them eight chalked boards of 256 by 320, six names of 1024 by 128, the figures, lines of 64 pixels high for shops, and eight boards
+// for house fronts of 256 by 192.
+const W = 2048; const H = 3392; const SIZE = 512; const CHALKED = 1024; const NAMED = 1376; const FIGURES = 1776; const LINES = 1920; const NOTICES = 3200;
 export const SHEET = { across: W / SIZE, down: H / SIZE };
+export const PLAIN_PAINT = [4 / W, 1 - (CHALKED + 4) / H]; // a place on it without holes, for shapes that need no picture
 const SLAB = 'Rockwell, "Roboto Slab", Georgia, serif'; const SANS = '"Bahnschrift", "DIN Condensed", "Arial Narrow", Arial, sans-serif'; const HAND = '"Segoe Script", "Brush Script MT", Georgia, cursive';
 const NAMES = ['MEEUW TRANSPORT', 'DRIJFHOUT OPSLAG', 'BOUT & MOER B.V.', 'KOUDE KADE VRIESHUIS', 'NATTE HANDEL B.V.', 'SLEEPDIENST DE TROS'];
 const WORDS = {
@@ -58,11 +60,25 @@ const BOARDS = [
   (x) => { chalk(x, [['FRIET', 76, YELLOW, SANS], ['met', 36], ['of zonder', 46, PINK], ['spijt', 46, BLUE]]); },
 ];
 
+// Boards on house fronts: four of an estate agent, then enamel signs.
+const INK = '#22282c'; const card = (x, back, edge, w = 9) => { x.fillStyle = edge; x.fillRect(128, 0, 256, 192); x.fillStyle = back; x.fillRect(128 + w, w, 256 - 2 * w, 192 - 2 * w); };
+const HOUSE = [
+  (x) => { card(x, '#f4f0e4', '#c8401e'); say(x, 'TE KOOP', 56, 70, 214, '#c8401e', SANS); say(x, 'Makelaardij', 114, 32, 190, INK, SANS); say(x, 'Lek & Zn.', 151, 40, 190, INK, HAND); },
+  (x) => { card(x, '#b8281e', '#f4f0e4'); say(x, 'VERKOCHT', 62, 66, 220, '#f4f0e4', SANS); say(x, 'onder voorbehoud', 118, 30, 200, '#f4f0e4', SANS); say(x, 'van droogte', 150, 32, 190, '#f0cf6a', HAND); },
+  (x) => { card(x, '#1f4a78', '#f4f0e4'); say(x, 'TE HUUR', 58, 68, 214, '#f0cf6a', SANS); say(x, 'etage met', 114, 30, 190, '#f4f0e4', SANS); say(x, 'eigen lekkage', 148, 34, 196, '#f4f0e4', HAND); },
+  (x) => { card(x, '#e8b428', INK); say(x, 'KLUSHUIS', 56, 64, 214, INK, SANS); say(x, 'TE KOOP', 110, 42, 190, '#a8301e', SANS); say(x, 'gratis emmers', 152, 32, 200, INK, HAND); },
+  (x) => { card(x, '#f0c22c', INK, 7); say(x, 'PAS OP', 40, 52, 216, INK, SANS); shape(x, 'M196 104 C196 78 222 70 240 80 C262 90 292 90 318 82 C300 112 268 128 240 124 C216 122 200 118 196 104 Z M198 92 L172 101 L198 105 Z M238 122 L234 136 H240 L246 122 Z', INK); shape(x, 'M236 88 C256 84 290 84 330 66 C304 106 262 114 240 102 Z', '#f4f2ea'); dot(x, 212, 92, 4, '#f0c22c'); say(x, 'VOOR DE MEEUW', 158, 40, 222, INK, SANS); },
+  (x) => { card(x, '#f4f2ea', '#1f4a88', 7); say(x, 'HIER GEEN', 44, 42, 200, '#1f4a88', SANS); say(x, 'FIETSEN', 94, 62, 210, '#b8281e', SANS); say(x, 'PLAATSEN', 146, 42, 200, '#1f4a88', SANS); },
+  (x) => { card(x, '#1f4a88', '#f4f2ea', 7); shape(x, 'M176 66 C206 24 306 24 336 66 C306 108 206 108 176 66 Z', '#f4f2ea'); dot(x, 256, 66, 24, '#e8b428'); dot(x, 256, 66, 11, INK); say(x, 'DE BUREN', 124, 38, 200, '#f4f2ea', SANS); say(x, 'KIJKEN MEE', 158, 34, 200, '#f4f2ea', SANS); },
+  (x) => { card(x, '#efe9d6', '#cfc6ac', 4); say(x, 'Bel stuk.', 58, 56, 200, '#2a3a6a', HAND); say(x, 'Roep maar.', 124, 54, 206, '#2a3a6a', HAND); },
+];
+
 // Draws the sheet; size: 1024 for the full one.
 export function adverts(size) {
   const k = size / 1024; const c = document.createElement('canvas'); c.width = W * k; c.height = H * k; const x = c.getContext('2d');
   PICTURES.forEach((draw, i) => { x.setTransform(k, 0, 0, k, (i % 4) * SIZE * k, (i >> 2) * SIZE * k); x.save(); x.beginPath(); x.rect(0, 0, SIZE, SIZE); x.clip(); draw(x); x.restore(); });
   x.setTransform(k, 0, 0, k, 0, 0); x.fillStyle = '#1b1f1e'; x.fillRect(0, CHALKED, W, 320); BOARDS.forEach((draw, i) => { x.setTransform(k, 0, 0, k, (i * 256 - 128) * k, CHALKED * k); draw(x); });
+  HOUSE.forEach((draw, i) => { x.setTransform(k, 0, 0, k, (i * 256 - 128) * k, NOTICES * k); draw(x); });
   NAMES.forEach((s, i) => { x.setTransform(k, 0, 0, k, ((i % 2) * 1024 + 256) * k, (NAMED + (i >> 1) * 128) * k); say(x, s, 70, 124, 960, '#fff', SANS); });
   for (let i = 0; i < 10; i++) { x.setTransform(k, 0, 0, k, (i * 128 - 192) * k, FIGURES * k); say(x, String(i), 70, 134, 110, '#fff', SANS); }
   Object.values(PLACES).forEach((list, i) => { for (const p of list) { x.setTransform(k, 0, 0, k, (p.x + p.w / 2 - 256) * k, p.y * k); say(x, p.s, 34, 50, p.w - 8, '#fff', i % 3 ? SLAB : SANS); } });
@@ -84,6 +100,8 @@ export function chalked(f, trade, rng, u, v, h, out) { daub(f, rng.pick(SUITS[tr
 export function billboard(f, v0, v1, cloth, rng) {
   const s = Math.min(f.len - 1, v1 - v0, 8); if (s < 3.6) return null; const u = rng.range(0.5, f.len - 0.5 - s); const v = v0 + (v1 - v0 - s) * 0.6; picture(f, rng.int(0, 7), u, v, s, cloth); return [u, v, u + s, v + s];
 }
+// One of the boards for house fronts, h high; its foot is at (u, v).
+export const notice = (f, k, u, v, h, out) => daub(f, k * 256, NOTICES, 256, 192, u - h / 1.5, v, h, CLOTH.PLAIN, 0xffffff, out, 0, 9);
 // Paint that shows on a wall of this colour.
 export const ink = (c) => ((c >> 16) * 0.3 + ((c >> 8) & 255) * 0.6 + (c & 255) * 0.1 > 105 ? 0x2a343c : 0xe8e2d0);
 export const name = (f, k, u, v, h, cloth, color) => daub(f, (k % 2) * 1024, NAMED + ((k % NAMES.length) >> 1) * 128, 1024, 128, u, v, h, cloth, color);

@@ -8,6 +8,7 @@ import { materials } from './facade.js';
 import { block, canal, house } from './houses.js';
 import { apartments, offices, podium, shed, tower } from './blocks.js';
 import { STOREY, Trades, shopOf } from './shopfronts.js';
+import { DESIGNS } from './murals.js';
 import { wood } from './parts.js';
 import { centre, inside, rect, side } from '../world/shape.js';
 import { S } from '../world/layout.js';
@@ -57,7 +58,7 @@ export function pictures(renderer, q) {
 
 // art: what the function above gives.
 export function buildingMeshes(city, solid, q, art) {
-  const town = new Town(); const signs = city.signs.map((s) => ({ s, used: false })); const all = city.buildings.map((r) => outline(r, city)); for (const b of all) if (b.style === 'plinth') b.h = Math.max(b.h, KIOSK); stack(all); overlook(all); const trades = new Trades(city.signs);
+  const town = new Town(); const signs = city.signs.map((s) => ({ s, used: false })); const all = city.buildings.map((r) => outline(r, city)); for (const b of all) if (b.style === 'plinth') b.h = Math.max(b.h, KIOSK); stack(all); overlook(all); gallery(all); const trades = new Trades(city.signs);
   for (const b of all) {
     const [x, z] = centre(b.poly); const [x0, z0] = centre(b.root.poly); const rng = makeRng(b.root.seed * 7919 + Math.round(x0 * 13 + z0 * 7)); const c = town.at(x, z); const hung = signsOn(b, signs); const name = hung.find((h) => h.s.y < 4.1); if (name) { b.front = name.side; b.shop = true; }
     b.kind = { ...shopOf((name ?? hung[0])?.s, rng, b.shop ? () => trades.pick(x, z, rng) : undefined), named: name ? name.s.w * 1.14 + 1 : 0, trades }; // named leaves room for the small sign that sticks out at one end of a name
@@ -89,6 +90,15 @@ function overlook(all) {
   for (const b of all) if ((b.style === 'brick' || b.style === 'canal') && b.h > 12) b.free = b.walls.map((w, i) => {
     const p = b.poly[i]; const q = b.poly[(i + 1) % b.poly.length]; const s = side(p, q); if (w !== 'party' || s.len < 5) return Infinity;
     const x = (p[0] + q[0]) / 2 + s.nx; const z = (p[1] + q[1]) / 2 + s.nz; const [d] = low.find(([d, a, c]) => d !== b && Math.hypot(a - x, c - z) < 30 && inside(d.poly, x, z)) ?? []; return d ? d.h + (d.roof === 'flat' ? 1 : 5) : 2.6;
+  });
+}
+
+// Most big blind walls with open ground before them get a mural: the one whose nearest twin is farthest away.
+function gallery(all) {
+  const done = []; const blind = (b, w, i, len) => len > 8.4 && b.seed % 8 && (w === 'side' || (b.style === 'flat' && w === 'street' && i !== b.front && len < 14));
+  for (const b of all) if (b.h > 13 && b.y < 1 && ['brick', 'canal', 'flat'].includes(b.style)) b.arts = b.walls.map((w, i) => {
+    const p = b.poly[i]; const q = b.poly[(i + 1) % b.poly.length]; const s = side(p, q); const [x, z] = [(p[0] + q[0]) / 2 + s.nx * 6, (p[1] + q[1]) / 2 + s.nz * 6]; if (!blind(b, w, i, s.len) || all.some((d) => d !== b && inside(d.poly, x, z))) return 0;
+    const gap = DESIGNS.map((_, k) => Math.min(9999 - k, ...done.filter((d) => d.k === k).map((d) => Math.hypot(d.x - x, d.z - z)))); const k = gap.indexOf(Math.max(...gap)); done.push({ k, x, z }); return k + 1;
   });
 }
 

@@ -81,10 +81,10 @@ export function peopleMaterial(rows, { cloth, stuff = [], size = [], fine = fals
         }`}
         int slot = ${PAINT} + (int(aTag.y + .5) & 63); vPaint = look(slot).rgb; vPaint2 = look(slot + 1).rgb; int layer = int(aTag.z + .5); vKind = vec2(layer > 63 ? look(${WEAR})[layer - 64] : aTag.z, aRow); vCloth = aUv; vSpot = vec4(position, aTag.w / 255.);`)
       .replace('#include <begin_vertex>', '')
-      // Under a hanging arm, trunk and sleeve lie in each other at a slant, and the line between them would fray: the trunk goes first there. So does a coat before the legs in it.
+      // Under a hanging arm, trunk and sleeve lie in each other at a slant, and the line between them would fray: the trunk goes first there, and with it the straps on it. So does a coat before the legs in it.
       .replace('#include <project_vertex>', faces ? '#include <project_vertex>' : `#include <project_vertex>
         float seam = (abs(position.x) - .15) * .965 + (position.y - 1.452) * .261; // how far a point lies beyond the edge of the arm hole
-        float pit = ${fine ? `layer == ${FIRST}` : `part == ${G.top}`} ? smoothstep(-.1, -.03, seam) * smoothstep(0., -.02, seam) * smoothstep(1.16, 1.24, position.y) * smoothstep(1.41, 1.36, position.y) : 0.; pit = max(pit, loose);
+        float pit = ${fine ? `layer == ${FIRST}` : `(part == ${G.top} || part == ${G.bag})`} ? smoothstep(-.1, -.03, seam) * smoothstep(0., -.02, seam) * smoothstep(1.16, 1.24, position.y) * smoothstep(1.41, 1.36, position.y) : 0.; pit = max(pit, loose);
         if (pit > 0.) { vec4 q = projectionMatrix * vec4(mvPosition.xyz * (1. + .02 * pit / mvPosition.z), 1.); gl_Position.z = q.z / q.w * gl_Position.w; }`)
       // Look up shadows a step towards the sun: houses and trees shade people, their own sleeves do not.
       .replace('#include <shadowmap_vertex>', `#include <shadowmap_vertex>
@@ -146,7 +146,7 @@ export function peopleMaterial(rows, { cloth, stuff = [], size = [], fine = fals
         if (uTownLit > .01) {
           vec2 k = .7 * uTown.zw; vec3 w = texture2D(uTownShops, tUv - vec2(k.x, 0.)).rgb, e = texture2D(uTownShops, tUv + vec2(k.x, 0.)).rgb, a = texture2D(uTownShops, tUv - vec2(0., k.y)).rgb, s = texture2D(uTownShops, tUv + vec2(0., k.y)).rgb;
           vec2 slope = vec2(dot(e - w, vec3(1.)), dot(s - a, vec3(1.))) / (dot(w + e + a + s, vec3(.5)) + 1e-4); float far = length(slope), one = min(1., far * 1.6); vec3 from = vec3(slope.x, 0., slope.y) / (far + 1e-4), all = uTownLit * RECIPROCAL_PI * shineAt(texture2D(uTownShops, tUv + tN.xz * .9 * uTown.zw), tAt.y), out0 = normalize(tAt - cameraPosition);
-          vec3 less = all / (1. + .6 * max(all.r, max(all.g, all.b))); reflectedLight.indirectDiffuse += diffuseColor.rgb * (less * (1. + one * (1.15 * smoothstep(-.4, 1., dot(tN, from)) - .75)) - all);
+          vec3 less = all / (1. + 1.3 * max(all.r, max(all.g, all.b))); reflectedLight.indirectDiffuse += diffuseColor.rgb * (less * (1. + one * (1.15 * smoothstep(-.4, 1., dot(tN, from)) - .75)) - all);
           reflectedLight.directSpecular += less * one * smoothstep(.5, .97, dot(reflect(out0, tN), from)) * ${fine ? 'max(gGloss, 1. - gRough)' : '(1. - gRough)'} * (.05 + .5 * pow(1. - clamp(-dot(out0, tN), 0., 1.), 4.));
         }
         float rim = pow(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 3.);
@@ -157,7 +157,7 @@ export function peopleMaterial(rows, { cloth, stuff = [], size = [], fine = fals
         if (gSkin) reflectedLight.indirectDiffuse *= mix(vec3(1.), mix(vec3(1.13, .98, .88), vec3(1.2, .95, .84), 1. - gAo), mix(.3, 1., smoothstep(.08, .45, diffuseColor.r))); // light shines red through skin, less so through dark skin
         ${faces ? '' : `else if (gLayer == ${HAIR}) { float s = dot(gStrand, normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz + normalize(vViewPosition))); reflectedLight.indirectSpecular += pow(max(0., 1. - s * s), 48.) * gAo * irradiance * (diffuseColor.rgb * .26 + .005); }`}`)
       // Right under a lamp or in front of a shop a yellow coat would burn out: the brightest light is held back.
-      .replace('#include <opaque_fragment>', `float peak = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b)) - .75; if (peak > 0.) outgoingLight *= (.75 + peak / (1. + 2.4 * peak)) / (peak + .75);
+      .replace('#include <opaque_fragment>', `float knee = .75 - .2 * uNight, peak = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b)) - knee; if (peak > 0.) outgoingLight *= (knee + peak / (1. + 2.4 * peak)) / (peak + knee);
         #include <opaque_fragment>`);
   };
   m.customProgramCacheKey = () => `people-${faces ? 'face' : fine}-${stuff.length}`;

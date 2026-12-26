@@ -25,9 +25,9 @@ const of = (group, ...options) => options.map((o) => [group, o]);
 const KITS = [
   [[0, 0], ...of(G.legs, LEGWEAR.trousers)], ...Object.values(SHOES).map((o) => of(G.shoes, o)), [...of(G.legs, LEGWEAR.skirt, LEGWEAR.wide), ...of(G.skirt, 1, 2)], ...Object.values(TOP).map((t) => [[G.top, t], [G.sleeves, t === TOP.puffer ? 2 : 1]]),
   of(G.hair, H.crop, H.swept, H.curls, H.ring), [...of(G.hair, H.combed, H.parted, H.fringe), ...of(G.tail, T.bob, T.long, T.pony, T.bun)], [...of(G.hat, HAT.beanie, HAT.cap, HAT.helmet, HAT.hoodUp, HAT.hoodDown), ...of(G.tail, T.hatBob, T.hatLong), [G.eyes, 1], [G.badge, 1]],
-  [...of(G.neck, NECK.collar, NECK.scarf, NECK.shirt, 9), ...of(G.bag, BAG.pack, BAG.tote)], of(G.held, OPEN, PHONE, GUN), [FACE],
+  [...of(G.neck, NECK.collar, NECK.scarf, NECK.shirt, 9), ...of(G.bag, BAG.pack, BAG.tote, BAG.padded, 9)], of(G.held, OPEN, PHONE, GUN), [FACE],
 ];
-const FAR_FACE = [[0, 10]]; const FAR = [[0, 9], [G.hair, 8], [G.tail, 8], ...of(G.hat, HAT.hoodUp, 10), ...of(G.far, 1, 2, 3), [G.vest, 1], [G.sleeves, 8], [G.legs, 8], [G.skirt, 8], ...of(G.bag, BAG.pack, BAG.tote), ...of(G.held, OPEN, GUN)];
+const FAR_FACE = [[0, 10]]; const FAR = [[0, 9], [G.hair, 8], [G.tail, 8], ...of(G.hat, HAT.hoodUp, 10), ...of(G.far, 1, 2, 3), [G.vest, 1], [G.sleeves, 8], [G.legs, 8], [G.skirt, 8], ...of(G.bag, BAG.pack, 9), ...of(G.held, OPEN, GUN)];
 const wears = (kit, pick) => { for (const [g, o] of kit) if (!g || pick[g] === o || (o > 7 && pick[g] > o - 7.5)) return true; return false; };
 const C = new THREE.Color();
 export function paint(data, row, slot, hex) { C.setHex(hex); const o = row * WIDTH * 4 + ROW.paint + slot * 4; data[o] = C.r; data[o + 1] = C.g; data[o + 2] = C.b; }

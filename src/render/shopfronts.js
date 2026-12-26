@@ -9,8 +9,8 @@ import { side } from '../world/shape.js';
 
 const { PLAIN, STRIPES: STRIPED } = CLOTH;
 export const STOREY = 4.35; export const GLASS = 3.2; const BOARD = 4.3; export const DEPTH = 0.42; export const FLUSH = 0.2; const RISER = 0.5;
-const TRADES = [[/bakker/i, 'bakery'], [/fiets/i, 'bikes'], [/caf|koffie|kroeg/i, 'cafe'], [/nacht|super|markt/i, 'grocer'], [/paraplu/i, 'umbrellas'], [/kapper|knip/i, 'barber'], [/haring|vis/i, 'fish'], [/slager|worst/i, 'butcher'], [/kaas/i, 'cheese'], [/bami|tosti|meeuw|koek|friet|snack/i, 'snacks'], [/wasser/i, 'laundry'], [/boek|plat/i, 'books'], [/plant|bloem/i, 'flowers'], [/drogist/i, 'chemist'], [/ijzer/i, 'hardware'], [/kansje|tweede/i, 'junk'], [/schoen|mode|jas/i, 'clothes'], [/snoep|speel/i, 'sweets'], [/stadswacht/i, 'public', 'police'], [/druppel/i, 'public', 'hospital'], [/centraal/i, 'public', 'station'], [/haven|kantoor/i, 'lobby', 'brain']];
-const CIVIC = ['public', 'lobby']; const KINDS = Object.keys(SHOP).filter((k) => !CIVIC.includes(k));
+const TRADES = [[/bakker/i, 'bakery'], [/fiets/i, 'bikes'], [/caf|koffie|kroeg/i, 'cafe'], [/nacht|super|markt/i, 'grocer'], [/paraplu/i, 'umbrellas'], [/kapper|knip/i, 'barber'], [/haring|vis/i, 'fish'], [/slager|worst/i, 'butcher'], [/kaas/i, 'cheese'], [/bami|tosti|meeuw|koek|friet|snack/i, 'snacks'], [/wasser/i, 'laundry'], [/boek|plat/i, 'books'], [/plant|bloem/i, 'flowers'], [/drogist/i, 'chemist'], [/ijzer/i, 'hardware'], [/kansje|tweede/i, 'junk'], [/schoen|mode|jas/i, 'clothes'], [/snoep|speel/i, 'sweets'], [/stadswacht/i, 'police'], [/druppel/i, 'hospital'], [/centraal/i, 'public', 'station'], [/haven|kantoor/i, 'lobby', 'brain']];
+const CIVIC = ['public', 'police', 'hospital', 'lobby']; const KINDS = Object.keys(SHOP).filter((k) => !CIVIC.includes(k));
 const PAINT = [0x284a40, 0x30406a, 0x642825, 0x34393d, 0x664628, 0x2f5a5c, 0x4a5944, 0x74341f, 0xd8cfb8, 0x484458];
 const BRASS = skin(0xa88a4a, PLAIN, 0.3, 0.9); const OAK = skin(0x7a5a3c, CLOTH.WOOD); const DEAL = skin(0xa8885c, CLOTH.WOOD); const ZINC = skin(0x8a9296, PLAIN, 0.45, 0.6);
 const AWNINGS = [[0xa03a2e, STRIPED], [0x2f5d46, STRIPED], [0x2c4a70, STRIPED], [0xb0802c, STRIPED], [0x6a2a34, PLAIN], [0x31504a, PLAIN], [0x5a6a72, PLAIN], [0x9a5230, PLAIN]];
@@ -33,19 +33,25 @@ export function shopOf(sign, rng, seek = () => ({ trade: rng.pick(KINDS), line: 
   return { trade, line, says: known?.[2] ?? trade, room: 8 + SHOP[trade], paint: smart ? 0x363f47 : rng.pick(PAINT), awning: !smart && rng.chance(0.6) ? rng.pick(AWNINGS) : null, modern: smart || rng.chance(0.2), warm: trade === 'laundry' || smart ? 0xcfe4ff : trade === 'cafe' || trade === 'books' ? 0xffb060 : 0xffd9a0, rng };
 }
 
+// Cloth over the points of T, from the wall outwards: w metres out, y high, slope there; from a to b along the wall and l and r wider per metre of depth. The number of the stripe,
+// n of them from end to end, goes along with every corner: eight steps each.
+export function canvas(f, a, b, [l, r], T, [color, cloth], n) {
+  const { big } = f.c; const row = ({ w, y, slope }, up, right) => { const u = right ? b + r * w : a - l * w; const k = up / Math.hypot(1, slope); big.put(...f.at(u, y - (up > 0 ? 0 : 0.01), w), f.nx * slope * k, k, f.nz * slope * k, skin(up > 0 ? color : tint(color, 0.8), cloth, 0.85, cloth === STRIPED ? (32 + ((n * (u - a)) / (b - a)) * 8) / 255 : 0, up > 0 ? 0 : 0.3), up > 0 ? 1 : 0.65); };
+  for (let k = 1; k < T.length; k++) { const [B, A] = [T[k - 1], T[k]]; big.room(8, 12); row(A, 1, false); row(A, 1, true); row(B, 1, true); row(B, 1, false); big.close(4); row(A, -1, true); row(A, -1, false); row(B, -1, false); row(B, -1, true); big.close(4); } // daylight comes through the cloth, and after dark the shop lights it from below
+}
+// The scalloped edge below it, h high. from and to: the numbers of the stripes at both ends.
+export function scallops(f, a, b, y, w, h, [color, cloth], from, to) {
+  const { iron } = f.c; const first = iron.n; iron.sheet(...f.at(a, y, w), ...f.at(b, y, w), h, skin(color, PLAIN, 0.85), 10); for (const [k, x] of [from, to, to, from].entries()) { iron.run[(first + k) * 2] = x; iron.tint[(first + k) * 4 + 3] = cloth === STRIPED ? 255 : 0; }
+}
 // Cloth on two folding arms, from a case above the window to a bar in front of it. It hangs down a little in between and ends in scallops. hem: how much farther it reaches
 // per metre of depth at the left and at the right, where it goes on round a corner.
 const REACH = 1.42;
-function awning(f, p, q, [color, cloth], hem, s) {
-  const { big, small, iron } = f.c; const [y0, y1, w1] = [2.66, 3.07, 0.36]; f.box(big, p - 0.02, 3, 0.1, q + 0.02, GLASS - 0.07, w1 + 0.03, s, BACK, 0.7);
+export function awning(f, p, q, shade, hem, s) {
+  const { big, small } = f.c; const [y0, y1, w1] = [2.66, 3.07, 0.36]; f.box(big, p - 0.02, 3, 0.1, q + 0.02, GLASS - 0.07, w1 + 0.03, s, BACK, 0.7);
   const m = Math.max(1, Math.round((q - p) / 5.2)); const T = [0, 0.36, 0.7, 1].map((t) => ({ w: w1 + (REACH - w1) * t, y: y1 + (y0 - y1) * t - 0.2 * t * (1 - t), slope: (y1 - y0 + 0.2 * (1 - 2 * t)) / (REACH - w1) }));
   for (let i = 0; i < m; i++) {
-    const [a, b] = [p + ((q - p) * i) / m + (i ? 0.03 : 0), p + ((q - p) * (i + 1)) / m - (i < m - 1 ? 0.03 : 0)]; const [l, r] = [i ? 0 : hem[0], i < m - 1 ? 0 : hem[1]]; const n = 2 * Math.round((b - a) / 0.64) - 1;
-    // The number of the stripe, an odd one from end to end, goes along with every corner: eight steps each.
-    const nth = (u) => (n * (u - a)) / (b - a); const row = (o, { w, y, slope }, up, right) => { const u = right ? b + r * w : a - l * w; const k = up / Math.hypot(1, slope); o.put(...f.at(u, y - (up > 0 ? 0 : 0.01), w), f.nx * slope * k, k, f.nz * slope * k, skin(up > 0 ? color : tint(color, 0.8), cloth, 0.85, cloth === STRIPED ? (32 + nth(u) * 8) / 255 : 0, up > 0 ? 0 : 0.3), up > 0 ? 1 : 0.65); };
-    for (let k = 1; k < T.length; k++) { const [B, A] = [T[k - 1], T[k]]; big.room(8, 12); row(big, A, 1, false); row(big, A, 1, true); row(big, B, 1, true); row(big, B, 1, false); big.close(4); row(big, A, -1, true); row(big, A, -1, false); row(big, B, -1, false); row(big, B, -1, true); big.close(4); } // daylight comes through the cloth, and after dark the shop lights it from below
-    const [c, d] = [a - l * REACH, b + r * REACH]; f.box(big, c, y0 - 0.03, REACH - 0.03, d, y0 + 0.02, REACH + 0.02, STEEL, 0);
-    const first = iron.n; iron.sheet(...f.at(c, y0 - 0.24, REACH + 0.025), ...f.at(d, y0 - 0.24, REACH + 0.025), 0.24, skin(color, PLAIN, 0.85), 10); for (const [k, u] of [c, d, d, c].entries()) { iron.run[(first + k) * 2] = nth(u); iron.tint[(first + k) * 4 + 3] = cloth === STRIPED ? 255 : 0; }
+    const [a, b] = [p + ((q - p) * i) / m + (i ? 0.03 : 0), p + ((q - p) * (i + 1)) / m - (i < m - 1 ? 0.03 : 0)]; const [l, r] = [i ? 0 : hem[0], i < m - 1 ? 0 : hem[1]]; const n = 2 * Math.round((b - a) / 0.64) - 1; canvas(f, a, b, [l, r], T, shade, n); // an odd number of stripes
+    const [c, d] = [a - l * REACH, b + r * REACH]; f.box(big, c, y0 - 0.03, REACH - 0.03, d, y0 + 0.02, REACH + 0.02, STEEL, 0); scallops(f, c, d, y0 - 0.24, REACH + 0.025, 0.24, shade, ...[c, d].map((u) => (n * (u - a)) / (b - a)));
     for (const [u, e] of [[a + 0.35, 1], [b - 0.35, -1]]) { const elbow = [u + e * Math.min(0.5, (b - a) * 0.2), 2.78, 0.82]; f.bar(small, [u, 2.93, 0.13], elbow, 0.035, STEEL); f.bar(small, elbow, [u + e * 0.08, y0 - 0.02, REACH - 0.02], 0.03, STEEL); }
   }
 }
@@ -79,8 +85,11 @@ export function parade(f, i, b, { columns = false, pier, height = STOREY, way = 
 export function shopfront(f, u0, u1, shop, { door = true, sign = true, outside = sign, height = STOREY, bay = 0, hem = [0, 0] } = {}) {
   const { big, small } = f.c; const { rng, modern } = shop; const L = u1 - u0; const s = wood(shop.paint); const inset = wood(tint(shop.paint, shop.paint >> 16 > 160 ? 0.6 : 1.6)); const riser = modern ? 0.14 : RISER; const dw = door ? Math.min(1.7, L * 0.42) : 0;
   const n = bay ? Math.round(L / bay) : Math.max(1, Math.round((L - dw) / 3)); const at = !door ? -1 : bay ? (n >> 1) + 1 : L > 7 ? n >> 1 : rng.chance(0.5) ? 0 : n; const wide = Array(n).fill(bay || (L - dw) / n); if (bay && door) wide.splice(n >> 1, 1, (bay - dw) / 2, (bay - dw) / 2);
-  const room = Math.min(25, L / Math.max(1, Math.round(L / 7.5)));
-  const glass = (u, w, h, o) => ({ ...LOOK, w, h, lift: 0, lintel: 0, sill: false, deep: 0.1, across: Math.max(1, Math.round(w / 1.7)), up: 1, transom: modern ? 0 : 0.78, above: modern ? 1 : Math.max(2, Math.round(w / 0.55)), wood: 0.07, bar: 0.022, cloth: PLAIN, color: shop.paint, frame: shop.paint, trim: shop.paint, room: shop.room, shop: room, eaves: ((u - u0) % room) / 25.5, shelter: 0.25, drape: 0, seed: 7, ...o });
+  // The rooms behind the glass, 8 m wide at most and parted where a window ends. lot makes the display of every shop a different one.
+  const ends = [u0]; for (let i = 0; i <= wide.length; i++) { if (i === at) ends.push(ends.at(-1) + dw); if (i < wide.length) ends.push(ends.at(-1) + wide[i]); } const rooms = Math.ceil(L / 8.1); const [x0, , z0] = f.at(u0, 0); const lot = Math.abs(Math.round(x0 + z0 * 3)) % 13;
+  const cuts = Array.from({ length: rooms + 1 }, (_, q) => ends.reduce((a, b) => (Math.abs(b - u0 - (L * q) / rooms) < Math.abs(a - u0 - (L * q) / rooms) ? b : a)));
+  const inside = (u, goods) => { let i = 0; while (i < rooms - 1 && u > cuts[i + 1] - 0.05) i++; const w = cuts[i + 1] - cuts[i]; const room = Math.max(4.5, w); return { shop: room, eaves: (u - cuts[i] + (room - w) / 2) / 25.5, seed: 200 + lot * 4 + (i % 2) * 2 + (goods ? 0 : 1) }; };
+  const glass = (u, w, h, o, goods) => ({ ...LOOK, w, h, lift: 0, lintel: 0, sill: false, deep: 0.1, across: Math.max(1, Math.round(w / 1.7)), up: 1, transom: modern ? 0 : 0.78, above: modern ? 1 : Math.max(2, Math.round(w / 0.55)), wood: 0.07, bar: 0.022, cloth: PLAIN, color: shop.paint, frame: shop.paint, trim: shop.paint, room: shop.room, ...inside(u, goods), shelter: 0.25, drape: 0, ...o });
   let u = u0; let way = u1; const posts = [u0 + 0.13];
   for (let i = 0; i <= wide.length; i++) {
     if (i === at) {
@@ -94,7 +103,7 @@ export function shopfront(f, u0, u1, shop, { door = true, sign = true, outside =
       way = u + dw / 2; u += dw; if (i) posts.push(u - dw + 0.02); if (i < wide.length) posts.push(u - 0.02);
     }
     if (i === wide.length) break; const ww = wide[i];
-    f.patch(u, riser, u + ww, GLASS, glass(u, ww - 0.1, GLASS - riser - 0.04)); f.patch(u, 0, u + ww, riser, glass(u, ww - 0.04, riser - 0.12, { lift: -0.02, across: Math.max(1, Math.round(ww / 0.8)), transom: 1, apron: 1, deep: 0.02, wood: 0.05, bar: 0.05, shelter: 0 }), 1, 1, 0.08); f.box(big, u, riser - 0.05, 0, u + ww, riser + 0.02, 0.15, s, BACK);
+    f.patch(u, riser, u + ww, GLASS, glass(u, ww - 0.1, GLASS - riser - 0.04, {}, true)); f.patch(u, 0, u + ww, riser, glass(u, ww - 0.04, riser - 0.12, { lift: -0.02, across: Math.max(1, Math.round(ww / 0.8)), transom: 1, apron: 1, deep: 0.02, wood: 0.05, bar: 0.05, shelter: 0 }), 1, 1, 0.08); f.box(big, u, riser - 0.05, 0, u + ww, riser + 0.02, 0.15, s, BACK);
     u += ww; if (i < wide.length - 1 && i + 1 !== at) posts.push(u);
   }
   posts.push(u1 - 0.13); f.patch(u0, GLASS, u1, height, blank(glass(u0, 0, 0)));

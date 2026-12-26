@@ -5,7 +5,9 @@ import { IRON, LEAD, STEEL, band, bicycle, blank, blend, doorSet, doorway, downl
 import { beacon, clutter, flat, saw, shrink } from './roofs.js';
 import { DEPTH, GLASS, STOREY, bays, parade } from './shopfronts.js';
 import { ink, name, number } from './adverts.js';
-import { BRICKISH, faces, near } from './houses.js';
+import { BRICKISH, faces, life, near } from './houses.js';
+import { mural } from './murals.js';
+import { dish, parasol, sees, washing } from './living.js';
 import { centre, inset } from '../world/shape.js';
 
 const { BRICK, CONCRETE, PLAIN, STEEL: RIBBED, STONE } = CLOTH;
@@ -39,14 +41,14 @@ export function apartments(c, b, rng) {
   const F = faces(c, b); const brick = BRICKISH(b.color); const color = near(rng, b.color, 0.08); const kind = rng.pick(brick ? ['modern', 'modern', 'gallery'] : ['panels', 'panels', 'gallery', 'modern']); const accent = rng.pick(PANELS); const frame = kind === 'modern' ? DARK : rng.pick([0xdedbd0, 0xe6e4da, 0x4a5054]);
   const ground = b.shop ? STOREY : 3.3; const head = 0.75; const n = Math.max(1, Math.round((b.h - ground - head) / 2.85)); const fh = (b.h - ground - head) / n; const roof = b.h - head;
   const look = { ...LOOK, color, seed: b.seed, cloth: brick ? BRICK : kind === 'modern' ? CLOTH.PLASTER : CONCRETE, frame, trim: 0xb4b0a4, wood: 0.06, bar: 0.03, deep: 0.12, eaves: 0.3, room: 0, share: 1, lintel: 0, drape: 1, joints: !brick && kind !== 'modern' };
-  const slab = stone(kind === 'modern' ? 0xb8b4a8 : 0xa8a59a); const cap = skin(blend(color, 0x9a978e, 0.5), CONCRETE, 0.9);
+  const slab = stone(kind === 'modern' ? 0xb8b4a8 : 0xa8a59a); const dice = life(b); const cap = skin(blend(color, 0x9a978e, 0.5), CONCRETE, 0.9);
   F.forEach((f, i) => {
     const W = f.len; const type = b.walls[i]; if (type === 'party' || W < 3) { f.patch(0, 0, W, b.h, blank(look)); return; }
     f.patch(0, roof, W, b.h, blank(look));
     if (type === 'side' || (type === 'street' && i !== b.front && W < 14)) {
       // End wall: two columns of windows, and some of its panels have a colour.
       const m = Math.max(3, Math.round(W / 3.2)); const k = b.seed % m; const l = (k + 1 + ((b.seed >> 3) % (m - 1))) % m; const paint = brick ? tint(color, 0.8) : blend(color, accent, 0.42); const wide = from({ ...look, w: 1.6, h: 1.4, across: 2, transom: 0 }, fh, 0.9); const small = from({ ...look, w: 0.75, h: 1, across: 1, transom: 0 }, fh, 1.3);
-      const hue = [(j) => j === l, (j, r) => r % 2 === 0, (j, r) => (j + r) % m === 0, (j, r) => j !== k && r % 3 === 1][(b.seed >> 5) % 4]; for (let r = 0; r < n; r++) storey(f, ground + fh * r, ground + fh * (r + 1), row(m, (j) => ({ ...(j === k ? wide : j === l ? small : blank(look)), color: hue(j, r) ? paint : color }))); f.patch(0, 0, W, ground, blank(look)); if (b.y < 1) number(f, 1 + (b.seed % 60), 0.8, 0.8, 1.7, look.cloth, ink(color)); return;
+      const hue = [(j) => j === l, (j, r) => r % 2 === 0, (j, r) => (j + r) % m === 0, (j, r) => j !== k && r % 3 === 1][(b.seed >> 5) % 4]; const art = b.arts?.[i]; if (art) { f.patch(0, ground, W, roof, blank(look)); mural(f, art, 0.3, 2.9, W - 0.3, b.h - 0.4, look.cloth, b.seed % 2 === 0); } else for (let r = 0; r < n; r++) storey(f, ground + fh * r, ground + fh * (r + 1), row(m, (j) => ({ ...(j === k ? wide : j === l ? small : blank(look)), color: hue(j, r) ? paint : color }))); f.patch(0, 0, W, ground, blank(look)); if (b.y < 1) number(f, 1 + (b.seed % 60), 0.8, 0.8, 1.7, look.cloth, ink(color)); return;
     }
     const main = i === b.front; const m = Math.max(2, Math.round(W / 3.3)); const cw = W / m; const core = main && m > 3 ? m >> 1 : -1; const h2 = fh - 0.36;
     const glass = from({ ...look, w: cw - 0.5, h: h2 - 0.1, across: 3, up: 1, transom: 0, sill: false }, fh, 0.12); const stairs = { ...look, w: cw * 0.42, h: fh - 0.25, across: 1, transom: 0.5, above: 1, room: 3, drape: 0, sill: false }; const strip = from({ ...look, w: cw - 0.24, h: h2, across: 3, up: 1, transom: 0.4, above: 3, apron: 1, trim: accent, sill: false }, fh, 0.12);
@@ -58,6 +60,8 @@ export function apartments(c, b, rng) {
       for (let k = 0; k <= n; k++) { f.box(c.big, 0, v(k) - 0.12, 0, W, v(k) + 0.06, 1.35, slab, BACK, 0.5, 0.8); if (k < n) f.rail([0.02, v(k) + 0.06, 1.3], [W - 0.02, v(k) + 0.06, 1.3], 1.02, main ? STEEL : skin(accent), main ? 3 : 0); }
       for (let u = 0; u <= W + 0.1; u += W / Math.max(1, Math.round(W / 6.6))) { const x = Math.min(u, W - 0.2); f.box(c.big, x, ground - 0.12, 1.08, x + 0.2, roof + 0.3, 1.28, slab, 0, 0.75, 0.9); }
       f.box(c.big, 0, roof - 0.05, 0, W, roof + 0.3, 1.5, slab, BACK, 0.5);
+      // Mats, bicycles and plants beside the front doors.
+      if (main) for (let k = 0; k < n; k++) for (let j = 1; j < m * 2; j++) { if (j % 4 !== 1 && j % 4 !== 2) continue; const u = (j + 0.5) * (cw / 2); const y = v(k) + 0.06; const r = dice.next(); if (r < 0.5) f.box(c.small, u - 0.32, y, 0.08, u + 0.32, y + 0.02, 0.5, stone(dice.pick([0x4a3a2c, 0x2f3436, 0x6a3a30])), BACK | BOTTOM); if (r < 0.28) bicycle(f, u + (j % 4 === 1 ? -1.35 : 1.35), y, dice); else if (r > 0.72) planter(f, u + (j % 4 === 1 ? -0.75 : 0.75), 0.34, dice, y, 0.42, 0.36); }
     } else {
       // Balconies in columns; which bays get one depends on the seed.
       const has = (j) => j !== core && (kind === 'modern' ? (j + b.seed) % 3 !== 0 : (j + (b.seed & 1)) % 2 === 0); const deep = kind === 'modern' && b.seed % 3 === 0; const loggia = { ...glass, w: cw - 0.4, h: fh - 0.42, deep: 0.95, across: 2, shelter: 0.3 };
@@ -65,7 +69,8 @@ export function apartments(c, b, rng) {
       const rail = kind === 'modern' ? GLAZED : IRON;
       for (let j = 0; j < m; j++) if (has(j)) { const [a, e] = [j * cw + 0.12, (j + 1) * cw - 0.12]; for (let k = 0; k < n; k++) { if (deep) { f.rail([a + 0.08, v(k) + 0.2, 0.02], [e - 0.08, v(k) + 0.2, 0.02], 1, rail, 5); continue; } const out = 1.3; f.box(c.big, a, v(k) - 0.1, 0, e, v(k) + 0.08, out, slab, BACK, 0.45, 0.8);
         if (kind === 'panels') { f.box(c.big, a, v(k) + 0.08, out - 0.07, e, v(k) + 0.95, out, skin((k + j) % 3 ? accent : 0xd4d0c4, PLAIN, 0.6), 0, 0.85); for (const x of [a, e - 0.05]) f.box(c.big, x, v(k) + 0.08, 0, x + 0.05, v(k) + 0.95, out - 0.07, slab, BACK, 0.7); f.box(c.small, a, v(k) + 1.02, out - 0.05, e, v(k) + 1.06, out - 0.01, STEEL, 0); } else { f.rail([a + 0.03, v(k) + 0.08, out - 0.04], [e - 0.03, v(k) + 0.08, out - 0.04], 1, rail, 5); f.rail([a + 0.03, v(k) + 0.08, 0], [a + 0.03, v(k) + 0.08, out - 0.04], 1, rail, 5); f.rail([e - 0.03, v(k) + 0.08, out - 0.04], [e - 0.03, v(k) + 0.08, 0], 1, rail, 5); }
-        if (rng.chance(0.3)) planter(f, a + rng.range(0.6, 1.2), 0.5, rng, v(k) + 0.08, out - 0.15, 0.4); } }
+        if (rng.chance(0.3)) planter(f, a + rng.range(0.6, 1.2), 0.5, rng, v(k) + 0.08, out - 0.32, 0.4);
+        const y = v(k) + 0.08; const r = dice.next(); if (r < 0.24) washing(f, [a + 0.2, y + 2.1, out * 0.6], [e - 0.2, y + 2.1, out * 0.6], 0.96, y); else if (r < 0.32) parasol(f, (a + e) / 2 + 0.3, y, out * 0.55, dice); if (sees(f) && dice.chance(0.16)) dish(f, e - 0.35, y + 1.45, out + 0.02, dice, false); } }
       if (kind === 'panels' && core < 0) for (let k = 0; k <= n; k++) band(f, v(k) - 0.06, 0.12, 0.05, slab);
     }
     if (core >= 0) for (const u of [core * cw, (core + 1) * cw]) f.box(c.big, u - 0.12, ground - 0.1, 0, u + 0.12, b.h + 0.25, 0.45, kind === 'modern' ? slab : skin(accent, CONCRETE), BACK, 0.8);
@@ -140,7 +145,7 @@ function column(f, u, round, s) {
 }
 
 export function podium(c, b, rng) {
-  const color = near(rng, b.color, 0.08); const F = faces(c, b); const look = { ...LOOK, color, seed: b.seed, cloth: STONE, w: 0, frame: DARK, trim: 0xa8a59a, eaves: 0.3 }; const s = skin(tint(color, 1.25), STONE, 0.7);
+  const color = near(rng, b.color, 0.08); const F = faces(c, b); const look = { ...LOOK, color, seed: b.seed, cloth: STONE, w: 0, frame: DARK, trim: 0xa8a59a, eaves: 0.3 }; const s = skin(tint(blend(color, 0xbdb6a6, 0.85), 1.2), STONE, 0.7);
   const open = (i) => b.walls[i] !== 'party' && b.walls[i] !== 'back' && F[i].len >= 1.6;
   F.forEach((f, i) => {
     const W = f.len; if (!open(i)) { f.patch(0, 0, W, b.h, blank(look)); return; } const low = STOREY; const m = bays(W); const cw = W / m;

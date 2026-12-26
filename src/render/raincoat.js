@@ -78,7 +78,7 @@ export function hoodPoint(u, v, o, { inside = 0, tip = 0, seat } = {}) {
     t += 0.003 * noise(turn * 2.5 + 7, y * 16) * smooth(0, 0.15, v) + (0.0045 * bump((Math.abs(dx * t) - 0.05) / 0.012) + 0.004 * bump((dx * t) / 0.03) * smooth(0.1, 0.5, v)) * smooth(1.6, 1.68, y) * smooth(0.02, 0.1, v);
   }
   o.x = dx * t; o.y = EAR[1] + dy * t; o.z = EAR[2] + dz * t;
-  const sewn = smooth(0.26, 0, Math.sin(u * Math.PI)); if (seat && sewn > 0) { const e = (24 + 156 * v ** 0.85) * DEG; const r = 0.1 - inside; const x = Math.sin(e) * r * Math.sign(0.5 - u) * (1 - 0.9 * smooth(0.22, 0, v)); const z = -0.026 + Math.cos(e) * r; o.x += (x - o.x) * sewn; o.z += (z - o.z) * sewn; o.y += (seat(x, z) - 0.005 - o.y) * sewn ** 2; }
+  const sewn = smooth(0.26, 0, Math.sin(u * Math.PI)); if (seat && sewn > 0) { const e = (24 + 156 * v ** 0.85) * DEG * (1 - 0.9 * smooth(0.22, 0, v)); const r = 0.1 - inside; const x = Math.sin(e) * r * Math.sign(0.5 - u); const z = -0.026 + Math.cos(e) * r; o.x += (x - o.x) * sewn; o.z += (z - o.z) * sewn; o.y += (seat(x, z) - 0.01 - o.y) * sewn ** 2; }
 }
 // Hanging down the back: a roll round the collar that droops into a pouch. In front it lies on the coat and thins out towards the throat.
 const roll = curve([[0, 0.098, 1.478, 0.02], [0.12, 0.1, 1.484, -0.01], [0.25, 0.106, 1.5, 0], [0.36, 0.116, 1.514, 0.018], [0.44, 0.126, 1.52, 0.022], [0.52, 0.138, 1.508, 0.012], [0.66, 0.15, 1.462, -0.045], [0.8, 0.147, 1.425, -0.11], [0.86, 0.14, 1.414, -0.13]]);
@@ -104,9 +104,10 @@ const onHead = (w, x, y, z) => { const k = smooth(1.49, 1.6, y); weighTrunk(w, x
 
 // L: which layer of cloth is which; G: the optional parts.
 export function raincoat(s, L, G) {
+  const sunk = (x, z) => 1.44 + 0.07 * smooth(0.084, 0.096, Math.hypot(x, z + 0.018)); // how high the coat may come round the neck
   const coat = { group: 0, option: 0, slot: 2, layer: L.coat, over: 1 }; const arms = { ...coat, layer: L.sleeve, over: false };
   s.add(112, 88, (u, v, o) => {
-    trunkPoint(COAT, u, v, o, coatFold, { low: HEMLINE, split: SPLIT, cells: [1 / 112, 1 / 88] }); const over = o.y - 1.44 - 0.07 * smooth(0.084, 0.096, Math.hypot(o.x, o.z + 0.018)); if (over > 0) { o.y -= over; o.ao *= 1 - 0.7 * smooth(0, 0.02, over); } // inside the collar it stays out of sight
+    trunkPoint(COAT, u, v, o, coatFold, { low: HEMLINE, split: SPLIT, cells: [1 / 112, 1 / 88] }); const over = o.y - sunk(o.x, o.z); if (over > 0) { o.y -= over; o.ao *= 1 - 0.7 * smooth(0, 0.02, over); } // inside the collar it stays out of sight
     const arm = COAT.arm(o.x, o.y, o.z); o.ao *= (1 - 0.4 * Math.exp(-Math.max(0, arm) / 0.03) * smooth(1.42, 1.34, o.y)) * (0.75 + 0.25 * smooth(0.02, 0.12, v)) * hollow(o.fold);
   }, upper, coat, { flip: true });
   const cap = 0.046; const N = 56;
@@ -125,7 +126,7 @@ export function raincoat(s, L, G) {
 
   const hood = { group: G.hat, option: 1, slot: 2, layer: L.sleeve };
   // The first rows fold inwards behind the rim.
-  s.add(64, 52, (u, v, o) => { const w = (v * 52 - 4) / 48; hoodPoint(u, Math.abs(w) * (w < 0 ? 0.4 : 1), o, { inside: w < 0 ? 0.008 * Math.min(1, -w * 24) : 0, seat }); o.u = 0.5 + u * 0.5; o.v = Math.max(0, w); o.ao = 0.62 + 0.38 * smooth(1.45, 1.56, o.y); }, onHead, hood, { closed: false, flip: true });
+  s.add(64, 52, (u, v, o) => { const w = (v * 52 - 4) / 48; hoodPoint(u, Math.abs(w) * (w < 0 ? 0.4 : 1), o, { inside: w < 0 ? 0.008 * Math.min(1, -w * 24) : 0, seat: (x, z) => Math.min(seat(x, z), sunk(x, z)) }); o.u = 0.5 + u * 0.5; o.v = Math.max(0, w); o.ao = 0.62 + 0.38 * smooth(1.45, 1.56, o.y); }, onHead, hood, { closed: false, flip: true });
   const rests = heightOf(COAT.both); s.add(72, 32, (u, v, o) => foldedHood(u, v, o, COAT.both, rests), onCoat, { ...hood, option: 2 }, { closed: false, flip: true });
   // Two cords with toggles at the throat.
   for (const q of [1, -1]) {

@@ -11,6 +11,7 @@ const LIST = [ // name, metres across, metres up
 ];
 // PAINTED is brick under a coat of paint, STRIPES is awning cloth.
 export const CLOTH = { ...Object.fromEntries(LIST.map(([k], i) => [k, i])), PAINTED: LIST.length, STRIPES: LIST.length + 1 };
+export const SPAN = LIST.flatMap(([, w, h]) => [w, h]);
 export const SPANS = `const vec2 SPAN[${LIST.length}] = vec2[](${LIST.map((l) => `vec2(${l[1].toFixed(2)}, ${l[2].toFixed(2)})`)});`;
 
 // Each paints brightness, height in metres and joints. r(i): a random number per tile, pn and fb: noise that repeats after n cells.

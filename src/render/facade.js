@@ -2,12 +2,13 @@
 // by following the line of sight a little way into the wall, so a flat patch of wall has depth.
 import * as THREE from 'three';
 import { NOISE, U } from './materials.js';
-import { CLOTH, SPANS } from './fabrics.js';
-import { NEAR } from './interiors.js';
+import { CLOTH, SPAN } from './fabrics.js';
+import { NEAR, SHOW } from './interiors.js';
 import { SHEET } from './adverts.js';
 
-const SHARED = `uniform highp sampler2DArray uCloth; uniform float uNight, uWet, uTime;
-  varying vec3 vW, vAlong, vUp; varying vec2 vRun; float gStripe = 0.; ${NOISE} ${SPANS}
+// Tables are uniforms, because the compiler takes far longer over constant ones.
+const SHARED = `uniform highp sampler2DArray uCloth; uniform float uNight, uWet, uTime; uniform vec2 SPAN[${SPAN.length / 2}];
+  varying vec3 vW, vAlong, vUp; varying vec2 vRun; float gStripe = 0.; ${NOISE}
   // How much of a pixel w wide around x lies between a and b.
   float span(float x, float a, float b, float w) { return clamp((min(x + .5 * w, b) - max(x - .5 * w, a)) / w, 0., 1.); }
   // The same for a whole row of openings, 2h wide and one every P metres, because from the side a pixel can hold several of them. x counts from the middle of one.
@@ -73,7 +74,41 @@ const WALL_HEAD = `varying vec2 vCell; varying vec3 vEye; varying vec4 vSize, vF
   // Every room is painted as seen from the middle in front of its window: where in that picture does a line of sight end?
   // q: where it passes the glass, from the middle of the room; k: how far it moves sideways per metre of depth; h: half the room.
   vec2 spot(vec2 q, vec2 k, vec2 h, float deep, float z) { deep *= ${NEAR}; return (q + k * z) / h * .5 * deep / (deep + z) + .5; }
-  float reach(vec2 q, vec2 k, vec2 h, float deep) { vec2 t = (h * sign(k) - q) / (k + sign(k) * 1e-4); return clamp(min(t.x, t.y), 0., deep); }`;
+  float reach(vec2 q, vec2 k, vec2 h, float deep) { vec2 t = (h * sign(k) - q) / (k + sign(k) * 1e-4); return clamp(min(t.x, t.y), 0., deep); }
+  uniform vec4 ${Object.entries(SHOW).map(([k, v]) => `${k}[${v.length / 4}]`)};
+  // Picture nth of a trade on a card that stands upright and turns towards the viewer. at: where along the wall, how far behind the glass, and how high its foot is; o: where the
+  // line of sight passes the glass, along the wall and in height; k as above; l: how many metres of glass a pixel holds, as a power of two. Its colour comes back times its alpha.
+  vec4 card(int set, float nth, float mirror, vec3 at, vec2 o, vec2 k, float l) {
+    vec4 C = CARD[set]; vec2 T = vec2(C.y, 2. * C.z); float turn = 1. / (1. + k.x * k.x), dx = o.x + k.x * at.y - at.x; vec2 q = vec2(dx * sqrt(turn) / C.x + .5, (o.y + k.y * (at.y - dx * k.x * turn) - at.z) / (C.x * T.x / T.y));
+    if (min(q.x, q.y) < 0. || max(q.x, q.y) > 1.) return vec4(0.); if (mirror > .5) q.x = 1. - q.x;
+    float size_ = float(textureSize(uGoods, 0).x); l = clamp(l + .25 * log2(turn) + log2(size_ / (C.x * T.x)), 0., 8.); vec2 m = min(.5 * exp2(ceil(l)) * T / size_, .5);
+    vec4 t = textureLod(uGoods, vec3((vec2(mod(nth, T.x), floor(nth / T.x)) + clamp(q, m, 1. - m)) / T, float(set)), l); t.rgb *= t.rgb / max(t.a, .004); return t;
+  }
+  // What is behind the glass of a shop in front of its room: goods on two steps, on a bar or hanging from a rail, and customers, one in every other stretch of 2.6 m. room: the
+  // picture of the room, z: how far the line of sight goes in it, lot: a number for the shop; show: whether there are goods. All of it is one loop, and one that ends where only
+  // the graphics card can tell, because the compiler takes most of a second longer otherwise.
+  vec3 shown(vec3 room, float z, int set, bool show, vec2 o, vec2 k, float l, float lot, vec3 lamp, vec3 day) {
+    vec4 C = CARD[set], P = ROWS[set * 2], Q = ROWS[set * 2 + 1]; bool bar = P.w > 2., two = Q.w > 0., own = two && Q.x > 0. && !bar; float z0 = abs(P.x), z1 = abs(Q.x), mid = bar ? z1 + .04 : own ? (z0 + z1) * .5 : z0 + .3, side_ = k.x < 0. ? -1. : 1.;
+    // Where the line of sight ends on a step, on its front or on its top, which is darker around the goods.
+    float y0 = o.y + k.y * .05, y1 = o.y + k.y * mid, down = min(k.y, -1e-4), t0 = (P.y - o.y) / down, t1 = (Q.y - o.y) / down, hit = 99., face = 0.; vec2 top = vec2(9.); show = show && P.w > 0.;
+    if (show) {
+      if (y0 < P.y) { if (!bar || y0 > P.y - .05) { hit = .05; face = P.y - y0; } }
+      else if (t0 > 0. && t0 < mid) { hit = t0; top = vec2((fract((o.x + k.x * t0) / P.z) - .5) * P.z, t0 - z0); }
+      else if (own && y1 < Q.y) { hit = mid; face = Q.y - y1; }
+      else if (own && t1 > 0. && t1 < z1 + .25) { hit = t1; top = vec2((fract((o.x + k.x * t1) / Q.z) - .5) * Q.z, t1 - z1); }
+    }
+    int more = int(clamp(ceil(.42 * C.x * sqrt(1. + k.x * k.x) / (two ? min(P.z, Q.z) : P.z) - .44), 0., 2.)), row = 2 * more + 1, goods = show ? two ? 2 * row : row : 0; vec4 A = vec4(0.); float ground = k.y < 0. ? -o.y / k.y : 99.;
+    for (int i = 0; i < goods + 2 && A.a < .97; i++) {
+      bool who = i >= goods; if (who && hit < 90.) break; int r = i / row; vec4 R = who ? vec4(2., 0., 2.6, .55) : r < 1 ? P : Q; vec2 pick = who ? vec2(0., 8.) : PICK[set * 2 + r].xy; float x = (o.x + k.x * abs(R.x)) / R.z, n = floor(x);
+      // The nearest one first. The pictures take turns, so that neighbours are never the same; on the second row every other turn may come from another trade.
+      n += who ? i == goods ? 0. : fract(x) < .5 ? -1. : 1. : float(i - r * row - more) * side_; float a = h12(vec2(n + (who ? 90. : 40. * float(r)), lot)), c = fract(a * 13.7), m = mod(n + lot * (1. + float(r)), pick.y * 2.); if (a > (R.w > 2. ? R.w - 2. : R.w)) continue;
+      vec3 at = vec3((n + .5 + (c - .5) * (who ? .4 : .12)) * R.z, who ? 1.5 + 1.4 * fract(a * 37.1) : abs(R.x), R.y); if (who && ground < z + .02) { vec2 q = vec2(o.x + k.x * ground - at.x, ground - at.y) / .34; room *= 1. - .5 * exp(-dot(q, q)); }
+      if (at.y > (who ? z : hit)) continue; vec4 t = card(who ? CARD.length() - 1 : r > 0 && m >= pick.y ? int(C.w) : set, pick.x + mod(m, pick.y), step(.5, fract(a * 57.3)), at, o, k, who ? l + log2(1. + at.y / length(vEye)) : l);
+      t.rgb *= lamp + day * (who ? mix(.3, .04, at.y / 5.5) : .42); A += (1. - A.a) * t;
+    }
+    if (show && two && Q.x < 0.) A += (1. - A.a) * vec4(.15 * lamp, 1.) * span(o.y + k.y * z1, Q.y + C.x * C.y / C.z * .5 - .012, Q.y + C.x * C.y / C.z * .5 + .012, exp2(l));
+    if (hit < 90.) room = STEP[set].rgb * (lamp + day * .42) * (face > 0. ? (.56 - .16 * min(face, 1.)) * (1. + .3 * step(face, .015) - .35 * span(abs(fract((o.x + k.x * hit) / .55) - .5) * .55, 0., .006, exp2(l))) : 1. - .55 * exp(-1.3 * dot(top, top) / (.16 * C.x * C.x))); return room * (1. - A.a) + A.rgb;
+  }`;
 
 const WALL_LOOK = `
   vec3 E = normalize(vEye); vec2 px = max(fwidth(vRun), vec2(1e-4)); float seed = floor(vKind.z + .5);
@@ -122,18 +157,20 @@ const WALL_LOOK = `
       if (glass > .002) {
         float share = mod(floor(vKind.w + .5), 16.), drape = floor((vKind.w + .5) / 16.), lod = .5 * log2(px.x * px.y); vec3 sky = hemisphereLights[0].skyColor;
         if (set > 7) {
-          // One shop behind all windows of a front: vKind.w is its width, vWall.a where this patch of wall begins. What stands in the window goes on past the end of the room.
-          vec2 room = vec2(floor(vKind.w + .5) * .1, vSize.y), h = room * .5; vec2 g = vec2(mod(vWall.a * 25.5 + vCell.x * vSize.x + p2.x - p0.x, room.x) - h.x, p2.y + vForm.x); float size_ = float(textureSize(uGoods, 0).x), l = lod + log2(size_ / room.x), m = 1.5 * exp2(max(l, 0.)) / size_;
-          float z = reach(g, k, h, 5.5); vec2 uv = spot(g, k, h, 5.5, z), u2 = clamp(spot(vec2(mod(g.x + k.x * .45 + h.x, room.x) - h.x, g.y), vec2(0., k.y), h, 5.5, .45), m, 1. - m); vec4 in_ = textureLod(uGoods, vec3(uv.x, .5 + .5 * clamp(uv.y, m, 1. - m), float(set - 8)), l), item = textureLod(uGoods, vec3(u2.x, .5 * u2.y, float(set - 8)), l);
-          vec3 lamp = vec3(1., .9, .74) * mix(.42, 1.5, uNight), day = sky * (1. - uNight); view = in_.rgb * in_.rgb * (lamp + day * mix(.3, .04, z / 5.5) + in_.a * uNight * 1.5); view = view * (1. - item.a) + item.rgb * item.rgb * (lamp + day * .42);
+          // One room behind several windows: vKind.w is its width, vWall.a where in it this patch of wall begins. Those of shopfronts.js reach from the pavement to 3.2 m, where the
+          // windows end, and have customers and a display. Their seed is 200, plus 1 where there is no display, 2 for a room seen in a mirror, and 4 times a number for the shop.
+          bool real = seed > 199.; float bits = seed - 200., lot = floor(bits * .25); vec2 room = vec2(floor(vKind.w + .5) * .1, real ? 3.2 : vSize.y), h = room * .5, g = vec2(mod(vWall.a * 25.5 + vCell.x * vSize.x + p2.x - p0.x, room.x) - h.x, p2.y + vForm.x + h.y - vSize.y * .5);
+          float size_ = float(textureSize(uGoods, 0).x), l = lod + log2(size_ / room.x), m = 1.5 * exp2(max(l, 0.)) / size_, z = reach(g, k, h, 5.5); vec2 uv = spot(g, k, h, 5.5, z); if (real && mod(bits, 4.) > 1.5) uv.x = 1. - uv.x;
+          vec4 in_ = textureLod(uGoods, vec3(uv.x, .5 + .5 * clamp(uv.y, m, 1. - m), float(set - 8)), l); vec3 lamp = vec3(1., .9, .74) * mix(.42, 1.35, uNight), day = sky * (1. - uNight); view = in_.rgb * in_.rgb * (lamp + day * mix(.3, .04, z / 5.5) + in_.a * uNight * 1.5);
+          if (real) view = shown(view, z, set - 8, mod(bits, 2.) < .5, vec2(vRun.x + p2.x - p0.x, g.y + h.y), k, lod, lot, lamp, day);
         } else {
           vec2 rid = vec2(floor(id.x / share), id.y) + seed * 3.; float a = h12(rid + 1.5), b2 = fract(a * 57.31), e = h12(id + seed * 5. + 3.3), n = fract(a * 411.7);
           float layer = set < 2 ? (set > 0 && n > .72 ? 6. + step(.94, n) : floor(fract(n * 7.) * 6.)) : set < 3 ? 8. + floor(n * 4.) : float(set + 9), D = set == 2 ? 7. : 4.5; bool tv = layer > 4.5 && layer < 5.5;
-          float lit = set == 2 ? .36 : set < 2 ? mix(.05, tv ? .85 : .52, uNight) : set < 5 ? mix(.3, .92, uNight) : .4; lit = mix(lit, step(a, lit), calm);
-          vec3 lamp = set == 2 ? (b2 < .7 ? vec3(.87, .95, 1.) : vec3(1., .86, .64)) : b2 < .5 ? vec3(1., .7, .4) : b2 < .75 ? vec3(1., .82, .6) : b2 < .9 ? vec3(.9, .95, 1.) : vec3(1., .55, .32); if (tv) lamp = vec3(.4, .62, 1.) * (.5 + .6 * fract(sin(floor(uTime * 7.) * 12.99 + a * 90.) * 437.6));
+          float lit = set == 2 ? .36 : set < 2 ? mix(.05, tv ? .85 : .6, uNight) : set == 3 ? mix(.3, .92, uNight) : set == 4 ? 1. : .4; lit = mix(lit, step(a, lit), calm);
+          vec3 lamp = set == 2 ? (b2 < .7 ? vec3(.87, .95, 1.) : vec3(1., .86, .64)) : b2 < .55 ? vec3(1., .7, .4) : b2 < .84 ? vec3(1., .82, .58) : b2 < .92 ? vec3(.9, .95, 1.) : vec3(1., .55, .32); if (tv) lamp = vec3(.4, .62, 1.) * (.5 + .6 * fract(sin(floor(uTime * 7.) * 12.99 + a * 90.) * 437.6));
           vec2 room = vec2(share * vSize.x, vSize.y), h = room * .5, g = vec2(p2.x + (mod(id.x, share) + .5) * vSize.x - h.x, p2.y + vForm.x);
           float z = reach(g, k, h, D); vec4 in_ = textureLod(uRooms, vec3(spot(g, k, h, D, z), layer), lod + log2(float(textureSize(uRooms, 0).x) / room.x));
-          vec3 night = lamp * lit * mix(.3, set == 2 ? .8 : 1.05, uNight), day = sky * mix(.6, .1, sqrt(z / D)); view = in_.rgb * in_.rgb * (night + day * (1. - .8 * uNight) + in_.a * lit * lamp * 1.3 * uNight);
+          vec3 night = lamp * lit * mix(.3, set == 2 ? .95 : 1.4 + fract(a * 91.7), uNight), day = sky * mix(.6, .1, sqrt(z / D)); view = in_.rgb * in_.rgb * (night + day * (1. - .8 * uNight) + in_.a * lit * lamp * 1.3 * uNight);
           // Curtains and blinds, and now and then something on the window sill.
           float cur = 0.; vec3 cc = vec3(.8, .77, .7);
           if (drape > .5) {
@@ -145,7 +182,7 @@ const WALL_LOOK = `
               vec2 s = vec2(p3.x / 1.6 + .5, (p3.y + H.y - vBars.z) / .6); if (a > .42 && shut < .9 && s.y > 0. && s.y < 1. && abs(s.x - .5) < .5) { vec4 item = textureLod(uRooms, vec3(s.x, (floor(e * 4.) + s.y) * .25, 16. + step(.5, n)), lod + 8.3); float o = item.a * (1. - .6 * cur); view = view * (1. - o) + item.rgb * item.rgb * (sky * .4 * (1. - .7 * uNight) + night * .5) * (1. - .6 * cur); }
             } else { float down = b2 < .55 ? 0. : (1. - floor(e * 5.) / 5.) * .8, slat = abs(fract(p3.y * 18.) - .5) * 2.; cur = span(y, 1. - down, 2., px.y / H.y); cc = mix(vec3(.55, .56, .54), vec3(.2, .22, .23), step(1.5, b.w)) * mix(.8, .6 + .4 * slat, clamp(1.5 - px.y * 40., 0., 1.)); }
           }
-          view = mix(view, cc * lamp * lit * mix(.05, .36, uNight), cur); gc = cc * cur * .75;
+          view = mix(view, cc * lamp * lit * mix(.05, .7, uNight), cur); gc = cc * cur * .75;
         }
       }
       // Old glass is never quite flat, so every pane mirrors its own piece of sky; near the ground it mirrors the houses across the street.
@@ -169,18 +206,18 @@ const SOLID_LOOK = `
   // A lamp that is off is grey glass. Rough things only catch light after dark and keep their colour.
   if (glow > 127.5 && own < .5) c = mix(vec3(dot(c, vec3(.3)) * .55), c, uNight); diffuseColor.rgb = c;`;
 
-// Old paint on a wall. p: its place on the sheet of adverts.js; which: 0 for lettering, which only takes its shape from the sheet, or else the number of a picture, which keeps
-// to its own square. The wall shows through where the weather has been at it.
+// Old paint on a wall. p: its place on the sheet of adverts.js; which: 0 for lettering, which only takes its shape from the sheet, 10 for the fresher paint of murals, or else the
+// number of a picture; 1 to 8 keep to their own square. The wall shows through where the weather has been at it.
 const DAUB = `uniform sampler2D uPaint; varying vec2 vPlace; varying vec4 vTint, vSkin;
   vec4 daub(vec2 p, vec3 ink, float which, int cloth, out vec3 n) {
     if (which > .5 && which < 8.5) { const vec2 T = vec2(${SHEET.across}, ${SHEET.down}); vec2 r = vec2(p.x, 1. - p.y) * T, k = vec2(mod(which - 1., 4.), floor((which - 1.) * .25)), m = .75 * fwidth(r) + .001; r = clamp(r, k + m, k + 1. - m) / T; p = vec2(r.x, 1. - r.y); }
     vec4 t = texture(uPaint, p), b = texture(uCloth, vec3(vRun / SPAN[cloth], float(cloth))), W = texture(uCloth, vec3(vRun / SPAN[${CLOTH.WEATHER}] * 1.6 + .37, ${CLOTH.WEATHER}.)); n = vec3((b.gb * 255. - 128.) / 127., 1.);
-    return vec4(ink * (which > .5 ? t.rgb : vec3(1.)) * (.82 + .2 * W.r) * (1. + (b.r - .5) * .9) * (1. - b.a * .35), t.a * (.62 + .38 * smoothstep(.1, .6, W.r + (b.r - .5) * .5 - .25 * W.g)));
+    return vec4(ink * (which > .5 && which < 9.5 ? t.rgb : vec3(1.)) * (.82 + .2 * W.r) * (1. + (b.r - .5) * .9) * (1. - b.a * .35), t.a * (1. - (which > 9.5 ? .14 : which > 8.5 ? 0. : .38) * smoothstep(.6, .1, W.r + (b.r - .5) * .5 - .25 * W.g)));
   }`;
 const PAINT_LOOK = 'vec4 d = daub(vPlace, vTint.rgb, floor(vSkin.y + .5), int(vSkin.z + .5), gN); gRough = .88; gGlow = d.rgb * vTint.a * uNight; diffuseColor = vec4(d.rgb * (1. - .2 * uWet), d.a);';
 
 // Thin things on a flat sheet. Railings: 0 upright bars, 1 bars under a row of rings, 2 curled bars, 3 level rails, 4 wire mesh, 5 glass. Then 6 a bush, 7 a climbing plant, 8 a bicycle, 9 paint on a wall (the walls of
-// houses have a material of their own for that), 10 the edge of an awning, where x counts the stripes.
+// houses have a material of their own for that), 10 the edge of an awning, where x counts the stripes, 11 washing on a line, 12 a flag.
 const IRON_HEAD = `${DAUB}
   float stroke(vec2 p, vec2 a, vec2 b, float r, float w) { vec2 d = b - a, q = p - a; return clamp((r - length(q - d * clamp(dot(q, d) / dot(d, d), 0., 1.))) / w + .5, 0., 1.); }
   float hoop(vec2 p, vec2 c, float r, float t, float w) { return clamp((t - abs(length(p - c) - r)) / w + .5, 0., 1.); }
@@ -196,7 +233,7 @@ const IRON_LOOK = `
   else if (kind == 2) { float f = p.y / h, b = p.x + .034 * sin(f * 9.4) * step(.08, f), x2 = abs(fract(b / gap) - .5) * gap; vec2 o = vec2((fract(p.x / (gap * 4.)) - .5) * gap * 4., p.y - h * .5); line = max(max(line, mix(clamp((.008 - (gap * .5 - x2)) / w + .5, 0., 1.), .15, blur)), clamp((.009 - abs(length(o) - .1)) / w + .5, 0., 1.) * (1. - blur)); }
   else if (kind == 3) { float y = abs(fract(p.y / .16) - .5) * .16; line = max(line, mix(clamp((.011 - (.08 - y)) / wy + .5, 0., 1.), .14, smoothstep(.35, .8, wy / .16))); }
   else if (kind == 4) { vec2 g = abs(fract(p / .05) - .5) * .05; line = max(line, mix(clamp((.003 - (.025 - max(g.x, g.y))) / w + .5, 0., 1.), .2, smoothstep(.2, .7, w / .05))); }
-  else if (kind == 5) line = max(line, .34);
+  else if (kind == 5) { float u = abs(fract(p.x / 1.15) - .5) * 1.15; line = max(line, clamp((u - .556) / w + .5, 0., 1.)); if (line < .5) c = vec3(.05, .09, .095) * (.4 + 1.6 * p.y / h); line = max(line, .4 * span(p.y, .1, h - .07, wy)); }
   else if (kind < 8) {
     float L = vTint.a * 12.75, id; vec2 q = vec2(p.x / L * 2. - 1., p.y / h); p += floor(vSkin.z + .5) * vec2(1.7, 3.1);
     float n = vnoise(p * 6.), dense = kind == 6 ? 1. - smoothstep(.62, 1., length(vec2(q.x * .92, max(q.y - .15, 0.) * 1.12)) + (n - .5) * .45) : smoothstep(.0, .3, .16 + .8 * smoothstep(.02, .5, q.y) * smoothstep(1.03, .5, q.y) - abs(q.x - .5 * sin(p.y * 1.1) * q.y) + (n - .5) * .8);
@@ -206,6 +243,16 @@ const IRON_LOOK = `
   } else if (kind == 10) {
     float q = abs(fract(p.x) - .5) * 2., edge = p.y - .07 * (1. - sqrt(max(1. - q * q, 0.))); line = clamp(edge / wy + .5, 0., 1.);
     if (vTint.a > .5) c = mix(c, vec3(.8, .75, .64), clamp((abs(fract(p.x * .5 + .25) - .5) - .25) / (w * .5) + .5, 0., 1.)); c *= .7 + .3 * smoothstep(.008, .02 + wy, edge); gGlow = c * .16;
+  } else if (kind == 11) {
+    // Every half metre something else: a shirt, trousers, a towel or a pair of socks, all swinging a little.
+    float n = floor(vSkin.z + .5), i = floor(p.x / .48), r = h12(vec2(i, n)), hue = fract(r * 71.3), d = h - p.y; vec2 q = vec2((fract(p.x / .48) - .5) * .48 - .06 * d * sin(uTime * 1.7 + i * 2.1 + d * 1.5 + n), d); float a = abs(q.x);
+    float e = r < .4 ? max(min(max(a - .15 - .02 * d, d - .64), max(a - .225, abs(d - .105) - .08)), .055 - length(q)) : r < .6 ? max(max(a - .135, d - .92), .012 + .04 * d - a - step(d, .28)) : r < .82 ? max(a - .2, d - .74) : r < .94 ? max(abs(a - .09) - .042, d - .25) : 9.;
+    line = clamp(-max(e, .02 - d) / max(w, wy) + .5, 0., 1.); c = hue < .3 ? vec3(.78, .77, .72) : hue < .45 ? vec3(.3, .48, .66) : hue < .57 ? vec3(.62, .09, .07) : hue < .7 ? vec3(.06, .09, .2) : hue < .82 ? vec3(.8, .55, .12) : hue < .91 ? vec3(.14, .34, .2) : vec3(.72, .4, .45);
+    if (r > .6 && r < .82) c = mix(c, vec3(.8), span(abs(d - .6), .03, .06, wy)); c *= .8 + .2 * sin(q.x * 46. + i * 3.); float rope = span(d, 0., .014, wy); if (rope > line) { line = rope; c = vec3(.5); }
+  } else if (kind == 12) {
+    // The country, the town (waves and a drop) or the football club; light and shade follow the waves that the corners make.
+    float s = p.y / h, k = floor(vSkin.z + .5), x = p.x; c = k < .5 ? s > .667 ? vec3(.55, .03, .035) : s > .333 ? vec3(.8) : vec3(.02, .06, .26) : k < 1.5 ? mix(vec3(.8), vec3(.015, .11, .25), clamp((.45 + .07 * sin(x * 13.) - s) * h / wy + .5, 0., 1.)) : mix(vec3(.04, .3, .1), vec3(.85, .8, .7), clamp((.16 - abs(s - .5 + (x - .7) * .5)) * h / wy + .5, 0., 1.));
+    if (k > .5 && k < 1.5) { vec2 q = vec2(x - .42, p.y - h * .72); c = mix(c, vec3(.75, .42, .03), clamp((.12 - length(q * vec2(1. + max(q.y, 0.) * 5., .8))) / w + .5, 0., 1.)); } c *= .8 + .25 * cos(x * 5. - uTime * 4. + vW.x); line = 1.;
   } else {
     vec2 a = vec2(.42, .34), b = vec2(1.46, .34), s = vec2(.78, .82), k = vec2(.9, .3), t = vec2(1.3, .78), g = vec2(1.24, .98); float tyre = max(hoop(p, a, .325, .02, w), hoop(p, b, .325, .02, w)), rim = max(max(hoop(p, a, .295, .006, w), hoop(p, b, .295, .006, w)), max(stroke(p, a, k, .012, w), max(hoop(p, k, .075, .012, w), max(stroke(p, vec2(.1, .66), vec2(.62, .66), .01, w), stroke(p, vec2(.18, .66), a, .008, w)))));
     float spokes = .35 * clamp(1.5 - w * 90., 0., 1.) * max(step(length(p - a), .3) * step(.93, abs(cos(atan(p.y - a.y, p.x - a.x) * 9.))), step(length(p - b), .3) * step(.93, abs(cos(atan(p.y - b.y, p.x - b.x) * 9.)))), frame = max(max(stroke(p, a, s, .014, w), stroke(p, k, s, .019, w)), max(max(stroke(p, k, t, .021, w), stroke(p, s, t, .017, w)), max(stroke(p, b, g, .017, w), max(hoop(p, a, .36, .012, w) * step(.3, p.y), hoop(p, b, .36, .012, w) * step(.42, p.y)))));
@@ -214,7 +261,7 @@ const IRON_LOOK = `
   if (line < .04) discard; diffuseColor = vec4(c * (1. - .2 * uWet), line); gRough = kind == 9 ? .88 : vSkin.y / 255.; gMetal = kind > 5 ? 0. : vSkin.z / 255.;`;
 
 export function materials({ cloth, rooms, shops, paint }) {
-  const uniforms = { uCloth: { value: cloth }, uRooms: { value: rooms }, uGoods: { value: shops }, uPaint: { value: paint } };
+  const uniforms = { uCloth: { value: cloth }, uRooms: { value: rooms }, uGoods: { value: shops }, uPaint: { value: paint }, ...Object.fromEntries(Object.entries({ SPAN, ...SHOW }).map(([k, value]) => [k, { value }])) };
   const make = (o, ...parts) => { const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 1, shadowSide: THREE.DoubleSide, ...o }); m.onBeforeCompile = (s) => hook(s, uniforms, ...parts); m.customProgramCacheKey = () => parts[3]; return m; };
   const SKIN = 'varying vec4 vTint, vSkin;'; const sheet = [`attribute vec2 run; attribute vec4 tint, skin; varying vec2 vPlace; ${SKIN}`, 'vTint = vec4(linear(tint.rgb), tint.a); vSkin = skin; vPlace = run;'];
   return {
@@ -227,7 +274,7 @@ export function materials({ cloth, rooms, shops, paint }) {
       vertexShader: 'attribute vec2 run; attribute vec4 tint; varying vec2 r; varying vec3 c; void main() { r = run; c = tint.rgb * tint.rgb; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }',
       fragmentShader: 'uniform float uNight; varying vec2 r; varying vec3 c; void main() { gl_FragColor = vec4(c * pow(max(1. - length(r), 0.), 2.2) * uNight * .45, 1.); }',
     }),
-    iron: make({ side: THREE.DoubleSide, alphaToCoverage: true }, ...sheet, IRON_HEAD, IRON_LOOK),
+    iron: make({ side: THREE.DoubleSide, alphaToCoverage: true }, `${sheet[0]} uniform float uTime;`, `${sheet[1]} if (skin.x > 11.5) transformed += normal * (.17 * run.x * sin(run.x * 5. - uTime * 4. + position.x));`, IRON_HEAD, IRON_LOOK),
     // Far away the paint would lie as deep as its wall, so it is pulled forward.
     paint: make({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }, ...sheet, DAUB, PAINT_LOOK),
   };
