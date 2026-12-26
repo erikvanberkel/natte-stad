@@ -30,7 +30,7 @@ export function waves(renderer, size = 512) {
 }
 
 const HEAD = /* glsl */`
-  varying vec3 vW; uniform float uTime, uRain, uMirrorOn; uniform sampler2D uMirror, uWaves, uField; uniform mat4 uMM; uniform vec4 uMapAt; ${NOISE}
+  varying vec3 vW; uniform float uTime, uRain, uMirrorOn; uniform vec4 uMe; uniform sampler2D uMirror, uWaves, uField; uniform mat4 uMM; uniform vec4 uMapAt; ${NOISE}
   vec2 gSlope; float gWide, gWeed, gFar, gFine;
   #ifdef POND
     uniform vec4 uPond;
@@ -74,6 +74,7 @@ const LOOK = /* glsl */`
   vec2 s1 = texture2D(uWaves, P / 31. + uTime * vec2(.010, .004)).xy, s2 = texture2D(uWaves, mat2(.8, .6, -.6, .8) * P / 9.7 - uTime * vec2(.017, -.011)).xy, s3 = texture2D(uWaves, mat2(.3, -.95, .95, .3) * P / 3.1 + uTime * vec2(.031, .022)).xy;
   gSlope = s1 * mix(.012, .13, rough) + s2 * mix(.045, .1, rough) + s3 * mix(.03, .044, rough) * (.6 + .8 * vnoise(P * .07 + uTime * .05));
   if (uRain > .02 && gFar < 60.) gSlope += rings(P) * uRain * .16 / (1. + gFar * .06);
+  vec2 me = uMe.xz - P; float off = length(me); if (uMe.w > .01 && off < 6.) gSlope += me / max(off, .05) * cos(off * 13. - uTime * 7.) * exp(-off * .9) * smoothstep(0., .3, off) * .1 * uMe.w; // rings around somebody who wades or swims
   vec2 ax = dFdx(gSlope), ay = dFdy(gSlope); gFine = min(dot(ax, ax) + dot(ay, ay), .1); // waves too small for a pixel do not sparkle: they widen the shine and smear what is mirrored
   vec3 body = mix(vec3(.036, .046, .026), vec3(.022, .036, .038), rough); gWeed = 0.;
   #ifndef RIVER
@@ -97,7 +98,7 @@ export function waterMaterial(wave, map, kind, pond, city) {
   }
   m.defines = { ...m.defines, [kind]: '' }; if (pond) own.uPond = { value: new THREE.Vector4(pond.x, pond.z, pond.rx, pond.rz) };
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { uTime: U.time, uRain: U.rain, uMirror: U.mirror, uMM: U.mirrorMatrix, uMirrorOn: U.mirrorOn }, own);
+    Object.assign(s.uniforms, { uTime: U.time, uRain: U.rain, uMirror: U.mirror, uMM: U.mirrorMatrix, uMirrorOn: U.mirrorOn, uMe: U.me }, own);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = (modelMatrix * vec4(position, 1.)).xyz;');
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>${HEAD}`)
@@ -111,6 +112,10 @@ export function waterMaterial(wave, map, kind, pond, city) {
           // Follow the reflected ray: it ends on the wall of the quay, or on whatever the street mirror saw above it.
           vec3 to = (vW - cameraPosition) / gFar, n = normalize(vec3(-gSlope.x, 1., -gSlope.y)), r = reflect(to, n); float low = min(mix(.04, .1, rough), -.9 * to.y); r.y = max(sqrt(r.y * r.y + low * low), .008); // a wave that would mirror the horizon or less mostly shows the wave behind it, which mirrors what is higher up
           float run = max(clamp(gWide * 2. + 14., 14., 80.), min((${TOP} + 1.5) / r.y, 600.));
+          #ifdef POND
+            float ground = max(length(r.xz), .01), there = dot(me, r.xz) / ground, aside = abs(me.x * r.z - me.y * r.x) / ground; // the player is much nearer than the trees
+            run = mix(run, there / ground, smoothstep(.46, .34, aside) * smoothstep(.02, .27, there) * smoothstep(uMe.y + 2.1, uMe.y + 1.6, vW.y + r.y * there / ground));
+          #endif
           #ifdef RIVER
             vec3 paint; vec2 out_; float hull = hullAt(P, r, paint, out_); if (hull < 1e3) run = hull;
           #endif

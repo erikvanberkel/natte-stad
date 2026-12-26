@@ -8,6 +8,7 @@ export const U = {
   wet: { value: 1 },
   rain: { value: 1 },
   mirror: { value: null },
+  me: { value: new THREE.Vector4(0, 0, 0, 0) }, // where the player is, and how much the water moves there
   mirrorMatrix: { value: new THREE.Matrix4() },
   mirrorOn: { value: 1 },
 };

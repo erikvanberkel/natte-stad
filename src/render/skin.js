@@ -85,7 +85,7 @@ export function peopleMaterial(rows, { cloth, stuff = [], size = [], fine = fals
       .replace('#include <project_vertex>', faces ? '#include <project_vertex>' : `#include <project_vertex>
         float seam = (abs(position.x) - .15) * .965 + (position.y - 1.452) * .261; // how far a point lies beyond the edge of the arm hole
         float pit = ${fine ? `layer == ${FIRST}` : `part == ${G.top}`} ? smoothstep(-.1, -.03, seam) * smoothstep(0., -.02, seam) * smoothstep(1.16, 1.24, position.y) * smoothstep(1.41, 1.36, position.y) : 0.; pit = max(pit, loose);
-        if (pit > 0.) { float z = mvPosition.z + .02 * pit; gl_Position.z = (projectionMatrix[2][2] * z + projectionMatrix[3][2]) / -z * gl_Position.w; }`)
+        if (pit > 0.) { vec4 q = projectionMatrix * vec4(mvPosition.xyz * (1. + .02 * pit / mvPosition.z), 1.); gl_Position.z = q.z / q.w * gl_Position.w; }`)
       // Look up shadows a step towards the sun: houses and trees shade people, their own sleeves do not.
       .replace('#include <shadowmap_vertex>', `#include <shadowmap_vertex>
         #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0

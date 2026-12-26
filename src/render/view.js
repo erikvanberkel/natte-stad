@@ -214,7 +214,7 @@ export class View {
     for (const s of g.shots) if (s.kind === 'pijl') { for (let k = 0; k < 2; k++) P.add(s.x, s.y, s.z, R(), R(), R(), 0.7, 0.2, 0.8, [0.3, 0.3, 0.32], 0.3, -0.4); P.add(s.x, s.y, s.z, R() * 2, R() * 2, R() * 2, 0.3, 0.14, 0.03, [9, 4, 1], 1, 3, 1, true); }
   }
   update(dt, inp) {
-    const g = this.game; U.time.value += dt; const T = U.time.value;
+    const g = this.game; U.time.value += dt; const T = U.time.value; const me = g.player; U.me.value.set(me.x, me.y, me.z, damp(U.me.value.w, me.vehicle || me.y > -0.05 ? 0 : 0.35 + Math.min(me.gait, 2) * 0.35, 4, dt));
     this.daylight(dt); this.follow(dt, inp);
     const c = this.cam; const p = g.player; const f = this.mode === 'title' ? { x: 40, y: 0, z: -40 } : g.cutscene ? { x: g.cutscene.tx, z: g.cutscene.tz } : p;
     // Shadow box follows, snapped to whole texels so edges do not crawl.
