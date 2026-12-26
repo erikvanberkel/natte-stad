@@ -1,6 +1,7 @@
 // Builds compact meshes for buildings: patches of wall (their windows are drawn by the shader), solid parts and ironwork.
 import * as THREE from 'three';
 import { side } from '../world/shape.js';
+import { TAU } from '../core/util.js';
 
 const FLOAT = [Float32Array, false]; const BYTE = [Uint8Array, false]; const UNIT = [Uint8Array, true]; const NORMAL = [Int8Array, true];
 const LAYOUT = {
@@ -39,7 +40,7 @@ class Pile {
 const skins = new Map();
 export function skin(color, cloth = 0, rough = 0.8, metal = 0, glow = 0) {
   const key = `${color},${cloth},${rough},${metal},${glow}`; let s = skins.get(key);
-  if (!s) skins.set(key, s = { color, r: color >> 16, g: (color >> 8) & 255, b: color & 255, cloth, rough: rough * 255, metal: metal * 255, glow: glow === 0 ? 0 : glow > 0 ? Math.min(127, glow * 32) : 128 + Math.min(127, -glow * 32) });
+  if (!s) skins.set(key, s = { color, r: color >> 16, g: (color >> 8) & 255, b: color & 255, cloth, rough: Math.round(rough * 255), metal: Math.round(metal * 255), glow: glow === 0 ? 0 : glow > 0 ? Math.min(127, glow * 32) : 128 + Math.min(127, -glow * 32) });
   return s;
 }
 export const FRONT = 1; export const RIGHT = 2; export const LEFT = 4; export const TOP = 8; export const BOTTOM = 16; export const BACK = 32;
@@ -70,6 +71,12 @@ export class Solid extends Pile {
     }
     if (cap && r1 > 0.004) { this.room(seg, seg * 3); for (let i = 0; i < seg; i++) { const a = (i / seg) * Math.PI * 2; this.put(x + Math.sin(a) * r1, y + h, z + Math.cos(a) * r1, 0, 1, 0, s, shade); } this.close(seg); }
   }
+  // The part of something round that shows when it lies among others. turn: a random number, or they would all lie the same way.
+  dome(x, y, z, r, s, turn = 0, seg = 6) {
+    this.room(seg * 2 + 1, seg * 9); const a = this.n;
+    for (const [v, shade] of [[-0.35, 0.45], [0.55, 0.85]]) { const c = Math.sqrt(1 - v * v); for (let i = 0; i < seg; i++) { const t = ((i + turn) / seg) * TAU; const nx = Math.sin(t) * c; const nz = Math.cos(t) * c; this.put(x + nx * r, y + v * r, z + nz * r, nx, v, nz, s, shade); } }
+    this.put(x, y + r, z, 0, 1, 0, s, 1); for (let i = 0; i < seg; i++) { const j = (i + 1) % seg; for (const k of [i, j, seg + j, i, seg + j, seg + i, seg + i, seg + j, 2 * seg]) this.index[this.m++] = a + k; }
+  }
   // Bar with a square section between two points.
   bar(a, b, t, s, t2 = t) {
     let dx = b[0] - a[0]; let dy = b[1] - a[1]; let dz = b[2] - a[2]; const l = Math.hypot(dx, dy, dz) || 1; dx /= l; dy /= l; dz /= l;
@@ -93,8 +100,8 @@ const byte = (v) => (v < 0 ? 0 : v > 255 ? 255 : v);
 export class Walls extends Pile {
   constructor() { super('wall'); this.salt = 0; }
   // w: what the wall looks like, see patch() below. u, v: place on the grid of windows, v counted downwards from the top.
-  put(x, y, z, nx, nz, u, v, w) {
-    const q = this.corner(x, y, z, nx, 0, nz); const { form, bars, kind, wall, frame, trim, size } = this;
+  put(x, y, z, nx, nz, u, v, w, ny = 0) {
+    const q = this.corner(x, y, z, nx, ny, nz); const { form, bars, kind, wall, frame, trim, size } = this;
     this.cell[q / 2] = u; this.cell[q / 2 + 1] = v + (this.salt & 31) * 40; size[q] = w.cw; size[q + 1] = w.ch; size[q + 2] = w.w / 2; size[q + 3] = w.h / 2;
     form[q] = byte((w.lift / 4 + 0.5) * 255); form[q + 1] = byte(w.deep * 255); form[q + 2] = byte(w.rise * 127); form[q + 3] = w.lintel + (w.bands ? 16 : 0) + (w.sill ? 32 : 0) + (w.joints ? 64 : 0) + (w.single ? 128 : 0);
     bars[q] = w.across + w.up * 16; bars[q + 1] = byte(w.transom * 255); bars[q + 2] = byte(w.wood * 1000); bars[q + 3] = w.above + w.apron * 16;
@@ -131,6 +138,11 @@ export class Face {
   shape(pts, look, u0, v0, u1, v1, w = 0) {
     const o = this.c.walls; const l = { ...look, cw: u1 - u0, ch: v1 - v0 }; o.room(pts.length, pts.length * 3);
     for (const [u, v] of pts) { const [x, y, z] = this.at(u, v, w); o.put(x, y, z, this.nx, this.nz, (u - u0) / l.cw, (v1 - v) / l.ch, l); } o.close(pts.length); o.salt++;
+  }
+  // A window that lies in a slope: w0 and w1 are how far out its lower and its upper edge are.
+  pane(u0, v0, w0, u1, v1, w1, look) {
+    const o = this.c.walls; const h = Math.hypot(v1 - v0, w1 - w0); const l = { ...look, cw: u1 - u0, ch: h }; const [out, up] = [(v1 - v0) / h, (w0 - w1) / h]; o.room(4, 6);
+    for (const [u, v, w, i, j] of [[u0, v0, w0, 0, 1], [u1, v0, w0, 1, 1], [u1, v1, w1, 1, 0], [u0, v1, w1, 0, 0]]) { const [x, y, z] = this.at(u, v, w); o.put(x, y, z, this.nx * out, this.nz * out, i, j, l, up); } o.close(4); o.salt++;
   }
   box(o, u0, v0, w0, u1, v1, w1, s, skip = BACK, low = 1, high = 1) {
     const { tx, tz, nx, nz } = this; const y0 = this.y + v0; const y1 = this.y + v1; const ax = this.ox + tx * u0; const az = this.oz + tz * u0; const bx = this.ox + tx * u1; const bz = this.oz + tz * u1;

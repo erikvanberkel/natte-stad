@@ -4,14 +4,17 @@ import * as THREE from 'three';
 import { NOISE, U } from './materials.js';
 import { CLOTH, SPANS } from './fabrics.js';
 import { NEAR } from './interiors.js';
+import { SHEET } from './adverts.js';
 
 const SHARED = `uniform highp sampler2DArray uCloth; uniform float uNight, uWet, uTime;
-  varying vec3 vW, vAlong, vUp; varying vec2 vRun; ${NOISE} ${SPANS}
+  varying vec3 vW, vAlong, vUp; varying vec2 vRun; float gStripe = 0.; ${NOISE} ${SPANS}
   // How much of a pixel w wide around x lies between a and b.
   float span(float x, float a, float b, float w) { return clamp((min(x + .5 * w, b) - max(x - .5 * w, a)) / w, 0., 1.); }
+  // The same for a whole row of openings, 2h wide and one every P metres, because from the side a pixel can hold several of them. x counts from the middle of one.
+  float comb(float x, float P, float h, float w) { vec2 e = (clamp(x, -.5 * P, .5 * P) + vec2(-.5, .5) * w) / P + .5, n = floor(e) * 2. * h + clamp((fract(e) - .5) * P + h, 0., 2. * h); return clamp((n.y - n.x) / w, 0., 1.); }
   // Colour and relief of a surface.
   vec3 clad(int cloth, vec3 paint, float seed, out vec3 n) {
-    if (cloth == ${CLOTH.STRIPES}) { cloth = ${CLOTH.PLAIN}; paint = mix(paint, vec3(.8, .75, .64), clamp((abs(fract(vRun.x / .64) - .5) * .64 - .16) / max(fwidth(vRun.x), 1e-4) + .5, 0., 1.)); }
+    if (cloth == ${CLOTH.STRIPES}) { cloth = ${CLOTH.PLAIN}; paint = mix(paint, vec3(.8, .75, .64), clamp((abs(fract(gStripe) - .5) - .25) / max(fwidth(gStripe), 1e-4) + .5, 0., 1.)); }
     bool painted = cloth == ${CLOTH.PAINTED}; if (painted) cloth = ${CLOTH.OLD}; vec4 t = texture(uCloth, vec3(vRun / SPAN[cloth], float(cloth))); n = vec3((t.gb * 255. - 128.) / 127., 1.); float v = t.r - .5;
     if (cloth == ${CLOTH.TILES}) paint = mix(paint, vec3(.075, .08, .05), t.a * .5);
     if (painted) return max(paint * (1. + v * .5), 0.) * (1. - t.a * .2);
@@ -37,7 +40,7 @@ function hook(s, uniforms, vertexHead, vertexBody, fragmentHead, look) {
   Object.assign(s.uniforms, uniforms, { uNight: U.night, uWet: U.wet, uTime: U.time });
   s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${VERTEX}\n${vertexHead}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${PLACE}\n${vertexBody}`);
   s.fragmentShader = s.fragmentShader
-    .replace('#include <common>', '#include <common>\nfloat gRough = .9, gMetal = 0., gShade = 1., gSun = 1., gPane = 0., gF0 = .04, gSky = 1.; vec3 gN = vec3(0., 0., 1.), gGlow = vec3(0.);')
+    .replace('#include <common>', '#include <common>\nfloat gRough = .9, gMetal = 0., gShade = 1., gSun = 1., gPane = 0., gF0 = .04, gSky = 1., gGloss = 1.; vec3 gN = vec3(0., 0., 1.), gGlow = vec3(0.);')
     .replace('#include <lights_physical_pars_fragment>', `${THREE.ShaderChunk.lights_physical_pars_fragment.replace('max( material.roughness, 0.045 )', 'material.roughness')}\n${SHARED}\n${fragmentHead}`)
     .replace('#include <color_fragment>', look)
     .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gRough;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = gMetal;')
@@ -46,7 +49,7 @@ function hook(s, uniforms, vertexHead, vertexBody, fragmentHead, look) {
     .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor = mix(material.specularColor, vec3(gF0), gPane); material.specularColorBlended = mix(material.specularColorBlended, vec3(gF0), gPane); material.roughness = mix(material.roughness, .018, gPane);') // glass is smoother than three.js allows for: a street lamp would show in it as a big soft blot
     .replace('#include <shadowmap_pars_fragment>', `#include <shadowmap_pars_fragment>\n#ifdef USE_SHADOWMAP\n${SUN}\n#endif`)
     .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\nradiance *= gSky;')
-    .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= gShade; reflectedLight.indirectSpecular *= gShade;');
+    .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= gShade; reflectedLight.indirectSpecular *= gShade; reflectedLight.directSpecular *= gGloss;');
 }
 
 const WALL_VERTEX = `attribute vec2 cell; attribute vec4 size, form, bars, kind, wall, frame, trim; varying vec2 vCell; varying vec3 vEye;
@@ -58,10 +61,10 @@ const WALL_HEAD = `varying vec2 vCell; varying vec3 vEye; varying vec4 vSize, vF
   // Height of the top of the opening at x: straight or an arch.
   float crown(float x) { if (vForm.z < .004) return vSize.w; float R = (vSize.z * vSize.z + vForm.z * vForm.z) / (2. * vForm.z); return vSize.w - R + sqrt(max(R * R - x * x, 0.)); }
   // Glazing bars between n panes over a width of 2h: how much of the pixel they cover, and how far to which side of the nearest one x is.
-  float bars(float x, float h, float n, float w, out float far) { float q = (x / h * .5 + .5) * n, i = floor(q + .5); far = (q - i) * 2. * h / n; return n < 1.5 || i < .5 || i > n - .5 ? 0. : span(far, -vFrame.w, vFrame.w, w); }
+  float bars(float x, float h, float n, float w, out float far) { float q = (x / h * .5 + .5) * n, i = floor(q + .5); far = (q - i) * 2. * h / n; return n < 1.5 ? 0. : mix(i < .5 || i > n - .5 ? 0. : span(far, -vFrame.w, vFrame.w, w), vFrame.w * (n - 1.) / h, smoothstep(.4, .8, w * n / h * .5)); }
   // Woodwork of the window at p, measured from the middle of the opening: 1 where there is wood. pane tells the panes apart, low is 1 below the transom.
-  float joinery(vec2 p, vec2 w, vec4 b, out vec2 pane, out float low, out vec2 far) {
-    float f = vBars.z; vec2 h = vSize.zw - f; float top = crown(p.x) - f, open = span(p.x, -h.x, h.x, w.x) * span(p.y, -h.y, top, w.y), n = b.x, m = b.y, t = 2. * h.y * vBars.y - h.y; low = 0.;
+  float joinery(vec2 p, vec2 w, vec2 P, vec4 b, out vec2 pane, out float low, out vec2 far) {
+    float f = vBars.z; vec2 h = vSize.zw - f; float top = crown(p.x) - f, open = comb(p.x, P.x, h.x, w.x) * comb(p.y - (top - h.y) * .5, P.y, (top + h.y) * .5, w.y), n = b.x, m = b.y, t = 2. * h.y * vBars.y - h.y; low = 0.;
     bool shut = vBars.y > .99, above = vBars.y > 0. && !shut && p.y > t;
     if (shut) low = 1.; else if (vBars.y > 0.) { low = 1. - span(p.y, t, 99., w.y); open *= 1. - span(p.y, t - f * .5, t + f * .5, w.y); if (above) { n = b.z; m = vBars.y < .6 ? m : 1.; } }
     float base = above ? t : -h.y, tall = vBars.y > 0. && !shut && !above ? t + h.y : h.y - base; pane = floor(vec2((p.x / h.x * .5 + .5) * n, (p.y - base) / tall * m)) + vec2(0., above ? 7. : 0.);
@@ -99,17 +102,17 @@ const WALL_LOOK = `
       float s = wide * span(p0.y, -H.y - .09, -H.y, px.y), under = wide * step(p0.y, -H.y - .09) * exp((p0.y + H.y + .09) * 9.);
       c = mix(c, vTrim.rgb * (1. - .25 * wet), s); gN.xy *= 1. - s; gShade *= 1. - .45 * under; gSun *= 1. - .7 * wide * span(p0.y, -H.y - .17, -H.y - .09, px.y); c *= 1. - .22 * wide * W.g * step(p0.y, -H.y) * exp((p0.y + H.y) * 1.6);
     }
-    float hole = span(p0.x, -H.x, H.x, px.x) * span(p0.y, -H.y, top, px.y);
+    vec2 P = (flags & 128) > 0 ? vec2(99.) : vSize.xy; float hole = comb(p0.x, P.x, H.x, px.x) * comb(p0.y - (top - H.y) * .5, P.y, (top + H.y) * .5, px.y);
     if (hole > 0.) {
       float d = vForm.y; vec2 k = -E.xy / max(E.z, .14), p = p0 + k * d; float topP = crown(p.x);
       vec3 L = directionalLights[0].direction, S = vec3(dot(L, vAlong), dot(L, vUp), dot(L, normalize(vNormal)));
       // The sides of the opening.
       vec2 t = (vec2(H.x, k.y > 0. ? top : H.y) * sign(k) - p0) / (k + sign(k) * 1e-4); float side_ = step(t.x, t.y), deep = clamp(min(t.x, t.y) / d, 0., 1.);
       vec3 rc = mix(k.y < 0. ? vTrim.rgb : vWall.rgb, vWall.rgb, side_) * .92 * (1. - .3 * wet), rn = side_ > .5 ? vec3(-sign(k.x), 0., .05) : vec3(0., -sign(k.y), .05);
-      // Frame and glass. The woodwork is looked up twice, the second time a little deeper, which gives it thickness.
+      // Frame and glass. The woodwork is looked up twice, the second time a little deeper, which gives it thickness. calm: 0 when a pixel holds more than one window.
       vec4 b = vec4(mod(floor(vBars.x + .5), 16.), floor((vBars.x + .5) / 16.), mod(floor(vBars.w + .5), 16.), floor((vBars.w + .5) / 16.));
-      float in1 = span(p.x, -H.x, H.x, px.x) * span(p.y, -H.y, topP, px.y), low, low2; vec2 pane, pane2, far, far2, p2 = p + k * .035; int set = int(vKind.y + .5);
-      float wood = joinery(p, px, b, pane, low, far), wood2 = joinery(p2, px, b, pane2, low2, far2), leaf = b.w > .5 && b.w < 1.5 ? low2 : 0., tint = b.w > 1.5 ? low2 : 0., glass = set == 6 ? 0. : (1. - wood) * (1. - wood2) * (1. - leaf);
+      float in1 = comb(p.x, P.x, H.x, px.x) * comb(p.y - (topP - H.y) * .5, P.y, (topP + H.y) * .5, px.y), calm = clamp(1.4 - 1.6 * max(px.x / P.x, px.y / P.y), 0., 1.), low, low2; vec2 pane, pane2, far, far2, p2 = p + k * .035; int set = int(vKind.y + .5);
+      float wood = joinery(p, px, P, b, pane, low, far), wood2 = joinery(p2, px, P, b, pane2, low2, far2), leaf = b.w > .5 && b.w < 1.5 ? low2 : 0., tint = b.w > 1.5 ? low2 : 0., glass = set == 6 ? 0. : (1. - wood) * (1. - wood2) * (1. - leaf);
       float edge = min(H.x - abs(p.x), min(topP - p.y, p.y + H.y)), open = span(p.x + S.x / max(S.z, .1) * d, -H.x, H.x, .03 + px.x) * span(p.y + S.y / max(S.z, .1) * d, -H.y, topP, .03 + px.y) * step(0., S.z);
       // Doors and panels: the lower part is closed and has bevelled fields; a front door also has a brass knob and letter box.
       float inner = leaf * step(vBars.z, edge) * clamp(1.5 - px.x * 60., 0., 1.), m1 = min(abs(far2.x), abs(far2.y)), sink = inner * (smoothstep(.05, .056, m1) - smoothstep(.066, .072, m1)), rise = inner * (smoothstep(.085, .092, m1) - smoothstep(.115, .122, m1)), brass = 0.;
@@ -126,7 +129,7 @@ const WALL_LOOK = `
         } else {
           vec2 rid = vec2(floor(id.x / share), id.y) + seed * 3.; float a = h12(rid + 1.5), b2 = fract(a * 57.31), e = h12(id + seed * 5. + 3.3), n = fract(a * 411.7);
           float layer = set < 2 ? (set > 0 && n > .72 ? 6. + step(.94, n) : floor(fract(n * 7.) * 6.)) : set < 3 ? 8. + floor(n * 4.) : float(set + 9), D = set == 2 ? 7. : 4.5; bool tv = layer > 4.5 && layer < 5.5;
-          float lit = step(a, set == 2 ? .36 : set < 2 ? mix(.05, tv ? .85 : .52, uNight) : set < 5 ? mix(.3, .92, uNight) : .4);
+          float lit = set == 2 ? .36 : set < 2 ? mix(.05, tv ? .85 : .52, uNight) : set < 5 ? mix(.3, .92, uNight) : .4; lit = mix(lit, step(a, lit), calm);
           vec3 lamp = set == 2 ? (b2 < .7 ? vec3(.87, .95, 1.) : vec3(1., .86, .64)) : b2 < .5 ? vec3(1., .7, .4) : b2 < .75 ? vec3(1., .82, .6) : b2 < .9 ? vec3(.9, .95, 1.) : vec3(1., .55, .32); if (tv) lamp = vec3(.4, .62, 1.) * (.5 + .6 * fract(sin(floor(uTime * 7.) * 12.99 + a * 90.) * 437.6));
           vec2 room = vec2(share * vSize.x, vSize.y), h = room * .5, g = vec2(p2.x + (mod(id.x, share) + .5) * vSize.x - h.x, p2.y + vForm.x);
           float z = reach(g, k, h, D); vec4 in_ = textureLod(uRooms, vec3(spot(g, k, h, D, z), layer), lod + log2(float(textureSize(uRooms, 0).x) / room.x));
@@ -138,7 +141,7 @@ const WALL_LOOK = `
             if (drape < 1.5) {
               float fold = sin(p3.x * 58. + sin(p3.x * 17. + b2 * 9.) * 2.), shut = b2 < .34 ? .0 : b2 < .7 ? .2 + .2 * a : b2 < .84 ? .42 : 1.02; cc = e < .58 ? vec3(.7, .67, .59) : e < .7 ? vec3(.56, .47, .36) : e < .79 ? vec3(.24, .1, .08) : e < .88 ? vec3(.15, .2, .25) : e < .95 ? vec3(.36, .3, .19) : vec3(.18, .22, .16);
               cur = span(x, 1. - shut + .015 * fold, 2., px.x / H.x); cc *= .72 + .28 * fold * clamp(1.4 - px.x * 25., 0., 1.);
-              if (e > .7 && shut < .9) { float lace = (.66 - .16 * h12(floor(p3.xy * 90.)) * clamp(1.6 - px.x * 110., 0., 1.)) * span(y, 0., .46, px.y / H.y); cc = mix(cc, vec3(.82, .82, .78) * (.85 + .15 * fold), lace * (1. - cur)); cur = max(cur, lace); }
+              if (e > .7 && shut < .9) { vec2 g2 = fract(vec2(p3.x / .1 + .5 * floor(p3.y / .08), p3.y / .08)) - .5; float knot = smoothstep(.13, .07, abs(length(g2) - .3)) + smoothstep(.14, .08, length(g2)) - .4, hem = smoothstep(.02, .0, abs(p3.y + .1 * H.y)) * .3, lace = (.62 + .24 * knot * clamp(1.6 - px.x * 70., 0., 1.) + hem) * span(y, 0., .46, px.y / H.y); cc = mix(cc, vec3(.82, .82, .78) * (.85 + .15 * fold), lace * (1. - cur)); cur = max(cur, lace); }
               vec2 s = vec2(p3.x / 1.6 + .5, (p3.y + H.y - vBars.z) / .6); if (a > .42 && shut < .9 && s.y > 0. && s.y < 1. && abs(s.x - .5) < .5) { vec4 item = textureLod(uRooms, vec3(s.x, (floor(e * 4.) + s.y) * .25, 16. + step(.5, n)), lod + 8.3); float o = item.a * (1. - .6 * cur); view = view * (1. - o) + item.rgb * item.rgb * (sky * .4 * (1. - .7 * uNight) + night * .5) * (1. - .6 * cur); }
             } else { float down = b2 < .55 ? 0. : (1. - floor(e * 5.) / 5.) * .8, slat = abs(fract(p3.y * 18.) - .5) * 2.; cur = span(y, 1. - down, 2., px.y / H.y); cc = mix(vec3(.55, .56, .54), vec3(.2, .22, .23), step(1.5, b.w)) * mix(.8, .6 + .4 * slat, clamp(1.5 - px.y * 40., 0., 1.)); }
           }
@@ -146,8 +149,8 @@ const WALL_LOOK = `
         }
       }
       // Old glass is never quite flat, so every pane mirrors its own piece of sky; near the ground it mirrors the houses across the street.
-      float roll = h12(pane2 + id * 3. + seed), gables = vRun.x * .13 - E.x * 6.; vec2 tilt = vec2(roll, fract(roll * 57.31)) - .5; float skyline = clamp((13. - vW.y) / 22., -.3, .6) + fract(sin(floor(gables) * 7.3) * 91.7) * .16 - abs(fract(gables) - .5) * .2;
-      gF0 = mix(.12, .3, step(1.5, b.w)); float fres = gF0 + (1. - gF0) * pow(1. - max(E.z, 0.), 5.), shut2 = 1. - glass; gPane = hole * in1 * glass; gSky = mix(1., mix(.3, 1., smoothstep(skyline - .07, skyline + .07, -E.y)), gPane);
+      float roll = h12(pane2 + id * 3. + seed), gables = vRun.x * .13 - E.x * 6.; vec2 tilt = (vec2(roll, fract(roll * 57.31)) - .5) * calm; float skyline = clamp((13. - vW.y) / 22., -.3, .6) + fract(sin(floor(gables) * 7.3) * 91.7) * .16 - abs(fract(gables) - .5) * .2;
+      gF0 = mix(.12, .3, step(1.5, b.w)); float fres = gF0 + (1. - gF0) * pow(clamp(1. - E.z, 0., 1.), 5.), shut2 = 1. - glass; gPane = hole * in1 * glass; gSky = mix(1., mix(.3, 1., smoothstep(skyline - .07, skyline + .07, -E.y)), gPane);
       // Put it together from back to front.
       vec3 ic = mix(mix(gc, vTrim.rgb * .5, tint), fc, shut2), in_ = mix(vec3(tilt * .022, 1.), vec3(slope, 1.), shut2); float ir = mix(.05, mix(.42, .28, brass), shut2);
       if (set == 6) { ic = c * .82; in_ = gN; ir = gRough; } // bricked up: the wall goes on behind the opening
@@ -158,15 +161,27 @@ const WALL_LOOK = `
   diffuseColor.rgb = c;`;
 
 const SOLID_LOOK = `
-  int cloth = int(vSkin.x + .5); vec4 W = texture(uCloth, vec3(vRun / SPAN[${CLOTH.WEATHER}] + vSkin.x * .13, ${CLOTH.WEATHER}.)); vec3 c = clad(cloth, vTint.rgb, 3., gN);
+  int cloth = int(vSkin.x + .5); if (cloth == ${CLOTH.STRIPES}) gStripe = vSkin.z / 16. + .25; // the number of the stripe comes with the corners, so that all parts of an awning match
+  vec4 W = texture(uCloth, vec3(vRun / SPAN[${CLOTH.WEATHER}] + vSkin.x * .13, ${CLOTH.WEATHER}.)); vec3 c = clad(cloth, vTint.rgb, 3., gN);
   float level = smoothstep(.86, 1., vLevel), wet = uWet * mix(mix(.35, 1., W.b), 1., level), foot = exp(-max(vW.y, 0.) * 1.4), own = vSkin.y / 255.;
-  c *= (.88 + .24 * W.r) * (1. - .16 * smoothstep(.55, 1., W.g) * (1. - level)); c *= 1. - .3 * wet; gRough = mix(own, min(own, mix(.58, .42, level)), wet * .75); gMetal = vSkin.z / 255.; gSky = mix(1., .4, smoothstep(.45, .8, own) * (1. - .5 * level));
+  c *= (.88 + .24 * W.r) * (1. - .16 * smoothstep(.55, 1., W.g) * (1. - level)); c *= 1. - .3 * wet; gRough = mix(own, min(own, mix(.58, .42, level)), wet * .75); gMetal = cloth == ${CLOTH.STRIPES} ? 0. : vSkin.z / 255.; float dull = smoothstep(.45, .8, own); gSky = mix(1., .4, dull * (1. - .5 * level)); gGloss = 1. - .7 * dull * (1. - .7 * wet);
   gShade = vTint.a * (1. - .25 * foot); float glow = vSkin.w; gGlow = c * (glow < 127.5 ? glow / 32. : (glow - 128.) / 32. * uNight) + c * hemisphereLights[0].skyColor * (.18 * max(-vLevel, 0.)); // and what the street throws up at undersides
   // A lamp that is off is grey glass. Rough things only catch light after dark and keep their colour.
   if (glow > 127.5 && own < .5) c = mix(vec3(dot(c, vec3(.3)) * .55), c, uNight); diffuseColor.rgb = c;`;
 
-// Thin things on a flat sheet. Railings: 0 upright bars, 1 bars under a row of rings, 2 curled bars, 3 level rails, 4 wire mesh, 5 glass. Then 6 a bush, 7 a climbing plant, 8 a bicycle, 9 paint on a wall.
-const IRON_HEAD = `uniform sampler2D uPaint; varying vec2 vPlace; varying vec4 vTint, vSkin;
+// Old paint on a wall. p: its place on the sheet of adverts.js; which: 0 for lettering, which only takes its shape from the sheet, or else the number of a picture, which keeps
+// to its own square. The wall shows through where the weather has been at it.
+const DAUB = `uniform sampler2D uPaint; varying vec2 vPlace; varying vec4 vTint, vSkin;
+  vec4 daub(vec2 p, vec3 ink, float which, int cloth, out vec3 n) {
+    if (which > .5 && which < 8.5) { const vec2 T = vec2(${SHEET.across}, ${SHEET.down}); vec2 r = vec2(p.x, 1. - p.y) * T, k = vec2(mod(which - 1., 4.), floor((which - 1.) * .25)), m = .75 * fwidth(r) + .001; r = clamp(r, k + m, k + 1. - m) / T; p = vec2(r.x, 1. - r.y); }
+    vec4 t = texture(uPaint, p), b = texture(uCloth, vec3(vRun / SPAN[cloth], float(cloth))), W = texture(uCloth, vec3(vRun / SPAN[${CLOTH.WEATHER}] * 1.6 + .37, ${CLOTH.WEATHER}.)); n = vec3((b.gb * 255. - 128.) / 127., 1.);
+    return vec4(ink * (which > .5 ? t.rgb : vec3(1.)) * (.82 + .2 * W.r) * (1. + (b.r - .5) * .9) * (1. - b.a * .35), t.a * (.62 + .38 * smoothstep(.1, .6, W.r + (b.r - .5) * .5 - .25 * W.g)));
+  }`;
+const PAINT_LOOK = 'vec4 d = daub(vPlace, vTint.rgb, floor(vSkin.y + .5), int(vSkin.z + .5), gN); gRough = .88; gGlow = d.rgb * vTint.a * uNight; diffuseColor = vec4(d.rgb * (1. - .2 * uWet), d.a);';
+
+// Thin things on a flat sheet. Railings: 0 upright bars, 1 bars under a row of rings, 2 curled bars, 3 level rails, 4 wire mesh, 5 glass. Then 6 a bush, 7 a climbing plant, 8 a bicycle, 9 paint on a wall (the walls of
+// houses have a material of their own for that), 10 the edge of an awning, where x counts the stripes.
+const IRON_HEAD = `${DAUB}
   float stroke(vec2 p, vec2 a, vec2 b, float r, float w) { vec2 d = b - a, q = p - a; return clamp((r - length(q - d * clamp(dot(q, d) / dot(d, d), 0., 1.))) / w + .5, 0., 1.); }
   float hoop(vec2 p, vec2 c, float r, float t, float w) { return clamp((t - abs(length(p - c) - r)) / w + .5, 0., 1.); }
   // Two layers of small leaves, as many as dense says; which one is seen comes back in id.
@@ -187,20 +202,21 @@ const IRON_LOOK = `
     float n = vnoise(p * 6.), dense = kind == 6 ? 1. - smoothstep(.62, 1., length(vec2(q.x * .92, max(q.y - .15, 0.) * 1.12)) + (n - .5) * .45) : smoothstep(.0, .3, .16 + .8 * smoothstep(.02, .5, q.y) * smoothstep(1.03, .5, q.y) - abs(q.x - .5 * sin(p.y * 1.1) * q.y) + (n - .5) * .8);
     line = leaves(p, dense, max(w, wy), id); vec3 green = mix(vec3(.022, .06, .018), kind == 6 ? vec3(.1, .2, .045) : vec3(.075, .15, .035), id) * (.45 + .75 * smoothstep(-.1, .9, kind == 6 ? q.y : n)); c = id > .84 && (kind == 7 || q.y > .3) ? c * (.7 + .5 * n) : green;
   } else if (kind == 9) {
-    // Old paint: the wall shows through where the weather has been at it.
-    int cloth = int(vSkin.z + .5); vec4 t = texture(uPaint, p), b = texture(uCloth, vec3(vRun / SPAN[cloth], float(cloth))), W = texture(uCloth, vec3(vRun / SPAN[${CLOTH.WEATHER}] * 1.6 + .37, ${CLOTH.WEATHER}.));
-    gN = vec3((b.gb * 255. - 128.) / 127., 1.); c *= t.rgb * (.82 + .2 * W.r) * (1. + (b.r - .5) * .9) * (1. - b.a * .35); line = t.a * (.62 + .38 * smoothstep(.1, .6, W.r + (b.r - .5) * .5 - .25 * W.g)); gGlow = c * vTint.a * uNight;
+    vec4 d = daub(p, c, floor(vSkin.y + .5), int(vSkin.z + .5), gN); c = d.rgb; line = d.a; gGlow = c * vTint.a * uNight;
+  } else if (kind == 10) {
+    float q = abs(fract(p.x) - .5) * 2., edge = p.y - .07 * (1. - sqrt(max(1. - q * q, 0.))); line = clamp(edge / wy + .5, 0., 1.);
+    if (vTint.a > .5) c = mix(c, vec3(.8, .75, .64), clamp((abs(fract(p.x * .5 + .25) - .5) - .25) / (w * .5) + .5, 0., 1.)); c *= .7 + .3 * smoothstep(.008, .02 + wy, edge); gGlow = c * .16;
   } else {
     vec2 a = vec2(.42, .34), b = vec2(1.46, .34), s = vec2(.78, .82), k = vec2(.9, .3), t = vec2(1.3, .78), g = vec2(1.24, .98); float tyre = max(hoop(p, a, .325, .02, w), hoop(p, b, .325, .02, w)), rim = max(max(hoop(p, a, .295, .006, w), hoop(p, b, .295, .006, w)), max(stroke(p, a, k, .012, w), max(hoop(p, k, .075, .012, w), max(stroke(p, vec2(.1, .66), vec2(.62, .66), .01, w), stroke(p, vec2(.18, .66), a, .008, w)))));
     float spokes = .35 * clamp(1.5 - w * 90., 0., 1.) * max(step(length(p - a), .3) * step(.93, abs(cos(atan(p.y - a.y, p.x - a.x) * 9.))), step(length(p - b), .3) * step(.93, abs(cos(atan(p.y - b.y, p.x - b.x) * 9.)))), frame = max(max(stroke(p, a, s, .014, w), stroke(p, k, s, .019, w)), max(max(stroke(p, k, t, .021, w), stroke(p, s, t, .017, w)), max(stroke(p, b, g, .017, w), max(hoop(p, a, .36, .012, w) * step(.3, p.y), hoop(p, b, .36, .012, w) * step(.42, p.y)))));
     float black = max(stroke(p, vec2(.7, .9), vec2(.92, .91), .035, w), stroke(p, g, vec2(1.12, 1.06), .016, w)); line = max(max(tyre, black), max(max(rim, spokes), frame)); c = frame > max(tyre, max(rim, black)) ? c : rim + spokes > max(tyre, black) ? vec3(.3) : vec3(.012);
   }
-  if (line < .04) discard; diffuseColor = vec4(c * (1. - .2 * uWet), line); gRough = vSkin.y / 255.; gMetal = kind > 5 ? 0. : vSkin.z / 255.;`;
+  if (line < .04) discard; diffuseColor = vec4(c * (1. - .2 * uWet), line); gRough = kind == 9 ? .88 : vSkin.y / 255.; gMetal = kind > 5 ? 0. : vSkin.z / 255.;`;
 
 export function materials({ cloth, rooms, shops, paint }) {
   const uniforms = { uCloth: { value: cloth }, uRooms: { value: rooms }, uGoods: { value: shops }, uPaint: { value: paint } };
   const make = (o, ...parts) => { const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 1, shadowSide: THREE.DoubleSide, ...o }); m.onBeforeCompile = (s) => hook(s, uniforms, ...parts); m.customProgramCacheKey = () => parts[3]; return m; };
-  const SKIN = 'varying vec4 vTint, vSkin;';
+  const SKIN = 'varying vec4 vTint, vSkin;'; const sheet = [`attribute vec2 run; attribute vec4 tint, skin; varying vec2 vPlace; ${SKIN}`, 'vTint = vec4(linear(tint.rgb), tint.a); vSkin = skin; vPlace = run;'];
   return {
     wall: make({}, WALL_VERTEX, WALL_BODY, WALL_HEAD, WALL_LOOK),
     solid: make({}, `attribute vec4 tint, skin; varying float vLevel; ${SKIN}`, 'vTint = vec4(linear(tint.rgb), tint.a); vSkin = skin; vLevel = normal.y;', `varying float vLevel; ${SKIN}`, SOLID_LOOK),
@@ -211,6 +227,8 @@ export function materials({ cloth, rooms, shops, paint }) {
       vertexShader: 'attribute vec2 run; attribute vec4 tint; varying vec2 r; varying vec3 c; void main() { r = run; c = tint.rgb * tint.rgb; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }',
       fragmentShader: 'uniform float uNight; varying vec2 r; varying vec3 c; void main() { gl_FragColor = vec4(c * pow(max(1. - length(r), 0.), 2.2) * uNight * .45, 1.); }',
     }),
-    iron: make({ side: THREE.DoubleSide, alphaToCoverage: true }, `attribute vec2 run; attribute vec4 tint, skin; varying vec2 vPlace; ${SKIN}`, 'vTint = vec4(linear(tint.rgb), tint.a); vSkin = skin; vPlace = run;', IRON_HEAD, IRON_LOOK),
+    iron: make({ side: THREE.DoubleSide, alphaToCoverage: true }, ...sheet, IRON_HEAD, IRON_LOOK),
+    // Far away the paint would lie as deep as its wall, so it is pulled forward.
+    paint: make({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }, ...sheet, DAUB, PAINT_LOOK),
   };
 }

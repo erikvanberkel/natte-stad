@@ -131,7 +131,6 @@ function marks(g, city) {
     }
   }
   const T = city.tram; const high = bridged(city); for (const s of [-1, 1]) for (const r of [-0.72, 0.72]) for (const [a, b, k] of [[-0.09, 0.09, KIND.gutter], [-0.035, 0.035, KIND.rail]]) g.band(T.path, 2, T.path.len - 2, s * T.offset + r + a, s * T.offset + r + b, k, 0.014, { high });
-  for (const s of T.stops) for (const q of [-1, 1]) g.band(T.path, s - 14, s + 14, q * 3.35 - 0.15, q * 3.35 + 0.15, W, y);
   // The container yard: rails for the cranes, lanes between their legs and a painted slot under every stack.
   const [w0, w1] = [Math.min(...city.terminal.map((p) => p[0])) + 3, Math.max(...city.terminal.map((p) => p[0])) - 5]; const along = (z, a, b, w, kind, h = CURB + 0.012) => g.flat([[a, z - w / 2], [b, z - w / 2], [b, z + w / 2], [a, z + w / 2]], kind, h);
   for (const s of [-1, 1]) { along(CRANE.z + s * CRANE.legs, w0, w1, 0.5, KIND.gutter); along(CRANE.z + s * CRANE.legs, w0, w1, 0.09, KIND.rail, CURB + 0.016); }

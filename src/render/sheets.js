@@ -31,9 +31,12 @@ export class Field {
 }
 // How far along a ray from inside the shape its outside is, looking back from `far`.
 export function reach(f, x, y, z, dx, dy, dz, far = 0.4) {
-  let t = far;
-  // Distances are estimates, so a step can go too deep: then the next one comes back out.
-  for (let i = 0; i < 60; i++) { const d = f(x + dx * t, y + dy * t, z + dz * t); if (d < 3e-5 && d > -3e-5) break; t -= d * 0.9; if (t < 0) return 0; }
+  let t = far; let was = 0; let step = 0;
+  // Distances are estimates, so a step can go too deep: then the next one comes back out. Close to the skin the last two tell how squarely the ray meets it, and so how far there is to go.
+  for (let i = 0; i < 40; i++) {
+    const d = f(x + dx * t, y + dy * t, z + dz * t); if (d < 3e-5 && d > -3e-5) break;
+    const slope = step && d < 0.05 && d > -0.05 ? Math.max(0.5, Math.min(1.2, (was - d) / step)) : 1.1; was = d; step = d / slope; t -= step; if (t < 0) return 0;
+  }
   return t;
 }
 
@@ -68,7 +71,7 @@ export class Sheets {
     for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
       let nx = 0; let ny = 0; let nz = 0;
       // Where a row shrinks to a point, borrow from the row next to it.
-      for (let t = 0; t < 3 && nx * nx + ny * ny + nz * nz < 1e-18; t++) {
+      for (let t = 0; t < 3 && nx * nx + ny * ny + nz * nz < 1e-13; t++) {
         const jj = Math.max(0, Math.min(nv, j < nv / 2 ? j + t : j - t)); const r = jj * row;
         for (let q = t ? 0 : i; q <= (t ? nu - 1 : i); q++) {
           const a = r + at0(q - 1); const b = r + at0(q + 1); const c = Math.max(0, jj - 1) * row + at0(q); const e = Math.min(nv, jj + 1) * row + at0(q);

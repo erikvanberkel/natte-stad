@@ -25,11 +25,6 @@ export const shops = (city) => city.signs.flatMap((s) => {
   return [{ s, l, door: l <= 7 ? null : n % 2 ? (1.7 - l) / n / 2 : 0 }];
 });
 export const doorstep = ({ s, door }, out) => [s.x + Math.cos(s.yaw) * door + Math.sin(s.yaw) * out, s.z - Math.sin(s.yaw) * door + Math.cos(s.yaw) * out];
-// Where people come out. Exactly known of a shop, and of a terraced house, which has its door at one side (see houses.js). Of others it is the middle of the front or a little to the
-// right, which is near enough: a house at the canal picks either end, and is out by some two metres.
-export const frontDoors = (city, trade) => [...trade.filter((q) => q.door !== null).map((q) => doorstep(q, 0)), ...city.buildings.filter((b) => !b.shop && b.y < 1).map((b) => {
-  const { x, z, l } = front(b); const [a, c] = b.poly[b.front]; const u = b.style === 'house' ? (b.seed % 2 ? 1 : -1) * (l - Math.min(1.9, l * 0.34)) : 1.4; return [x + ((a - x) / l) * u, z + ((c - z) / l) * u];
-})];
 
 // Every other point of a field is enough to follow its lines, and four times as quick.
 export function halve({ v, w, h, x0, z0 }) { const W = w >> 1; const H = h >> 1; const o = new Float32Array(W * H); for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) o[j * W + i] = v[j * 2 * w + i * 2]; return { v: o, w: W, h: H, x0: x0 / 2, z0: z0 / 2 }; }
@@ -42,7 +37,7 @@ const byTram = (city, x, z) => { rails ??= Array.from({ length: Math.ceil(city.t
 // What stands here is decided by the block behind the lamp, else the one across the street.
 export function lampKind(city, l) {
   if (l.fixed) return 'mast'; if (byTram(city, l.x, l.z)) return 'double'; const c = Math.sin(l.yaw); const s = Math.cos(l.yaw);
-  for (const d of [-3, -7, 14, 18, 24, 32]) { const b = blockAt(city, l.x + c * d, l.z + s * d); if (b) return OLD.has(b.kind) ? 'lantern' : HARD.has(b.kind) ? 'harbour' : 'mast'; } return 'mast';
+  for (const d of [-3, -7, -11, -15, 14, 18, 24, 32]) { const b = blockAt(city, l.x + c * d, l.z + s * d); if (b) return OLD.has(b.kind) ? 'lantern' : HARD.has(b.kind) ? 'harbour' : 'mast'; } return 'mast';
 }
 
 // Squares, courts and car parks are too wide for the lamps along their kerbs, so they have some of their own. Per kind of block: how far from a lamp it gets too dark.

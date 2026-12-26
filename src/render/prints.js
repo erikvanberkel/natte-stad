@@ -93,22 +93,23 @@ const POSTERS = [
   },
 ];
 const BILLS = [['LEKKAGE', 'live in De Regenpijp', '#d23b2a', '#f3ead2'], ['VLOOIENMARKT', 'zondag, als het droog is', '#f0b323', '#17181a'], ['GEZOCHT: KAT', 'luistert niet', '#f1f0ea', '#17181a'], ['OPEN DAG', 'Brandweer Natte Stad', '#1b4f9c', '#f1f0ea'], ['SJOUWERSBAL', 'Loods 12, 21 uur', '#17181a', '#ff4fa0'], ['REDT DE KRAAN', 'teken nu', '#2f7d5a', '#f1f0ea']];
-const CHALKED = [['Vandaag', 'Erwtensoep 7,50', 'Met roggebrood', 'Zonder regen +2'], ['Terras', 'open bij droog', 'Koffie 3,-', 'Appeltaart 4,-'], ['Happy hour', 'van 5 tot nat', 'Bitterballen', '8 voor 6,-']];
+const CHALKED = [['Vandaag', 'Erwtensoep 7,50', 'Met roggebrood', 'Zonder regen +2'], ['Terras', 'open bij droog', 'Koffie 3,-', 'Appeltaart 4,-'], ['Happy hour', 'van 5 tot nat', 'Bitterballen', '8 voor 6,-'],
+  ['Haring', 'vers van het mes', 'Kibbeling 7,50', 'Meeuwen wachten'], ['Vers brood', 'Krentenbol 1,10', 'Appelflap 2,25', 'Op is op'], ['Soepbot', 'Rookworst 3,95', 'Gehakt 8,- per kilo', 'Hond mag mee'], ['Binnen', 'is het droog', 'Kom erin', 'en koop wat']];
 const CARDS = ['Oude 14,95', 'Jong 9,95', 'Komijn 12,50', 'Haring 3,-', 'Zalm 24,-', 'Paling 8,-', 'Garnalen 6,95', 'Tulpen 5,-', 'Zonnebloem 1,25', 'Rozen 7,50', 'Elstar 1,99', 'Perziken 2,75', 'Granny 1,79', 'Abrikozen 3,-', 'Bananen 1,49', 'Tarwe 2,60', 'Volkoren 2,75', 'Rogge 2,40', 'Bolletjes 0,45'];
 // Where signposts point to, by name, and where that is.
-export const PLACES = [['Centraal', 40, -330], ['Markthal', 101, -246], ['Kop', 80, 104], ['Haven', -262, 97], ['Stadion', 300, 330], ['Sterplein', 216, -238], ['Park', -300, -260], ['Kabelbrug', 40, 0]];
+export const PLACES = [['Centraal', 40, -330], ['Markthal', 92, -245], ['Kop', 80, 104], ['Haven', -262, 97], ['Stadion', 300, 330], ['Sterplein', 216, -238], ['Park', -300, -260], ['Kabelbrug', 40, 0]];
 const STOPS = ['Centraal', 'Markthal', 'Natte Kade', 'Nieuwe Kop', 'Rondeel', 'Stadion'];
 
 // Finds a place for every picture, row by row, and paints it.
 export class Sheet {
   constructor(width = SIZE, height = SIZE) { const c = this.canvas = document.createElement('canvas'); c.width = width; c.height = height; this.x = c.getContext('2d'); this.at = {}; this.list = []; }
   put(name, w, h, paint) { this.list.push({ name, w, h, paint }); }
-  // Highest first, so that the rows fill up.
+  // Highest first, each in the first row that has room for it, so that the rows fill up.
   fill() {
-    let px = 2; let py = 2; let row = 0; const { x } = this; const { width: W, height: H } = this.canvas;
+    const rows = []; let end = 2; const { x } = this; const { width: W, height: H } = this.canvas;
     for (const { name, w, h, paint } of this.list.sort((a, b) => b.h - a.h)) {
-      if (px + w + 6 > W) { px = 2; py += row + 6; row = 0; } if (py + h > H) throw new Error(`no room for ${name}`); row = Math.max(row, h);
-      x.save(); x.beginPath(); x.rect(px - 2, py - 2, w + 4, h + 4); x.clip(); x.translate(px, py); paint(w, h); x.restore(); this.at[name] = { u0: px / W, u1: (px + w) / W, v0: 1 - (py + h) / H, v1: 1 - py / H }; px += w + 6;
+      let row = rows.find((r) => r.x + w + 6 <= W); if (!row) { rows.push(row = { x: 2, y: end }); end += h + 6; if (end > H + 4) throw new Error(`no room for ${name}`); } const { x: px, y: py } = row; row.x += w + 6;
+      x.save(); x.beginPath(); x.rect(px - 2, py - 2, w + 4, h + 4); x.clip(); x.translate(px, py); paint(w, h); x.restore(); this.at[name] = { u0: px / W, u1: (px + w) / W, v0: 1 - (py + h) / H, v1: 1 - py / H };
     }
     this.list = null; const t = this.texture = new THREE.CanvasTexture(this.canvas); t.colorSpace = THREE.SRGBColorSpace; t.premultiplyAlpha = true; t.anisotropy = 8; return this;
   }
@@ -133,7 +134,7 @@ export class Prints extends Sheet {
     }));
     CHALKED.forEach((l, i) => this.put(`chalk:${i}`, 150, 220, (w, h) => {
       flood(x, '#1b201e', w, h); x.fillStyle = 'rgba(255,255,255,.05)'; for (let k = 0; k < 24; k++) x.fillRect(rng.range(0, w), rng.range(0, h), rng.range(10, 60), rng.range(2, 9));
-      l.forEach((t, k) => text(x, t, w / 2, h * (0.17 + k * 0.22), k ? 23 : 34, { font: CHALK, weight: 400, color: k ? '#d9d6cb' : ['#e8b84a', '#8fc7b0', '#e39a8a'][i], max: w - 16 }));
+      l.forEach((t, k) => text(x, t, w / 2, h * (0.17 + k * 0.22), k ? 23 : 34, { font: CHALK, weight: 400, color: k ? '#d9d6cb' : ['#e8b84a', '#8fc7b0', '#e39a8a'][i % 3], max: w - 16 }));
     }));
     CARDS.forEach((t, i) => { const [a, b] = t.split(' '); this.put(`card:${a}`, 92, 56, (w, h) => { flood(x, i % 3 === 1 ? '#f3df8c' : '#f4f1e6', w, h); text(x, a, w / 2, h * 0.27, 19, { color: '#22262a', font: CHALK, weight: 400, max: w - 10 }); text(x, b, w / 2, h * 0.7, 27, { color: RED, font: CHALK, weight: 400, max: w - 10 }); }); });
     // At the tram stop: flag, timetable, and what the display promises.
@@ -141,6 +142,7 @@ export class Prints extends Sheet {
       flood(x, '#1f6f6b', w, h); tram(x, WHITE, '#1f6f6b', 40, h * 0.52, 62); text(x, n, 82, h * 0.36, 40, { align: 'left', max: w - 92 }); x.fillStyle = YELLOW; x.beginPath(); x.roundRect(82, h * 0.62, 34, 26, 5); x.fill();
       text(x, '7', 99, h * 0.765, 26, { color: BLACK }); text(x, 'Noorderdijk - Zuiderdijk', 126, h * 0.765, 19, { align: 'left', weight: 400, max: w - 136 });
     }));
+    this.put('halte', 128, 128, (w) => { flood(x, BLUE, w, w); x.fillStyle = WHITE; x.beginPath(); x.roundRect(w * 0.15, w * 0.15, w * 0.7, w * 0.7, w * 0.06); x.fill(); tram(x, BLUE, WHITE, w / 2, w * 0.51, w * 0.6); });
     this.put('times', 120, 170, (w, h) => {
       flood(x, WHITE, w, h); x.fillStyle = '#1f6f6b'; x.fillRect(0, 0, w, 28); text(x, 'Lijn 7', w / 2, 14, 20);
       for (let k = 0; k < 11; k++) { x.fillStyle = k % 2 ? '#e2e4de' : WHITE; x.fillRect(6, 34 + k * 10, w - 12, 10); text(x, String(6 + k).padStart(2, '0'), 14, 39 + k * 10, 9, { color: '#1f6f6b' }); text(x, '04 14 24 34 44 54', 68, 39 + k * 10, 8.5, { color: BLACK, weight: 400 }); } text(x, 'Bij regen rijden wij later', w / 2, h - 14, 9, { color: RED, max: w - 8 });
@@ -178,7 +180,7 @@ export class Prints extends Sheet {
     this.put('drops', 128, 128, (w) => drops(x, WHITE, w / 2, w * 0.54, w * 0.95));
     this.put('glas', 170, 60, (w, h) => { flood(x, '#e9e6da', w, h); text(x, 'GLAS', w / 2, h * 0.4, 36, { color: '#2f6b4a' }); text(x, 'geen paraplu’s', w / 2, h * 0.79, 15, { color: '#2f6b4a', weight: 400 }); });
     this.put('danger', 96, 96, (w) => { flood(x, YELLOW, w, w); shape(x, BLACK, [[w * 0.56, w * 0.08], [w * 0.28, w * 0.54], [w * 0.48, w * 0.5], [w * 0.4, w * 0.92], [w * 0.74, w * 0.38], [w * 0.53, w * 0.42]]); });
-    this.put('bands', 60, 120, (w, h) => { flood(x, WHITE, w, h); for (let k = -1; k < 3; k++) shape(x, RED, [[0, k * 60 + 30], [w, k * 60], [w, k * 60 + 30], [0, k * 60 + 60]]); });
+    this.put('bands', 480, 59, (w, h) => { flood(x, WHITE, w, h); for (let k = -1; k < 9; k++) shape(x, RED, [[k * 60, h], [k * 60 + 34, 0], [k * 60 + 64, 0], [k * 60 + 30, h]]); });
     this.fill();
   }
 }

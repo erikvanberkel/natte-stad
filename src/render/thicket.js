@@ -12,9 +12,9 @@ const CUTS = [1200, 600, 288, 128, 60, 28, 12]; // sprays per plant in the draw 
 const WAYS = 8; // sprays are sorted front to back for this many directions of view
 const STRIDE = 20;
 // Metres, for a plant of its normal size: within HUG cards follow the outline of the picture, within FULL a tree has all its leaves, within TWIGS all its twigs.
-const HUG = 15; const FULL = 26; const TWIGS = 17;
+const HUG = [15, 40]; const FULL = 26; const TWIGS = 17; // low plants, trees
 // Pieces of wood and the sides they have, thickest first: a level for every distance, and one for the shadows.
-const WOOD = [[[12, 12], [84, 6], [500, 3]], [[12, 11], [60, 5], [160, 3]], [[11, 8], [80, 3]], [[9, 5], [13, 3]]]; const WOOD_SHADE = [[10, 5], [16, 3]]; const pieces = (level) => level.reduce((n, [count]) => n + count, 0);
+const WOOD = [[[5, 24], [9, 12], [84, 6], [500, 3]], [[5, 14], [9, 9], [60, 5], [160, 3]], [[12, 8], [80, 3]], [[9, 5], [13, 3]]]; const WOOD_SHADE = [[10, 5], [16, 3]]; const pieces = (level) => level.reduce((n, [count]) => n + count, 0);
 const rgb = (hex) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; };
 const vec = (list) => list.map((v) => new THREE.Vector4(...v));
 
@@ -22,7 +22,7 @@ const vec = (list) => list.map((v) => new THREE.Vector4(...v));
 function table(data) { const h = Math.max(1, Math.ceil(data.length / 4096)); const a = new Float32Array(h * 4096); a.set(data); const t = new THREE.DataTexture(a, 1024, h, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; return t; }
 
 const COMMON = `uniform highp sampler2D uCards, uWood; uniform highp usampler2D uOrder; uniform vec4 uCrown[${KINDS.length}]; uniform float uTime, uRain; uniform vec3 uSun;
-  attribute vec4 iPlace, iSize, iWhat, iRoom, iMore; int kind; float seed, stage; vec4 crownSize;
+  attribute vec4 iPlace, iSize, iWhat, iRoom, iMore; int kind; float seed, stage; vec4 crownSize; // attributes: see put()
   vec4 row(highp sampler2D t, int i) { return texelFetch(t, ivec2(i & 1023, i >> 10), 0); }
   void begin() { kind = int(iWhat.w); seed = fract(iWhat.w); stage = iWhat.z; crownSize = uCrown[kind]; }
   vec3 turned(vec3 v) { float c = cos(iPlace.w), s = sin(iPlace.w); return vec3(c * v.x + s * v.z, v.y, c * v.z - s * v.x); }
@@ -36,28 +36,30 @@ const COMMON = `uniform highp sampler2D uCards, uWood; uniform highp usampler2D 
     p += vec3(sin(uTime * 1.27 + a), .6 * sin(uTime * 1.9 + a * 1.3), cos(uTime * 1.13 + a)) * wind * flex * flex * min(.14, .05 * crownSize.y); return p + iPlace.xyz;
   }`;
 
-const LEAF_VERTEX = (deep, hulls) => `${COMMON} uniform vec4 uHull[${hulls}]; uniform vec2 uCard[${hulls / 6}]; varying vec2 vLeaf; varying vec4 vKind; ${deep ? '' : `uniform float uSharp; varying vec4 vFront, vGlint; varying vec3 vLook, vSoft, vHaze; ${CORNER_LIGHT}`}
+const LEAF_VERTEX = (deep, hulls) => `${COMMON} uniform vec4 uHull[${hulls}]; uniform vec2 uCard[${hulls / 6}]; varying vec2 vLeaf; varying vec4 vKind; ${deep ? '' : `uniform float uSharp; varying vec4 vFront, vGlint, vLook; varying vec3 vSoft, vHaze; ${CORNER_LIGHT}`}
   void grown(out vec3 at, out vec3 normalAt) {
     begin(); int row_ = int(iRoom.w) + int(position.z), id = int(texelFetch(uOrder, ivec2(row_ & 1023, row_ >> 10), 0).r); at = vec3(0., -900., 0.); normalAt = vec3(0., 1., 0.);
     float shown = iWhat.y, grow = smoothstep(0., 1., (shown - float(id)) / (shown * .16 + 1.)); if (id > 60000 || grow <= 0.) return;
-    int from = (int(iWhat.x) + id) * 4; vec4 A = row(uCards, from), B = row(uCards, from + 1), C = row(uCards, from + 2), D = row(uCards, from + 3); int leaf = int(B.w); float open = fract(B.w), limb = floor(C.w * .5), flex = C.w - limb * 2., more = iMore.x, size = A.w * iSize.w;
-    ${deep ? '' : `// Half of what grows on the far side of a tree does not show, and in a reflection none of it.
-    if (crownSize.w > 4.) { vec3 m = vec3(0., crownSize.x, 0.); float behind = -dot(turned((A.xyz - m) / crownSize.yzy), normalize(cameraPosition - iPlace.xyz - m * iSize.xyz)); grow *= 1. - smoothstep(.2, .6, behind) * (uSharp < .5 ? 1. : step(.5, fract(float(id) * .618))); if (grow <= 0.) return; }`}
+    int from = (int(iWhat.x) + id) * 4; vec4 A = row(uCards, from), B = row(uCards, from + 1), C = row(uCards, from + 2), D = row(uCards, from + 3); int leaf = int(B.w); float open = fract(B.w), limb = floor(C.w * .5), flex = C.w - limb * 2., more = iMore.x, size = A.w * iSize.w, chance = fract(float(id) * .618);
+    // Trees that lean over a path have been cleared of what hangs too low.
+    if (A.y * iSize.y + min(0., B.y) * size * 1.8 < iMore.z) return;
+    ${deep ? '' : `// Half of what grows on the far side of a tree does not show, and from farther away or in a reflection none of it, unless the tree has lost leaves.
+    if (crownSize.w > 4.) { vec3 m = vec3(0., crownSize.x, 0.), to = cameraPosition - iPlace.xyz - m * iSize.xyz; float behind = -dot(turned((A.xyz - m) / crownSize.yzy), normalize(to)); grow *= 1. - smoothstep(.2, .6, behind) * (uSharp < .5 ? 1. : max(step(.5, chance), step(1., iMore.w) * smoothstep(18., 32., length(to)))); if (grow <= 0.) return; }`}
     // What is drawn larger than it grows shows its picture two or three times side by side: leaves keep their size.
-    float many = min(3., floor(more * .9 + .1 + .5 * fract(float(id) * .618))); int corner = many > 1. && position.x < 7.5 ? 8 + int(position.x) / 2 : int(position.x); vec4 pair = uHull[leaf * 6 + corner / 2]; vec2 h = (corner & 1) == 0 ? pair.xy : pair.zw, card = uCard[leaf]; vec3 middle = vec3(0., crownSize.x, 0.);
+    float many = min(3., floor(more + chance)); int corner = many > 1. && position.x < 7.5 ? 8 + int(position.x) / 2 : int(position.x); vec4 pair = uHull[leaf * 6 + corner / 2]; vec2 h = (corner & 1) == 0 ? pair.xy : pair.zw, card = uCard[leaf]; vec3 middle = vec3(0., crownSize.x, 0.);
     // Larger sprays move inwards, so that the outline stays where it was.
     vec3 p = A.xyz; p.xz *= 1. - min(.5, (more - 1.) * .55 * A.w / crownSize.y); p.y -= max(0., p.y - crownSize.x) * min(.4, (more - 1.) * .45 * A.w / crownSize.z);
     float wind; vec3 foot = place(p, flex, limb, wind), d = turned(B.xyz), n = turned(C.xyz); float low = leaf == ${LEAF.hedge} || leaf == ${LEAF.clover} ? 0. : card.y, big = size * more * grow, up = h.y * .5 + .5;
     // A spray that points at the viewer bends aside, or it would look squashed. Seen from the side it would be a streak: it turns round its twig, and what is still edge-on is left out.
     vec3 eye = ${deep ? 'uSun' : 'normalize(cameraPosition - foot)'}; float at_ = dot(d, eye), to = abs(at_); if (to > .4 && leaf != ${LEAF.hedge}) { float k = to * .55 + .18; d = (d - eye * at_) * sqrt((1. - k * k) / max(1. - to * to, 1e-4)) + eye * (at_ < 0. ? -k : k); d = normalize(d); } eye = normalize(eye - d * dot(eye, d)); float c = dot(n, eye), e = 1. - abs(c), t = leaf == ${LEAF.hedge} ? c : sign(c) * (1. - e * e * e * e * e); vec3 w = n - eye * c; if (e > .001) n = eye * t + w * inversesqrt(max(dot(w, w), 1e-6)) * sqrt(max(0., 1. - t * t)); vec3 s = cross(d, n);
     at = foot + d * (low * size + h.y * card.y * big) + s * h.x * card.x * big - n * size * (.16 * h.x * h.x + .2 * up * up); at += n * wind * size * .07 * up * sin(uTime * 5.3 + float(id) * 2.4 + h.x * 1.5); vLeaf = (h * .5 + .5) * many;
-    vKind = vec4(float(leaf), stage + D.w * iMore.z + .1 * (p.y / crownSize.w - .5), (float(kind) + .5) / ${KINDS.length + 1}., smoothstep(.26, .5, abs(t)));
+    vKind = vec4(float(leaf), stage + D.w * .3 + .1 * (p.y / crownSize.w - .5), (float(kind) + .5) / ${KINDS.length + 1}., smoothstep(.36, .6, abs(t)));
     ${deep ? '' : `vec3 wide = vec3(crownSize.y, crownSize.z, crownSize.y) * iSize.xyz, q = (at - iPlace.xyz - middle * iSize.xyz) / wide, l = uSun / wide, away = at - cameraPosition, E = normalize(away), H = normalize(uSun - E); float side = c < 0. ? -1. : 1.; normalAt = normalize(turned(D.xyz) + (d * h.y + s * h.x) * .34);
     // How far the sunlight has come through this crown. The shadow map is asked just outside of it.
     float a = dot(l, l), b = dot(q, l), through = max(0., (sqrt(max(0., b * b - a * (dot(q, q) - 1.))) - b) / a), sun = mix(.1, 1., exp(-1.7 * through / wide.x)) * sunAt(at + uSun * (through + .12 * wide.x), normalAt), clear = leaf == ${LEAF.hedge} ? .55 : 1.; vec4 air = airAt(away);
     // How the leaves face the sun, and how they face the way it glints in. First for the middle of the spray, then what a leaf that leans to its side or its tip adds.
     vFront = vec4(dot(normalAt, uSun), vec2(dot(s, uSun), dot(d, uSun)) * side * .55, clear * pow(clamp(dot(E, uSun), 0., 1.), 5.) * .9); vec3 f = n * side + normalAt * .5; float k = inversesqrt(dot(f, f)); f *= k; vGlint = vec4(dot(f, H), vec2(dot(s, H), dot(d, H)) * side * k * .9, 1. - clamp(-dot(f, E), 0., 1.));
-    vLook = vec3(sun * air.a, clear, iMore.y); vSoft = softAt(at, normalAt, mix(.32, 1., open * open)) * air.a; vHaze = air.rgb;`}
+    float sky; vSoft = softAt(at, normalAt, mix(.32, 1., open * open), sky) * air.a; vHaze = air.rgb; vLook = vec4(sun * air.a, clear, iMore.y, sky);`}
   }`;
 
 const LEAF_FRAGMENT = `uniform highp sampler2DArray uLeaf; varying vec2 vLeaf; varying vec4 vKind; float fine;
@@ -68,24 +70,30 @@ const LEAF_FRAGMENT = `uniform highp sampler2DArray uLeaf; varying vec2 vLeaf; v
   }`;
 
 const LEAF_LOOK = `vec4 leaf = leafAt(uSharp < .5); diffuseColor.a = leaf.a;
-  float bloom = smoothstep(.62, .85, leaf.b), stalk = smoothstep(.2, .42, leaf.b) * (1. - bloom); vec3 skin = textureLod(uTurn, vec2(clamp(vKind.y + (leaf.g - .5) * .55, .01, .99), vKind.z), 0.).rgb * (.12 + .92 * leaf.r); skin = mix(skin, vLook.z > 0. ? skin * .8 : vec3(.07, .055, .04), stalk);
+  float bloom = smoothstep(.66, .88, leaf.b), stalk = 1. - smoothstep(.14, .36, leaf.b); vec3 skin = textureLod(uTurn, vec2(clamp(vKind.y + (leaf.g - .5) * .55, .01, .99), vKind.z), 0.).rgb * (.12 + .92 * leaf.r); skin = mix(skin, vLook.z > 0. ? skin * .8 : vec3(.07, .055, .04), stalk);
   if (bloom > 0.) skin = mix(skin, textureLod(uTurn, vec2(vLook.z, 1.), 0.).rgb * (.45 + .75 * leaf.r) * (1. + (leaf.g - .5) * vec3(.5, -.2, .3)), bloom); skin *= mix(1., .72, uWet);`;
-// The light on leaves: wrapped round the crown, shining through against the sun, and a sheen when they are wet. In a reflection the light on the whole spray will do.
+// The light on leaves: wrapped round the crown, shining through against the sun, and a sheen of the sky when they are wet. In a reflection the light on the whole spray will do.
 const LEAF_LIGHT = `float d = vFront.x, glint = 0., sheen = .1; vec3 glow = skin * vec3(1.25, 1.2, .55) * ((1. - stalk) * vLook.y);
-  if (uSharp > .5) { vec2 lean = textureLod(uSlope, vec3(vLeaf, floor(vKind.x + .5)), fine - 1.).rg * 2. - 1.; float h = dot(vGlint.yz, lean), f = clamp(vGlint.w - h * .7, 0., 1.); d += dot(vFront.yz, lean); glint = pow(clamp((vGlint.x + h) * inversesqrt(1. + .5 * dot(lean, lean)), 0., 1.), mix(14., 70., uWet)) * mix(.012, .1, uWet); sheen = (.04 + .5 * f * f * f) * mix(.06, .8, uWet); }
-  float front = clamp(d * .72 + .28, 0., 1.); reflectedLight.directDiffuse = directionalLights[0].color * vLook.x * (RECIPROCAL_PI * (skin * front + glow * (clamp(.3 - d * .5, 0., 1.) * .55 + vFront.w)) + glint * front) + vSoft * ((.5 + .5 * leaf.r) * (skin + glow * .16) + sheen) + vHaze;`;
+  if (uSharp > .5) { vec2 lean = textureLod(uSlope, vec3(vLeaf, floor(vKind.x + .5)), fine - 1.).rg * 2. - 1.; float h = dot(vGlint.yz, lean), f = clamp(vGlint.w - h * .7, 0., 1.); d += dot(vFront.yz, lean); glint = pow(clamp((vGlint.x + h) * inversesqrt(1. + .5 * dot(lean, lean)), 0., 1.), mix(14., 70., uWet)) * mix(.012, .1, uWet); sheen = (.04 + .5 * f * f * f) * mix(.06, .2, uWet); }
+  float front = clamp(d * .72 + .28, 0., 1.); reflectedLight.directDiffuse = directionalLights[0].color * vLook.x * (RECIPROCAL_PI * (skin * front + glow * (clamp(.3 - d * .5, 0., 1.) * .55 + vFront.w)) + glint * front) + vSoft * ((.5 + .5 * leaf.r) * (skin + glow * .16) + sheen * vLook.w) + vHaze;`;
 
 const WOOD_VERTEX = (deep) => `${COMMON} uniform vec4 uBark[${KINDS.length * 2}]; ${deep ? '' : `uniform float uBarkSpan[${KINDS.length}]; varying vec2 vSkin; varying vec4 vTintA, vTintB; varying vec3 vPlace;`}
   void grown(out vec3 at, out vec3 normalAt) {
     begin(); int id = int(position.z); float shown = iWhat.y, slim = shown < iMore.x ? clamp((shown - float(id)) / (shown * .2 + 1.), 0., 1.) : 1.; at = vec3(0., -900., 0.); normalAt = vec3(0., 1., 0.); if (slim <= 0. || float(id) >= iMore.x) return;
     int k = (int(iWhat.x) + id) * 5; vec4 A = row(uWood, k), B = row(uWood, k + 1), C = row(uWood, k + 2), D = row(uWood, k + 3), E = row(uWood, k + 4); bool end = position.x > .5; vec3 p = end ? B.xyz : A.xyz, d = end ? D.xyz : C.xyz; float r = (end ? B.w : A.w) * slim * iSize.w, v = end ? D.w : C.w, a = position.y * 6.28318, trunk = step(E.w, .5);
+    if (E.w > 1.5 && max(A.y, B.y) * iSize.y < iMore.z) return;
     // A frame round the branch that turns along with it.
     float g = C.y + D.y >= 0. ? 1. : -1., q = -1. / (g + d.y), c = d.x * d.z * q; vec3 s = vec3(1. + g * d.x * d.x * q, -g * d.x, g * c), t = vec3(c, -d.z, g + d.z * d.z * q), round = s * cos(a) + t * sin(a);
     // The foot spreads into the roots; higher up the trunk is a little fluted.
-    float lobe = pow(.5 + .5 * cos(a * 5. + seed * 40. + .8 * sin(a * 2.)), 1.6), flare = trunk * exp(-max(p.y, 0.) / .2) * (.16 + .95 * lobe), wide = 1. + flare + trunk * (.14 * exp(-max(p.y, 0.) / .8) * (.5 + lobe) + .05 * cos(a * 3. + p.y * .7 + seed * 20.));
-    float wind; at = place(p, end ? E.y : E.x, E.z, wind) + turned(round) * r * wide; normalAt = turned(normalize(round + vec3(0., 1., 0.) * r * flare / .2));
-    ${deep ? '' : `vec4 first = uBark[kind * 2], second = uBark[kind * 2 + 1]; vSkin = vec2(position.y * mix(1., second.w, trunk) * uBarkSpan[kind], v * mix(2.4, 1., trunk) + E.z * .37); float inside = smoothstep(crownSize.x - crownSize.z, crownSize.x, p.y);
-    vTintA = vec4(mix(first.rgb, vec3(.075, .085, .035), .3 * trunk * exp(-max(p.y, 0.) / .5)) * (.86 + .28 * fract(seed * 7.)), first.w); vTintB = vec4(second.rgb, .93); vPlace = vec3(mix(.92, .68, inside) * mix(1., .6, trunk * exp(-max(p.y, 0.) / .12)), normalAt.y * .6 - .1, 0.);`}
+    float turn = a * 5. + seed * 40. + .8 * sin(a * 2.), lobe = .5 + .5 * cos(turn), low = max(p.y, 0.), root = trunk * exp(-low / .16), spread = trunk * exp(-low / .7), wide = 1. + root * (.1 + .46 * lobe * lobe) + spread * .2 * (.3 + lobe) + trunk * .05 * cos(a * 3. + p.y * .7 + seed * 20.);
+    float ridge = sin(turn) * (5. + 1.6 * cos(a * 2.)) * (root * .46 * lobe + spread * .1), wind; at = place(p, end ? E.y : E.x, E.z, wind) + turned(round) * r * wide;
+    normalAt = turned(normalize(round + (t * cos(a) - s * sin(a)) * ridge / wide + vec3(0., 1., 0.) * r * (root * (.1 + .46 * lobe * lobe) / .16 + spread * .2 * (.3 + lobe) / .7)));
+    ${deep ? '' : `vec4 first = uBark[kind * 2], second = uBark[kind * 2 + 1]; vSkin = vec2(position.y * mix(1., second.w, trunk) * uBarkSpan[kind], v * mix(2.4, 1., trunk) + E.z * .37);
+    // Moss at the foot; young wood is dark and smooth.
+    float young = smoothstep(.03, .01, r); const vec3 bud = vec3(.058, .04, .03); vTintA = vec4(mix(mix(first.rgb, vec3(.075, .085, .035), .3 * trunk * exp(-low / .5)) * (.86 + .28 * fract(seed * 7.)), bud, young), first.w); vTintB = vec4(mix(second.rgb, bud, young), .93);
+    // Leaves all around keep out the light of the sky and of the sun. iRoom.w: the share of its leaves the tree still has.
+    vec3 wood = crownSize.yzy * iSize.xyz, h = (at - iPlace.xyz - vec3(0., crownSize.x * iSize.y, 0.)) / wood, l = uSun / wood; float deep_ = max(0., 1. - dot(h, h)), k_ = dot(l, l), b_ = dot(h, l), through = deep_ > 0. ? (sqrt(b_ * b_ + k_ * deep_) - b_) / k_ : 0., thick = iRoom.w * step(4., crownSize.w);
+    vPlace = vec3(mix(.92, .36, min(1., deep_ * 1.4) * thick) * mix(1., .6, trunk * exp(-low / .12)), normalAt.y * .6 - .1, .88 * thick * (1. - exp(-1.7 * through / wood.x)));`}
   }`;
 
 // Puts a vertex shader from above into a material of Three.js.
@@ -102,7 +110,7 @@ function sprayGeometry(count, hug) {
 }
 // Pieces of wood as tubes: x is the end, y how far round, z the number of the piece.
 function tubeGeometry(level) {
-  const p = []; const index = []; let k = 0; for (const [count, n] of level) for (let j = 0; j < count; j++, k++) { const o = p.length / 3; for (let i = 0; i <= n; i++) p.push(0, i / n, k, 1, i / n, k); for (let i = 0; i < n; i++) { const a = o + i * 2; index.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); } } return { p: new Float32Array(p), index };
+  const p = []; const index = []; let k = 0; for (const [count, n] of level) for (let j = 0; j < count; j++, k++) { const o = p.length / 3; for (let i = 0; i <= n; i++) p.push(0, i / n, k, 1, i / n, k); for (let i = 0; i < n; i++) { const a = o + i * 2; index.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } } return { p: new Float32Array(p), index };
 }
 
 export class Thicket {
@@ -127,7 +135,7 @@ export class Thicket {
     const timber = { ...shared, uSkins: { value: skins.map }, uBark: { value: vec(barks) }, uBarkSpan: { value: KINDS.map((k) => SPAN[LOOKS[k].skin ?? 0][0]) } }; const leafHead = LEAF_FRAGMENT.replaceAll('${SIZE}', size);
     const standard = (o, compile) => { const m = new THREE.MeshStandardMaterial(o); m.onBeforeCompile = compile; return m; };
     this.leaves = standard({ side: THREE.DoubleSide, fog: false, alphaToCoverage: q.samples > 0 }, (s) => {
-      hook(s, shared, LEAF_VERTEX(false, hull.length)); s.fragmentShader = s.fragmentShader.replace('void main() {', `uniform highp sampler2DArray uSlope; uniform sampler2D uTurn; uniform float uWet, uSharp; varying vec4 vFront, vGlint; varying vec3 vLook, vSoft, vHaze;\n${leafHead}\nvoid main() {`)
+      hook(s, shared, LEAF_VERTEX(false, hull.length)); s.fragmentShader = s.fragmentShader.replace('void main() {', `uniform highp sampler2DArray uSlope; uniform sampler2D uTurn; uniform float uWet, uSharp; varying vec4 vFront, vGlint, vLook; varying vec3 vSoft, vHaze;\n${leafHead}\nvoid main() {`)
         .replace('#include <color_fragment>', LEAF_LOOK).replace(/#include <normal_fragment_begin>[^]*#include <lights_fragment_end>/, LEAF_LIGHT);
     });
     // Wood is too rough to mirror anything.
@@ -142,16 +150,17 @@ export class Thicket {
       if (shade) { m.castShadow = true; m.customDepthMaterial = shade; m.intersectsFrustum = () => this.shading && m.userData.n > 0; } else { m.frustumCulled = false; m.receiveShadow = true; } this.group.add(m); return m;
     };
     this.hug = CUTS.map((c, i) => mesh(sprayGeometry(c, true), [24, 160, 200, 256, 640, 400, 900][i], this.leaves)); this.flat = CUTS.map((c, i) => (c > 300 ? null : mesh(sprayGeometry(c, false), [0, 0, 500, 1400, 1800, 2200, 1200][i], this.leaves)));
-    this.tubes = WOOD.map((w, i) => { const m = mesh(tubeGeometry(w), [20, 60, 260, 1600][i], this.timber); m.userData.pieces = pieces(w); return m; }); this.shadeLeaves = mesh(sprayGeometry(CUTS[3], false), 700, this.spare, leafDepth); this.shadeWood = mesh(tubeGeometry(WOOD_SHADE), 400, this.spare, woodDepth); this.shadeWood.userData.pieces = pieces(WOOD_SHADE);
+    this.tubes = WOOD.map((w, i) => { const m = mesh(tubeGeometry(w), [20, 60, 260, 1600][i], this.timber); m.userData.pieces = pieces(w); return m; }); this.shadeLeaves = mesh(sprayGeometry(CUTS[3], false), 700, this.spare, leafDepth); this.shadeWood = mesh(tubeGeometry(WOOD_SHADE), 400, this.spare, woodDepth); this.shadeWood.userData.pieces = pieces(WOOD_SHADE); this.drawn = [...this.hug, ...this.flat, ...this.tubes].filter(Boolean);
     // Three.js calls update() on this group once per picture, before it looks at the children; the last child marks the start of the shadows.
     this.group.isLOD = true; this.group.autoUpdate = true; this.group.update = (camera) => this.select(camera); const last = new THREE.Object3D(); last.isLOD = true; last.autoUpdate = true; last.update = () => { this.shading = true; }; this.group.add(last); this.shading = false; this.last = last;
   }
 
-  // o: yaw, size (or [across, up, deep]), leaf (size of the sprays), stage (how far into autumn, 0 to 1), spread, full (share of the leaves that is left), seed,
-  // wall [x, z, share]: direction of a wall and how much of the crown fits on that side; bloom: colour of the flowers; reach: metres from where it is seen.
+  // o: yaw, size (or [across, up, deep]), leaf (size of the sprays), stage (how far into autumn, 0 to 1), full (share of the leaves that is left), seed, which
+  // (a certain example), wall [x, z, share]: direction of a wall and how much of the crown fits on that side; lift: metres below which nothing hangs; bloom:
+  // colour of the flowers; reach: metres from where it is seen, less on lower quality, where a hedge soon makes do with the picture on its skin.
   add(kind, x, y, z, o = {}) {
-    const list = this.plants[kind]; const seed = o.seed ?? 0; const P = list[Math.floor(seed * 7919) % list.length]; const s = o.size ?? 1; const [sx, sy, sz] = Array.isArray(s) ? s : [s, s, s];
-    this.items.push({ P, x, y, z, yaw: o.yaw ?? seed * 6.283, sx, sy, sz, k: o.leaf ?? (sx + sy + sz) / 3, stage: o.stage ?? LOOKS[kind].turn[1], spread: o.spread ?? 0.3, full: o.full ?? 1, seed: (seed * 13.7) % 1, wall: o.wall ?? [0, 0, 1], bloom: this.flower(o.bloom ?? LOOKS[kind].bloom), reach: o.reach ?? (P.tree ? 1e9 : 60), kind: P.kind });
+    const list = this.plants[kind]; const seed = o.seed ?? 0; const P = list[o.which ?? Math.floor(seed * 7919) % list.length]; const s = o.size ?? 1; const [sx, sy, sz] = Array.isArray(s) ? s : [s, s, s];
+    const t = { P, x, y, z, yaw: o.yaw ?? seed * 6.283, sx, sy, sz, k: o.leaf ?? (sx + sy + sz) / 3, stage: o.stage ?? LOOKS[kind].turn[1], lift: o.lift ?? -9, full: o.full ?? 1, seed: (seed * 13.7) % 1, wall: o.wall ?? [0, 0, 1], bloom: this.flower(o.bloom ?? LOOKS[kind].bloom), reach: P.tree ? 1e9 : (o.reach ?? 60) * (P.look.hedge ? this.q.detail : 0.5 + 0.5 * this.q.detail), kind: P.kind }; this.items.push(t); return t;
   }
   // Colours of flowers lie in the last row of the ramp; returns where.
   flower(hex) {
@@ -168,34 +177,37 @@ export class Thicket {
   }
   // What stands within `limit` metres of the eye and passes the test, nearest first, as numbers: distance times 32 in the high bits, place in this.found in the low ones.
   gather(limit, trees, test) {
-    const { found, keys, eye, ball } = this; const { detail } = this.q; let n = 0;
+    const { found, keys, eye, ball } = this; let n = 0;
     for (const c of this.cells) {
-      const d = Math.hypot(Math.max(c.x0 - eye.x, 0, eye.x - c.x1), Math.max(c.z0 - eye.z, 0, eye.z - c.z1)); if (d > limit || d > c.reach * detail || (trees && c.reach < 1e8) || !test(c.ball)) continue;
-      for (const t of c.list) { ball.center.set(t.x, t.cy, t.z); const far = ball.center.distanceTo(eye); if (far > t.reach * detail || far > limit + t.r) continue; ball.radius = t.r; if (!test(ball)) continue; found[n] = t; keys[n] = Math.floor(far * 32) * 65536 + n; n++; }
+      const dx = Math.max(c.x0 - eye.x, 0, eye.x - c.x1); const dz = Math.max(c.z0 - eye.z, 0, eye.z - c.z1); const d = Math.sqrt(dx * dx + dz * dz); if (d > limit || d > c.reach || (trees && c.reach < 1e8) || !test(c.ball)) continue;
+      for (const t of c.list) { ball.center.set(t.x, t.cy, t.z); const far = ball.center.distanceTo(eye); if (far > t.reach || far > limit + t.r) continue; ball.radius = t.r; if (!test(ball)) continue; found[n] = t; keys[n] = Math.floor(far * 32) * 65536 + n; n++; }
     }
     return keys.subarray(0, n).sort();
   }
-  // One more copy in a draw call. base: where the plant starts in its table, shown: how many sprays or pieces, order: where its order starts, more: how much larger the sprays are.
+  // One more copy in a draw call. base: where the plant starts in its table, shown: how many sprays or pieces. For leaves, order: where their order starts, and more:
+  // how much larger they are; for wood, order: the share of the leaves round it, and more: how many pieces there are.
   put(m, t, base, shown, order, more) {
     const u = m.userData; if (u.n >= u.room) return false; const a = u.data.array; let i = u.n++ * STRIDE; const { wall } = t; a[i++] = t.x; a[i++] = t.y; a[i++] = t.z; a[i++] = t.yaw; a[i++] = t.sx; a[i++] = t.sy; a[i++] = t.sz; a[i++] = t.k * t.fade;
-    a[i++] = base; a[i++] = shown; a[i++] = t.stage; a[i++] = t.kind + t.seed * 0.999; a[i++] = wall[0]; a[i++] = wall[1]; a[i++] = wall[2]; a[i++] = order; a[i++] = more; a[i++] = t.bloom; a[i] = t.spread; return true;
+    a[i++] = base; a[i++] = shown; a[i++] = t.stage; a[i++] = t.kind + t.seed * 0.999; a[i++] = wall[0]; a[i++] = wall[1]; a[i++] = wall[2]; a[i++] = order; a[i++] = more; a[i++] = t.bloom; a[i++] = t.lift; a[i] = t.full; return true;
   }
   // The leaves go into the smallest draw call with enough sprays, sorted for the side they are seen from.
   putLeaves(t, count, hug, main) {
     const { P } = t; const way = (Math.round(((Math.atan2(this.eye.x - t.x, this.eye.z - t.z) - t.yaw) / (2 * Math.PI)) * WAYS) + WAYS * 4) % WAYS; const more = main ? Math.min(3.4, (t.n / count) ** 0.46) : Math.min(2.6, (t.n / count) ** 0.36); let i = CUTS.length - 1; while (i > P.cut && CUTS[i] < count) i--;
     for (; i < CUTS.length; i++) if (P.orders[i] && this.put(hug ? this.hug[i] : this.flat[i] ?? this.hug[i], t, P.cardBase, Math.min(count, CUTS[i]), P.orders[i][way], more)) return;
   }
-  putWood(t, count) { const { tubes } = this; let i = tubes.length - 1; while (i > 0 && tubes[i].userData.pieces < count) i--; for (; i < tubes.length; i++) if (this.put(tubes[i], t, t.P.woodBase, Math.min(count, tubes[i].userData.pieces), 0, t.P.wood.length)) return; }
+  putWood(t, count) { const { tubes } = this; let i = tubes.length - 1; while (i > 0 && tubes[i].userData.pieces < count) i--; for (; i < tubes.length; i++) if (this.put(tubes[i], t, t.P.woodBase, Math.min(count, tubes[i].userData.pieces), t.full, t.P.wood.length)) return; }
   // Chooses what the next picture shows, and with how many sprays.
   select(camera) {
-    const { eye, frustum, q, sun } = this; const main = camera.layers.isEnabled(1); this.sharp.value = main ? 1 : 0; this.shading = false; eye.setFromMatrixPosition(camera.matrixWorld); frustum.setFromProjectionMatrix(this.matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    const { eye, frustum, q, sun, drawn } = this; const main = camera.layers.isEnabled(1); this.sharp.value = main ? 1 : 0; this.shading = false; eye.setFromMatrixPosition(camera.matrixWorld); frustum.setFromProjectionMatrix(this.matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     if (!this.light) this.group.parent.parent.traverse((o) => { if (o.isDirectionalLight) this.light ??= o; }); const aim = this.light.target.position; sun.copy(this.light.position).sub(aim).normalize();
-    const drawn = [...this.hug, ...this.flat, ...this.tubes].filter(Boolean); for (const m of drawn) m.userData.n = 0;
+    for (const m of drawn) m.userData.n = 0;
     // A reflection makes do with much less.
     const sharp = q.detail * camera.projectionMatrix.elements[5] * 0.58 * (main ? 1 : 0.32); const most = main ? 1e4 : 160;
     for (const key of this.gather(main ? 1e9 : 120, !main, (o) => frustum.intersectsSphere(o))) {
-      const t = this.found[key % 65536]; const far = Math.floor(key / 65536) / 32; const { P } = t; const own = (P.tree ? FULL * Math.max(0.8, t.sx) : P.look.hedge ? 15 : 5 + 7 * P.high * t.sy) * sharp; const reach = t.reach * q.detail; t.fade = Math.min(1, (reach - far) / (reach * 0.2));
-      const count = Math.min(t.n, most, Math.max(P.tree ? 24 : 5, t.n * (own / Math.max(own, far - t.r * 0.5)) ** 1.1)); this.putLeaves(t, count, main && far < HUG, main); const w = P.tree || far < 25 ? P.wood.length : 0; if (w) this.putWood(t, Math.min(w, most / 8, Math.max(P.tree ? 12 : 4, w * Math.min(1, ((t.full < 1 ? 2 : 1) * own * TWIGS) / FULL / far) ** 1.4)));
+      const t = this.found[key % 65536]; const far = Math.floor(key / 65536) / 32; const { P } = t; const own = (P.tree ? FULL * Math.max(0.8, t.sx) : P.look.hedge ? 15 : 5 + 7 * P.high * t.sy) * sharp; t.fade = Math.min(1, (t.reach - far) / (t.reach * 0.2));
+      // On a hedge and in a thin crown every spray is seen by itself: they may not grow so much, and more of them stay.
+      const grown = main && (P.look.hedge || t.full < 1) ? Math.max(1.3, P.tree ? far / 60 / sharp : 0) : 0; const least = grown ? t.n / grown ** 2.17 : P.tree ? 24 : 5;
+      const count = Math.min(t.n, most, Math.max(least, t.n * (own / Math.max(own, far - t.r * 0.5)) ** 1.1)); this.putLeaves(t, count, main && far < HUG[+P.tree], main); const w = P.tree || far < 25 ? P.wood.length : 0; if (w) this.putWood(t, Math.min(w, most / 8, Math.max(P.tree ? 12 : 4, w * Math.min(1, ((t.full < 1 ? 2 : 1) * own * TWIGS) / FULL / far) ** 1.4)));
     }
     for (const m of drawn) { this.send(m); m.visible = m.userData.n > 0; }
     if (!main) return;

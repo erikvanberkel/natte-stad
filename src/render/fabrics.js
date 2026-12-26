@@ -33,8 +33,8 @@ const PAINT = {
   STEEL: `float f = q.x * 10., rib = smoothstep(.36, .62, abs(fract(f) - .5) * 2.), a = fb(p, vec2(5., 3.)); high = rib * .034; vec2 d = vec2((fract(f) - .5) * .2, fract(q.y * 4.) - .5);
     light += (rib - .5) * .07 + (a - .5) * .12 - smoothstep(.013, .008, length(d)) * .2 - smoothstep(.006, .0, abs(q.y - .5) * s.y) * .16; mark = smoothstep(.55, .8, a) * .5;`,
   // Dutch pantiles: a wide hollow, a narrow roll, and every row lying over the one below.
-  TILES: `vec2 n = vec2(10., 6.), g = q * n, id = floor(g), f = fract(g); float roll = f.x < .34 ? sin(f.x / .34 * 3.14159) * .5 : -sin((f.x - .34) / .66 * 3.14159) * .55; high = roll * .034 + (1. - f.y) * .026;
-    float b = fb(p, vec2(12.)); light += (r(id + 1.) - .5) * .2 + (b - .5) * .2; light *= mix(.45, 1., smoothstep(.0, .16, 1. - f.y)) * mix(.62, 1.06, smoothstep(-.55, .2, roll)); mark = smoothstep(.58, .8, b) * .7;`,
+  TILES: `vec2 n = vec2(10., 6.), g = q * n; float x = fract(g.x), roll = x < .34 ? sin(x / .34 * 3.14159) * .5 : -sin((x - .34) / .66 * 3.14159) * .55; g.y -= roll * .13; vec2 id = mod(floor(g), n), f = fract(g); high = roll * .025 + (1. - f.y) * .022;
+    float b = fb(p, vec2(12.)), a = r(id + 1.); light += (a - .5) * .26 + step(.93, a) * .12 - step(.9, r(id + 7.)) * .16 + (b - .5) * .2; light *= mix(.3, 1., smoothstep(.02, .2, 1. - f.y)) * mix(.62, 1.06, smoothstep(-.55, .2, roll)); light += .1 * smoothstep(.07, .02, f.y); mark = smoothstep(.58, .8, b) * .7;`,
   SLATE: `vec2 n = vec2(10., 14.), g = q * n; float row = floor(g.y); g.x += mod(row, 2.) * .5; vec2 id = vec2(mod(floor(g.x), n.x), row), f = fract(g); float a = r(id + 1.), e = min(f.x, 1. - f.x) * .2, b = fb(p, vec2(14.));
     high = (1. - f.y) * (.008 + a * .004) + smoothstep(.0, .004, e) * .004 + b * .0016; light += (a - .5) * .24 + (b - .5) * .14; light *= mix(.55, 1., smoothstep(.0, .12, 1. - f.y)) * mix(.6, 1., smoothstep(.0, .005, e)); mark = smoothstep(.62, .85, b) * .5;`,
   WOOD: `float g = q.x * 10., i = floor(g), f = fract(g), e = min(f, 1. - f) * .12, a = pn(vec2(p.x, p.y + r(vec2(i, 2.))), vec2(200., 6.));

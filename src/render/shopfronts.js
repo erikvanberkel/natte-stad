@@ -2,51 +2,81 @@
 import { BACK, BOTTOM, FRONT, LOOK, TOP, skin } from './mason.js';
 import { CLOTH } from './fabrics.js';
 import { SHOP } from './interiors.js';
-import { ink, words } from './adverts.js';
-import { IRON, blank, bush, lantern, planter, stone, tint, wood } from './parts.js';
+import { chalked, ink, words } from './adverts.js';
+import { IRON, STEEL, blank, bush, lantern, planter, stone, strip, tint, wood } from './parts.js';
 import { makeRng } from '../core/util.js';
 import { side } from '../world/shape.js';
 
 const { PLAIN, STRIPES: STRIPED } = CLOTH;
 export const STOREY = 4.35; export const GLASS = 3.2; const BOARD = 4.3; export const DEPTH = 0.42; export const FLUSH = 0.2; const RISER = 0.5;
 const TRADES = [[/bakker/i, 'bakery'], [/fiets/i, 'bikes'], [/caf|koffie|kroeg/i, 'cafe'], [/nacht|super|markt/i, 'grocer'], [/paraplu/i, 'umbrellas'], [/kapper|knip/i, 'barber'], [/haring|vis/i, 'fish'], [/slager|worst/i, 'butcher'], [/kaas/i, 'cheese'], [/bami|tosti|meeuw|koek|friet|snack/i, 'snacks'], [/wasser/i, 'laundry'], [/boek|plat/i, 'books'], [/plant|bloem/i, 'flowers'], [/drogist/i, 'chemist'], [/ijzer/i, 'hardware'], [/kansje|tweede/i, 'junk'], [/schoen|mode|jas/i, 'clothes'], [/snoep|speel/i, 'sweets'], [/stadswacht/i, 'public', 'police'], [/druppel/i, 'public', 'hospital'], [/centraal/i, 'public', 'station'], [/haven|kantoor/i, 'lobby', 'brain']];
+const CIVIC = ['public', 'lobby']; const KINDS = Object.keys(SHOP).filter((k) => !CIVIC.includes(k));
 const PAINT = [0x284a40, 0x30406a, 0x642825, 0x34393d, 0x664628, 0x2f5a5c, 0x4a5944, 0x74341f, 0xd8cfb8, 0x484458];
-const BRASS = skin(0xa88a4a, PLAIN, 0.3, 0.9);
+const BRASS = skin(0xa88a4a, PLAIN, 0.3, 0.9); const OAK = skin(0x7a5a3c, CLOTH.WOOD); const DEAL = skin(0xa8885c, CLOTH.WOOD); const ZINC = skin(0x8a9296, PLAIN, 0.45, 0.6);
 const AWNINGS = [[0xa03a2e, STRIPED], [0x2f5d46, STRIPED], [0x2c4a70, STRIPED], [0xb0802c, STRIPED], [0x6a2a34, PLAIN], [0x31504a, PLAIN], [0x5a6a72, PLAIN], [0x9a5230, PLAIN]];
 
-// What kind of shop hangs behind a sign, what its boards say and how it is painted. Without a sign the seed decides.
-export function shopOf(sign, rng) {
-  const kinds = Object.keys(SHOP); const known = sign && TRADES.find(([re]) => re.test(sign.text)); const trade = known?.[1] ?? rng.pick(kinds.slice(0, -2)); const smart = trade === 'public' || trade === 'lobby';
-  return { trade, says: known?.[2] ?? trade, room: 8 + SHOP[trade], paint: smart ? 0x363f47 : rng.pick(PAINT), awning: !smart && rng.chance(0.6) ? rng.pick(AWNINGS) : null, modern: smart || rng.chance(0.2), warm: trade === 'laundry' || smart ? 0xcfe4ff : trade === 'cafe' || trade === 'books' ? 0xffb060 : 0xffd9a0, rng };
+const tradeOf = (sign) => sign && TRADES.find(([re]) => re.test(sign.text));
+// Keeps shops of one trade well away from each other, also from those across the street, and has them say different things when they are not.
+export class Trades {
+  constructor(signs) { this.all = []; for (const s of signs) { const known = tradeOf(s); if (known) this.add(known[1], s.x, s.z); } }
+  add(trade, x, z) { let near = Infinity; let line = 0; for (const s of this.all) { const d = Math.hypot(s.x - x, s.z - z); if (s.trade === trade && d < near) { near = d; line = s.line + 1; } } this.all.push({ trade, x, z, line }); return { trade, line }; }
+  // One of the trades that are at least a street away, or else one of the three farthest.
+  pick(x, z, rng) {
+    const far = Object.fromEntries(KINDS.map((k) => [k, 1e4])); for (const s of this.all) if (s.trade in far) far[s.trade] = Math.min(far[s.trade], Math.hypot(s.x - x, s.z - z));
+    const list = [...KINDS].sort((a, b) => far[b] - far[a]); const free = list.filter((k) => far[k] > 90); return this.add(rng.pick(free.length > 3 ? free : list.slice(0, 3)), x, z);
+  }
 }
 
-function awning(f, p, q, [color, cloth]) {
-  const o = f.c.big; const [y0, y1, w0, w1] = [2.6, 3.17, 1.42, 0.3]; const s = skin(color, cloth, 0.85); const lit = skin(tint(color, 0.8), cloth, 0.9, 0, 0.3); // daylight comes through the cloth, and after dark the shop lights it from below
-  f.poly(o, [[p, y0, w0], [q, y0, w0], [q, y1, w1], [p, y1, w1]], s); f.poly(o, [[q, y0 - 0.01, w0], [p, y0 - 0.01, w0], [p, y1 - 0.01, w1], [q, y1 - 0.01, w1]], lit, 0.6); f.poly(o, [[p, y0 - 0.18, w0], [q, y0 - 0.18, w0], [q, y0, w0], [p, y0, w0]], s); f.poly(o, [[q, y0 - 0.18, w0 - 0.01], [p, y0 - 0.18, w0 - 0.01], [p, y0, w0 - 0.01], [q, y0, w0 - 0.01]], lit, 0.7);
-  for (const u of [p + 0.02, q - 0.02]) { const end = [[u, y0, w0], [u, y1, w1], [u, y0, w1]]; f.poly(o, end, skin(color, PLAIN, 0.85)); f.poly(o, end.reverse(), skin(color, PLAIN, 0.85)); }
+// What kind of shop hangs behind a sign, what its boards say and how it is painted. Without a sign seek finds a trade.
+export function shopOf(sign, rng, seek = () => ({ trade: rng.pick(KINDS), line: 0 })) {
+  const known = tradeOf(sign); const { trade, line } = known ? { trade: known[1], line: Math.abs(Math.round(sign.x + sign.z)) || 0 } : seek(); const smart = CIVIC.includes(trade);
+  return { trade, line, says: known?.[2] ?? trade, room: 8 + SHOP[trade], paint: smart ? 0x363f47 : rng.pick(PAINT), awning: !smart && rng.chance(0.6) ? rng.pick(AWNINGS) : null, modern: smart || rng.chance(0.2), warm: trade === 'laundry' || smart ? 0xcfe4ff : trade === 'cafe' || trade === 'books' ? 0xffb060 : 0xffd9a0, rng };
 }
+
+// Cloth on two folding arms, from a case above the window to a bar in front of it. It hangs down a little in between and ends in scallops. hem: how much farther it reaches
+// per metre of depth at the left and at the right, where it goes on round a corner.
+const REACH = 1.42;
+function awning(f, p, q, [color, cloth], hem, s) {
+  const { big, small, iron } = f.c; const [y0, y1, w1] = [2.66, 3.07, 0.36]; f.box(big, p - 0.02, 3, 0.1, q + 0.02, GLASS - 0.07, w1 + 0.03, s, BACK, 0.7);
+  const m = Math.max(1, Math.round((q - p) / 5.2)); const T = [0, 0.36, 0.7, 1].map((t) => ({ w: w1 + (REACH - w1) * t, y: y1 + (y0 - y1) * t - 0.2 * t * (1 - t), slope: (y1 - y0 + 0.2 * (1 - 2 * t)) / (REACH - w1) }));
+  for (let i = 0; i < m; i++) {
+    const [a, b] = [p + ((q - p) * i) / m + (i ? 0.03 : 0), p + ((q - p) * (i + 1)) / m - (i < m - 1 ? 0.03 : 0)]; const [l, r] = [i ? 0 : hem[0], i < m - 1 ? 0 : hem[1]]; const n = 2 * Math.round((b - a) / 0.64) - 1;
+    // The number of the stripe, an odd one from end to end, goes along with every corner: eight steps each.
+    const nth = (u) => (n * (u - a)) / (b - a); const row = (o, { w, y, slope }, up, right) => { const u = right ? b + r * w : a - l * w; const k = up / Math.hypot(1, slope); o.put(...f.at(u, y - (up > 0 ? 0 : 0.01), w), f.nx * slope * k, k, f.nz * slope * k, skin(up > 0 ? color : tint(color, 0.8), cloth, 0.85, cloth === STRIPED ? (32 + nth(u) * 8) / 255 : 0, up > 0 ? 0 : 0.3), up > 0 ? 1 : 0.65); };
+    for (let k = 1; k < T.length; k++) { const [B, A] = [T[k - 1], T[k]]; big.room(8, 12); row(big, A, 1, false); row(big, A, 1, true); row(big, B, 1, true); row(big, B, 1, false); big.close(4); row(big, A, -1, true); row(big, A, -1, false); row(big, B, -1, false); row(big, B, -1, true); big.close(4); } // daylight comes through the cloth, and after dark the shop lights it from below
+    const [c, d] = [a - l * REACH, b + r * REACH]; f.box(big, c, y0 - 0.03, REACH - 0.03, d, y0 + 0.02, REACH + 0.02, STEEL, 0);
+    const first = iron.n; iron.sheet(...f.at(c, y0 - 0.24, REACH + 0.025), ...f.at(d, y0 - 0.24, REACH + 0.025), 0.24, skin(color, PLAIN, 0.85), 10); for (const [k, u] of [c, d, d, c].entries()) { iron.run[(first + k) * 2] = nth(u); iron.tint[(first + k) * 4 + 3] = cloth === STRIPED ? 255 : 0; }
+    for (const [u, e] of [[a + 0.35, 1], [b - 0.35, -1]]) { const elbow = [u + e * Math.min(0.5, (b - a) * 0.2), 2.78, 0.82]; f.bar(small, [u, 2.93, 0.13], elbow, 0.035, STEEL); f.bar(small, elbow, [u + e * 0.08, y0 - 0.02, REACH - 0.02], 0.03, STEEL); }
+  }
+}
+// Such a hem for both ends of wall i of a building; goes tells which walls have a shop.
+export const hems = (b, i, goes) => [1, -1].map((d) => {
+  const n = b.poly.length; const j = (i + d + n) % n; const [a, e] = [i, j].map((k) => side(b.poly[k], b.poly[(k + 1) % n])); const dot = a.nx * e.nx + a.nz * e.nz;
+  return goes(j) && d * (a.ux * e.nx + a.uz * e.nz) > 0 && dot > -0.3 ? Math.sqrt((1 - dot) / (1 + dot)) : 0;
+});
 
 // A long front is a row of shops, a few bays each. How many bays it has: an odd number, so that the door under the name is between two columns.
 export const bays = (w) => 2 * Math.round((w / 4.8 - 1) / 2) + 1;
 // Which shop is at which corner, from where the walls begin: a shop goes round the corner, and all along a short wall.
 function corners(b, next) {
   const n = b.poly.length; const cut = b.walls.map((w, i) => w === 'party' || w === 'back' || bays(side(b.poly[i], b.poly[(i + 1) % n]).len) > 3); const from = cut.indexOf(true); const out = Array(n).fill(b.kind);
-  if (from >= 0) for (let k = 1, shop = null; k <= n; k++) { const i = (from + k) % n; out[i] = shop ??= next(); if (cut[i]) shop = null; }
+  if (from >= 0) for (let k = 1, shop = null; k <= n; k++) { const i = (from + k) % n; out[i] = shop ??= next(b.poly[i]); if (cut[i]) shop = null; }
   return cut[b.front] ? out : out.map((s) => (s === out[b.front] ? b.kind : s));
 }
-// Wall i of building b as a row of shops. The one with the name is in the middle of the front, and no trade is there twice or next door. columns: these stand between the bays; pier: what
-// separates the shops where there are none; change: what all of them have in common. What is decided once for the building is kept in b.kind.
-export function parade(f, i, b, { columns = false, pier, height = STOREY, change } = {}) {
-  const { kind } = b; const main = i === b.front; const m = bays(f.len); const w = f.len / m; const whole = kind.trade === 'public' || kind.trade === 'lobby'; const rng = kind.row ??= makeRng(b.seed * 31 + 7); const seen = kind.seen ??= new Set([kind.trade]);
-  const next = () => { for (;;) { const s = shopOf(null, rng); if (seen.size + kind.beside.length > 17 || !(seen.has(s.trade) || kind.beside.includes(s.trade))) { seen.add(s.trade); return s; } } }; const at = kind.corners ??= whole ? b.poly.map(() => kind) : corners(b, next);
-  const put = (j, k, shop) => { const name = main && shop === kind; const door = shop === kind ? main : b.walls[i] !== 'back' && !shop.open; if (door) shop.open = true; shopfront(f, j * w, (j + k) * w, { ...shop, ...change }, { door, sign: name, outside: door, height, bay: columns ? w : 0 }); if (pier && j) f.box(f.c.big, j * w - 0.2, 0, 0, j * w + 0.2, height - 0.04, 0.34, pier, BACK | BOTTOM); };
-  const split = (j, k, left, right) => { const n = Math.max(1, Math.round(k / 2.5)); for (let q = 0; q < n; q++) { const s = Math.round((q * k) / n); put(j + s, Math.round(((q + 1) * k) / n) - s, (!q && left) || (q === n - 1 && right) || next()); } };
+// Wall i of building b as a row of shops. The one with the name is in the middle of the front. columns: these stand between the bays; pier: what separates the shops where
+// there are none; way: whether there is room for a door; change: what all of them have in common; goes: which other walls have shops. What is decided once for the building is kept in b.kind.
+export function parade(f, i, b, { columns = false, pier, height = STOREY, way = true, change, goes = () => false } = {}) {
+  const { kind } = b; const main = i === b.front; const m = bays(f.len); const w = f.len / m; const whole = CIVIC.includes(kind.trade); const rng = kind.row ??= makeRng(b.seed * 31 + 7);
+  const next = ([x, z]) => shopOf(null, rng, () => kind.trades.pick(x, z, rng)); const hem = hems(b, i, goes); const at = kind.corners ??= whole ? b.poly.map(() => kind) : corners(b, next);
+  const put = (j, k, shop) => { const name = main && shop === kind; const door = way && (shop === kind ? main : b.walls[i] !== 'back' && !shop.open); if (door) shop.open = true; shopfront(f, j * w, (j + k) * w, { ...shop, ...change }, { door, sign: name, outside: door, height, bay: columns ? w : 0, hem: [j ? 0 : hem[0], j + k < m ? 0 : hem[1]] }); if (pier && j) f.box(f.c.big, j * w - 0.23, 0, 0, j * w + 0.23, height - 0.04, 0.34, pier, BACK | BOTTOM); };
+  const split = (j, k, left, right) => { const n = Math.max(1, Math.round(k / 2.5)); for (let q = 0; q < n; q++) { const s = j + Math.round((q * k) / n); const e = j + Math.round(((q + 1) * k) / n); const [x, , z] = f.at(((s + e) / 2) * w, 0); put(s, e - s, (!q && left) || (q === n - 1 && right) || next([x, z])); } };
   if (m < 5 || whole || b.walls[i] === 'back') { put(0, m, main ? kind : at[i]); return; } const [left, right] = [at[(i + 1) % at.length], at[i]]; const r = (m - 3) / 2;
   if (main) { split(0, r, left); put(r, 3, kind); split(r + 3, r, null, right); } else split(0, m, left, right);
 }
 
-// One front from u0 to u1. door: whether people go in here; outside: whether things stand on the pavement; bay: the distance between the columns in front of it.
-export function shopfront(f, u0, u1, shop, { door = true, sign = true, outside = sign, height = STOREY, bay = 0 } = {}) {
+// One front from u0 to u1. door: whether people go in here; outside: whether things stand on the pavement; bay: the distance between the columns in front of it; hem: how the board
+// and the awning go on round the corner, see hems().
+export function shopfront(f, u0, u1, shop, { door = true, sign = true, outside = sign, height = STOREY, bay = 0, hem = [0, 0] } = {}) {
   const { big, small } = f.c; const { rng, modern } = shop; const L = u1 - u0; const s = wood(shop.paint); const inset = wood(tint(shop.paint, shop.paint >> 16 > 160 ? 0.6 : 1.6)); const riser = modern ? 0.14 : RISER; const dw = door ? Math.min(1.7, L * 0.42) : 0;
   const n = bay ? Math.round(L / bay) : Math.max(1, Math.round((L - dw) / 3)); const at = !door ? -1 : bay ? (n >> 1) + 1 : L > 7 ? n >> 1 : rng.chance(0.5) ? 0 : n; const wide = Array(n).fill(bay || (L - dw) / n); if (bay && door) wide.splice(n >> 1, 1, (bay - dw) / 2, (bay - dw) / 2);
   const room = Math.min(25, L / Math.max(1, Math.round(L / 7.5)));
@@ -61,35 +91,58 @@ export function shopfront(f, u0, u1, shop, { door = true, sign = true, outside =
       f.box(big, u + dw / 2 - 0.12, GLASS - 0.09, -back * 0.6, u + dw / 2 + 0.12, GLASS - 0.02, -back * 0.3, skin(0xfff0d0, PLAIN, 0.4, 0, -3), TOP);
       g.box(small, 0.06, 0.02, 0, g.len - 0.06, 0.3, 0.02, s); for (const k of g.len > 1.3 ? [0.11, -0.11] : [g.len * 0.5 - 0.17]) { const x = g.len * 0.5 + k; g.box(small, x - 0.012, 0.85, 0.05, x + 0.012, 1.4, 0.075, BRASS, 0); for (const y of [0.9, 1.33]) g.box(small, x - 0.01, y, 0, x + 0.01, y + 0.02, 0.05, BRASS, BACK | FRONT); }
       if (modern) for (const x of [u, u + dw - 0.1]) f.box(big, x, 0, 0, x + 0.1, GLASS, 0.05, s, BACK | BOTTOM);
-      way = u + dw / 2; u += dw; posts.push(u - dw + 0.02, u - 0.02);
+      way = u + dw / 2; u += dw; if (i) posts.push(u - dw + 0.02); if (i < wide.length) posts.push(u - 0.02);
     }
     if (i === wide.length) break; const ww = wide[i];
     f.patch(u, riser, u + ww, GLASS, glass(u, ww - 0.1, GLASS - riser - 0.04)); f.patch(u, 0, u + ww, riser, glass(u, ww - 0.04, riser - 0.12, { lift: -0.02, across: Math.max(1, Math.round(ww / 0.8)), transom: 1, apron: 1, deep: 0.02, wood: 0.05, bar: 0.05, shelter: 0 }), 1, 1, 0.08); f.box(big, u, riser - 0.05, 0, u + ww, riser + 0.02, 0.15, s, BACK);
     u += ww; if (i < wide.length - 1 && i + 1 !== at) posts.push(u);
   }
   posts.push(u1 - 0.13); f.patch(u0, GLASS, u1, height, blank(glass(u0, 0, 0)));
-  if (!modern) for (const x of posts) { f.box(big, x - 0.11, 0, 0, x + 0.11, GLASS, 0.13, s, BACK | BOTTOM | TOP, 0.65, 0.9); f.box(big, x - 0.14, 0, 0, x + 0.14, 0.28, 0.17, s, BACK | BOTTOM, 0.6); f.box(small, x - 0.14, GLASS - 0.22, 0, x + 0.14, GLASS - 0.06, 0.17, s, BACK | TOP, 0.7); f.box(small, x - 0.05, 0.45, 0.13, x + 0.05, GLASS - 0.4, 0.135, inset, 63 - FRONT); }
-  // The board that carries the name; named: how wide that is. Round the corner it has the colour of the woodwork. Where there is room it says what there is to buy.
-  const e = sign ? DEPTH : FLUSH; f.box(big, u0, GLASS, 0, u1, BOARD, e, sign ? wood(0x101214) : s, BACK, 0.9); const beside = sign && shop.named; const free = beside ? (L - shop.named) / 2 - 0.6 : L;
-  const post = modern ? 0 : 0.2; if (!beside || free > 2.4) for (const [a, z] of beside ? [[u0 + post, u0 + free], [u1 - free, u1 - post]] : [[u0 + post, u1 - post]]) words(f, shop.says, a, z, (GLASS + BOARD) / 2, e + 0.015, ink(sign ? 0x101214 : shop.paint));
-  f.box(big, u0 - 0.03, BOARD, 0, u1 + 0.03, BOARD + 0.1, e + 0.12, s, BACK, 0.8); f.box(big, u0 - 0.02, GLASS - 0.07, 0, u1 + 0.02, GLASS + 0.02, e + 0.04, s, BACK, 0.7);
-  if (!modern) for (const x of [u0, u1 - 0.2]) { f.box(big, x, GLASS - 0.1, 0, x + 0.2, BOARD, e + 0.07, s, BACK, 0.8); f.box(small, x + 0.05, GLASS + 0.1, e + 0.07, x + 0.15, BOARD - 0.12, e + 0.08, inset, 63 - FRONT); }
+  if (!modern) for (const x of posts) { f.box(big, x - 0.11, 0, 0, x + 0.11, GLASS, 0.13, s, BACK | BOTTOM | TOP, 0.65, 0.9); f.box(big, x - 0.14, 0, 0, x + 0.14, 0.28, 0.17, s, BACK | BOTTOM, 0.6); f.box(small, x - 0.14, GLASS - 0.22, 0, x + 0.14, GLASS - 0.06, 0.17, s, BACK | TOP, 0.7); f.box(small, x - 0.05, 0.45, 0.13, x + 0.05, GLASS - 0.4, 0.142, inset, 63 - FRONT); }
+  // The board that carries the name; named: how wide that is. Round the corner it has the colour of the woodwork, and on columns it rests on them. Where there is room it says what
+  // there is to buy.
+  const e = sign || bay ? DEPTH : FLUSH; const [gap, over] = [modern ? 0 : 0.02, 0.03].map((g) => hem.map((t) => (t ? 0 : g))); strip(f, u0 + gap[0], u1 - gap[1], GLASS, BOARD, e, sign ? wood(0x101214) : s, hem, 0.9); const beside = sign && shop.named; const free = beside ? (L - shop.named) / 2 : L;
+  const post = modern ? 0 : 0.2; if (!beside || free > 2.4) for (const [a, z] of beside ? [[u0 + post, u0 + free], [u1 - free, u1 - post]] : [[u0 + post, u1 - post]]) words(f, shop.says, shop.line, a, z, (GLASS + BOARD) / 2, e + 0.015, ink(sign ? 0x101214 : shop.paint));
+  strip(f, u0 - over[0], u1 + over[1], BOARD, BOARD + 0.1, e + 0.12, s, hem, 0.8); strip(f, u0 - over[0], u1 + over[1], GLASS - 0.07, GLASS + 0.02, e + 0.04, s, hem, 0.7);
+  if (!modern) for (const x of [u0, u1 - 0.2].filter((_, k) => !hem[k])) { f.box(big, x, GLASS - 0.1, 0, x + 0.2, BOARD, e + 0.07, s, BACK, 0.8); f.box(small, x + 0.05, GLASS + 0.1, e + 0.07, x + 0.15, BOARD - 0.12, e + 0.08, inset, 63 - FRONT); }
   f.box(big, u0 + 0.25, GLASS - 0.1, 0.12, u1 - 0.25, GLASS - 0.06, 0.2, skin(shop.warm, PLAIN, 0.4, 0, -2.4), BACK | TOP);
-  if (shop.awning) awning(f, u0 + 0.12, u1 - 0.12, shop.awning);
+  if (shop.awning) awning(f, u0 + (hem[0] ? 0 : 0.12), u1 - (hem[1] ? 0 : 0.12), shop.awning, hem, s);
   else if (!modern) for (let k = 0; k < Math.max(2, Math.round(L / 2.4)); k++) lamp(f, u0 + ((k + 0.5) / Math.max(2, Math.round(L / 2.4))) * L, BOARD + 0.32, e);
   if (outside) street(f, u0, u1, way, dw, shop, bay ? 1 : 0.6);
 }
 // A lamp on a bent arm that shines on the board.
 function lamp(f, u, v, e) { const o = f.c.small; f.c.glow.halo(f, u, v - 0.28, 1.15, 0xffc880, e + 0.02, 0); f.bar(o, [u, v, 0], [u, v + 0.16, e * 0.7], 0.03, IRON); f.bar(o, [u, v + 0.16, e * 0.7], [u, v + 0.02, e + 0.3], 0.03, IRON); f.post(o, u, v - 0.12, e + 0.3, 0.13, 0.04, 0.15, 7, IRON); f.box(o, u - 0.05, v - 0.13, e + 0.25, u + 0.05, v - 0.08, e + 0.35, skin(0xffe0b0, PLAIN, 0.4, 0, -3), TOP); }
+
+function bench(f, u) {
+  const o = f.c.small; for (const x of [u - 0.6, u + 0.56]) { f.box(o, x, 0.12, 0.05, x + 0.04, 0.98, 0.09, IRON, 0); f.box(o, x, 0.12, 0.44, x + 0.04, 0.53, 0.48, IRON, 0); f.box(o, x, 0.49, 0.09, x + 0.04, 0.53, 0.44, IRON, 0); }
+  for (const w of [0.12, 0.24, 0.36]) f.box(o, u - 0.72, 0.53, w, u + 0.72, 0.565, w + 0.1, OAK, 0); for (const v of [0.7, 0.84]) f.box(o, u - 0.72, v, 0.09, u + 0.72, v + 0.1, 0.12, OAK, 0);
+}
+// A board with a menu or an offer in chalk, on legs.
+function easel(f, u, trade, rng) {
+  const o = f.c.small; const s = wood(rng.pick([0x3a2a1c, 0x1f3a34, 0x55201f])); f.box(o, u - 0.3, 0.3, 0.3, u + 0.3, 1.08, 0.36, s, 0, 0.8); for (const x of [u - 0.3, u + 0.24]) f.box(o, x, 0.12, 0.3, x + 0.06, 0.3, 0.36, s, TOP, 0.6); f.box(o, u - 0.26, 0.34, 0.36, u + 0.26, 1.04, 0.365, skin(0x1b1f1e, PLAIN, 0.9), BACK); chalked(f, trade, rng, u, 0.36, 0.65, 0.375);
+  for (const x of [u - 0.28, u + 0.24]) f.bar(o, [x + 0.02, 1.02, 0.3], [x + 0.02, 0.12, 0.08], 0.04, s);
+}
+// Fruit and vegetables: colours, how thick, and what lies in one crate at most.
+const FRUIT = [[[0xb02a22, 0xc04a2a, 0xa83028], 0.043], [[0xd8781c, 0xe08a24], 0.045], [[0x7a9a30, 0x8aa83a, 0x9ab048], 0.043], [[0xd8b428, 0xe0c038], 0.038], [[0x5f8a3a, 0x7a9a4a, 0x86a656], 0.09], [[0xa88458, 0x9a7648, 0xb89468], 0.04], [[0x4a2440, 0x3a1c34], 0.05], [[0xc23a24, 0xb8301e], 0.05]].map(([c, r]) => [c.map((k) => skin(k, PLAIN, 0.38)), r]);
+function crate(f, u, v, w, rng) {
+  const o = f.c.small; const [a, e, d] = [0.27, 0.16, 0.27]; for (const y of [0, 0.085]) f.box(o, u - a, v + y, w + d - 0.012, u + a, v + y + 0.07, w + d, DEAL, 0, 0.8); for (const x of [u - a, u + a - 0.014]) f.box(o, x, v, w, x + 0.014, v + e, w + d - 0.012, DEAL, BACK, 0.7); f.box(o, u - a, v, w, u + a, v + e, w + 0.012, DEAL, BOTTOM, 0.7);
+  f.poly(o, [[u - a, v + 0.09, w + d], [u + a, v + 0.09, w + d], [u + a, v + 0.09, w], [u - a, v + 0.09, w]], stone(0x3a2c20), 0.5);
+  // Heaped up towards the middle.
+  const [colors, r] = rng.pick(FRUIT); const n = Math.round(0.5 / (r * 2.1)); const m = Math.max(2, Math.round(0.24 / (r * 2.1)));
+  for (let i = 0; i < n; i++) for (let k = 0; k < m; k++) { const x = (i + 0.5) / n - 0.5; const z = (k + 0.5) / m - 0.5; const [px, py, pz] = f.at(u + x * 0.5 + rng.range(-0.1, 0.1) * r, v + 0.1 + r * 0.5 + 0.09 * (1 - 2.2 * x * x - 1.6 * z * z) * rng.range(0.7, 1.1), w + d / 2 + z * 0.23); o.dome(px, py, pz, r, rng.pick(colors), rng.range(0, 1)); }
+}
+// Zinc buckets with flowers.
+function buckets(f, u, v, w, rng) { for (const x of [-0.36, 0, 0.36]) { f.post(f.c.small, u + x, v, w, 0.09, 0.125, 0.26, 9, ZINC, false); f.post(f.c.small, u + x, v + 0.2, w, 0.11, 0.11, 0.01, 9, stone(0x2a2c26)); bush(f, u + x, v + 0.24, w, 0.36, rng.range(0.3, 0.42), rng); } }
 // Things in front of the shop, all within half a metre of it, and gap from its ends.
 function street(f, u0, u1, door, dw, { trade, rng }, gap) {
   const o = f.c.small; const free = [u0 + gap, u1 - gap].filter((u) => Math.abs(u - door) > dw * 0.5 + 0.7);
   for (const u of free) {
     const r = rng.next();
-    if (trade === 'flowers' || trade === 'grocer') { for (let k = 0; k < 2; k++) { f.box(o, u - 0.55, 0.12, 0.12 + k * 0.2, u + 0.55, 0.36 + (1 - k) * 0.3, 0.32 + k * 0.22, skin(0x7a5a3c, CLOTH.WOOD), BACK, 0.7); if (trade === 'flowers') bush(f, u, 0.36 + (1 - k) * 0.3, 0.22 + k * 0.2, 1.1, 0.42, rng); else for (let i = 0; i < 7; i++) f.post(o, u - 0.45 + i * 0.15, 0.34 + (1 - k) * 0.3, 0.22 + k * 0.2, 0.06, 0.04, 0.09, 5, skin(rng.pick([0xb8702a, 0x9a3228, 0x6a8a34, 0xb89a34]))); } }
-    else if (r < 0.4) { planter(f, u, rng.range(0.5, 0.9), rng, 0.12); }
-    else if (r < 0.75) { const s = wood(rng.pick([0x3a2a1c, 0x1f3a34, 0x55201f])); f.box(o, u - 0.3, 0.12, 0.3, u + 0.3, 1.05, 0.36, s, 0, 0.8); f.box(o, u - 0.24, 0.24, 0.36, u + 0.24, 0.98, 0.37, skin(0x1a1d1c, PLAIN, 0.9), BACK); for (let i = 0; i < 6; i++) f.box(o, u - 0.18, 0.82 - i * 0.09, 0.37, u - 0.18 + rng.range(0.12, 0.36), 0.85 - i * 0.09, 0.375, skin(i ? 0xd8d4c8 : 0xe0b040, PLAIN, 0.9), BACK); f.poly(o, [[u - 0.3, 1.05, 0.3], [u - 0.3, 0.12, 0.08], [u - 0.24, 0.12, 0.08], [u - 0.24, 1.05, 0.3]], s); }
-    else { f.box(o, u - 0.7, 0.52, 0.1, u + 0.7, 0.57, 0.48, skin(0x7a5a3c, CLOTH.WOOD), 0); f.box(o, u - 0.7, 0.7, 0.08, u + 0.7, 0.95, 0.12, skin(0x7a5a3c, CLOTH.WOOD), 0); for (const k of [-0.6, 0.6]) f.box(o, u + k - 0.03, 0.12, 0.12, u + k + 0.03, 0.52, 0.46, IRON, 0); }
+    if (trade === 'flowers') { f.box(o, u - 0.56, 0.12, 0.02, u + 0.56, 0.4, 0.3, OAK, BACK, 0.7); buckets(f, u, 0.4, 0.16, rng); buckets(f, u, 0.12, 0.41, rng); }
+    else if (trade === 'grocer') { f.box(o, u - 0.58, 0.12, 0.02, u + 0.58, 0.58, 0.3, OAK, BACK, 0.7); f.box(o, u - 0.58, 0.12, 0.3, u + 0.58, 0.3, 0.58, OAK, BACK, 0.7); for (const x of [-0.285, 0.285]) { crate(f, u + x, 0.58, 0.02, rng); crate(f, u + x, 0.3, 0.3, rng); } }
+    else if (r < 0.35) { planter(f, u, rng.range(0.5, 0.9), rng, 0.12); }
+    else if (r < 0.75 || trade === 'cafe') easel(f, u, trade, rng);
+    else bench(f, u);
   }
   lantern(f, door + dw * 0.5 + 0.16, 2.2);
 }

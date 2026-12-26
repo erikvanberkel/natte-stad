@@ -163,7 +163,7 @@ export class Patch {
   // Makes the zero line of f(point, u, v), a distance in metres, an edge of the mesh. Where it bends the grid is refined first.
   // Only looks at u0 to u1 and v0 to v1. Returns the bit that pieces with f < 0 carry from now on.
   cut(f, [u0, u1, v0, v1] = ALL) {
-    const { U, V, P, fixed, fine } = this; const d = D; const at = (i) => { if (d[i] !== d[i]) d[i] = f(P[i], U[i], V[i]); return Math.abs(d[i]); };
+    const { U, V, P, fixed, fine } = this; const d = D; const at = (i) => { if (d[i] !== d[i]) { const q = f(P[i], U[i], V[i]); if (Math.abs(q) < 2e-4) { d[i] = 0; fixed[i] = true; } else d[i] = q; } return Math.abs(d[i]); }; // a point that lies on the line already stays there
     const size = P.length; const here = new Uint8Array(size); for (let i = 0; i < size; i++) { d[i] = NaN; const u = U[i]; const v = V[i]; if (u > u0 && u < u1 && v > v0 && v < v1) here[i] = 1; }
     const close = (a, b) => at(a) + at(b) < this.gap(a, b) * 1.1; const meets = (a, b) => d[a] * d[b] < 0;
     let T = []; let rest = []; let far = [];
@@ -194,19 +194,24 @@ export class Patch {
   band(f, w, near) { const a = this.cut((p, u, v) => f(p, u, v) - w, near); const b = this.cut((p, u, v) => -f(p, u, v) - w, near); return this.mark((t) => (t[3] & a && t[3] & b ? -1 : 1)); }
   // A shut line: cut here too, and every point remembers how far away the nearest one is. Lines that meet go on different channels.
   line(f, channel = 0, near = ALL) { this.cut(f, near); this.lines[channel].push([f, near]); }
+  // The way the skin faces at u, v.
+  facing(u, v) {
+    const [u0, u1, v0, v1] = this.lim; const e = 0.005; const { at } = this; const a = Math.max(u0, u - e); const b = Math.min(u1, u + e); const n = cross(sub(at(b, v), at(a, v)), sub(at(u, Math.min(v1, v + e)), at(u, Math.max(v0, v - e))));
+    return Math.hypot(...n) < 3e-7 ? cross(sub(at(b, v - 0.05), at(a, v - 0.05)), sub(at(u, v), at(u, v - 0.05))) : n;
+  }
   // hold: glass has no part in the bends along its edges, so it takes its direction from between these two lines. It hands on how far up from one to the other a point is.
   normal(i, hold) {
-    if (this.N[i] && !hold) return this.N[i]; const [u0, u1, v0, v1] = this.lim; const e = 0.005; const u = this.U[i]; const v = hold ? Math.min(hold[1], Math.max(hold[0], this.V[i])) : this.V[i]; const at = this.at; const a = Math.max(u0, u - e); const b = Math.min(u1, u + e);
-    let n = cross(sub(at(b, v), at(a, v)), sub(at(u, Math.min(v1, v + e)), at(u, Math.max(v0, v - e)))); if (Math.hypot(...n) < 3e-7) n = cross(sub(at(b, v - 0.05), at(a, v - 0.05)), sub(at(u, v), at(u, v - 0.05))); if (Math.abs(this.P[i][0]) < 1e-5) n[0] = 0; n = unit(n); return hold ? n : this.N[i] = n; // no crease where the two halves meet
+    if (this.N[i] && !hold) return this.N[i]; const v = this.V[i]; let n = this.facing(this.U[i], hold ? Math.min(hold[1], Math.max(hold[0], v)) : v);
+    if (Math.abs(this.P[i][0]) < 1e-5) n[0] = 0; n = unit(n); return hold ? n : this.N[i] = n; // no crease where the two halves meet
   }
-  // Turns edges between alike pieces round where that gets rid of slivers and folds.
+  // Turns edges between alike pieces round where that gets rid of slivers and folds, but not from along a bend to straight across it.
   tidy(rounds) {
-    const { P, T, fixed } = this; const good = (a, b, c) => { const n = cross(sub(P[b], P[a]), sub(P[c], P[a])); const m = this.normal(a); const l = Math.sqrt(dot(n, n)); return (l && dot(n, m) > 0.3 * l ? l : -l - 1e-9) / (this.gap(a, b) ** 2 + this.gap(b, c) ** 2 + this.gap(c, a) ** 2); };
+    const { P, T, U, V, fixed } = this; const flat = (a, b) => { const m = this.normal(a); return dot(unit(this.facing((U[a] + U[b]) / 2, (V[a] + V[b]) / 2)), unit(this.normal(b).map((c, k) => c + m[k]))); }; const good = (a, b, c) => { const n = cross(sub(P[b], P[a]), sub(P[c], P[a])); const m = this.normal(a); const l = Math.sqrt(dot(n, n)); return (l && dot(n, m) > 0.3 * l ? l : -l - 1e-9) / (this.gap(a, b) ** 2 + this.gap(b, c) ** 2 + this.gap(c, a) ** 2); };
     for (let k = 0; k < rounds; k++) {
       const done = new Uint8Array(T.length); T.forEach((t, i) => { for (let e = 0; e < 3; e++) edges.add(t[e], t[(e + 1) % 3], i * 4 + e); });
       T.forEach((t, i) => { if (done[i] || !(fixed[t[0]] || fixed[t[1]] || fixed[t[2]]) || good(t[0], t[1], t[2]) > 0.12) return; for (let e = 0; e < 3; e++) {
         const [a, b, c] = [t[e], t[(e + 1) % 3], t[(e + 2) % 3]]; const q = edges.find(b, a); if (q < 0) continue; const o = edges.val[q]; const j = o >> 2; const s = T[j]; if (done[j] || s[3] !== t[3]) continue;
-        const d = s[((o & 3) + 2) % 3]; if (d === c || edges.find(c, d) >= 0 || edges.find(d, c) >= 0 || Math.min(good(a, d, c), good(d, b, c)) <= Math.min(good(a, b, c), good(b, a, d)) + 0.01) continue; T[i] = [a, d, c, t[3]]; T[j] = [d, b, c, t[3]]; done[i] = done[j] = 1; return;
+        const d = s[((o & 3) + 2) % 3]; if (d === c || edges.find(c, d) >= 0 || edges.find(d, c) >= 0 || Math.min(good(a, d, c), good(d, b, c)) <= Math.min(good(a, b, c), good(b, a, d)) + 0.01 || flat(c, d) < flat(a, b) - 0.01) continue; T[i] = [a, d, c, t[3]]; T[j] = [d, b, c, t[3]]; done[i] = done[j] = 1; return;
       } });
       edges.clear();
     }

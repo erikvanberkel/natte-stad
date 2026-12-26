@@ -22,10 +22,11 @@ export class Heap {
     if (this.n + n > this.cap) this.grow(max(this.cap * 2, this.n + n));
     if (this.m + m > this.index.length) { const old = this.index; this.index = new Uint32Array(max(old.length * 2, this.m + m)); this.index.set(old); }
   }
+  // The finished shape. The heap is empty afterwards, because functions that live on, like the one that turns a radar, may still hold on to it.
   geometry() {
     const g = new THREE.BufferGeometry(); const { n } = this; const set = (k, size, whole) => g.setAttribute(k, new THREE.BufferAttribute(this[k].slice(0, n * size), size, whole));
-    set('position', 3, false); set('normal', 4, true); set('uv', 2, false); set('tint', 4, true); set('skin', 4, false);
-    g.setIndex(new THREE.BufferAttribute(new (n < 65536 ? Uint16Array : Uint32Array)(this.index.subarray(0, this.m)), 1)); return g;
+    set('position', 3, false); set('normal', 4, true); set('uv', 2, false); set('tint', 4, true); set('skin', 4, true);
+    g.setIndex(new THREE.BufferAttribute(new (n < 65536 ? Uint16Array : Uint32Array)(this.index.subarray(0, this.m)), 1)); this.n = this.m = this.cap = 0; this.index = new Uint32Array(0); this.grow(0); return g;
   }
 }
 
@@ -57,12 +58,12 @@ const HOME = [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0];
 // Shapes are described in their own frame; at() gives a frame inside this one. wash: how strongly floodlight falls on it after dark, 0 to 1, or a function that tells it by the height in the city.
 export class Craft {
   constructor(heap = new Heap(), m = HOME) {
-    this.heap = heap; this.m = m; this.wash = 0; this.dim = 1; const X = [m[0], m[1], m[2]]; const Y = [m[3], m[4], m[5]]; const Z = [m[6], m[7], m[8]]; const a = cross(Y, Z);
+    this.heap = heap; this.m = m; this.wash = 0; const X = [m[0], m[1], m[2]]; const Y = [m[3], m[4], m[5]]; const Z = [m[6], m[7], m[8]]; const a = cross(Y, Z);
     this.flip = dot(X, a) < 0; const f = this.flip ? -1 : 1; this.k = [...a, ...cross(Z, X), ...cross(X, Y)].map((v) => v * f);
   }
   frame(o, X, Y, Z) {
     const m = this.m; const D = (v) => [m[0] * v[0] + m[3] * v[1] + m[6] * v[2], m[1] * v[0] + m[4] * v[1] + m[7] * v[2], m[2] * v[0] + m[5] * v[1] + m[8] * v[2]]; const p = D(o);
-    const c = new Craft(this.heap, [...D(X), ...D(Y), ...D(Z), p[0] + m[9], p[1] + m[10], p[2] + m[11]]); c.wash = this.wash; c.dim = this.dim; return c;
+    const c = new Craft(this.heap, [...D(X), ...D(Y), ...D(Z), p[0] + m[9], p[1] + m[10], p[2] + m[11]]); c.wash = this.wash; return c;
   }
   // Turned round the upright axis first, then tipped round its x and its z axis.
   at(x, y, z, yaw = 0, pitch = 0, roll = 0, size = 1) {
@@ -77,7 +78,7 @@ export class Craft {
     const h = this.heap; const { m, k } = this; const i = h.n++; const p = i * 3; const q = i * 4; const { position: P, normal: N, tint: t, skin: e } = h;
     P[p] = m[0] * x + m[3] * y + m[6] * z + m[9]; P[p + 1] = m[1] * x + m[4] * y + m[7] * z + m[10]; P[p + 2] = m[2] * x + m[5] * y + m[8] * z + m[11];
     const a = k[0] * nx + k[3] * ny + k[6] * nz; const b = k[1] * nx + k[4] * ny + k[7] * nz; const c = k[2] * nx + k[5] * ny + k[8] * nz; const l = 127 / (sqrt(a * a + b * b + c * c) || 1); const w = this.wash;
-    N[q] = a * l; N[q + 1] = b * l; N[q + 2] = c * l; h.uv[i * 2] = u; h.uv[i * 2 + 1] = v; const d = shade * this.dim * 255;
+    N[q] = a * l; N[q + 1] = b * l; N[q + 2] = c * l; h.uv[i * 2] = u; h.uv[i * 2 + 1] = v; const d = shade * 255;
     t[q] = s.r; t[q + 1] = s.g; t[q + 2] = s.b; t[q + 3] = d < 0 ? 0 : d > 255 ? 255 : d; e[q] = s.cloth + 32 * round(7 * (typeof w === 'function' ? w(P[p + 1]) : w)); e[q + 1] = s.rough;
     e[q + 2] = s.metal; e[q + 3] = s.glow; return i;
   }
@@ -332,9 +333,9 @@ export class Craft {
       for (let i = 0; i < n; i++) { bar(P(i / n, ...(i % 2 ? c : e)), P((i + 1) / n, ...(i % 2 ? e : c)), thin); if (i) bar(P(i / n, ...c), P(i / n, ...e), thin); }
     });
   }
-  // A flight of open steps from a to b with stringers, w wide.
+  // A flight of open steps from a to b with stringers, w wide; where it hardly climbs, a gangway with treads.
   steps(a, b, w, s, { tread = 0.26, rail = 0, plate = s } = {}) {
-    const d = sub(b, a); const n = max(1, round(abs(d[1]) / 0.19)); const h = unit([d[0], 0, d[2]]); const S = [-h[2], 0, h[0]];
+    const d = sub(b, a); const n = max(1, round(abs(d[1]) / 0.19), round(hypot(d[0], d[2]) / 0.3)); const h = unit([d[0], 0, d[2]]); const S = [-h[2], 0, h[0]];
     const P = (k, e, y = 0) => [a[0] + d[0] * k + S[0] * e, a[1] + d[1] * k + y, a[2] + d[2] * k + S[2] * e];
     for (const e of [-w / 2, w / 2]) this.beam(P(0, e), P(1, e), 0.04, 0.24, s, { cap: false });
     for (let i = 1; i <= n; i++) {

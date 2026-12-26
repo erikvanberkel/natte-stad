@@ -2,7 +2,7 @@
 // footways are part of the ground; here is everything that carries them. What stands beside the deck stays outside the footway or within the railing.
 import { bridgeHeight } from '../world/layout.js';
 import { lerp, mix, softened } from './craft.js';
-import { OWN, cloth, coat, uplight } from './stonework.js';
+import { OWN, cloth, coat, print, uplight } from './stonework.js';
 import { CLOTH } from './fabrics.js';
 import { skin } from './mason.js';
 
@@ -36,10 +36,9 @@ function pier(big, fine, x0, x1, z, r, top, s) {
     }
     for (const y of [-1.7, top - 0.9]) fine.beam([a[0] + out[0] * 0.44, y, a[1] + out[1] * 0.44], [b[0] + out[0] * 0.44, y, b[1] + out[1] * 0.44], 0.16, 0.26, TIMBER, { grain: true, cap: false });
   }
-  return plan;
 }
 // Comb joints where the deck begins, gratings along the kerb with pipes under them.
-function furniture(yard, l, fine, close) {
+function furniture(l, close) {
   for (const s of [-1, 1]) {
     const d = s * (l.reach - 2.2); const y = deckAt(l, d) + 0.018; const wide = l.half - 0.05;
     close.flat([[-wide, y, d + 0.22], [wide, y, d + 0.22], [wide, y, d - 0.22], [-wide, y, d - 0.22]], cloth(0x4a4e50, 'STEEL', 0.45, 0.8)); const n = Math.round(wide * 2 / 0.32); const teeth = [];
@@ -95,7 +94,7 @@ export function reiger(yard, l) {
         c.strokeStyle = '#f4f1e6'; c.lineWidth = 4; c.strokeRect(9, 9, w - 18, h - 18);
       } });
       const f = big.at(0, 23, p[2] + e * 0.8, e > 0 ? 0 : PI); f.box(-3.7, -0.72, 0, 3.7, 0.72, 0.09, DARK, 'z');
-      f.flat([[-3.64, -0.66, 0.095], [3.64, -0.66, 0.095], [3.64, 0.66, 0.095], [-3.64, 0.66, 0.095]], skin(0xffffff, OWN.PRINT, 0.25, 0, -0.75), 1, uv);
+      f.flat([[-3.64, -0.66, 0.095], [3.64, -0.66, 0.095], [3.64, 0.66, 0.095], [-3.64, 0.66, 0.095]], print(-0.75, 0.3), 1, uv);
     }
   }
   // The bill, a rod against lightning and the lamps for aircraft; the ladders the painters use.
@@ -134,11 +133,9 @@ export function reiger(yard, l) {
   pier(big, fine, -19.4, 19.4, -38, 3.2, 0.15, CONCRETE);
   for (const s of [-1, 1]) {
     yard.lamp([x + s * 18.2, 1.4, z - 38], 1.6, s < 0 ? 0xff3a22 : 0x3aff7a, 0, 1.6); fine.pipe([s * 18.2, 0.15, -38], [s * 18.2, 1.35, -38], 0.05, STEEL, 6);
-    for (const e of [-1, 1]) for (const q of [-0.7, 0.7]) {
-      const f = fine.at(s * (E + 0.74), deckAt(l, 14) - 0.62, 14 + q, (s * PI) / 2, 0, PI / 4); if (e > 0) f.box(-0.42, -0.42, -0.03, 0.42, 0.42, 0.03, coat(0xf0bd2a, 0.05), 'z');
-    }
+    for (const q of [-0.7, 0.7]) fine.at(s * (E + 0.74), deckAt(l, 14) - 0.62, 14 + q, (s * PI) / 2, 0, PI / 4).box(-0.42, -0.42, -0.03, 0.42, 0.42, 0.03, coat(0xf0bd2a, 0.05), 'z');
   }
-  furniture(yard, l, fine, at({ near: 60 }));
+  furniture(l, at({ near: 60 }));
 }
 
 export function boog(yard, l) {
@@ -181,7 +178,7 @@ export function boog(yard, l) {
     if (end) {
       const s = i ? 1 : -1; const f = big.at(0, y - h / 2, d + s * 0.19, s > 0 ? 0 : PI);
       const uv = yard.prints.text('OUDE BOOGBRUG  1931', { w: 640, h: 80, paper: '#1c3d34', ink: '#f1d9a0', font: '700 {h}px Georgia, serif' }); f.box(-3.6, -0.5, -0.02, 3.6, 0.5, 0.06, GREEN);
-      f.flat([[-3.45, -0.4, 0.07], [3.45, -0.4, 0.07], [3.45, 0.4, 0.07], [-3.45, 0.4, 0.07]], skin(0xffffff, OWN.PRINT, 0.5, 0, -0.4), 1, uv);
+      f.flat([[-3.45, -0.4, 0.07], [3.45, -0.4, 0.07], [3.45, 0.4, 0.07], [-3.45, 0.4, 0.07]], print(-0.4), 1, uv);
       for (const e of [-1, 1]) for (let q = 0; q < 5; q++) {
         const t = (q / 5) * (PI / 2); const u = ((q + 1) / 5) * (PI / 2); const B = (a) => [e * (A - 2.6 * (1 - sin(a))), y - h - 2.6 * (1 - cos(a)), d];
         big.beam(B(t), B(u), 0.24, 0.16, GREEN, { cap: false, up: [0, 0, 1] });
@@ -209,5 +206,5 @@ export function boog(yard, l) {
       fine.pipe([L[0] - 0.55, L[1] + 0.1, L[2]], [L[0] + 0.55, L[1] + 0.1, L[2]], 0.24, STEEL, 12, 0.24, true);
     }
   }
-  furniture(yard, l, fine, at({ near: 60 }));
+  furniture(l, at({ near: 60 }));
 }

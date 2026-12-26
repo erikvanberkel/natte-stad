@@ -1,7 +1,7 @@
 // The houseboats. Barges that carried peat until somebody put a stove in the hold, and arks: wooden houses on a concrete tray. People live on
 // them all year round, and it shows. Drawn with the quay on the +z side; heights are those of the city.
 import { arc, mix, plot } from './craft.js';
-import { OWN, cloth, coat } from './stonework.js';
+import { OWN, cloth, coat, print } from './stonework.js';
 import { CLOTH } from './fabrics.js';
 import { Face, LOOK, skin } from './mason.js';
 import { bicycle, bush } from './parts.js';
@@ -10,7 +10,7 @@ import { makeRng } from '../core/util.js';
 const { PI, cos, sin, min, max, abs, sqrt, sign, round } = Math; const QUAY = 0.12;
 const TAR = coat(0x17191b, 0.3, 0.42); const BOOT = coat(0x6e2620, 0.35, 0.6); const WHITE = coat(0xe6e1d2, 0.12, 0.45); const STEEL = cloth(0x8e9699, 'PLAIN', 0.4, 0.7);
 const IRON = coat(0x23282b, 0.2, 0.5); const VARNISH = cloth(0x6c3a1c, 'WOOD', 0.32); const DECKING = cloth(0x7d6a50, 'BOARDS', 0.8); const CREAM = skin(0xe8e2d0, CLOTH.PLAIN, 0.45);
-const RUBBER = cloth(0x151718, 'PLAIN', 0.9);
+const RUBBER = cloth(0x151718, 'PLAIN', 0.9); const BRASS = cloth(0xb08a3a, 'PLAIN', 0.3, 0.8);
 const ROPE = skin(0xa8976c, OWN.ROPE, 0.9); const POT = cloth(0xa35a38, 'PLASTER', 0.8); const GLASS = skin(0x9fb4b4, CLOTH.PLAIN, 0.05, 0.1); const LAMP = skin(0xffd9a0, CLOTH.PLAIN, 0.5, 0, -2.4);
 const SUN = skin(0x101a2c, OWN.PANE, 0.12); const RAIL = skin(0x23282b, CLOTH.PLAIN, 0.5, 0.3);
 
@@ -22,7 +22,7 @@ const home = (l) => HOMES[`${l.x},${l.side}`] ?? HOMES['-60,1'];
 export const hullOf = (l) => ({ x: l.x, z: l.z, yaw: l.yaw, side: l.color, ...(home(l).ark ? { long: 8.5, wide: 2.7, top: 4.4, edge: 1.12, round: 1.45, foot: 0x8b897f } : { long: 9.6, wide: 2.5, top: 3.7, edge: 1.1, round: 1.14, foot: 0x17191b }) });
 
 export function houseboat(yard, l) {
-  const o = home(l); const yaw = l.yaw + (l.side < 0 ? PI : 0); const at = (q) => yard.pile(l.x, l.z, { cell: 60, key: 'boat', ...q }).at(l.x, 0, l.z, yaw);
+  const o = home(l); const yaw = l.yaw + (l.side < 0 ? PI : 0); const at = (q) => yard.pile(l.x, l.z, { cell: 60, key: 'boat', ...q }).at(l.x, 0, l.z, yaw).lit(0.35);
   const big = at({ rough: 130 }); const c = yard.front(l.x, l.z); const P = (x, z) => { const p = big.world(x, 0, z); return [p[0], p[2]]; }; const dir = [cos(yaw), -sin(yaw)];
   const b = {
     big, fine: at({ near: 260 }), close: at({ near: 65 }), glass: at({ near: 260, kind: 'glass' }), color: l.color, name: o.name, ark: o.ark, reach: abs(l.quay - l.z), rng: makeRng(round(abs(l.x) * 7 + l.side)), prints: yard.prints,
@@ -33,6 +33,9 @@ export function houseboat(yard, l) {
     leaves(x, y, z, len, h, across = false) { const [a, e] = P(x, z); bush(Face.stand(c, a, e, y, across ? -dir[1] : dir[0], across ? dir[0] : dir[1]), 0, 0, 0, len, h, this.rng); },
     rail(p, q, h, k = 3) { c.iron.sheet(...big.world(...p), ...big.world(...q), h, RAIL, k); },
     lamp(x, y, z, size, power = 1, color = 0xffd09a) { yard.lamp(big.world(x, y, z), size, color, 0, power); },
+    // What a lamp throws down a wall (the size of its fan is negative: it hangs upside down), and on the quay.
+    shine(x, y, z, w, h) { const p = big.world(x, y, z); yard.beam(...p, yaw, -w, -h, 2.4, 0xffc98a); },
+    pool(x, z, w, d, power) { const p = big.world(x, 0, z); yard.pool(p[0], p[2], w, d, power, 0xffcf96); },
   };
   (o.ark ? ark : barge)(b);
 }
@@ -79,9 +82,9 @@ function moor(b, from, x, d = 0.35) {
   const z = b.reach - 0.1; const f = b.fine; f.tube(sag(from, [x, -0.42, z], d), 0.028, ROPE, 5); const g = b.close.at(x, -0.42, z + 0.06);
   g.tube(Array.from({ length: 12 }, (_, i) => [cos((i / 12) * PI * 2) * 0.1, sin((i / 12) * PI * 2) * 0.1 - 0.08, -0.03]), 0.016, IRON, 5, true); g.block(0, -0.06, 0, 0.12, 0.12, 0.06, IRON, '');
 }
-// The gangway: planks on two steel beams with a handrail that ends where the quay begins, a letterbox and a light on its last post.
+// The gangway: planks on two steel beams with a handrail that ends just before the quay begins, a letterbox and a light on its last post.
 function gangway(b, x, y) {
-  const { fine, close, big } = b; const z0 = 2.35; const z1 = b.reach + 0.3; const top = QUAY + 0.07; const Y = (z) => mix(y, top, min(1, (z - z0) / (b.reach + 0.05 - z0))); const e = b.reach - 0.08;
+  const { fine, close, big } = b; const z0 = 2.35; const z1 = b.reach + 0.3; const top = QUAY + 0.07; const Y = (z) => mix(y, top, min(1, (z - z0) / (b.reach + 0.05 - z0))); const e = b.reach - 0.25;
   for (const s of [-0.48, 0.48]) big.beam([x + s, y - 0.08, z0], [x + s, Y(e) - 0.08, e], 0.06, 0.16, IRON); const n = 24;
   for (let i = 0; i < n; i++) {
     const z = mix(z0, z1, (i + 0.5) / n); fine.beam([x - 0.52, Y(z) + (i % 3 ? 0 : 0.012), z], [x + 0.52, Y(z) + (i % 3 ? 0 : 0.012), z], ((z1 - z0) / n) * 0.93, 0.035, DECKING, { grain: true });
@@ -93,7 +96,7 @@ function gangway(b, x, y) {
     const g = close.at(x - 0.5, Y(e) + 1.33, e); g.lathe([[0.02, 0], [0.07, 0.02], [0.07, 0.035]], 10, IRON); g.lathe([[0.05, 0.035], [0.05, 0.15]], 10, LAMP);
     g.lathe([[0.085, 0.15], [0.07, 0.18], [0.02, 0.23], [0.001, 0.24]], 10, IRON);
   }
-  b.lamp(x - 0.5, Y(e) + 1.45, e, 1.5, 1.2);
+  b.lamp(x - 0.5, Y(e) + 1.45, e, 1.5, 1.2); b.pool(x, b.reach + 2.8, 10, 7.5, 9);
 }
 // Glow worms: bulbs on a sagging wire.
 function bulbs(b, p, q, n, d = 0.25) {
@@ -143,13 +146,18 @@ function barge(b) {
   big.sheet(1, 10, (u, v) => { const z = mix(w + 0.14, -w - 0.14, v); return [mix(x0 - 0.16, x1 + 0.16, u), camber(z) + 0.03, z]; }, ROOF);
   for (const [x, s] of [[x1 + 0.16, 1], [x0 - 0.16, -1]]) {
     const f = big.at(x, 0, 0, (s * PI) / 2); const top = Array.from({ length: 11 }, (_, i) => { const z = mix(w + 0.14, -w - 0.14, i / 10); return [z, camber(z) + 0.03]; });
-    f.plate([...top].reverse().concat(top.map(([z, y]) => [z, y - 0.13])).map(([z, y]) => [z, y]).reverse(), -0.04, 0, CREAM, { sides: false });
+    f.plate([...top, ...top.map(([z, y]) => [z, y - 0.13]).reverse()].reverse(), -0.04, 0, CREAM, { sides: false });
     f.plate([[-w, y1 - 0.02], [w, y1 - 0.02], ...top.slice(1, -1).map(([z, y]) => [z * 0.93, y - 0.04])], -0.17, -0.17, PAINT, { sides: false, shade: 0.7 });
   }
   for (const s of [-1, 1]) {
-    big.box(x0 - 0.16, y1 - 0.12, s > 0 ? w : -w - 0.14, x1 + 0.16, y1 + 0.045, s > 0 ? w + 0.14 : -w, CREAM, s > 0 ? 'zY' : 'ZY', 0.8);
+    big.box(x0 - 0.15, y1 - 0.12, s > 0 ? w : -w - 0.14, x1 + 0.15, y1 + 0.045, s > 0 ? w + 0.14 : -w, CREAM, s > 0 ? 'zY' : 'ZY', 0.8);
     fine.beam([x0 + 0.5, camber(1.5) + 0.17, s * 1.5], [x1 - 0.5, camber(1.5) + 0.17, s * 1.5], 0.07, 0.05, VARNISH);
     for (let x = x0 + 0.6; x < x1; x += 1.45) close.block(x, camber(1.5), s * 1.5, 0.12, 0.17, 0.05, VARNISH);
+  }
+  // On the side of the quay a brass lamp between every two windows.
+  for (let i = 1; i < 5; i++) {
+    const x = mix(x0, x1, i / 5); const f = close.at(x, y1 - 0.24, w); f.box(-0.07, -0.02, 0, 0.07, 0.03, 0.16, BRASS, 'z'); f.at(0, -0.12, 0.09).lathe([[0.001, 0], [0.05, 0.02], [0.055, 0.1]], 10, LAMP);
+    b.lamp(x, y1 - 0.32, w + 0.12, 0.7, 1); b.shine(x, y1 - 0.24, w + 0.03, 2.1, 1.7);
   }
   // On the roof: a skylight, flowers, solar panels, the stove pipe.
   {
@@ -173,7 +181,7 @@ function barge(b) {
     big.course(O, sill, [[0.05, -0.05], [0.05, 0], [0, 0.03]], VARNISH); big.walls(O, head, top, VARNISH); big.lid(O, low + 0.35, DECKING, 0.6);
     for (const [p, q] of [[low + 0.35, sill + 0.03], [head, top]]) big.walls(plot(a + 0.05, 0.05 - z, e - 0.05, z - 0.05), p, q, VARNISH, { flip: true, low: 0.6, high: 0.75 });
     for (const [px, pz] of [...O, [(a + e) / 2, z], [(a + e) / 2, -z], [a, 0], [e, 0.45], [e, -0.45]]) big.block(px - sign(px - (a + e) / 2) * 0.05, sill, pz - sign(pz) * 0.05 * (abs(pz) > 1), 0.1, head - sill, 0.1, VARNISH, 'yY');
-    const G = glass; O.forEach((p, i) => { const q = O[(i + 1) % 4]; G.flat([[p[0], sill, p[1]], [q[0], sill, q[1]], [q[0], head, q[1]], [p[0], head, p[1]]], GLASS); });
+    plot(a + 0.05, 0.05 - z, e - 0.05, z - 0.05).forEach((p, i, G) => { const q = G[(i + 1) % 4]; glass.flat([[p[0], sill, p[1]], [q[0], sill, q[1]], [q[0], head, q[1]], [p[0], head, p[1]]], GLASS); });
     big.sheet(6, 8, (u, v) => {
       const px = mix(a - 0.28, e + 0.28, u); const pz = mix(z + 0.26, -z - 0.26, v); return [px, top + 0.06 + 0.16 * (1 - ((v - 0.5) * 2) ** 2) + 0.05 * (1 - ((u - 0.5) * 2) ** 2), pz];
     }, cloth(0xd9d3c2, 'FELT', 0.55));
@@ -181,7 +189,7 @@ function barge(b) {
     const m = [e - 0.55, 1.12, 0]; const W = close.at(m[0], m[1], m[2], PI / 2, -0.25);
     W.tube(Array.from({ length: 20 }, (_, i) => [cos((i / 20) * PI * 2) * 0.36, sin((i / 20) * PI * 2) * 0.36, 0]), 0.026, VARNISH, 6, true);
     for (let i = 0; i < 4; i++) { const t = (i / 4) * PI; W.pipe([cos(t) * 0.46, sin(t) * 0.46, 0], [-cos(t) * 0.46, -sin(t) * 0.46, 0], 0.016, VARNISH, 6); }
-    W.pipe([0, 0, -0.3], [0, 0, 0.04], 0.05, cloth(0xb08a3a, 'PLAIN', 0.3, 0.8), 10, 0.05, true); close.box(e - 0.42, low + 0.35, -0.5, e - 0.1, 1, 0.5, VARNISH, 'y');
+    W.pipe([0, 0, -0.3], [0, 0, 0.04], 0.05, BRASS, 10, 0.05, true); close.box(e - 0.42, low + 0.35, -0.5, e - 0.1, 1, 0.5, VARNISH, 'y');
     pot(b, e - 0.28, 1, 0.75, 0.1, 0.3); big.box(-5.6, head - 0.06, -0.12, -5.3, head, 0.12, LAMP, ''); b.lamp(-5.4, 1.7, 0, 1.6, 0.8);
     { const f = close.at(-4.5, top + 0.2, 0.5); f.pipe([0, 0, 0], [0, 0.16, 0], 0.02, STEEL, 6); f.pipe([-0.1, 0.24, 0], [0.12, 0.26, 0], 0.09, STEEL, 12, 0.1, true); }
     fine.pipe([-6.2, top + 0.15, -0.6], [-6.25, top + 1.9, -0.6], 0.012, CREAM, 5); fine.pipe([-5.2, top + 0.18, 0], [-5.2, top + 0.62, 0], 0.02, CREAM, 6);
@@ -191,7 +199,7 @@ function barge(b) {
       const f = fine.at((a + e) / 2, low, s * z, s > 0 ? 0 : PI); const W = (e - a) / 2;
       for (const [p, q] of [[-W, -W + 0.12], [-0.42, -0.3], [0.3, 0.42], [W - 0.12, W]]) f.box(p, 0.12, 0, q, sill - low - 0.05, 0.03, VARNISH, 'z'); f.box(-W, 0, 0, W, 0.14, 0.035, VARNISH, 'z');
       f.box(-W, sill - low - 0.17, 0, W, sill - low - 0.05, 0.03, VARNISH, 'z');
-      if (s > 0) { f.box(0.2, sill - low - 0.36, 0.03, 0.26, sill - low - 0.26, 0.08, cloth(0xb08a3a, 'PLAIN', 0.3, 0.8), 'z'); f.box(-0.42, 0.14, 0.02, 0.42, 0.18, 0.05, STEEL, 'z'); }
+      if (s > 0) { f.box(0.2, sill - low - 0.36, 0.03, 0.26, sill - low - 0.26, 0.08, BRASS, 'z'); f.box(-0.42, 0.14, 0.02, 0.42, 0.18, 0.05, STEEL, 'z'); }
     }
     for (const [x, s] of [[a, -1], [e, 1]]) {
       const f = fine.at(x, low, 0, (s * PI) / 2); for (const [p, q] of [[-z, -z + 0.12], [-0.06, 0.06], [z - 0.12, z]]) f.box(p, 0.12, 0, q, sill - low - 0.05, 0.03, VARNISH, 'z');
@@ -216,8 +224,12 @@ function barge(b) {
     for (const t of [0.5, 0.62, 0.74]) fine.beam([mix(-10.2, -7.5, t), mix(0.1, 0.34, t), 0], [mix(-10.2, -7.5, t + 0.05), mix(0.1, 0.34, t + 0.05), 0], 0.115, 0.115, CREAM);
   }
   fine.pipe([-9.6, deck(-9.6), 0.35], [-9.95, 1.75, 0.35], 0.022, CREAM, 6);
-  fine.sheet(8, 3, (u, v) => [-9.93 - u * 0.95, 1.68 - (1 - v) * (0.52 - 0.12 * u) - 0.18 * u * u, 0.345 + 0.07 * sin(u * 7) * u], (u, v) => skin([0x2c4a7a, 0xe6e1d2, 0xa83226][min(2, round(v * 2))], OWN.CANVAS, 0.8));
-  fine.sheet(8, 3, (u, v) => [-9.93 - (1 - u) * 0.95, 1.68 - (1 - v) * (0.52 - 0.12 * (1 - u)) - 0.18 * (1 - u) ** 2, 0.35 + 0.07 * sin((1 - u) * 7) * (1 - u)], (u, v) => skin([0x2c4a7a, 0xe6e1d2, 0xa83226][min(2, round(v * 2))], OWN.CANVAS, 0.8));
+  // The flag: three strips of cloth, each seen from both sides.
+  [0x2c4a7a, 0xe6e1d2, 0xa83226].forEach((color, i) => {
+    for (const back of [0, 1]) fine.sheet(8, 1, (u, v) => {
+      const q = back ? 1 - u : u; return [-9.93 - q * 0.95, 1.68 - (1 - (i + v) / 3) * (0.52 - 0.12 * q) - 0.18 * q * q, 0.35 + 0.07 * sin(q * 7) * q];
+    }, skin(color, OWN.CANVAS, 0.8));
+  });
   for (const s of [-1, 1]) {
     const f = fine.at(3.7, rim(3.7) - 0.28, s * 2.76, s > 0 ? 0 : PI, 0, s > 0 ? PI + 0.3 : -0.3);
     f.plate([...arc(2.45, 0, 0.72, -PI / 2, PI / 2, 9), ...arc(0, 0, 0.27, PI / 2, (PI * 3) / 2, 6)], -0.035, 0.035, VARNISH, { back: true }); f.box(-0.12, -0.2, 0.035, 0.7, 0.2, 0.05, IRON, 'z');
@@ -251,7 +263,7 @@ function ark(b) {
     f.box(0.32, 0.98, 0.075, 0.36, 1.1, 0.13, STEEL, 'z'); f.box(-0.4, 0, 0.05, 0.4, 0.03, 0.5, RUBBER, ''); f.box(-0.8, 1.87, 0.02, -0.69, 2.01, 0.1, LAMP, 'z');
     f.box(-0.82, 2.01, 0, -0.67, 2.04, 0.12, IRON, 'z'); f.box(-0.82, 1.84, 0, -0.67, 1.87, 0.12, IRON, 'z'); b.lamp(x0 + d - 0.74, Y + 1.95, w + 0.16, 1.1, 1.1);
     const n = b.prints.text(b.name, { w: 384, h: 72, paper: '#243a3a', ink: '#f1ead6', font: 'italic 700 {h}px Georgia, serif', size: 0.62 }); f.box(1, 1.92, 0, 2.5, 2.22, 0.035, VARNISH, 'z');
-    f.flat([[1.03, 1.95, 0.037], [2.47, 1.95, 0.037], [2.47, 2.19, 0.037], [1.03, 2.19, 0.037]], skin(0xffffff, OWN.PRINT, 0.5, 0, -0.3), 1, n);
+    f.flat([[1.03, 1.95, 0.037], [2.47, 1.95, 0.037], [2.47, 2.19, 0.037], [1.03, 2.19, 0.037]], print(-0.3), 1, n);
   }
   for (const [x, z] of [[x0, w], [x0, -w], [x1, w], [x1, -w]]) big.block(x, Y, z, 0.13, h, 0.13, FRAME, 'yY'); big.course(plot(x0, -w, x1, w), Y, [[0.03, 0], [0.03, 0.14], [0, 0.17]], cloth(0x4a4e50, 'PLAIN', 0.7));
   // The roof.

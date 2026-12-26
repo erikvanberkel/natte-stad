@@ -1,4 +1,5 @@
 // Everything that stands about in the street, and what happens when a car drives into it.
+import * as THREE from 'three';
 import { Stock } from './stock.js';
 import { Prints } from './prints.js';
 import { finishes } from './finish.js';
@@ -29,13 +30,15 @@ function settle(o) {
 export class PropsView {
   constructor(scene, city, solid, q = { detail: 1 }) {
     const prints = new Prints(city.streets.map((s) => s.name)); this.stock = new Stock({ ...LAMPS, ...SIGNALS, ...FURNITURE, ...GOODS, ...TRAM, ...SIGNS, ...ODDMENTS }, prints, q); this.city = city; this.grid = new Map(); this.flying = [];
-    this.lamps = city.lamps.map((l) => { const kind = lampKind(city, l); return this.add(kind, l.x, l.fixed ? l.y : CURB, l.z, l.yaw, { loose: !l.fixed, tall: true, dim: PAVEMENT[kind] }); });
+    this.lamps = city.lamps.map((l) => { const kind = lampKind(city, l); return this.add(kind, l.x, l.fixed ? city.footHeight(l.x, l.z) : CURB, l.z, l.yaw, { loose: !l.fixed, tall: true, dim: PAVEMENT[kind] }); });
     const room = new Room(city.lamps, city.trees, city.props, city.signals); for (const { kind, x, z, yaw } of city.props) if (kind === 'table') room.take(x, z, 2); else if (kind === 'rack') for (const k of [-1.8, 1.8]) room.take(x + Math.cos(yaw) * k, z - Math.sin(yaw) * k, 0.6); // a table has its parasol, and a row of hoops is long
     const trade = shops(city); for (const q of trade) if (q.door !== null) room.take(...doorstep(q, 0.8), 0.7); // nothing stands before the door of a shop
     for (const l of squareLamps(city, room)) this.lamps.push(this.add(l.kind, l.x, CURB, l.z, l.yaw, { tall: true })); this.lamps.push(...hallLamps(city));
-    this.signals = city.signals.map((s) => this.add(s.e.street.kind === 'tram' ? 'gantry' : 'signal', s.x, CURB, s.z, s.yaw, { tall: true, light: s }));
-    const put = (...a) => this.add(...a); const fix = (...a) => this.stock.fix(...a); scene.add(tramway(city, put, fix, this.lamps, room, trade)); trafficSigns(city, put, fix, room); dress(city, put, fix, room, trade);
-    this.stock.build(scene, finishes(prints.texture));
+    // A few of the traffic lights are so near the kerb that their foot would stick out over it: these move back a hand's breadth.
+    const back = (x, z) => { const d = Math.max(0, 0.2 - city.kerb.at(x, z)); if (!d) return [x, z]; const [a, b] = [city.kerb.at(x + 0.6, z) - city.kerb.at(x - 0.6, z), city.kerb.at(x, z + 0.6) - city.kerb.at(x, z - 0.6)]; const l = Math.hypot(a, b) || 1; return [x + (a / l) * d, z + (b / l) * d]; };
+    this.signals = city.signals.map((s) => { const [x, z] = back(s.x, s.z); return this.add(s.e.street.kind === 'tram' ? 'gantry' : 'signal', x, CURB, z, s.yaw, { tall: true, light: s }); });
+    const put = (...a) => this.add(...a); const fix = (...a) => this.stock.fix(...a); const { wires, decks } = tramway(city, put, fix, this.lamps, room); this.wires = wires; trafficSigns(city, put, fix, room); dress(city, put, fix, room, trade);
+    const skins = finishes(prints.texture); this.stock.build(scene, skins); scene.add(wires); for (const g of decks) { const m = new THREE.Mesh(g, skins.solid); m.receiveShadow = true; m.name = 'platform'; m.layers.set(1); scene.add(m); }
   }
   // Puts a thing in the street. loose: a car can knock it over; size: how far it reaches from its middle; reach: how far it stretches to its left and right.
   add(kind, x, y, z, yaw, { loose = true, reach = 0, ...o } = {}) {
@@ -49,7 +52,7 @@ export class PropsView {
         if (o.hit) continue;
         const dx = x - v.x; const dz = z - v.z; const l = Math.abs(dx * v.cos - dz * v.sin); const f = Math.abs(dx * v.sin + dz * v.cos); const r = 0.2 + (o.size ?? 0);
         if (l > v.hx + r || f > v.hz + r) continue;
-        o.hit = true; o.v = [v.vx * 0.75, o.tall ? 1.5 : 3 + v.speed * 0.12, v.vz * 0.75]; const spin = o.tall ? 0.16 : 0.25; o.w = [v.vz * spin, (Math.random() - 0.5) * 5, -v.vx * spin]; o.t = 5; if (o.light) this.stock.state(o, 9);
+        o.hit = true; o.v = [v.vx * 0.75, o.tall ? 1.5 : 3 + v.speed * 0.12, v.vz * 0.75]; const spin = o.tall ? 0.16 : 0.25; o.w = [v.vz * spin, (Math.random() - 0.5) * 5, -v.vx * spin]; o.t = 5; if (o.light) this.stock.state(o, 9); this.wires.userData.drop(o, this.city.footHeight(o.x, o.z));
         this.flying.push(o); fx.sound(o.tall ? 'clunk' : 'dent', o.x, o.z, 0.6); fx.burst('spark', o.x, 0.7, o.z, 0.4);
         const k = o.tall ? 0.94 : 0.985; v.vx *= k; v.vz *= k; if (v === game.player.vehicle) fx.shake(0.12);
       }

@@ -1,20 +1,47 @@
 // What is screwed onto a car body and what stands inside it: mirrors, handles, wipers, plates, seats, dashboard.
 import * as THREE from 'three';
 import { K } from './paint.js';
-import { art } from './carart.js';
-import { cross, steps, unit } from './carskin.js';
+import { art, rim } from './carart.js';
+import { cross, curve, steps, unit } from './carskin.js';
 
 export const PAINT = { kind: K.PAINT, paint: 1, rough: 0.42 };
 export const RUBBER = { color: 0x101112, rough: 0.55 }; export const BLACK = { color: 0x0d0e10, rough: 0.16 }; export const PLASTIC = { color: 0x1a1c1e, rough: 0.72 };
 export const CHROME = { color: 0xd8dcde, rough: 0.12, metal: 1 }; export const STEEL = { color: 0x7d8286, rough: 0.4, metal: 0.8 };
-const CLOTH = { color: 0x24272b, rough: 0.95 }; const TRIM = { color: 0x1b1d20, rough: 0.8 };
+const CLOTH = { color: 0x24272b, rough: 0.95 }; const TRIM = { color: 0x1b1d20, rough: 0.8, ao: 0.6, kind: K.INSIDE };
 
 // A picture from the sheet on a flat piece in front of the point where the skin is placed.
 export function sticker(skin, name, w, h, o = {}, out = 0.002, x = 0, y = 0) {
   const [a, b, c, d] = name ? art(name) : [0, 0, 1, 1]; skin.quad([x - w / 2, y - h / 2, out], [x + w / 2, y - h / 2, out], [x + w / 2, y + h / 2, out], [x - w / 2, y + h / 2, out], { kind: K.DECAL, paint: 1, rough: 0.35, ...o }, [[a, b], [c, b], [c, d], [a, d]]);
 }
-export function plate(skin, at, cab = false) {
-  skin.place(at, () => { skin.box(0, 0, 0, 0.54, 0.126, 0.024, 0.006, PLASTIC); sticker(skin, null, 0.52, 0.11, { kind: K.PLATE, paint: cab ? 1 : 0, rough: 0.4 }, 0.0135); });
+// The emblem of a make, cut out along its edge: a thin piece of metal in front of the point where the skin is placed.
+export function badge(skin, name, w, near, o = {}) {
+  const [a, b, c, d] = art(name); const pts = rim(name, near ? 24 : 10); const r = w / 2; const id = pts.map(([x, y]) => skin.vert([x * r, y * r, 0.005], [0, 0, 1], { kind: K.DECAL, paint: 1, rough: 0.35, ...o }, a + (c - a) * (x + 1) / 2, b + (d - b) * (y + 1) / 2));
+  id.forEach((q, i) => { if (i > 1) skin.tri(id[0], id[i - 1], q); }); if (near) pts.forEach(([x, y], i) => { const [p, q] = pts[(i + 1) % pts.length]; skin.quad([x * r, y * r, -0.006], [p * r, q * r, -0.006], [p * r, q * r, 0.005], [x * r, y * r, 0.005], CHROME); });
+}
+// A number plate with a black edge, all in one plane: when a crash bends it nothing comes through.
+export function plate(skin, at, cab = false, lod = 0) {
+  const xs = [-0.27, -0.26, ...(lod ? [] : [-0.13, 0, 0.13]), 0.26, 0.27]; const ys = [-0.063, -0.055, 0.055, 0.063]; const face = { kind: K.PLATE, paint: cab ? 1 : 0, rough: 0.4 }; const spot = (x, y) => [x, y, 0.012];
+  skin.place(at, () => {
+    xs.slice(1).forEach((x, i) => ys.slice(1).forEach((y, j) => { const [a, b] = [xs[i], ys[j]]; const on = j === 1 && a > -0.265 && x < 0.265; const u = (q) => q / 0.52 + 0.5; skin.quad(spot(a, b), spot(x, b), spot(x, y), spot(a, y), on ? face : PLASTIC, on ? [[u(a), 0], [u(x), 0], [u(x), 1], [u(a), 1]] : undefined); }));
+    for (const [a, b, c, d] of [[-0.27, 0.063, 0.27, 0.063], [0.27, 0.063, 0.27, -0.063], [0.27, -0.063, -0.27, -0.063], [-0.27, -0.063, -0.27, 0.063]]) skin.quad([a, b, 0.012], [c, d, 0.012], [c, d, -0.012], [a, b, -0.012], PLASTIC);
+  });
+}
+// Tells the painted windows of a simple model where the head of its driver is: see PANE in paint.js. S: the seat, see seats.js.
+// dark: one cannot look right through it.
+export function driver(skin, S, dark = false) { for (let i = 0; i < skin.size; i++) if (skin.f[i * 4 + 3] === K.PANE) { if (dark) skin.u[i * 2] = 0; skin.u[i * 2 + 1] = Math.round(S.x * 100) * 1000 + Math.round((S.z + 3.95) * 100) + (S.y + 0.7) / 4; } }
+// Blue lights on a roof: one low housing from end to end, with lamps in front of mirrors inside. y: the roof, w: how wide.
+export function lightBar({ solid, glass }, y, z, w, lod) {
+  const BLUE = { color: 0x1c55f0, rough: 0.12 }; const kind = (n) => ({ ...BLUE, kind: n > 0 ? K.LEFT : K.RIGHT }); const h = 0.088; const d = 0.27;
+  if (lod > 1) { for (const n of [1, -1]) solid.box(n * w * 0.295, y + 0.05, z, w * 0.41, h, d, 0, kind(n)); solid.box(0, y + 0.048, z, w * 0.18, h, d * 0.96, 0, BLACK); return; }
+  const near = !lod; for (const n of [1, -1]) solid.box(n * w * 0.33, y - 0.012, z, 0.07, 0.05, d * 0.7, 0.008, PLASTIC); solid.box(0, y + 0.014, z, w * 0.985, 0.022, d * 0.94, near ? 0.008 : 0, PLASTIC);
+  // From side to side, tapering towards the ends; the profile goes from the front edge over the top to the back.
+  const rim = [[0.5, 0], [0.5, 0.45], [0.43, 0.8], [0.3, 0.97], [0, 1], [-0.3, 0.97], [-0.43, 0.8], [-0.5, 0.45], [-0.5, 0]]; const slim = (u) => (1 - 0.22 * u * u) * Math.min(1, (1 - Math.abs(u)) * 30) ** 0.5; const at = (u, v) => { const i = Math.min(7, Math.floor(v)); const p = [0, 1].map((j) => rim[i][j] + (rim[i + 1][j] - rim[i][j]) * (v - i)); const k = slim(u); return [u * w / 2, y + 0.024 + p[1] * h * (0.35 + 0.65 * k), z + p[0] * d * k + 0.03 * (1 - u * u)]; };
+  const vs = near ? steps(0, 8, 8) : [0, 2, 4, 6, 8]; const part = (a, b, o) => glass.sheet(at, near ? [...new Set([a, ...[-1, -0.997, -0.985, -0.95, -0.85, -0.6, 0.6, 0.85, 0.95, 0.985, 0.997, 1].filter((u) => u > a && u < b), b])] : steps(a, b, 3), vs, o);
+  const TINT = { color: 0x0a32dc, rough: 0.04, ao: 0.42 }; part(-1, -0.17, TINT); part(-0.17, 0.17, { color: 0x20262b, rough: 0.05, ao: 0.6 }); part(0.17, 1, TINT);
+  for (const n of [1, -1]) for (const [i, u] of [0.27, 0.45, 0.63, 0.81].entries()) {
+    const x = n * u * w / 2; const deep = d * slim(u); const q = z + 0.03 * (1 - u * u); solid.box(x, y + 0.055, q, 0.135 * w * 0.5, 0.05, deep * 0.5, 0, { color: 0xb9c2c8, rough: 0.12, metal: 1 }); for (const f of [1, -1]) solid.pillow(x, y + 0.06, q + f * deep * 0.29, 0.13 * w * 0.5, 0.042, 0.035, kind(n), { e: 0.5, fine: near ? 0.5 : 0.25 });
+    if (near && i < 3) solid.box(n * (u + 0.09) * w / 2, y + 0.055, q, 0.008, 0.07, deep * 0.82, 0, PLASTIC);
+  }
 }
 // Matrix of a spot: x along the surface, y up, z out of it.
 export function facing(p, n, up = [0, 1, 0]) { const z = unit(n); const x = unit(cross(up, z)); const y = cross(z, x); return new THREE.Matrix4().set(x[0], y[0], z[0], p[0], x[1], y[1], z[1], p[1], x[2], y[2], z[2], p[2], 0, 0, 0, 1); }
@@ -33,16 +60,38 @@ export function mirrors(skin, x, y, z, lod, k = 1, o = PAINT, tall = 1) {
   skin.mirror(from, start);
 }
 
-// Somebody at the controls of a vehicle whose crew never gets out, hips at (x, y, z), hands `reach` in front of them. hat: a cap or helmet.
-export function crew(skin, x, y, z, reach, coat, hat, big = 0, fine = 1) {
-  const o = { color: coat, rough: 0.9, ao: 0.7 }; const face = { color: 0xb4835f, rough: 0.6, ao: 0.75 }; const seg = fine < 1 ? 5 : 9;
-  skin.pillow(x, y + 0.26, z, 0.38, 0.6, 0.25, o, { e: 0.75, fine }); skin.pillow(x, y + 0.49, z, 0.46, 0.17, 0.21, o, { e: 0.9, fine }); skin.tube([[x, y + 0.52, z], [x, y + 0.66, z + 0.02]], 0.053, face, seg);
-  skin.pillow(x, y + 0.72, z + 0.035, 0.16, 0.24, 0.2, face, { e: 0.95, fine }); skin.pillow(x, y + 0.775, z + 0.015, 0.185 + big, 0.16 + big * 1.4, 0.225 + big, hat, { e: 0.95, fine });
-  if (fine === 1) { // a face
-    skin.pillow(x, y + 0.7, z + 0.137, 0.032, 0.058, 0.036, face, { e: 0.9, fine: 0.5 }); skin.pillow(x, y + 0.65, z + 0.124, 0.052, 0.013, 0.016, { ...face, color: 0x7c4637 }, { e: 0.9, fine: 0.4 });
-    for (const q of [-1, 1]) { skin.pillow(x + q * 0.082, y + 0.71, z + 0.02, 0.02, 0.062, 0.036, face, { e: 0.9, fine: 0.5 }); skin.pillow(x + q * 0.034, y + 0.732, z + 0.123, 0.028, 0.013, 0.02, { color: 0x14100e, rough: 0.2 }, { e: 0.9, fine: 0.4 }); skin.pillow(x + q * 0.036, y + 0.752, z + 0.124, 0.042, 0.01, 0.02, { color: 0x2a1d14, rough: 0.9 }, { e: 0.9, fine: 0.4 }); }
-  }
-  for (const q of [-1, 1]) { skin.tube([[x + q * 0.2, y + 0.49, z], [x + q * 0.27, y + 0.24, z + 0.08], [x + q * 0.17, y + 0.27, z + reach]], [0.058, 0.048, 0.034], o, seg); skin.pillow(x + q * 0.165, y + 0.275, z + reach + 0.03, 0.07, 0.07, 0.09, face, { e: 0.8, fine: 0.5 }); skin.tube([[x + q * 0.09, y + 0.02, z], [x + q * 0.11, y + 0.09, z + 0.42], [x + q * 0.1, y - 0.36, z + 0.52]], [0.09, 0.072, 0.05], { ...o, color: 0x1a1d22 }, seg); }
+// Somebody at the controls of a vehicle whose crew never gets out, hips at (x, y, z), hands `reach` in front of them, in a helmet or with hair of a colour.
+// Trunk: height, half width, half depth, how far forward. Head: height, half width, how far it goes to the front and to the back. Hair and helmet begin at a height that depends on the way round.
+const TRUNK = [[-0.06, 0.02, 0.12, 0.2, 0.32, 0.41, 0.47, 0.51, 0.54, 0.56], [0.17, 0.166, 0.156, 0.16, 0.182, 0.19, 0.178, 0.14, 0.09, 0.064], [0.13, 0.126, 0.116, 0.116, 0.122, 0.112, 0.098, 0.082, 0.068, 0.06], [0, 0, 0.005, 0.01, 0.012, 0.004, -0.004, -0.008, -0.01, -0.008]];
+const HEAD = [[0, 0.02, 0.055, 0.1, 0.14, 0.175, 0.21, 0.23, 0.238], [0.012, 0.036, 0.055, 0.067, 0.073, 0.073, 0.058, 0.03, 0.001], [0.07, 0.092, 0.094, 0.09, 0.094, 0.088, 0.06, 0.028, 0.001], [-0.02, 0.0, 0.03, 0.07, 0.092, 0.096, 0.07, 0.034, 0.001]]; const HAIR = [[0, 0.6, 1, 1.3, 1.7, 2.3, 3.2], [0.19, 0.186, 0.15, 0.1, 0.11, 0.055, 0.045]]; const HELMET = [[0, 0.7, 1, 1.4, 3.2], [0.158, 0.15, 0.05, 0.02, 0.035]];
+export function crew(skin, x, y, z, reach, coat, hat, helmet = false, fine = 1) {
+  const from = skin.size;
+  const o = { color: coat, rough: 0.9, ao: 0.75 }; const face = { color: 0xb4835f, rough: 0.6, ao: 0.8 }; const near = fine === 1; const seg = near ? 9 : 5; const [w, d, m] = [1, 2, 3].map((i) => curve(TRUNK[0], TRUNK[i])); const [hw, hf, hb, line] = [curve(HEAD[0], HEAD[1]), curve(HEAD[0], HEAD[2]), curve(HEAD[0], HEAD[3]), curve(...(helmet ? HELMET : HAIR))];
+  const round = steps(-Math.PI, Math.PI, near ? 24 : 12); const bump = (q, k) => Math.exp(-q * q / (k * k)); const pow = (c, k) => Math.sign(c) * Math.abs(c) ** k;
+  const trunk = (a, h, out = 0) => [(w(h) + out) * pow(Math.sin(a), 0.86), h, m(h) + (d(h) + out) * pow(Math.cos(a), 0.86)];
+  const skull = (a, h, out = 0) => { const c = Math.cos(a); const nose = !near ? 0 : 0.024 * bump(a, 0.17) * (h < 0.088 ? bump(h - 0.088, 0.012) : bump(h - 0.088, 0.034)); const eye = 0.007 * bump(Math.abs(a) - 0.4, 0.2) * bump(h - 0.126, 0.014); return [(hw(h) + out) * pow(Math.sin(a), 0.92), 0.585 + h + out * Math.max(0, h / 0.068 - 2.5), 0.012 + (c > 0 ? hf(h) + out + nose - eye : hb(h) + out) * pow(c, 0.92)]; };
+  skin.place(new THREE.Matrix4().makeTranslation(x, y, z), () => {
+    skin.sheet(trunk, round, near ? steps(-0.06, 0.56, 14) : TRUNK[0].filter((_, i) => i % 2), o); skin.tube([[0, 0.5, -0.006], [0, 0.63, 0.012]], [0.056, 0.05], face, seg);
+    skin.sheet(skull, near ? [...steps(-3.1416, -0.75, 7), -0.55, -0.4, -0.26, -0.14, 0, 0.14, 0.26, 0.4, 0.55, ...steps(0.75, 3.1416, 7)] : round, near ? [0, 0.012, 0.03, 0.05, 0.068, 0.076, 0.084, 0.092, 0.105, 0.118, 0.13, 0.145, 0.17, 0.2, 0.225, 0.238] : [0, 0.03, 0.076, 0.092, 0.13, 0.175, 0.215, 0.238], face);
+    skin.sheet((a, v) => { const h0 = line(Math.abs(a)); return skull(a, h0 + (0.238 - h0) * v, 0.001 + (helmet ? 0.032 : 0.011) * Math.min(1, v * (helmet ? 12 : 4))); }, round, near ? [0, 0.1, 0.25, 0.5, 0.75, 0.9, 1] : [0, 0.25, 0.7, 1], hat);
+    if (near && !helmet) { // shirt, tie, lapels and a button
+      const V = (h) => Math.min(0.016 + 0.28 * Math.max(0, h - 0.3), w(h) * 0.72); const hs = steps(0.3, 0.55, 8); const white = { color: 0xd9dcde, rough: 0.9, ao: 0.8 };
+      skin.sheet((u, h) => trunk(u * V(h) / w(h), h, 0.005), [-1, -0.6, -0.3, 0, 0.3, 0.6, 1], hs, white); skin.sheet((a, v) => [0.063 * Math.sin(a), 0.545 + 0.035 * v - 0.012 * Math.cos(a), -0.004 + 0.008 * v + 0.063 * Math.cos(a)], steps(-Math.PI, Math.PI, 12), [0, 1], white);
+      skin.sheet((u, h) => trunk(u * (0.019 - 0.05 * Math.max(0, h - 0.4)) / w(h), h, 0.009), [-1, 0, 1], [0.305, ...hs.slice(1, -1), 0.545], { color: 0x0f6a62, rough: 0.6, ao: 0.8 }); for (const q of [-1, 1]) skin.tube(hs.map((h) => trunk(q * V(h) / w(h), h, 0.004)), 0.009, o, 5); skin.pillow(0, 0.285, m(0.285) + d(0.285) + 0.002, 0.016, 0.016, 0.008, PLASTIC, { e: 1, fine: 0.4 });
+    }
+    if (near) { // a face
+      for (const q of [-1, 1]) {
+        skin.pillow(q * 0.076, 0.69, 0.004, 0.016, 0.058, 0.034, face, { e: 0.9, yaw: q * 0.3, fine: 0.5 });
+        const e = skull(q * 0.4, 0.126); skin.pillow(e[0], e[1], e[2] - 0.003, 0.026, 0.012, 0.012, { color: 0x14100e, rough: 0.2 }, { e: 0.9, yaw: q * 0.35, fine: 0.4 }); const b = skull(q * 0.42, 0.146); skin.pillow(b[0], b[1], b[2] + 0.001, 0.04, 0.008, 0.008, { color: 0x2a1d14, rough: 0.9 }, { e: 0.8, yaw: q * 0.4, roll: -q * 0.12, fine: 0.4 });
+      }
+      const e = skull(0, 0.05); skin.pillow(0, e[1], e[2] - 0.003, 0.046, 0.011, 0.012, { ...face, color: 0x8a4a3c }, { e: 0.9, fine: 0.4 });
+    }
+    for (const q of [-1, 1]) {
+      skin.tube([[0.11, 0.44, -0.004], [0.165, 0.452, -0.004], [0.2, 0.434, 0], [0.226, 0.385, 0.012], [0.244, 0.3, 0.045], [0.246, 0.235, 0.1], [0.222, 0.232, 0.1 + reach * 0.35], [0.165, 0.268, reach]].map(([a, b, c]) => [q * a, b, c]), [0.03, 0.054, 0.06, 0.059, 0.052, 0.048, 0.044, 0.034], o, seg); if (near && !helmet) skin.tube([[q * 0.169, 0.266, reach - 0.006], [q * 0.163, 0.27, reach + 0.014]], 0.032, { color: 0xd9dcde, rough: 0.9 }, seg);
+      skin.pillow(q * 0.158, 0.272, reach + 0.05, 0.062, 0.05, 0.1, face, { e: 0.8, fine: 0.5 }); skin.tube([[q * 0.09, 0.02, 0], [q * 0.11, 0.09, 0.42], [q * 0.1, -0.36, 0.52]], [0.09, 0.072, 0.05], { ...o, color: 0x1a1d22 }, seg);
+    }
+  });
+  for (let i = from; i < skin.size; i++) skin.f[i * 4 + 3] = K.CREW;
 }
 // A seat for somebody whose hips are at (x, y, z), leaning back by `recline`.
 function seat(skin, x, y, z, recline, w, o, fine) {
@@ -52,14 +101,14 @@ function seat(skin, x, y, z, recline, w, o, fine) {
   if (fine > 0.7) for (const q of [-1, 1]) { skin.pillow(x + q * w * 0.43, y - 0.13, z + 0.12, 0.09, 0.15, 0.46, o, { e: 0.6, pitch: -0.1, fine: 0.6 }); const p = back(-0.03, 0.26); skin.pillow(p[0] + q * w * 0.42, p[1], p[2], 0.09, 0.5, 0.12, o, { e: 0.6, pitch: -recline, fine: 0.6 }); const h = back(0.05, 0.6); skin.tube([[x + q * 0.06, h[1], h[2]], [x + q * 0.06, h[1] + 0.09, h[2] - 0.02]], 0.007, CHROME, 6, true); }
 }
 function steering(skin, [x, y, z], rim, tilt, lod) {
-  const c = Math.cos(tilt); const s = Math.sin(tilt); const at = (a, r, d = 0) => [x + Math.cos(a) * r, y + Math.sin(a) * r * c + d * s, z + Math.sin(a) * r * s - d * c]; const n = lod ? 10 : 24; const o = { color: 0x131416, rough: 0.55 };
+  const c = Math.cos(tilt); const s = Math.sin(tilt); const at = (a, r, d = 0) => [x + Math.cos(a) * r, y + Math.sin(a) * r * c + d * s, z + Math.sin(a) * r * s - d * c]; const n = lod ? 10 : 24; const o = { color: 0x131416, rough: 0.55, kind: K.INSIDE };
   skin.tube(steps(0, 2 * Math.PI, n).map((a) => at(a, rim)), 0.014, o, lod ? 4 : 8, true);
   for (const a of [0.12, Math.PI - 0.12, -Math.PI / 2]) skin.tube([at(a, 0.03, -0.015), at(a, rim)], 0.012, o, 5, true);
   if (!lod) { skin.pillow(...at(0, 0, -0.005), 0.13, 0.11, 0.05, o, { e: 0.6, pitch: tilt, fine: 0.8 }); skin.tube([at(0, 0, -0.02), at(0, 0, -0.3)], 0.025, TRIM, 6); }
 }
 // Seats, dashboard and doors from the inside. S: seat of the driver, see seats.js. rows: z of the benches behind.
 export function cabin(skin, { S, W, floor = 0.24, belt, dash, rows = [], cloth = CLOTH, second = true }, lod) {
-  const fine = lod ? 0.45 : 0.8; const o = { ao: 0.62, ...cloth }; const w = Math.min(0.52, S.x * 1.38); const [wx, wy, wz] = S.wheel; const T = { ...TRIM, ao: 0.6 };
+  const fine = lod ? 0.45 : 0.8; const o = { ao: 0.62, ...cloth, kind: K.INSIDE }; const w = Math.min(0.52, S.x * 1.38); const [wx, wy, wz] = S.wheel; const T = TRIM;
   seat(skin, S.x, S.y, S.z, S.recline, w, o, fine); if (second) seat(skin, -S.x, S.y, S.z, S.recline, w, o, fine);
   for (const z of rows) { skin.pillow(0, S.y - 0.15, z + 0.14, W * 1.55, 0.18, 0.5, o, { e: 0.3, pitch: -0.1, fine }); skin.pillow(0, S.y + 0.22, z - 0.2, W * 1.5, 0.62, 0.16, o, { e: 0.3, pitch: -0.36, fine }); for (const x of [-0.42, 0.42]) skin.pillow(x * W, S.y + 0.55, z - 0.33, 0.24, 0.14, 0.09, o, { e: 0.55, pitch: -0.3, fine: fine * 0.8 }); }
   // The dashboard runs from the windscreen to in front of the knees, with a hood over the dials.

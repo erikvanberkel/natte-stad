@@ -1,7 +1,7 @@
 // Two things to walk round: the fountain on the star square, an umbrella under which it always rains, and the bandstand in the park.
 import * as THREE from 'three';
 import { Craft, arc, circle, lerp, mix } from './craft.js';
-import { OWN, cloth, coat } from './stonework.js';
+import { OWN, cloth, coat, print } from './stonework.js';
 import { CLOTH } from './fabrics.js';
 import { skin } from './mason.js';
 
@@ -17,12 +17,26 @@ const POOL = `{
   float ring = cos(d * 34. - uTime * 11. - beat) * exp(-d * 5.) * .55; vec2 out_ = normalize(vec2(1e-4) + p), e = vec2(.06, 0.); vec2 q = p * 2.1 + vec2(uTime * .35, -uTime * .27); float h = vnoise(q) + .5 * vnoise(q * 2.3 - uTime * .4);
   vec2 slope = vec2(h - vnoise(q + e) - .5 * vnoise((q + e) * 2.3 - uTime * .4), h - vnoise(q + e.yx) - .5 * vnoise((q + e.yx) * 2.3 - uTime * .4)) * 2.2 + out_ * ring * sign(r - ${FALL});
   gN = normalize(vec3(slope * .5, 1.)); vec2 floor_ = p + slope * .22, tile = floor_ / .16, f = abs(fract(tile) - .5); float joint = mix(1. - .5 * max(line(.5 - f.x, .05, px.x / .16), line(.5 - f.y, .05, px.y / .16)), .9, smoothstep(.3, .9, px.x / .16)), star = step(.32, abs(fract(atan(floor_.y, floor_.x) / 6.2832 * 8.) - .5) + length(floor_) * .06);
-  c = mix(vec3(.10, .20, .21), vec3(.018, .075, .10), star) * (.75 + .5 * h12(floor(tile))) * joint * .75; c = mix(c, vec3(.55, .6, .6), .5 * smoothstep(.16, .02, d)); diffuseColor.rgb = c; gRough = .07; gPane = .6;
-  float lamps = 0.; for (int i = 0; i < 6; i++) { float t = float(i) * 1.0472 + .52; vec2 l = floor_ - vec2(sin(t), cos(t)) * 2.75; lamps += exp(-dot(l, l) * 1.6); } gGlow = (vec3(.32, .75, .7) * (lamps * 1.5 + .22) + c) * (.6 + .4 * h) * uNight * .8;
+  c = mix(vec3(.062, .1, .078), vec3(.018, .042, .038), star) * (.75 + .5 * h12(floor(tile))) * joint * .75; c = mix(c, vec3(.4, .45, .44), .5 * smoothstep(.16, .02, d)); diffuseColor.rgb = c; gRough = .07; gPane = .6;
+  float lamps = 0.; for (int i = 0; i < 6; i++) { float t = float(i) * 1.0472 + .52; vec2 l = floor_ - vec2(sin(t), cos(t)) * 2.75; lamps += exp(-dot(l, l) * 1.6); } gGlow = (vec3(.42, .72, .56) * (lamps * 1.5 + .16) + c) * (.6 + .4 * h) * uNight * .8;
 }`;
+// Threads of water that fall faster and faster, and so come apart into drops lower down; and the drops that jump up where they land (green in their colour). x runs
+// from -1 to 1 over a ribbon, whose half width is RIBBON or SPLASH metres, while relief counts in metres.
+const RIBBON = 0.035; const SPLASH = 0.17;
 const RAIN = `{
-  float v = vRun.y, x = vRun.x, id = vTint.r * 97., run = v * 1.4 + uTime * 8. + id, low = 1. - v / ${(TOP - WATER).toFixed(2)}; float beads = vnoise(vec2(id, run)) * .7 + vnoise(vec2(id + 40., run * 2.7)) * .3, thin = smoothstep(.12 + .42 * low, .3 + .5 * low, beads), wide = .32 + .4 * beads;
-  gPane = 1.; gRough = .12; gN = vec3(x * .8, 0., 1.); diffuseColor.rgb = vec3(.62, .7, .74); gGlow = vec3(1., .72, .46) * uNight * (.08 + .5 * low * low); own = thin * smoothstep(wide, wide * .3, abs(x)) * .62; }`;
+  float x = vRun.x, id = vTint.r * 97.; gPane = 1.; gRough = .12; diffuseColor.rgb = vec3(.5, .56, .58); own = 0.;
+  if (vTint.g > .5) {
+    for (int i = 0; i < 6; i++) {
+      vec3 q = h32(vec2(float(i) + id, floor(uTime * 2.3 + float(i) * .39 + id))); float t = fract(uTime * 2.3 + float(i) * .39 + id);
+      own += smoothstep(1., .3, length(vec2(x - (q.x - .5) * 2. * t, vRun.y - 4. * t * (1. - t) * (.35 + .6 * q.y))) / (.05 + .07 * q.z)) * (1. - t);
+    }
+    own = min(own, 1.) * .55; gGlow = vec3(.9, .8, .6) * uNight * .5;
+  } else {
+    float low = 1. - vRun.y / ${(TOP - WATER).toFixed(2)}, t = (sqrt(2.2 + ${((TOP - WATER) * 19.6).toFixed(1)} * low) - 1.5) / 9.8, run = (uTime - t) * 26. + id; float beads = vnoise(vec2(id, run)) * .75 + vnoise(vec2(id + 40., run * 2.3)) * .25, apart = smoothstep(.0, .3, low);
+    float r = (.008 + .014 * beads) * smoothstep(.62 * apart - .12, .62 * apart + .1, beads), w = max(r, px.x * ${RIBBON}); own = r / w * smoothstep(1., .25, abs(x) * ${RIBBON} / w) * .9; gN = vec3(x * ${RIBBON / 2}, 0., 1.);
+    gGlow = vec3(1., .72, .46) * uNight * (.1 + .7 * low * low);
+  }
+}`;
 
 export function paraplu(yard, l) {
   const at = (o) => yard.pile(l.x, l.z, { cell: 60, key: 'paraplu', ...o }).at(l.x, CURB, l.z); const big = at({ rough: 130 }); const lit = big.lit(0.75); const fine = at({ near: 170 });
@@ -60,22 +74,24 @@ export function paraplu(yard, l) {
     const N = 40; lit.tube(Array.from({ length: N }, (_, i) => [sin((i / N) * TAU) * FALL, TOP, cos((i / N) * TAU) * FALL]), 0.05, STEEL, 8, true);
     for (let k = 0; k < 8; k++) { const a = (k / 8) * TAU; fine.pipe([sin(a) * FALL, TOP, cos(a) * FALL], [sin(a) * FALL, 11.42, cos(a) * FALL], 0.018, STEEL, 5); }
     for (let i = 0; i < THREADS; i++) {
-      const a = ((i + 0.5) / THREADS) * TAU; fine.at(-cos(a) * 0, 0, 0).pipe([sin(a) * FALL, TOP - 0.03, cos(a) * FALL], [sin(a) * FALL, TOP - 0.12, cos(a) * FALL], 0.022, BRASS, 5);
+      const a = ((i + 0.5) / THREADS) * TAU; fine.pipe([sin(a) * FALL, TOP - 0.03, cos(a) * FALL], [sin(a) * FALL, TOP - 0.12, cos(a) * FALL], 0.022, BRASS, 5);
     }
   }
   for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU + 0.52; glow.at(sin(a) * 2.75, WATER - 0.06, cos(a) * 2.75).lathe([[0.17, 0], [0.17, 0.035], [0.13, 0.05], [0.001, 0.055]], 14, LAMP); }
   yard.then((f) => {
     const pool = new Craft(); pool.at(l.x, CURB + WATER, l.z).flat(circle(0, 0, 4.56, 48).map(([x, z]) => [x, 0, -z]), DARK, 1, circle(0, 0, 4.56, 48).map(([x, z]) => [x, -z]));
     const water = new THREE.Mesh(pool.heap.geometry(), f.make({}, { key: 'pool', look: POOL })); water.receiveShadow = true;
-    // Every thread is a ribbon that turns to the camera.
+    // Every thread and every splash is a ribbon that turns to the camera.
     const rain = new Craft();
     for (let i = 0; i < THREADS; i++) {
-      const a = ((i + 0.5) / THREADS) * TAU; const [x, z] = [l.x + sin(a) * FALL, l.z + cos(a) * FALL]; const s = skin((((i * 89) % 200) + 30) << 16, CLOTH.PLAIN, 0.1);
-      rain.flat([[x, CURB + WATER, z], [x + 1e-3, CURB + WATER, z], [x + 1e-3, CURB + TOP - 0.1, z], [x, CURB + TOP - 0.1, z]], s, 1, [[-1, 0], [1, 0], [1, TOP - WATER], [-1, TOP - WATER]]);
+      const a = ((i + 0.5) / THREADS) * TAU; const [x, y, z] = [l.x + sin(a) * FALL, CURB + WATER, l.z + cos(a) * FALL]; const id = (((i * 89) % 200) + 30) << 16;
+      for (const [h, top, color] of [[TOP - WATER - 0.1, TOP - WATER, id], [0.2, 1, id + 0xff00]]) {
+        rain.flat([[x, y, z], [x + 1e-3, y, z], [x + 1e-3, y + h, z], [x, y + h, z]], skin(color, CLOTH.PLAIN, 0.1), 1, [[-1, 0], [1, 0], [1, top], [-1, top]]);
+      }
     }
-    const fall = new THREE.Mesh(rain.heap.geometry(), f.make({ transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }, { key: 'thread', vertex: 'vec3 way = cameraPosition - vW; transformed.xz += normalize(vec2(way.z, -way.x)) * uv.x * .07;', look: RAIN, end: 'gl_FragColor = vec4(totalDiffuse * .8 + totalSpecular + totalEmissiveRadiance, own);' }));
+    const fall = new THREE.Mesh(rain.heap.geometry(), f.make({ transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }, { key: 'thread', vertex: `vec3 way = cameraPosition - vW; transformed.xz += normalize(vec2(way.z, -way.x)) * uv.x * (tint.g > .5 ? ${SPLASH} : ${RIBBON});`, look: RAIN, end: 'gl_FragColor = vec4(totalDiffuse + min(totalSpecular, vec3(1.)) + totalEmissiveRadiance, own);' }));
     fall.userData.near = 190; fall.layers.set(1); fall.renderOrder = 2;
-    water.onBeforeRender = fall.onBeforeRender = f.develop; return [water, fall];
+    water.onBeforeRender = fall.onBeforeRender = f.pass; return [water, fall];
   });
 }
 
@@ -104,7 +120,7 @@ export function muziektent(yard, l) {
   }
   for (let k = 0; k < 8; k++) {
     // Cast-iron columns with a leafy capital, and brackets that curl from each to the next.
-    const [x, , z] = P(k, 4.2, 0); const yaw = PI / 2 - (k / 8) * TAU; const f = big.at(x, 0, z, yaw);
+    const [x, , z] = P(k, 4.2, 0); const yaw = PI / 2 - (k / 8) * TAU; const f = roof.lit(1).at(x, 0, z, yaw);
     f.lathe([[0.2, 0], [0.2, 0.09], [0.17, 0.13], [0.16, 0.5], [0.19, 0.54], [0.19, 0.6], [0.13, 0.66], [0.105, 0.74], [0.088, 3.02], [0.115, 3.05], [0.115, 3.12], [0.09, 3.16], [0.1, 3.32], [0.17, 3.52], [0.2, 3.56], [0.2, 3.66]], 16, GREEN);
     fine.at(x, 0, z, yaw).lathe([[0.118, 3.045], [0.13, 3.085], [0.118, 3.125]], 16, GOLD); fine.at(x, 0, z, yaw).lathe([[0.195, 0.535], [0.205, 0.57], [0.195, 0.605]], 16, GOLD);
     for (let i = 0; i < 8; i++) {
@@ -159,7 +175,8 @@ export function muziektent(yard, l) {
     for (const s of [-1, 1]) roof.tube([[0, y, 0], [s * 0.2, y + 0.06, 0], [s * 0.3, y + 0.24, 0], [s * 0.22, y + 0.46, 0], [s * 0.26, y + 0.64, 0], [s * 0.36, y + 0.68, 0]], 0.028, GOLD, 6);
     roof.pipe([-0.27, y + 0.56, 0], [0.27, y + 0.56, 0], 0.024, GOLD, 6); for (const x of [-0.12, -0.04, 0.04, 0.12]) fine.pipe([x, y + 0.04, 0], [x, y + 0.56, 0], 0.008, GOLD, 4);
   }
-  // Light: a crown of globes in the middle, bulbs along the eaves.
+  // Light: a crown of globes in the middle, bulbs along the eaves, and what they throw on the floor.
+  yard.pool(l.x, l.z, 11.5, 11.5, 14, 0xffd9a0);
   big.pipe([0, 5.5, 0], [0, 3.95, 0], 0.022, GOLD, 6); big.tube(circle(0, 0, 0.72, 24).map(([x, z]) => [x, 3.9, z]), 0.024, GOLD, 6, true);
   for (let k = 0; k < 6; k++) {
     const a = (k / 6) * TAU; const [x, z] = [cos(a) * 0.72, sin(a) * 0.72]; fine.pipe([0, 4.25, 0], [x, 3.9, z], 0.012, GOLD, 5); big.ball(x, 4.0, z, 0.1, LAMP, 12);
@@ -172,6 +189,6 @@ export function muziektent(yard, l) {
     const g = big.at(0, 0, 0, facing(7)); const q = deep(4.2) + 0.1;
     const n = yard.prints.text('FANFARE DE NATTE NOOT', { w: 512, h: 72, paper: '#173a2e', ink: '#e8cf8a', font: '700 {h}px Georgia, serif', size: 0.62 });
     g.box(-1.35, 3.72, q - 0.04, 1.35, 4.12, q, GOLD);
-    g.flat([[-1.32, 3.75, q + 0.004], [1.32, 3.75, q + 0.004], [1.32, 4.09, q + 0.004], [-1.32, 4.09, q + 0.004]], skin(0xffffff, OWN.PRINT, 0.4, 0, -0.35), 1, n);
+    g.flat([[-1.32, 3.75, q + 0.004], [1.32, 3.75, q + 0.004], [1.32, 4.09, q + 0.004], [-1.32, 4.09, q + 0.004]], print(-0.35), 1, n);
   }
 }

@@ -4,16 +4,22 @@ import * as THREE from 'three';
 import { CLOTH } from './fabrics.js';
 import { TAU } from '../core/util.js';
 
-// The sheet: eight pictures of 512 pixels, below them six names of 1024 by 128, then the figures, then lines of 64 pixels high for shops, three in a row.
-const W = 2048; const H = 2048; const SIZE = 512;
+// The sheet: eight pictures of 512 pixels, below them eight chalked boards of 256 by 320, six names of 1024 by 128, the figures, and lines of 64 pixels high for shops.
+const W = 2048; const H = 3072; const SIZE = 512; const CHALKED = 1024; const NAMED = 1376; const FIGURES = 1776; const LINES = 1920;
+export const SHEET = { across: W / SIZE, down: H / SIZE };
 const SLAB = 'Rockwell, "Roboto Slab", Georgia, serif'; const SANS = '"Bahnschrift", "DIN Condensed", "Arial Narrow", Arial, sans-serif'; const HAND = '"Segoe Script", "Brush Script MT", Georgia, cursive';
 const NAMES = ['MEEUW TRANSPORT', 'DRIJFHOUT OPSLAG', 'BOUT & MOER B.V.', 'KOUDE KADE VRIESHUIS', 'NATTE HANDEL B.V.', 'SLEEPDIENST DE TROS'];
 const WORDS = {
-  fish: 'GEROOKT · GEBAKKEN · RAUW', butcher: 'WORST · GEHAKT · SOEPBOT', bakery: 'BROOD · TAART · KOEK', bikes: 'VERKOOP · VERHUUR · REPARATIE', cafe: 'KOFFIE · BIER · BITTERBAL', grocer: 'DAG EN NACHT OPEN', umbrellas: 'DROOG THUIS OF GELD TERUG', barber: 'KNIPPEN · SCHEREN · KLETSEN', cheese: 'JONG · BELEGEN · OUD',
-  snacks: 'FRIET · KROKET · FRIKANDEL', laundry: 'WASSEN · DROGEN · WACHTEN', books: 'BOEKEN · PLATEN · PRULLEN', flowers: 'BLOEMEN · PLANTEN', hardware: 'SPIJKERS · VERF · TOUW', junk: 'INKOOP · VERKOOP · RUIL', clothes: 'JASSEN · SCHOENEN · PETTEN', sweets: 'ZUUR · ZOET · ZOUT',
-  chemist: 'ZEEP · DROP · PLEISTERS', hospital: 'SPOEDHULP · POLIKLINIEK', police: 'AANGIFTE · BALIE · BOETES', station: 'TREINEN · KAARTJES · VERTRAGING', brain: 'WIJ ZIEN U GRAAG',
+  fish: ['GEROOKT · GEBAKKEN · RAUW', 'HARING · PALING · MOSSELEN', 'VERS VAN DE BOOT'], butcher: ['WORST · GEHAKT · SOEPBOT', 'EIGEN WORSTMAKERIJ', 'VLEES · WILD · GEVOGELTE'], bakery: ['BROOD · TAART · KOEK', 'WARME BROODJES', 'BANKET · GEBAK · BESCHUIT'],
+  bikes: ['VERKOOP · VERHUUR · REPARATIE', 'NIEUW EN TERUGGEVONDEN', 'BANDEN · BELLEN · SLOTEN'], cafe: ['KOFFIE · BIER · BITTERBAL', 'EETCAFÉ · BILJART', 'BIER · WIJN · GEZELSCHAP'], grocer: ['DAG EN NACHT OPEN', 'GROENTE · FRUIT · FRISDRANK', 'LEVENSMIDDELEN'],
+  umbrellas: ['DROOG THUIS OF GELD TERUG', 'REGENKLEDING · LAARZEN', 'PARAPLUS IN ALLE MATEN'], barber: ['KNIPPEN · SCHEREN · KLETSEN', 'DAMES · HEREN · KINDEREN', 'ZONDER AFSPRAAK'], cheese: ['JONG · BELEGEN · OUD', 'KAAS · NOTEN · WIJN', 'BOERENKAAS · ROOMBOTER'],
+  snacks: ['FRIET · KROKET · FRIKANDEL', 'FRIET MET · FRIET ZONDER', 'AFHAAL · EETHOEK'], laundry: ['WASSEN · DROGEN · WACHTEN', 'STOMERIJ · STRIJKGOED', 'ZEVEN DAGEN OPEN'], books: ['BOEKEN · PLATEN · PRULLEN', 'ANTIQUARIAAT · STRIPS', 'NIEUW EN STUKGELEZEN'],
+  flowers: ['BLOEMEN · PLANTEN', 'BOEKETTEN · KRANSEN · SPIJT', 'VERSE BLOEMEN'], hardware: ['SPIJKERS · VERF · TOUW', 'SLEUTELS · SLOTEN', 'GEREEDSCHAP · VERHUUR'], junk: ['INKOOP · VERKOOP · RUIL', 'LAMPEN · MEUBELS · RAADSELS', 'WIJ KOPEN ALLES'],
+  clothes: ['JASSEN · SCHOENEN · PETTEN', 'DAMESMODE · HERENMODE', 'UITVERKOOP WEGENS REGEN'], sweets: ['ZUUR · ZOET · ZOUT', 'DROP · TOFFEES · SPEELGOED', 'SNOEP PER ONS'], chemist: ['ZEEP · DROP · PLEISTERS', 'DROGISTERIJ · PARFUMERIE', 'HOESTSIROOP · ZAKDOEKEN'],
+  hospital: ['SPOEDHULP · POLIKLINIEK'], police: ['AANGIFTE · BALIE · BOETES'], station: ['TREINEN · KAARTJES · VERTRAGING'], brain: ['WIJ ZIEN U GRAAG'],
 };
-const long = (s) => Math.min(676, s.length * 28);
+// Every line has a place on the sheet: as many next to each other as fit.
+const PLACES = (() => { let x = 0; let y = LINES; return Object.fromEntries(Object.entries(WORDS).map(([k, list]) => [k, list.map((s) => { const w = Math.min(676, s.length * 28); if (x + w > W) { x = 0; y += 64; } x += w; return { s, x: x - w, y, w }; })])); })();
 
 // A line of text, made to fit in w. bend: how far the middle rises above the ends.
 function say(x, text, y, px, w, color, font = SLAB, bend = 0) {
@@ -24,7 +30,7 @@ function say(x, text, y, px, w, color, font = SLAB, bend = 0) {
 const dot = (x, a, b, r, color) => { x.fillStyle = color; x.beginPath(); x.arc(a, b, r, 0, TAU); x.fill(); };
 const shape = (x, d, color) => { x.fillStyle = color; x.fill(new Path2D(d)); };
 const line = (x, d, color, w) => { x.strokeStyle = color; x.lineWidth = w; x.lineCap = 'round'; x.lineJoin = 'round'; x.stroke(new Path2D(d)); };
-const field = (x, back, edge) => { x.fillStyle = back; x.fillRect(6, 6, 500, 500); x.strokeStyle = edge; x.lineWidth = 9; x.strokeRect(24, 24, 464, 464); x.lineWidth = 3; x.strokeRect(37, 37, 438, 438); };
+const field = (x, back, edge) => { x.fillStyle = back; x.fillRect(0, 0, 512, 512); x.strokeStyle = edge; x.lineWidth = 9; x.strokeRect(24, 24, 464, 464); x.lineWidth = 3; x.strokeRect(37, 37, 438, 438); };
 
 const PICTURES = [
   (x) => { const [ink, cream] = ['#4a2a1a', '#e8d6b0']; field(x, ink, cream); say(x, 'KADE', 132, 128, 330, cream, SLAB, 30); shape(x, 'M150 232 H346 C346 330 312 372 248 372 C184 372 150 330 150 232 Z', cream); line(x, 'M340 254 C402 244 402 322 326 324', cream, 18); shape(x, 'M112 384 H384 L356 402 H140 Z', cream); for (const u of [204, 248, 292]) line(x, `M${u} 220 C${u - 13} 210 ${u + 13} 204 ${u} 192`, '#c08a4a', 8); say(x, 'KOFFIE', 304, 58, 140, ink); say(x, 'zwart als het water', 440, 44, 390, '#d8a860', HAND); },
@@ -38,34 +44,52 @@ const PICTURES = [
   (x) => { x.fillStyle = '#22405c'; x.fillRect(0, 0, 512, 512); const C = ['#e0633c', '#f0c050', '#58a89c', '#e8dcc0', '#b04a6a', '#7fb8d0']; for (let i = 0; i < 6; i++) { const u = 8 + i * 83; const h = [150, 196, 172, 214, 160, 186][i]; const c = C[i]; const top = 330 - h; shape(x, i % 3 === 0 ? `M${u} 330 V${top + 40} L${u + 40} ${top} L${u + 80} ${top + 40} V330 Z` : i % 3 === 1 ? `M${u} 330 V${top + 44} H${u + 14} V${top + 24} H${u + 27} V${top} H${u + 53} V${top + 24} H${u + 66} V${top + 44} H${u + 80} V330 Z` : `M${u} 330 V${top + 46} C${u + 18} ${top + 44} ${u + 18} ${top} ${u + 40} ${top} C${u + 62} ${top} ${u + 62} ${top + 44} ${u + 80} ${top + 46} V330 Z`, c); x.fillStyle = '#22405c'; for (let r = 0; r * 38 < h - 74; r++) for (const k of [14, 48]) x.fillRect(u + k, 330 - 34 - r * 38, 18, 24); for (let k = 0; k < 6; k++) { x.fillStyle = c; x.globalAlpha = 0.85 - k * 0.12; x.fillRect(u + (k % 2 ? 6 : 0), 342 + k * 26, 80 - k * 4, 15); } x.globalAlpha = 1; } dot(x, 432, 66, 30, '#f4ead0'); },
 ];
 
+// What is chalked on the boards on the pavement. The middle is at 256, as in the big pictures.
+const chalk = (x, rows) => { let y = 0; for (const [s, px, color = '#e8e4d8', font = HAND] of rows) { y += px * 0.62; say(x, s, y + 14, px, 224, color, font); y += px * 0.62; } };
+const [YELLOW, PINK, BLUE] = ['#f0cf6a', '#eaa0a8', '#9fc8dc'];
+const BOARDS = [
+  (x) => chalk(x, [['Vandaag', 44, YELLOW], ['SOEP', 72, '#e8e4d8', SANS], ['van', 34], ['gisteren', 48, PINK], ['2,50', 50, YELLOW, SANS]]),
+  (x) => { chalk(x, [['Koffie', 62, YELLOW], ['met koekje', 38], ['1,75', 56, PINK, SANS]]); line(x, 'M206 236 H292 C292 286 276 302 249 302 C222 302 206 286 206 236 Z M292 246 C322 244 320 280 286 280', '#e8e4d8', 6); for (const u of [230, 249, 268]) line(x, `M${u} 226 C${u - 9} 216 ${u + 9} 208 ${u} 196`, BLUE, 4); },
+  (x) => { chalk(x, [['Binnen', 60], ['is het', 40, BLUE], ['DROOG', 78, YELLOW, SANS]]); line(x, 'M180 262 H324 M290 232 L326 262 L290 292', PINK, 11); },
+  (x) => { chalk(x, [['HEDEN', 58, YELLOW, SANS], ['verse', 48], ['haring', 58, BLUE]]); line(x, 'M170 262 C204 226 262 226 296 258 L330 234 V290 L296 266 C262 298 204 298 170 262 Z M200 254 V255', '#e8e4d8', 7); },
+  (x) => { chalk(x, [['Warm uit', 46], ['de oven', 50, YELLOW], ['BROOD', 66, PINK, SANS]]); line(x, 'M176 276 C168 232 206 226 256 226 C306 226 344 232 336 276 C336 292 176 292 176 276 Z M216 234 L204 258 M256 230 L244 256 M296 234 L284 258', YELLOW, 6); },
+  (x) => chalk(x, [['2 halen', 58, YELLOW], ['3', 96, PINK, SANS], ['betalen', 56]]),
+  (x) => { chalk(x, [['Paraplu', 56, BLUE], ['kwijt?', 56], ['Wij hebben hem', 32, YELLOW]]); line(x, 'M184 262 C188 206 324 206 328 262 C310 248 294 248 280 262 C270 250 244 250 232 262 C216 248 200 248 184 262 Z M256 258 V304 C256 318 238 318 238 304', PINK, 6); },
+  (x) => { chalk(x, [['FRIET', 76, YELLOW, SANS], ['met', 36], ['of zonder', 46, PINK], ['spijt', 46, BLUE]]); },
+];
+
 // Draws the sheet; size: 1024 for the full one.
 export function adverts(size) {
   const k = size / 1024; const c = document.createElement('canvas'); c.width = W * k; c.height = H * k; const x = c.getContext('2d');
-  PICTURES.forEach((draw, i) => { x.setTransform(k, 0, 0, k, (i % 4) * SIZE * k, (i >> 2) * SIZE * k); x.save(); x.beginPath(); x.rect(2, 2, SIZE - 4, SIZE - 4); x.clip(); draw(x); x.restore(); });
-  NAMES.forEach((s, i) => { x.setTransform(k, 0, 0, k, ((i % 2) * 1024 + 256) * k, (1024 + (i >> 1) * 128) * k); say(x, s, 70, 124, 960, '#fff', SANS); });
-  for (let i = 0; i < 10; i++) { x.setTransform(k, 0, 0, k, (i * 128 - 192) * k, 1408 * k); say(x, String(i), 70, 134, 110, '#fff', SANS); }
-  Object.values(WORDS).forEach((s, i) => { x.setTransform(k, 0, 0, k, ((i % 3) * 680 + long(s) / 2 - 256) * k, (1536 + Math.floor(i / 3) * 64) * k); say(x, s, 34, 50, long(s) - 8, '#fff'); });
+  PICTURES.forEach((draw, i) => { x.setTransform(k, 0, 0, k, (i % 4) * SIZE * k, (i >> 2) * SIZE * k); x.save(); x.beginPath(); x.rect(0, 0, SIZE, SIZE); x.clip(); draw(x); x.restore(); });
+  x.setTransform(k, 0, 0, k, 0, 0); x.fillStyle = '#1b1f1e'; x.fillRect(0, CHALKED, W, 320); BOARDS.forEach((draw, i) => { x.setTransform(k, 0, 0, k, (i * 256 - 128) * k, CHALKED * k); draw(x); });
+  NAMES.forEach((s, i) => { x.setTransform(k, 0, 0, k, ((i % 2) * 1024 + 256) * k, (NAMED + (i >> 1) * 128) * k); say(x, s, 70, 124, 960, '#fff', SANS); });
+  for (let i = 0; i < 10; i++) { x.setTransform(k, 0, 0, k, (i * 128 - 192) * k, FIGURES * k); say(x, String(i), 70, 134, 110, '#fff', SANS); }
+  Object.values(PLACES).forEach((list, i) => { for (const p of list) { x.setTransform(k, 0, 0, k, (p.x + p.w / 2 - 256) * k, p.y * k); say(x, p.s, 34, 50, p.w - 8, '#fff', i % 3 ? SLAB : SANS); } });
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
 
 // Paints a piece of the sheet on a wall, h metres high. cloth: what the wall is made of, because the bricks show through the paint.
-// lit: how bright the lamps above it make it after dark.
-function daub(f, a, b, w, height, u, v, h, cloth, color, out = 0.04, lit = 0) {
+// lit: how bright the lamps above it make it after dark; which: the number of a big picture from 1, 9 for a small one, 0 for lettering in the colour that is given.
+function daub(f, a, b, w, height, u, v, h, cloth, color, out = 0.04, lit = 0, which = 0) {
   const o = f.c.paint; o.room(4, 6);
-  for (const [i, j] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { const q = o.corner(...f.at(u + (i * h * w) / height, v + j * h, out), f.nx, 0, f.nz); o.run[q / 2] = (a + i * w) / W; o.run[q / 2 + 1] = 1 - (b + (1 - j) * height) / H; o.tint[q] = color >> 16; o.tint[q + 1] = (color >> 8) & 255; o.tint[q + 2] = color & 255; o.tint[q + 3] = lit * 255; o.skin[q] = 9; o.skin[q + 1] = 225; o.skin[q + 2] = cloth; }
+  for (const [i, j] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { const q = o.corner(...f.at(u + (i * h * w) / height, v + j * h, out), f.nx, 0, f.nz); o.run[q / 2] = (a + i * w) / W; o.run[q / 2 + 1] = 1 - (b + (1 - j) * height) / H; o.tint[q] = color >> 16; o.tint[q + 1] = (color >> 8) & 255; o.tint[q + 2] = color & 255; o.tint[q + 3] = lit * 255; o.skin[q] = 9; o.skin[q + 1] = which; o.skin[q + 2] = cloth; }
   o.close(4);
 }
-const picture = (f, k, u, v, s, cloth) => daub(f, (k % 4) * SIZE, (k >> 2) * SIZE, SIZE, SIZE, u, v, s, cloth, 0xffffff);
+const picture = (f, k, u, v, s, cloth) => daub(f, (k % 4) * SIZE, (k >> 2) * SIZE, SIZE, SIZE, u, v, s, cloth, 0xffffff, 0.04, 0, k + 1);
+// A chalked board that suits a trade, h high with its middle at u.
+const SUITS = { cafe: [0, 1, 2], fish: [3], bakery: [4, 1], snacks: [7, 0], umbrellas: [2, 6], grocer: [5, 0], junk: [5, 6] };
+export function chalked(f, trade, rng, u, v, h, out) { daub(f, rng.pick(SUITS[trade] ?? [2, 5, 5]) * 256, CHALKED, 256, 320, u - h * 0.4, v, h, CLOTH.PLAIN, 0xffffff, out, 0.12, 9); }
 // The biggest picture that fits on a bare wall between two heights; returns its left, foot, right and top.
 export function billboard(f, v0, v1, cloth, rng) {
   const s = Math.min(f.len - 1, v1 - v0, 8); if (s < 3.6) return null; const u = rng.range(0.5, f.len - 0.5 - s); const v = v0 + (v1 - v0 - s) * 0.6; picture(f, rng.int(0, 7), u, v, s, cloth); return [u, v, u + s, v + s];
 }
 // Paint that shows on a wall of this colour.
 export const ink = (c) => ((c >> 16) * 0.3 + ((c >> 8) & 255) * 0.6 + (c & 255) * 0.1 > 105 ? 0x2a343c : 0xe8e2d0);
-export const name = (f, k, u, v, h, cloth, color) => daub(f, (k % 2) * 1024, 1024 + ((k % NAMES.length) >> 1) * 128, 1024, 128, u, v, h, cloth, color);
-export function number(f, n, u, v, h, cloth, color) { [...String(n)].forEach((d, i) => daub(f, Number(d) * 128 + 16, 1408, 96, 128, u + i * h * 0.62, v, h, cloth, color)); }
-// What a shop sells, on a board from u0 to u1 that is out metres in front of the wall; v is the middle of the board.
-export function words(f, trade, u0, u1, v, out, color) {
-  const s = WORDS[trade]; if (!s) return; const k = Object.keys(WORDS).indexOf(trade); const n = Math.max(1, Math.round((u1 - u0) / 13)); const room = (u1 - u0) / n; const h = Math.min(0.66, ((room - 0.6) * 64) / long(s));
-  for (let i = 0; i < n; i++) daub(f, (k % 3) * 680, 1536 + Math.floor(k / 3) * 64, long(s), 64, u0 + (i + 0.5) * room - (h * long(s)) / 128, v - h / 2, h, CLOTH.PLAIN, color, out, 0.3);
+export const name = (f, k, u, v, h, cloth, color) => daub(f, (k % 2) * 1024, NAMED + ((k % NAMES.length) >> 1) * 128, 1024, 128, u, v, h, cloth, color);
+export function number(f, n, u, v, h, cloth, color, out) { [...String(n)].forEach((d, i) => daub(f, Number(d) * 128 + 16, FIGURES, 96, 128, u + i * h * 0.62, v, h, cloth, color, out)); }
+// What a shop sells, on a board from u0 to u1 that is out metres in front of the wall; v is the middle of the board, nth: which of its lines.
+export function words(f, trade, nth, u0, u1, v, out, color) {
+  const list = PLACES[trade]; if (!list) return; const p = list[nth % list.length]; const n = Math.max(1, Math.round((u1 - u0) / 13)); const room = (u1 - u0) / n; const h = Math.min(0.66, ((room - 0.6) * 64) / p.w);
+  for (let i = 0; i < n; i++) daub(f, p.x, p.y, p.w, 64, u0 + (i + 0.5) * room - (h * p.w) / 128, v - h / 2, h, CLOTH.PLAIN, color, out, 0.3);
 }

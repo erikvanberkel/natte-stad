@@ -18,6 +18,7 @@ import { Braid } from './swing.js';
 const mix = (a, b, t) => new THREE.Color(a).lerp(new THREE.Color(b), t).getHex();
 const ROOM = 160; const INSIDE = 45; // people at once, and how far away somebody in a car is still seen
 const G = { hat: 7, held: 12 }; const HOOD_UP = 1; const HOOD_DOWN = 2;
+const HELD = { brolly: ROLLED, pijl: PIPE }; // items that show in the hand
 // What is in the hand and what is worn, besides the colours of the look: strip and studs, boots, soles, clasps, black, pipe, rocket, lining.
 const COLOURS = [[3, 0xc4cacf], [5, 0x23402f], [6, 0x6e5a3d], [7, 0x9aa0a4], [9, 0x1c1f22], [10, 0x9aa1a5], [11, 0xc8372d], [12, 0x7d6c3c]];
 
@@ -33,7 +34,7 @@ export class PeopleView {
     const material = peopleMaterial(this.rows, { cloth, stuff, size, fine: true, glow: [FIRST, FIRST + 1] }); const row = new THREE.InstancedBufferAttribute(new Float32Array([0]), 1); const depth = depthMaterial(this.rows); this.shown = 0;
     // The fine one is for the camera, the coarse one for mirrors and shadows.
     geo.forEach((g, i) => {
-      g.setAttribute('aRow', row); const m = new THREE.Mesh(g, i < 2 ? material : face); const coarse = i % 2; m.frustumCulled = false; m.matrixAutoUpdate = false; m.receiveShadow = true; scene.add(m);
+      g.setAttribute('aRow', row); const m = new THREE.Mesh(g, i < 2 ? material : face); const coarse = i % 2; m.frustumCulled = false; m.matrixAutoUpdate = false; m.receiveShadow = true; m.renderOrder = -0.25; scene.add(m);
       if (coarse) { m.castShadow = true; m.customDepthMaterial = depth; m.onBeforeShadow = () => { g.instanceCount = this.shown; }; } else m.layers.set(1); m.onBeforeRender = (r, s, cam) => { g.instanceCount = coarse && cam.layers.isEnabled(1) ? 0 : this.shown; };
     });
     for (const [slot, hex] of COLOURS) paint(this.rows.data, 0, slot, hex); this.rows.data.set([1, 0.001, 1, 1], ROW.lines);
@@ -57,12 +58,12 @@ export class PeopleView {
   }
   player(game, time, rain, cars, story, open) {
     const p = game.player; const a = this.me; const v = p.vehicle; const L = p.look; const d = this.rows.data; const frame = v ? cars.frame(v) : null; const inside = v && !v.spec.bike; const shown = p.state !== 'crane' && (!v || (frame && v.alive && (inside ? SEATS : BIKES)[v.type])); this.shown = shown ? 1 : 0; if (!shown) return;
-    const umbrella = p.brolly && !inside ? L.brolly : null; const item = v ? null : ITEMS[p.item].id; const talk = story === 'Sjaan' && !!game.cutscene; const up = L.hat === 'hood' && rain && !umbrella && !inside; const other = game.cutscene ? game.peds.find((q) => q.name && (q.name === story || talk)) : null;
+    const umbrella = p.brolly && !inside ? L.brolly : null; const thing = ITEMS[p.item].id; const item = !v && HELD[thing] ? thing : null; const talk = story === 'Sjaan' && !!game.cutscene; const up = L.hat === 'hood' && rain && !umbrella && !inside; const other = game.cutscene ? game.peds.find((q) => q.name && (q.name === story || talk)) : null;
     a.braid.rest = up ? BRAIDED.up : BRAIDED.down; a.update(p, { time, umbrella, item, talk, vehicle: v, frame, glance: other ? glance(p, other, 14) : 0 }); a.write(d, 0);
-    d[ROW.pick + G.hat] = up ? HOOD_UP : HOOD_DOWN; d[ROW.pick + G.held] = umbrella ? OPEN : item === 'brolly' ? ROLLED : item === 'pijl' ? PIPE : 0;
+    d[ROW.pick + G.hat] = up ? HOOD_UP : HOOD_DOWN; d[ROW.pick + G.held] = umbrella ? OPEN : HELD[item] ?? 0;
     paint(d, 0, 0, mix(L.skin, 0xb06a55, 0.32)); paint(d, 0, 1, mix(L.hair, 0x84725f, 0.4)); paint(d, 0, 2, L.coat); paint(d, 0, 4, L.pants); paint(d, 0, 8, L.brolly);
-    // How much rain falls on her, the shade of the hood, blinking, whether the coat gives way to the knees; gaze, mouth and smile; eyes, brows and skin.
-    const blink = Math.max(0, 1 - Math.abs(((time * 0.27) % 1) * 40 - 1)); d.set([umbrella || inside ? 0 : 1, up ? 1 : 0, p.down > 1.2 ? 1 : blink, a.kind === 'drive' ? 0 : 1, a.eyes, 0, open(p, talk) ?? (p.act > 0 || p.airborne ? 0.5 : 0), 0.25, 0.16, 0.27, 0.36, 0, 0.0005, 1.05, 0, 0.62, 0.55, 0, 0.9, a.ground], ROW.state); if (!v && !p.swim) this.shade.add(0);
+    // How much rain falls on her, the shade of the hood, blinking; gaze, mouth and smile; eyes, brows and skin.
+    const blink = Math.max(0, 1 - Math.abs(((time * 0.27) % 1) * 40 - 1)); d.set([umbrella || inside ? 0 : 1, up ? 1 : 0, p.down > 1.2 ? 1 : blink, 0, a.eyes, 0, open(p, talk) ?? (p.act > 0 || p.airborne ? 0.5 : 0), 0.25, 0.16, 0.27, 0.36, 0, 0.0005, 1.05, 0, 0.62, 0.55, 0, 0.9, a.ground], ROW.state); if (!v && !p.swim) this.shade.add(0);
   }
 }
 // How far to the left of somebody's nose another person is, if they are close and not behind.

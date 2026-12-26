@@ -26,7 +26,8 @@ export class Actor {
   jump(p) { this.x = p.x; this.y = this.ground = p.y; this.z = p.z; this.vx = this.vz = this.vy = 0; this.yaw = p.yaw; this.phase = p.phase; this.speed = p.gait ?? 0; this.ahead = this.turn = 0; this.mix = 1; this.key = null; this.skirt?.reset(); this.braid?.reset(); }
   // c: { time, umbrella, item, talk, vehicle, frame, glance }, glance being how far to the left something is that catches the eye.
   update(p, c) {
-    const dt = c.dt = clamp(c.time - this.last, 0, 0.1); const s = p.look.scale ?? 1; this.root.s = s * this.style.tall; const far = !(Math.abs(p.x - this.x) + Math.abs(p.z - this.z) < 3); if (c.time - this.last > 0.6 || far) this.jump(p); this.last = c.time; this.since += dt;
+    // Tall people are drawn a little smaller in a low car, or they would go through its roof.
+    const dt = c.dt = clamp(c.time - this.last, 0, 0.1); const s = p.look.scale ?? 1; const low = c.vehicle && !c.vehicle.spec.bike; this.root.s = Math.min(s * this.style.tall, low ? 1.02 + (c.vehicle.spec.h - 1.2) * 0.4 : 9); const far = !(Math.abs(p.x - this.x) + Math.abs(p.z - this.z) < 3); if (c.time - this.last > 0.6 || far) this.jump(p); this.last = c.time; this.since += dt;
     const e = Math.max(dt, 1 / 240); const vx = (p.x - this.x) / e; const vy = (p.y - this.y) / e; const vz = (p.z - this.z) / e; const damp = 1 - Math.exp(-14 * dt);
     const turn = wrapAngle(p.yaw - this.yaw) / e; this.turn += (clamp(turn, -7, 7) - this.turn) * (1 - Math.exp(-9 * dt)); this.x = p.x; this.y = p.y; this.z = p.z; this.yaw = p.yaw;
     const sn = Math.sin(p.yaw); const cs = Math.cos(p.yaw); const lx = vx * cs - vz * sn; const lz = vx * sn + vz * cs; const ox = this.vx * cs - this.vz * sn; const oz = this.vx * sn + this.vz * cs;
@@ -40,7 +41,7 @@ export class Actor {
     this.mix = Math.min(1, this.mix + dt / this.fade); const m = this.mix; const w = m * m * (3 - 2 * m); const o = this.now; for (let i = 0; i < SIZE; i++) o[i] = this.from[i] + (t[i] - this.from[i]) * w;
     solve(o, this.q, this.p, kind === 'foot' || kind === 'air' || kind === 'board' ? this.room : 0); this.place(p, c, dt); this.squash *= Math.exp(-7 * dt);
     this.hold(c, w); const seat = kind === 'drive' ? 1 : kind === 'ride' ? 0.55 : kind === 'down' && this.skirt ? (this.fallBack ? 1 : this.skirt.folded(this.q)) * (1 - smooth(0.45, 0.95, up)) : 0; this.seat = v ? seat : this.seat + (seat - this.seat) * (1 - Math.exp(-9 * dt)); // how far a coat lies round the thighs instead of hanging
-    if (this.skirt) { if (kind !== 'drive') this.skirt.update(this.q, this.p, dt, kind === 'down' ? 0 : lx, kind === 'down' ? 0 : lz, ax, az, kind === 'ride' ? 0 : this.vy, c.time, kind === 'swim' ? 0.4 : 1); if (this.seat > 0.01) this.skirt.sit(this.q, this.p, this.seat); }
+    if (this.skirt) { if (kind !== 'drive') this.skirt.update(this.q, this.p, dt, kind === 'down' ? 0 : lx, kind === 'down' ? 0 : lz, ax, az, kind === 'ride' ? 0 : this.vy, c.time, kind === 'swim' ? 0.4 : 1); if (this.seat > 0.01) this.skirt.sit(this.q, this.p, this.seat, kind === 'ride' ? 0.04 : 0); }
     this.braid?.update(this.q, this.p, dt, this.root); joints(this.q, this.p);
   }
   // Feet go round at the pace of the ground: a cycle is two steps, and its length follows from the speed.

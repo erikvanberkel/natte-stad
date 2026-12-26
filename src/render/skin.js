@@ -49,8 +49,8 @@ const CLOTH = /* glsl */`
     for (int i = 0; i < 6; i++) { // thigh and shin of the left leg, of the right one, and of the cloth that stretches between them
       int k = i & 1, s0 = i >> 1; vec4 a = look(${JOINTS} + k + (s0 == 1 ? 3 : 0)), b = look(${JOINTS} + k + 1 + (s0 == 1 ? 3 : 0)); if (s0 == 2) { a = mix(a, look(${JOINTS} + 3 + k), .5); b = mix(b, look(${JOINTS} + 4 + k), .5); }
       vec3 u = b.xyz - a.xyz, w = a.xyz - o; float uu = dot(u, u), un = dot(u, n), wn = dot(w, n), wu = dot(w, u);
-      float s = clamp((un * wn - wu) / max(uu - un * un, 1e-5), 0., 1.); float t = wn + s * un; float r = mix(a.w, b.w, s) + thick, d = length(w + u * s - n * t); // d: how far the leg lies beside the way out
-      float near = 1. - smoothstep(r * .9, r * 2.4, d); if (near > 0.) far = max(far, near * (t + sqrt(max(r * r - d * d, 0.))));
+      float s = clamp((un * wn - wu) / max(uu - un * un, 1e-5), 0., 1.); float t = wn + s * un; float r = mix(a.w, b.w, s) + thick, d = length(w + u * s - n * t); // d: how far the leg lies beside the way out; far ahead, as from the crease of the hip along the thigh, it does not count
+      float near = (1. - smoothstep(r * .9, r * 2.4, d)) * (1. - smoothstep(.1, .2, t)); if (near > 0.) far = max(far, near * (t + sqrt(max(r * r - d * d, 0.))));
     }
     return clamp(far, 0., .32);
   }`;
@@ -73,7 +73,7 @@ export function peopleMaterial(rows, { cloth, stuff = [], size = [], fine = fals
       .replace('#include <common>', `#include <common>${VERTEX_HEAD}${faces ? 'uniform highp sampler2D uFaces;' : CLOTH}`)
       .replace('#include <beginnormal_vertex>', `${POSE}${faces ? MORPH(faces) : fine ? PRESS : TUCK}
         ${PLACE} vec3 objectNormal = normalize(vec3(dot(cross(m1.xyz, m2.xyz), turn), dot(cross(m2.xyz, m0.xyz), turn), dot(cross(m0.xyz, m1.xyz), turn)));
-        ${faces ? '' : `float loose = worn && aTag.y > 63.5 ? smoothstep(1.12, .9, position.y) * look(${STATE}).w : 0.;
+        ${faces ? '' : `float loose = worn && aTag.y > 63.5 ? smoothstep(1.12, .9, position.y) : 0.;
         if (loose > 0.) {
           vec3 away = vec3(position.x, 0., position.z + .015); away.y = (aTag.y > 127.5 ? .8 : .15) * smoothstep(.8, .92, position.y) * length(away); away = normalize(away); vec3 n = normalize(vec3(dot(m0.xyz, away), dot(m1.xyz, away), dot(m2.xyz, away))); float side = dot(objectNormal, n) < 0. ? -1. : 1., thick = ${fine ? '.016' : `(part == ${G.skirt} ? .011 : .018)`} + .005 * side;
           vec3 e = normalize(abs(n.y) < .9 ? cross(vec3(0., 1., 0.), n) : vec3(1., 0., 0.)), f = cross(n, e); float d0 = outside(transformed, n, thick) * loose;
@@ -83,7 +83,8 @@ export function peopleMaterial(rows, { cloth, stuff = [], size = [], fine = fals
       .replace('#include <begin_vertex>', '')
       // Under a hanging arm, trunk and sleeve lie in each other at a slant, and the line between them would fray: the trunk goes first there. So does a coat before the legs in it.
       .replace('#include <project_vertex>', faces ? '#include <project_vertex>' : `#include <project_vertex>
-        float pit = ${fine ? `layer == ${FIRST}` : `part == ${G.top}`} ? smoothstep(-.1, -.03, (abs(position.x) - .15) * .965 + (position.y - 1.452) * .261) * smoothstep(1.16, 1.24, position.y) * smoothstep(1.41, 1.36, position.y) : 0.; pit = max(pit, loose);
+        float seam = (abs(position.x) - .15) * .965 + (position.y - 1.452) * .261; // how far a point lies beyond the edge of the arm hole
+        float pit = ${fine ? `layer == ${FIRST}` : `part == ${G.top}`} ? smoothstep(-.1, -.03, seam) * smoothstep(0., -.02, seam) * smoothstep(1.16, 1.24, position.y) * smoothstep(1.41, 1.36, position.y) : 0.; pit = max(pit, loose);
         if (pit > 0.) { float z = mvPosition.z + .02 * pit; gl_Position.z = (projectionMatrix[2][2] * z + projectionMatrix[3][2]) / -z * gl_Position.w; }`)
       // Look up shadows a step towards the sun: houses and trees shade people, their own sleeves do not.
       .replace('#include <shadowmap_vertex>', `#include <shadowmap_vertex>
@@ -110,7 +111,7 @@ export function peopleMaterial(rows, { cloth, stuff = [], size = [], fine = fals
           float a = vCloth.x * 260.; float strand = vnoise(vec2(a, vCloth.y * 5.)) * .6 + vnoise(vec2(a * 2.3 + 9., vCloth.y * 9.)) * .4; float far = clamp(fwidth(a) * .7, 0., 1.);
           float lock = vnoise(vec2(a * .16, vCloth.y * 2.3)) * .6 + vnoise(vec2(a * .37 + 5., vCloth.y * 3.1)) * .4; // whole locks stay visible from further away
           // Hair grows out of the skin, strand by strand.
-          float root = smoothstep(.035, .1, vCloth.y + (mix(strand, .5, far) - .5) * .075); strand = mix(strand, .5, far) * .5 + lock * .5; paint = mix(look(${PAINT}).rgb, paint * (.3 + 1.38 * strand), root); gAo = mix(1., gAo, root); gN = normalize(vec3((strand - .5) * -1.7, 0., 1.)); gRough = mix(.4, .56, strand);
+          float root = smoothstep(.035, .1, vCloth.y + (mix(strand, .5, far) - .5) * .075); strand = mix(strand, .5, far) * .5 + lock * .5; paint = mix(look(${PAINT}).rgb, paint * (.3 + 1.38 * strand), root); gAo = mix(1., gAo, root); gN = normalize(vec3((strand - .5) * -1.7 * root, 0., 1.)); gRough = mix(.75, mix(.4, .56, strand), root);
         } else if (gSkin) { float n = vnoise(vSpot.zy * 160.) * .5 + vnoise(vSpot.xy * 90.) * .5; paint *= .9 + .2 * n; paint = mix(paint, paint * vec3(1.12, .82, .78), .35 * smoothstep(1.2, 1.1, vSpot.y)); gRough = .5; } else if (gLayer == ${METAL}) gMetal = 1.;
         // Cloth that is out in the rain turns darker from the top down; rubber gets drops instead.
         float soaked = uWet * uRain * smoothstep(-.5, .5, top) * look(${STATE}).x;
@@ -186,7 +187,7 @@ const FACES = /* glsl */`
     float hairs = .55 + .45 * vnoise(vec2((q.x * .8 + by * 1.6) * 1300., by * 260.)); float brows = smoothstep(bt * 1.25, bt * .45, abs(by)) * smoothstep(-.04, .05, bx) * smoothstep(1.05, .85, bx) * hairs * front; c = mix(c, hair * brow.w, .86 * brows); gRough = mix(gRough, .7, brows); h += brows * .0002;
     // Lips. When somebody talks they part.
     vec2 l = vec2(p.x, p.y + .0688 - gaze.w * p.x * p.x * 7.); float lx = l.x / (.0245 * own.w); float bow = max(0., 1. - lx * lx); float gap = gaze.z * .0055 * pow(bow, .6);
-    float upper = .0072 * own.z * bow * (1. - .22 * exp(-pow(l.x / .0032, 2.))); float lower = -.0082 * own.z * pow(bow, .8) - gap; float lips = smoothstep(-.0007, .0009, min(upper - l.y, l.y - lower)) * smoothstep(1.08, .96, abs(lx)) * step(.05, p.z);
+    float upper = .0072 * own.z * bow * (1. - .22 * exp(-l.x * l.x / (.0032 * .0032))); float lower = -.0082 * own.z * pow(bow, .8) - gap; float lips = smoothstep(-.0007, .0009, min(upper - l.y, l.y - lower)) * smoothstep(1.08, .96, abs(lx)) * step(.05, p.z);
     c = mix(c, base * mix(vec3(.93, .7, .67), vec3(.86, .4, .4), skin.x), lips * .8); gRough = mix(gRough, .36, lips); h += lips * .00009 * vnoise(vec2(l.x * 1500., l.y * 130.));
     float mouth = smoothstep(.0011, .0003, abs(l.y + gap * .5) - gap * .5) * smoothstep(1.12, .95, abs(lx)) * step(.05, p.z); c = mix(c, vec3(.055, .015, .012), mouth * .82); if (gap > .001) c = mix(c, vec3(.55, .5, .43), smoothstep(.0002, .0009, -l.y) * smoothstep(gap * .45, gap * .3, -l.y) * smoothstep(.7, .5, abs(lx)));
     vec3 n = vec3(q.x - .0063, p.y + .0492, (p.z - .101) * .55); c *= 1. - .8 * smoothstep(.0042, .0022, length(n));

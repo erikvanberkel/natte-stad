@@ -1,6 +1,6 @@
 // The Oude Kerk, brick gothic of around 1400: a tower that leans, a nave with a transept and a choir, traceried windows with leaded glass.
 import { arc, arched, circle, grown, mix, rect } from './craft.js';
-import { OWN, cloth, uplight } from './stonework.js';
+import { OWN, cloth, print, uplight } from './stonework.js';
 import { skin } from './mason.js';
 
 const BRICK = cloth(0x774a3a, 'OLD'); const DARK = cloth(0x5f3b31, 'OLD'); const STONE = cloth(0x9d9585, 'STONE'); const PLAIN = cloth(0x9c9281, 'PLASTER', 0.85); const SLATE = cloth(0x4b535c, 'SLATE', 0.62);
@@ -63,8 +63,8 @@ function dial(p, w) {
 export function church(yard, l) {
   const home = (o) => yard.pile(l.x, l.z, { cell: 400, key: 'kerk', ...o }).at(l.x, 0, l.z, l.yaw); const low = uplight(0.45, 9);
   const big = home().lit(low); const fine = home({ near: 340 }).lit(low); const close = home({ near: 60 }).lit(low);
-  // Plan of nave, transept, choir and apse, anticlockwise from the west: x across, z along.
-  const W = 4.7; const T = 5.5; const half = [[1.95, 12.9], [W, 10.15], [W, 4.2], [T, 4.2], [T, -2.2], [W, -2.2], [W, -12.9]]; const plan = [...half, ...half.map(([x, z]) => [-x, z]).reverse()]; const TOP = 11;
+  // Plan of nave, transept, choir and apse, anticlockwise from the west: x across, z along. With its buttresses it fills 11 by 26 metres, all of which the game treats as solid.
+  const W = 4.7; const T = 5.14; const half = [[1.95, 12.7], [W, 10.15], [W, 4.2], [T, 4.2], [T, -2.2], [W, -2.2], [W, -12.9]]; const plan = [...half, ...half.map(([x, z]) => [-x, z]).reverse()]; const TOP = 11;
   big.course(plan, 0, [[0.14, 0], [0.14, 0.75], [0.05, 0.9]], STONE); big.course(plan, 2.05, [[0, -0.02], [0.1, 0.04], [0.1, 0.12], [0, 0.26]], PLAIN);
   big.course(plan, TOP - 0.55, [[0, 0], [0.1, 0.1], [0.1, 0.22], [0.3, 0.42], [0.3, 0.62], [0, 0.62]], PLAIN);
   // One side of the building as seen from outside: x runs to the right, the wall lies at z = 0.
@@ -107,15 +107,15 @@ export function church(yard, l) {
       }
     }
     // The slanting sides of the apse.
-    { const [a, b] = edge([1.95, 12.9], [W, 10.15]); wall(a, b, 0.7, TOP, [[3.89 / 2, 1.7, 2.75, 7.2]]); }
-    const B = big.at(s * 1.95, 0, 12.9, s * 0.3927); buttress(B, 0, 0.7, [0.1, 0.1, 0.06], [4.4, 7.6, 9.6]); const C = big.at(s * W, 0, 10.15, s * 1.1781); buttress(C, 0, 0.7, [0.72, 0.5, 0.28], [4.4, 7.6, 9.6]);
+    { const [a, b] = edge([1.95, 12.7], [W, 10.15]); wall(a, b, 0.7, TOP, [[hypot(b[0] - a[0], b[1] - a[1]) / 2, 1.7, 2.75, 7.2]]); }
+    const B = big.at(s * 1.95, 0, 12.7, s * 0.3927); buttress(B, 0, 0.7, [0.1, 0.1, 0.06], [4.4, 7.6, 9.6]); const C = big.at(s * W, 0, 10.15, s * 1.1781); buttress(C, 0, 0.7, [0.72, 0.5, 0.28], [4.4, 7.6, 9.6]);
     // Slates, with the roof of the transept running into the big one.
     const E = 4.98; const Y = TOP + 0.12; const R = 19.4; const P = (x, y, z) => [s * x, y, z]; const slope = (...p) => big.flat(s > 0 ? p : p.reverse(), SLATE);
-    slope(P(E, Y, 10.27), P(E, Y, -12.7), P(0, R, -12.7), P(0, R, 8.2)); slope(P(2.07, Y, 13.18), P(E, Y, 10.27), P(0, R, 8.2)); const under = (...p) => big.flat(s > 0 ? p : p.reverse(), PLAIN, 0.45);
-    under(P(W, TOP, -12.7), P(E, Y, -12.7), P(E, Y, 10.27), P(W, TOP, 10.15)); under(P(W, TOP, 10.15), P(E, Y, 10.27), P(2.07, Y, 13.18), P(1.95, TOP, 12.9));
+    slope(P(E, Y, 10.27), P(E, Y, -12.7), P(0, R, -12.7), P(0, R, 8.2)); slope(P(2.07, Y, 12.98), P(E, Y, 10.27), P(0, R, 8.2)); const under = (...p) => big.flat(s > 0 ? p : p.reverse(), PLAIN, 0.45);
+    under(P(W, TOP, -12.7), P(E, Y, -12.7), P(E, Y, 10.27), P(W, TOP, 10.15)); under(P(W, TOP, 10.15), P(E, Y, 10.27), P(2.07, Y, 12.98), P(1.95, TOP, 12.7));
     const V = 17.7; const u = ((R - V) / (R - Y)) * E; slope(P(E - 0.2, Y, 4.4), P(T - 0.2, Y, 4.4), P(T - 0.2, V, 1), P(u, V, 1)); slope(P(T - 0.2, Y, -2.4), P(E - 0.2, Y, -2.4), P(u, V, 1), P(T - 0.2, V, 1));
     big.pipe(P(T - 0.3, V, 1), P(u - 0.1, V, 1), 0.11, LEADS, 7); for (const z of [4.4, -2.4]) fine.beam(P(E - 0.12, Y + 0.06, z), P(u, V + 0.03, 1), 0.34, 0.05, LEADS, { up: [s, 1, 0] });
-    big.pipe(P(E, Y, 10.27), P(0, R, 8.2), 0.09, LEADS, 6); big.pipe(P(2.07, Y, 13.18), P(0, R, 8.2), 0.09, LEADS, 6);
+    big.pipe(P(E, Y, 10.27), P(0, R, 8.2), 0.09, LEADS, 6); big.pipe(P(2.07, Y, 12.98), P(0, R, 8.2), 0.09, LEADS, 6);
     fine.pipe(P(E + 0.03, Y - 0.02, 10.27), P(E + 0.03, Y - 0.02, 4.3), 0.1, LEADS, 6); fine.pipe(P(E + 0.03, Y - 0.02, -2.3), P(E + 0.03, Y - 0.02, -12.7), 0.1, LEADS, 6);
     for (const [x, z] of [[W + 0.1, 3.9], [W + 0.1, -2.55], [W + 0.1, -12.5]]) {
       fine.pipe(P(x, 0.2, z), P(x, TOP - 0.3, z), 0.055, LEADS, 7); for (const y of [1.6, 4.4, 7.2]) close.block(s * x, y, z, 0.18, 0.07, 0.18, LEADS, '');
@@ -130,8 +130,8 @@ export function church(yard, l) {
       D.flat([[-w, 0, 0.05], [-w, 0.7, 0.05], [-w, 0.7, -0.4], [-w, 0, 0]], SLATE); D.flat([[w, 0, 0], [w, 0.7, -0.4], [w, 0.7, 0.05], [w, 0, 0.05]], SLATE);
     }
   }
-  wall([-1.95, 12.9], [1.95, 12.9], 0.7, TOP, [[1.95, 1.7, 2.75, 7.2]]); big.flat([[-2.07, TOP + 0.12, 13.18], [2.07, TOP + 0.12, 13.18], [0, 19.4, 8.2]], SLATE);
-  big.flat([[1.95, TOP, 12.9], [2.07, TOP + 0.12, 13.18], [-2.07, TOP + 0.12, 13.18], [-1.95, TOP, 12.9]], PLAIN, 0.45);
+  wall([-1.95, 12.7], [1.95, 12.7], 0.7, TOP, [[1.95, 1.7, 2.75, 7.2]]); big.flat([[-2.07, TOP + 0.12, 12.98], [2.07, TOP + 0.12, 12.98], [0, 19.4, 8.2]], SLATE);
+  big.flat([[1.95, TOP, 12.7], [2.07, TOP + 0.12, 12.98], [-2.07, TOP + 0.12, 12.98], [-1.95, TOP, 12.7]], PLAIN, 0.45);
   big.flat([[-W, TOP, -12.7], [-W - 0.2, TOP + 0.1, -12.7], [0, 19.4, -12.7], [W + 0.2, TOP + 0.1, -12.7], [W, TOP, -12.7]].reverse(), BRICK);
   big.pipe([0, 19.42, -12.7], [0, 19.42, 8.2], 0.12, LEADS, 7); fine.ball(0, 19.42, 8.2, 0.15, LEADS, 8);
   big.plate(rect(-W, 0, W, TOP), -12.9, -12.9, BRICK, { front: false, back: true, sides: false });
@@ -151,10 +151,10 @@ export function church(yard, l) {
 function tower(yard, big, fine, close) {
   // The tower is lit from the street, and once more from its balustrade.
   const [foot, crown] = [uplight(0.5, 14, 0.1), uplight(0.55, 9, 0, 29.6)]; big.wash = fine.wash = (y) => foot(y) + (y > 29.5 ? crown(y) : 0); const H = 3.2;
-  const face = yard.prints.cell('kerk', 256, 256, dial); const plan = [[-H, H], [H, H], [H, -H], [-H, -H]]; const PRINT = skin(0xffffff, OWN.PRINT, 0.4, 0, -0.35);
+  const face = yard.prints.cell('kerk', 256, 256, dial); const plan = [[-H, H], [H, H], [H, -H], [-H, -H]];
   for (const [y, k] of [[9.5, 0.12], [18, 0.1]]) big.course(plan, y, [[0, -0.1], [k, 0], [k, 0.14], [0, 0.42]], PLAIN);
   big.course([[-1.98, -H], [-H, -H], [-H, H], [H, H], [H, -H], [1.98, -H]], 0, [[0.16, 0], [0.16, 0.95], [0.04, 1.15]], STONE, { closed: false });
-  big.course(plan, 28.6, [[0, 0], [0.12, 0.12], [0.12, 0.3], [0.36, 0.55], [0.36, 0.95], [-0.5, 1]], PLAIN); big.course(plan, 26.0, [[0, 0], [0.09, 0.05], [0.09, 0.14], [0, 0.22]], PLAIN);
+  big.course(plan, 28.6, [[0, 0], [0.12, 0.12], [0.12, 0.3], [0.36, 0.55], [0.36, 0.95], [-0.5, 1]], PLAIN); big.course(plan, 25.15, [[0, 0], [0.09, 0.05], [0.09, 0.14], [0, 0.22]], PLAIN);
   for (let i = 0; i < 4; i++) {
     const f = big.at(0, 0, 0, (i * PI) / 2).at(0, 0, H); const d = fine.at(0, 0, 0, (i * PI) / 2).at(0, 0, H); const c = close.at(0, 0, 0, (i * PI) / 2).at(0, 0, H); const door = i === 2;
     // Foot: blank, or with the west door between the buttresses.
@@ -201,12 +201,12 @@ function tower(yard, big, fine, close) {
     }
     const bell = [-0.98, 0.98].map((x) => lancet(f, d, x, 1.05, 19.3, 23.6, { ribs: false, deep: 0.5, glass: cloth(0x17181a, 'PLAIN', 0.95) }));
     f.plate(rect(-H, 18, H, 28.6), 0, 0, BRICK, { holes: bell, sides: false });
-    for (const x of [-0.98, 0.98]) for (let k = 0; k < 9; k++) d.flat([[x - 0.52, 19.4 + k * 0.5, -0.12], [x + 0.52, 19.4 + k * 0.5, -0.12], [x + 0.52, 19.78 + k * 0.5, -0.46], [x - 0.52, 19.78 + k * 0.5, -0.46]], LOUVRE, 0.8);
-    f.strip(circle(0, 27.05, 1.42, 32), 0.26, 0, 0.16, PLAIN, { closed: true, bevel: 0.06 });
-    f.flat(circle(0, 27.05, 1.32, 28).map((p) => [p[0], p[1], 0.05]), PRINT, 1, circle(0.5, 0.5, 0.5, 28).map(([u, v]) => [mix(face[0][0], face[1][0], u), mix(face[0][1], face[2][1], v)]));
-    for (const [a, r, w] of [[0.92, 0.72, 0.13], [-1.22, 1.05, 0.09]]) {
-      const h = f.at(0, 27.05, 0.09, 0, 0, -a); h.plate([[-w * 0.5, -0.28], [w * 0.5, -0.28], [w * 0.4, 0], [w, r * 0.62], [0, r], [-w, r * 0.62], [-w * 0.4, 0]], 0, 0.03, GILT);
+    // The sound of the bells comes out between sloping boards, which fit between the splayed jambs and get shorter in the point of the arch.
+    for (const x of [-0.98, 0.98]) for (let k = 0; k < 10; k++) {
+      const y = 19.4 + k * 0.49; const w = (h) => Math.sqrt(1.05 ** 2 - Math.max(0, h - 23.6) ** 2) - 0.525; d.flat([[x - w(y) - 0.15, y, -0.12], [x + w(y) + 0.15, y, -0.12], [x + w(y + 0.38), y + 0.38, -0.46], [x - w(y + 0.38), y + 0.38, -0.46]], LOUVRE, 0.8);
     }
+    f.strip(circle(0, 27.05, 1.42, 32), 0.26, 0, 0.16, PLAIN, { closed: true, bevel: 0.06 });
+    f.flat(circle(0, 27.05, 1.32, 28).map((p) => [p[0], p[1], 0.05]), print(-0.35, 0.8), 1, circle(0.5, 0.5, 0.5, 28).map(([u, v]) => [mix(face[0][0], face[1][0], u), mix(face[0][1], face[2][1], v)])); yard.hands(f.at(0, 27.05, 0.09), 1.1, GILT);
     // Balustrade.
     for (let k = -5; k <= 5; k++) d.box(k * 0.56 - 0.07, 29.6, 0.08, k * 0.56 + 0.07, 30.45, 0.22, PLAIN, 'yY'); d.box(-H, 30.45, 0.03, H, 30.63, 0.27, PLAIN, 'xX');
     for (let k = -5; k < 5; k++) d.strip(arc(k * 0.56 + 0.28, 30.2, 0.21, PI, 0, 5).reverse(), 0.07, 0.1, 0.2, PLAIN); pinnacle(d, H + 0.02, 29.5, 0.02, 0.62, 4.4);

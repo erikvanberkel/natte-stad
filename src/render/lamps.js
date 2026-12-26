@@ -1,8 +1,8 @@
 // Street lamps by district, and traffic lights.
 import { K } from './finish.js';
-import { made, bend, rounded } from './smith.js';
+import { ZINC, made, bend, rounded } from './smith.js';
 
-const PI = Math.PI; const GREEN = made(0x2a4436, K.PAINT, 0.42); const ZINC = made(0xa3a9ab, K.ZINC, 0.42, 0.75); const DARK = made(0x15171a, K.PLASTIC, 0.6); const STEEL = made(0x485257, K.PAINT, 0.4, 0.15); const HOUSING = made(0x17191b, K.PLASTIC, 0.5);
+const PI = Math.PI; const GREEN = made(0x2a4436, K.PAINT, 0.42); const DARK = made(0x15171a, K.PLASTIC, 0.6); const STEEL = made(0x485257, K.PAINT, 0.4, 0.15); const HOUSING = made(0x17191b, K.PLASTIC, 0.5);
 const WARM = 0xf3dcb8; const PRINT = made(0xffffff, K.PRINT, 0.4);
 // A plate that lies flat, its front down: x to the left, y forward.
 const flat = (g, x, y, z, fn) => g.at(x, y, z, fn, 0, PI / 2);
@@ -21,13 +21,13 @@ function lantern(g, y0) {
   g.at(0, y0, 0, () => {
     const hex = (r, y) => Array.from({ length: 7 }, (_, k) => [Math.sin((k / 6) * 2 * PI) * r, y, Math.cos((k / 6) * 2 * PI) * r]);
     g.turn(0, 0, 0, [[0.044, 0], [0.062, 0.03], [0.07, 0.06], [0.05, 0.09], [0.034, 0.13], [0.04, 0.17], [0.055, 0.2]], GREEN, { seg: 12 });
-    if (g.fine) for (let k = 0; k < 6; k++) {
-      const a = (k / 6) * 2 * PI; const c = Math.sin(a); const d = Math.cos(a); g.pipe(bend([[c * 0.045, 0.1, d * 0.045], [c * 0.13, 0.14, d * 0.13], [c * 0.132, 0.31, d * 0.132]], 0.08, 4), 0.009, GREEN, { seg: 6 });
-      g.pipe([[c * 0.138, 0.31, d * 0.138], [c * 0.25, 0.85, d * 0.25]], 0.011, GREEN, { seg: 6 }); g.ball(c * 0.262, 0.9, d * 0.262, 0.02, GREEN, { seg: 6, rows: 4, sy: 1.5 });
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * 2 * PI; const c = Math.sin(a); const d = Math.cos(a); g.pipe(bend([[c * 0.045, 0.1, d * 0.045], [c * 0.13, 0.14, d * 0.13], [c * 0.132, 0.31, d * 0.132]], 0.08, g.fine ? 4 : 1), 0.009, GREEN, { seg: 6, caps: g.fine });
+      g.pipe([[c * 0.138, 0.31, d * 0.138], [c * 0.25, 0.85, d * 0.25]], 0.011, GREEN, { seg: 6, caps: g.fine }); if (g.fine) g.ball(c * 0.262, 0.9, d * 0.262, 0.02, GREEN, { seg: 6, rows: 4, sy: 1.5 });
     }
     g.turn(0, 0, 0, [[0.03, 0.2], [0.12, 0.27], [0.15, 0.3], [0.15, 0.325]], GREEN, { seg: 6, flat: true }); g.pipe(hex(0.249, 0.855), 0.013, GREEN, { seg: 6 });
-    g.glass.turn(0, 0, 0, [[0.134, 0.325], [0.246, 0.855]], g.fine ? { ...made(0xe9dcbc, K.PLASTIC, 0.08, 0, -0.35), ao: 0.28 } : made(0x645a44, K.PLASTIC, 0.15, 0, -7.5), { seg: 6, flat: true, cap: false });
-    if (g.fine) { g.turn(0, 0, 0, [[0.05, 0.325], [0.05, 0.36], [0.03, 0.37], [0.03, 0.42]], GREEN, { seg: 10 }); g.turn(0, 0, 0, [[0.03, 0.42], [0.048, 0.46], [0.052, 0.58], [0.036, 0.66], [0.01, 0.69]], made(WARM, K.PLASTIC, 0.3, 0, -7), { seg: 10 }); }
+    g.glass.turn(0, 0, 0, [[0.134, 0.325], [0.246, 0.855]], { ...made(0xe9dcbc, g.fine ? K.PLASTIC : K.PANE, 0.08, 0, -0.35), ao: g.fine ? 0.28 : 1 }, { seg: 6, flat: true, cap: false });
+    if (!g.crude) { g.turn(0, 0, 0, [[0.05, 0.325], [0.05, 0.36], [0.03, 0.37], [0.03, 0.42]], GREEN, { seg: 10 }); g.turn(0, 0, 0, [[0.03, 0.42], [0.048, 0.46], [0.052, 0.58], [0.036, 0.66], [0.01, 0.69]], made(WARM, K.PLASTIC, 0.3, 0, -7), { seg: 10 }); }
     g.turn(0, 0, 0, [[0.272, 0.855], [0.278, 0.885], [0.262, 0.9], [0.2, 0.95], [0.142, 1.03], [0.112, 1.12], [0.108, 1.16]], GREEN, { seg: 6, flat: true });
     g.turn(0, 0, 0, [[0.07, 1.15], [0.07, 1.21], [0.118, 1.215], [0.112, 1.235], [0.07, 1.27], [0.03, 1.31], [0.016, 1.33], [0.028, 1.355], [0.03, 1.375], [0.016, 1.4], [0.006, 1.47]], GREEN, { seg: 12 });
   });
@@ -36,8 +36,9 @@ function lantern(g, y0) {
 // head: height of the light, how far out along the yaw, its colour, its strength (1 is a normal lamp) and how much of it goes sideways and up.
 export const LAMPS = {
   hall: { head: { up: 0, out: 0, color: [1, 0.81, 0.59], power: 1, spill: 0.15 } }, // only the light: the lamp itself belongs to the building it hangs in
+  shelter: { head: { up: 2.06, out: 0.1, color: [1, 0.9, 0.76], power: 0.2, spill: 0.3 } }, // at a tram stop, see tramway.js
   lantern: {
-    head: { up: 3.72, out: 0, color: [1, 0.7, 0.38], power: 0.8, spill: 0.5 }, near: 42, far: 210,
+    head: { up: 3.72, out: 0, color: [1, 0.7, 0.38], power: 0.8, spill: 0.5 }, near: 42, far: 500,
     make(g, at) {
       g.turn(0, 0, 0, [[0.2, 0], [0.2, 0.1], [0.175, 0.125]], GREEN, { seg: 8, flat: true, ao: (h) => 0.6 + Math.min(0.4, h * 3) });
       g.turn(0, 0, 0, [[0.15, 0.12], [0.162, 0.15], [0.15, 0.185], [0.128, 0.22], [0.12, 0.27], [0.112, 0.66], [0.118, 0.7], [0.142, 0.735], [0.142, 0.76], [0.112, 0.79], [0.085, 0.83], [0.074, 0.9], [0.074, 0.93], [0.088, 0.95], [0.088, 0.97], [0.066, 0.99]], GREEN, { seg: 20 });
@@ -49,7 +50,7 @@ export const LAMPS = {
     },
   },
   mast: {
-    head: { up: 6.32, out: 1.35, color: [1, 0.83, 0.6], power: 1, spill: 0.1 }, near: 42, far: 210,
+    head: { up: 6.32, out: 1.35, color: [1, 0.83, 0.6], power: 1, spill: 0.1 }, near: 42, far: 500,
     make(g, at) {
       g.turn(0, 0, 0, [[0.125, 0], [0.125, 0.02], [0.1, 0.045], [0.092, 0.05]], DARK, { seg: 16 });
       g.turn(0, 0, 0, [[0.088, 0.03], [0.086, 1.18], [0.078, 1.24], [0.046, 6.02], [0.046, 6.1]], ZINC, { seg: 16 }); door(g, 0.0875, 0.5, 0.44, 0.115, { ...ZINC, color: 0x8b9194 });
@@ -59,7 +60,7 @@ export const LAMPS = {
   },
   // Along the wide boulevard: one arm over the road, a lower one over the pavement. The wires of the tram hang from it too.
   double: {
-    head: { up: 8.12, out: 2.45, color: [1, 0.87, 0.68], power: 1.45, spill: 0.1 }, near: 46, far: 260,
+    head: { up: 8.12, out: 2.45, color: [1, 0.87, 0.68], power: 1.45, spill: 0.1 }, near: 46, far: 560,
     make(g, at) {
       g.turn(0, 0, 0, [[0.18, 0], [0.18, 0.03], [0.15, 0.06], [0.14, 0.07], [0.14, 1.3], [0.15, 1.33], [0.15, 1.38], [0.105, 1.46], [0.1, 1.5], [0.082, 7.9], [0.05, 8.35], [0.02, 8.44], [0.001, 8.45]], STEEL, { seg: 20, ao: (h) => 0.6 + Math.min(0.4, h * 2) }); door(g, 0.14, 0.45, 0.6, 0.15, { ...STEEL, color: 0x343c41 });
       const ring = made(0xc9ced0, K.PAINT, 0.25, 0.9); for (const y of [1.36, 4.52, 7.3]) g.turn(0, 0, 0, [[y < 2 ? 0.153 : 0.1, y - 0.03], [y < 2 ? 0.156 : 0.103, y - 0.02], [y < 2 ? 0.156 : 0.103, y + 0.02], [y < 2 ? 0.153 : 0.1, y + 0.03]], ring, { seg: 18, cap: false });
@@ -70,7 +71,7 @@ export const LAMPS = {
     },
   },
   harbour: {
-    head: { up: 7.72, out: 2.0, color: [1, 0.6, 0.24], power: 1.3, spill: 0.2 }, near: 42, far: 240,
+    head: { up: 7.72, out: 2.0, color: [1, 0.6, 0.24], power: 1.3, spill: 0.2 }, near: 42, far: 520,
     make(g, at) {
       const block = made(0x9a9993, K.STONE, 0.9); g.board(0, 0, 0, 0.52, 0.38, 0.52, block, 0.02, [0.7, 1]); g.turn(0, 0, 0, [[0.13, 0.37], [0.125, 1.5], [0.06, 7.7], [0.05, 7.72]], ZINC, { seg: 8, flat: true });
       const e = g.fine ? 0.133 : 0.148; for (let k = 0; k < 4; k++) g.turn(0, 0, 0, [[e, 0.55 + k * 0.2], [e - 0.001, 0.75 + k * 0.2]], made(k % 2 ? 0x17181a : 0xe0a81c, K.PAINT, 0.55), { seg: 8, flat: true, cap: false });
@@ -106,16 +107,16 @@ function signal(g, at) {
   // For cyclists, low on the post; for people who cross here, facing along the kerb, with their own button.
   for (const [k, c, id] of [[1, RED, 0], [0, AMBER, 1], [-1, GO, 2]]) g.at(0, 1.62 + k * 0.125, 0.1, () => { g.plate(rounded(0.12, 0.12, 0.02, 2), -0.05, 0.02, HOUSING, { e: 0.004 }); lamp(g, 0, 0, 0.02, 0.042, c, id, at['lens:bike']); });
   g.at(-0.1, 0, 0, () => { for (const [k, c, id, q] of [[1, RED, 4, 'lens:stand'], [0, GO, 0, 'lens:walk']]) g.at(0, 2.18 + k * 0.23, 0, () => { g.plate(rounded(0.22, 0.225, 0.03, 3), -0.05, 0.06, HOUSING, { e: 0.008 }); lamp(g, 0, 0, 0.06, 0.08, c, id, at[q]); }); }, -PI / 2);
-  g.board(0, 0.98, -0.085, 0.1, 0.2, 0.06, made(0xe5b31f, K.PAINT, 0.45), 0.01); g.at(0, 1.1, -0.116, () => g.turn(0, 0, 0, [[0.026, 0], [0.022, 0.008]], made(0xb9bdbf, K.ZINC, 0.3, 0.9), { seg: 10 }), 0, -PI / 2);
+  g.board(0, 0.98, -0.085, 0.1, 0.2, 0.06, made(0xe5b31f, K.PAINT, 0.45), 0.01); g.at(0, 1.1, -0.116, () => g.turn(0, 0, 0, [[0.026, 0], [0.022, 0.008]], made(0xb9bdbf, K.PAINT, 0.3, 0.8), { seg: 10 }), 0, -PI / 2);
   if (g.fine) g.wrap(0, 0, 0.0612, 1.25, 1.35, PI, 0.1, at['sticker:0'], { ...PRINT, kind: K.PRINT + K.SHIFT });
 }
 export const SIGNALS = {
-  signal: { near: 48, far: 170, make: signal },
+  signal: { near: 48, far: 420, make: signal },
   // On wide roads a second set hangs over the lanes.
   gantry: {
-    near: 55, far: 190,
+    near: 55, far: 460,
     make(g, at) {
-      signal(g, at); const s = made(0x8f979a, K.ZINC, 0.45, 0.6); g.turn(0, 0, 0, [[0.09, 3.62], [0.078, 5.55], [0.076, 5.6]], s, { seg: 14 });
+      signal(g, at); const s = ZINC; g.turn(0, 0, 0, [[0.09, 3.62], [0.078, 5.55], [0.076, 5.6]], s, { seg: 14 });
       g.pipe(bend([[0, 5.45, 0], [0, 5.82, 0], [-4.75, 5.98, 0]], 0.35, 5), 0.05, s, { seg: 10 }); g.at(-4.35, 5.42, 0.09, () => head(g, 0, 0, 0, at)); for (const y of [5.2, 5.7]) g.board(-4.35, y, 0.03, 0.05, 0.05, 0.14, HOUSING); g.pipe([[-4.35, 5.95, 0], [-4.35, 4.95, 0]], 0.022, s, { seg: 6 });
     },
   },

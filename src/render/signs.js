@@ -2,7 +2,7 @@
 // Near by the letters are cut out of the font itself; farther off a sign is one flat print.
 import * as THREE from 'three';
 import { K, finishes } from './finish.js';
-import { Smith, made, own, rounded, disc } from './smith.js';
+import { Smith, made, own, lift, rounded, disc } from './smith.js';
 import { trace } from './letters.js';
 import { Sheet, flood, circle, shape, line, umbrella, bicycle } from './prints.js';
 
@@ -40,31 +40,31 @@ const EMBLEM = {
   }, boot(x, s) { shape(x, INK, [[s * 0.36, s * 0.22], [s * 0.57, s * 0.22], [s * 0.58, s * 0.52], [s * 0.76, s * 0.6], [s * 0.78, s * 0.7], [s * 0.34, s * 0.7]]); line(x, INK, s * 0.05, [[s * 0.34, s * 0.77], [s * 0.78, s * 0.77]]); },
   disc(x, s) { circle(x, INK, s / 2, s / 2, s * 0.3); circle(x, GROUND.disc, s / 2, s / 2, s * 0.13); circle(x, INK, s / 2, s / 2, s * 0.03); }, pan(x, s) { circle(x, INK, s * 0.43, s * 0.5, s * 0.22); line(x, INK, s * 0.07, [[s * 0.62, s * 0.5], [s * 0.85, s * 0.5]]); circle(x, GROUND.pan, s * 0.43, s * 0.5, s * 0.15); circle(x, INK, s * 0.41, s * 0.48, s * 0.09); },
 };
-const css = (c) => `#${c.toString(16).padStart(6, '0')}`; const DARK = made(0x1b1d20, K.PAINT, 0.45); const GILT = made(GOLD, K.PAINT, 0.24, 0.92, -0.35); const FLAT = [500, 70];
+const css = (c) => `#${c.toString(16).padStart(6, '0')}`; const DARK = made(0x1b1d20, K.PAINT, 0.45); const GILT = made(GOLD, K.GILT, 0.3, 0.88, -0.35); const FLAT = [500, 70];
 
 // What a sign stands on, its middle at 0, 0; its capitals are k metres high.
 function backing(g, t, [kind, , board, ink], k) {
-  const [lw, lh] = [t.w * k, t.h * k]; const width = lw + 0.55; const plank = () => g.plate(rounded(width, 0.92, 0.03, 3), F, F + 0.035, made(board, K.PAINT, 0.42), { e: 0.01, back: null });
-  const frame = (color, rough) => g.plate(rounded(width + 0.07, 0.99, 0.03, 3), F, F + 0.06, made(color, K.PAINT, rough), { e: 0.01, back: null, holes: [rounded(width - 0.03, 0.89, 0.02, 3).reverse()] });
-  if (kind === 'gilt') { plank(); frame(board, 0.35); g.plate(rounded(width - 0.1, 0.8, 0.05, 4), F + 0.035, F + 0.038, GILT, { back: null, holes: [rounded(width - 0.125, 0.775, 0.045, 4).reverse()] }); }
+  const [lw, lh] = [t.w * k, t.h * k]; const width = lw + 0.55; const plank = () => g.plate(rounded(width, 0.92, 0.03, 3), F, F + 0.035, made(board, K.GILT, 0.42), { e: 0.01, back: null });
+  const frame = (color, rough) => g.plate(rounded(width + 0.07, 0.99, 0.03, 3), F, F + 0.06, made(color, K.GILT, rough), { e: 0.01, back: null, holes: [rounded(width - 0.03, 0.89, 0.02, 3).reverse()] });
+  if (kind === 'gilt') { plank(); frame(board, 0.35); g.plate(rounded(width - 0.1, 0.8, 0.05, 4), F + 0.035, F + 0.038, lift(GILT), { back: null, holes: [rounded(width - 0.125, 0.775, 0.045, 4).reverse()] }); }
   else if (kind === 'paint') { plank(); frame(ink, 0.4); }
   else if (kind === 'plank') {
     for (let i = 0; i < 4; i++) g.board(0, -0.46 + i * 0.232, F + 0.02, width - (i % 2) * 0.06, 0.222, 0.035, made([0x8a6844, 0x7a5a3a, 0x94704a, 0x80603e][i], K.WOOD, 0.75), 0.006);
     for (const x of [-1, 1]) for (const y of [-0.34, 0.34]) g.at(x * (width / 2 - 0.09), y, F + 0.036, () => g.turn(0, 0, 0, [[0.016, 0], [0.013, 0.008]], DARK, { seg: 8 }), 0, PI / 2);
   }
-  else if (kind === 'light') { g.plate(rounded(width, 0.94, 0.06, 4), F, F + 0.12, made(0xb9bec0, K.PAINT, 0.35, 0.6), { e: 0.015, back: null }); g.plate(rounded(width - 0.06, 0.88, 0.04, 4), F + 0.12, F + 0.123, made(board, K.PLASTIC, 0.25, 0, -0.75), { back: null }); }
+  else if (kind === 'light') { g.plate(rounded(width, 0.94, 0.06, 4), F, F + 0.12, made(0xb9bec0, K.PAINT, 0.35, 0.6), { e: 0.008, back: null, holes: [rounded(width - 0.06, 0.88, 0.04, 4).reverse()] }); g.plate(rounded(width - 0.05, 0.89, 0.04, 4), F, F + 0.11, made(board, K.PLASTIC, 0.25, 0, -0.75), { back: null }); }
   else if (kind === 'neon') { for (let i = 0; i < 6; i++) g.at(-lw * 0.42 + i * lw * 0.168, 0, F, () => g.turn(0, 0, 0, [[0.008, 0], [0.008, 0.045]], DARK, { seg: 6 }), 0, PI / 2); g.board(lw / 2 + 0.12, -0.1, F + 0.03, 0.1, 0.16, 0.06, DARK, 0.008); }
   else if (kind === 'box') for (const y of [-0.16, 0.14]) g.board(0, y * lh / 0.6, F + 0.012, lw * 0.98, 0.025, 0.02, DARK, 0);
 }
 // Its letters, with capitals of one metre. Per kind: from where to where they stand out from the fascia, and what their sides and faces are made of.
 const CUT = {
-  gilt: [0.035, 0.05, GILT], paint: [0.035, 0.039], plank: [0.037, 0.043, made(CREAM, K.PAINT, 0.6, 0, -0.3)], light: [0.123, 0.129, made(0xf6f3ea, K.PLASTIC, 0.3, 0, -1.2)], neon: [0.045, 0.068, own(made(0xffffff, K.PLASTIC, 0.3, 0, 1.75))],
+  gilt: [0.035, 0.05, lift(GILT)], paint: [0.035, 0.039], plank: [0.037, 0.043, lift(made(CREAM, K.GILT, 0.6, 0, -0.3))], light: [0.11, 0.116, lift(made(0xf6f3ea, K.PLASTIC, 0.3, 0, -1.2))], neon: [0.045, 0.068, own(made(0xffffff, K.PLASTIC, 0.3, 0, 1.75))],
   rim: [0.02, 0.085, own(made(0xffffff, K.PLASTIC, 0.35, 0, -4)), made(0xdfe2e2, K.PLASTIC, 0.3, 0.2)], box: [0.02, 0.105, DARK, own(made(0xffffff, K.PLASTIC, 0.28, 0, -2.4))],
 };
-function letters(g, t, [kind, , , ink]) { const [z0, z1, side = made(ink, K.PAINT, 0.4, 0, -0.25), face = side] = CUT[kind]; for (const { outline, holes } of t.shapes) g.plate(outline, F + z0, F + z1, side, { face, back: null, holes }); }
+function letters(g, t, [kind, , , ink]) { const [z0, z1, side = lift(made(ink, K.GILT, 0.4, 0, -0.25)), face = side] = CUT[kind]; for (const { outline, holes } of t.shapes) g.plate(outline, F + z0, F + z1, side, { face, back: null, holes }); }
 // The same as one flat print on a plain board.
 function flat(g, t, [kind, , board, ink], k, q) {
-  const width = t.w * k + 0.55; const e = k / t.scale; if (board || kind === 'plank') g.poly([[-width / 2, -0.46, F + 0.1], [width / 2, -0.46, F + 0.1], [width / 2, 0.46, F + 0.1], [-width / 2, 0.46, F + 0.1]], kind === 'light' ? made(board, K.PLASTIC, 0.25, 0, -0.75) : made(board ?? 0x86664a, K.PAINT, 0.5));
+  const width = t.w * k + 0.55; const e = k / t.scale; if (board || kind === 'plank') g.poly([[-width / 2, -0.46, F + 0.1], [width / 2, -0.46, F + 0.1], [width / 2, 0.46, F + 0.1], [-width / 2, 0.46, F + 0.1]], kind === 'light' ? made(board, K.PLASTIC, 0.25, 0, -0.75) : made(board ?? 0x86664a, K.GILT, 0.5));
   const s = board || kind === 'plank' ? made(board ?? 0x86664a, K.PRINT, 0.4, 0, kind === 'light' ? -0.9 : -0.3) : own(made(0xffffff, K.INK, 0.35, 0, kind === 'neon' ? 1.75 : -2.4)); g.print(0, 0, F + 0.104, FLAT[0] * e, FLAT[1] * e, q, s);
 }
 // A round or square board on a wrought bracket, seen by who comes along the pavement. It hangs before the fascia at the height of the name, so below bay windows and balconies.
@@ -74,7 +74,7 @@ function hanging(g, q, round) {
   const curl = Array.from({ length: 22 }, (_, k) => { const a = k * 0.42; const r = 0.095 * (1 - k / 26); return [0, 0.3 + Math.sin(a - 1.2) * r, w + 0.14 + Math.cos(a - 1.2) * r]; });
   g.pipe([[0, 0.2, w + 0.01], ...curl], 0.008, iron, { seg: 6 }); for (const d of [-0.16, 0.16]) g.pipe([[0, 0.42, z + d], [0, round ? 0.24 : 0.29, z + d]], 0.006, iron, { seg: 5 });
   const o = round ? disc(0.3, 32) : rounded(0.6, 0.6, 0.05); const s = made(0xffffff, K.PRINT, 0.35, 0, -0.9);
-  for (const a of [-1, 1]) g.at(0, 0, z, () => { g.plate(o, 0, 0.022, iron, { e: 0.006, back: null }); g.plate(round ? disc(0.275, 32) : rounded(0.55, 0.55, 0.04), 0.022, 0.0235, s, { back: null, uv: (u, v) => [q.u0 + (q.u1 - q.u0) * (u / 0.56 + 0.5), q.v0 + (q.v1 - q.v0) * (v / 0.56 + 0.5)] }); }, (a * PI) / 2);
+  for (const a of [-1, 1]) g.at(0, 0, z, () => { g.plate(o, 0, 0.022, iron, { e: 0.006, back: null }); g.plate(round ? disc(0.275, 32) : rounded(0.55, 0.55, 0.04), 0.022, 0.0235, iron, { face: s, back: null, uv: (u, v) => [q.u0 + (q.u1 - q.u0) * (u / 0.56 + 0.5), q.v0 + (q.v1 - q.v0) * (v / 0.56 + 0.5)] }); }, (a * PI) / 2);
 }
 // Gathers copies of made shapes in one mesh, each turned about the vertical, moved, k times as wide and high, and with the parts that ask for it in the colour of the sign.
 class Heap {
@@ -108,7 +108,7 @@ export function signs(city) {
     sheet.put(id, W, H, (w, h) => { if (board) flood(x, css(board), w, h); x.fillStyle = board ? css(ink) : '#fff'; x.beginPath(); for (const p of t.shapes) for (const l of [p.outline, ...p.holes]) { l.forEach(([a, b], i) => x[i ? 'lineTo' : 'moveTo'](w / 2 + a * t.scale, h / 2 - b * t.scale)); x.closePath(); } x.fill(); });
   }
   for (const k in EMBLEM) sheet.put(k, 128, 128, (w) => { flood(x, GROUND[k], w, w); EMBLEM[k](x, w); }); sheet.fill();
-  const shapeOf = (key, fine, make) => { if (!shapes.has(key)) { const g = new Smith(fine); make(g); shapes.set(key, g.build()); } return shapes.get(key); };
+  const shapeOf = (key, fine, make) => { if (!shapes.has(key)) { const g = new Smith(fine ? 0 : 1); make(g); shapes.set(key, g.build()); } return shapes.get(key); };
   for (const { s, n, id, hand, emblem } of jobs) {
     const c = `${Math.floor(s.x / CHUNK)},${Math.floor(s.z / CHUNK)}`; if (!chunks.has(c)) chunks.set(c, [new Heap(), new Heap()]); const [near, far] = chunks.get(c); const t = texts.get(id); const y = s.y < 4.1 ? 3.7 : s.y; // the name of a shop goes in the middle of its fascia
     const k = Math.min(hand[0] === 'neon' ? 0.62 : 0.54, 0.84 / t.h, Math.floor(((s.w - 0.35) / t.w) * 25) / 25); near.add(shapeOf(id, true, (g) => letters(g, t, hand)), s.x, y, s.z, s.yaw, s.color, k); near.add(shapeOf(`${id}:${k}:board`, true, (g) => backing(g, t, hand, k)), s.x, y, s.z, s.yaw);

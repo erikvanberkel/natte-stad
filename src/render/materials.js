@@ -3,6 +3,7 @@ import * as THREE from 'three';
 
 export const U = {
   time: { value: 0 },
+  hour: { value: 10.13 },
   night: { value: 0 },
   wet: { value: 1 },
   rain: { value: 1 },

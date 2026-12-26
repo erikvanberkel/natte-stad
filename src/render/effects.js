@@ -132,7 +132,8 @@ export class Lights {
     this.city = city; this.shine = shine;
   }
   add(x, y, z, r, g, b, s) { const i = this.n; if (i >= this.max) return; this.gp[i * 3] = x; this.gp[i * 3 + 1] = y; this.gp[i * 3 + 2] = z; this.gc[i * 3] = r; this.gc[i * 3 + 1] = g; this.gc[i * 3 + 2] = b; this.gs[i] = s; this.n++; }
-  update(game, props, night, cam, time, dt, height, flashes) {
+  // cars: the VehicleView, which knows where every lamp is.
+  update(game, props, night, cam, time, dt, height, flashes, cars) {
     this.n = 0; const { shine } = this; const on = Math.max(0, night - 0.15) / 0.85;
     this.gm.uniforms.h.value = height;
     if (on > 0.01) props.lamps.forEach((l) => { if (l.hit) return; const d = Math.abs(l.x - cam.x) + Math.abs(l.z - cam.z); if (d < 420) { const { x, y, z, color = [1, 0.55, 0.25], power = 1 } = lampHead(l); const k = 5 * on * Math.sqrt(power); this.add(x, y, z, k * color[0], k * color[1], k * color[2], 2.2); } });
@@ -144,18 +145,21 @@ export class Lights {
     for (const v of game.vehicles) {
       const lit = v.driver && v.alive; if (!lit && !v.siren) continue;
       if (Math.abs(v.x - cam.x) > 230 || Math.abs(v.z - cam.z) > 230) continue;
-      const f = v.spec.l / 2; const w = v.spec.bike ? 0 : v.spec.w * 0.33; const k = on * (v.spec.bike ? 0.4 : 1); const away = Math.hypot(cam.x - v.x, cam.y - v.y, cam.z - v.z) || 1; const face = ((cam.x - v.x) * v.sin + (cam.z - v.z) * v.cos) / away; // 1: seen from the front
+      const f = v.spec.l / 2; const k = on * (v.spec.bike ? 0.4 : 1); const away = Math.hypot(cam.x - v.x, cam.y - v.y, cam.z - v.z) || 1; const face = ((cam.x - v.x) * v.sin + (cam.z - v.z) * v.cos) / away; // 1: seen from the front
       const near = k * (1 + 3 * clamp(1.3 - away / 50, 0, 1)); const fore = near * clamp(face * 1.8 - 0.1, 0.03, 1); const aft = near * clamp(0.1 - face * 1.5, 0.03, 1); // they dazzle
       if (k > 0.02) {
-        for (const s of v.spec.bike ? [0] : [-1, 1]) { this.add(v.x + v.sin * f + v.cos * s * w, v.y + 0.68, v.z + v.cos * f - v.sin * s * w, 4 * fore, 3.6 * fore, 2.9 * fore, 2); this.add(v.x - v.sin * f + v.cos * s * w, v.y + 0.72, v.z - v.cos * f - v.sin * s * w, 2.2 * aft, 0.1 * aft, 0.05 * aft, v.brake > 0.05 ? 2 : 1.2); }
+        for (const s of v.spec.bike ? [0] : [-1, 1]) {
+          let p = cars.lamp(v, 'front', s); if (p) this.add(p.x, p.y, p.z, 4 * fore, 3.6 * fore, 2.9 * fore, 2);
+          p = cars.lamp(v, 'rear', s); if (p) this.add(p.x, p.y, p.z, 2.2 * aft, 0.1 * aft, 0.05 * aft, v.brake > 0.05 ? 2 : 1.2);
+        }
         // The player's car has a real light in front.
         const p = v === game.player.vehicle ? 1.2 : 3.6; if (v.spec.bike) shine.add(POOL, v.x + v.sin * 3.4, v.z + v.cos * 3.4, 0, 1, 2.6, 0, v.y, 0.7, 0.65, 0.5); else shine.add(BEAM, v.x + v.sin * f, v.z + v.cos * f, v.sin, v.cos, 11, 34, v.y, p, p * 0.92, p * 0.74);
         const t = v.brake > 0.05 ? 0.9 : 0.3; if (!v.spec.bike) shine.add(POOL, v.x - v.sin * (f + 0.7), v.z - v.cos * (f + 0.7), 0, 1, 4.2, 0, v.y, t, t * 0.05, t * 0.03);
       }
-      if (v.siren) { const s = Math.floor(time * 7) % 2 ? 1 : -1; const y = v.y + v.spec.h + 0.2; this.add(v.x + v.cos * s * 0.4, y, v.z - v.sin * s * 0.4, 0.25, 0.7, 4.5, 3.4); shine.add(POOL, v.x + v.cos * s * 1.2, v.z - v.sin * s * 1.2, 0, 1, 17, 0, v.y, 0.08, 0.35, 2.6); }
+      if (v.siren) { const s = Math.floor(time * 7) % 2 ? 1 : -1; const p = cars.lamp(v, 'blue', s); if (p) this.add(p.x, p.y, p.z, 0.25, 0.7, 4.5, 3.4); shine.add(POOL, v.x + v.cos * s * 1.2, v.z - v.sin * s * 1.2, 0, 1, 17, 0, v.y, 0.08, 0.35, 2.6); }
     }
     const h = game.police.heli;
-    if (h) { const p = game.player; shine.add(SPOT, p.x + Math.sin(time) * 0.8, p.z + Math.sin(time * 0.7) * 0.6, 0, 1, 6.5, 0, Math.max(0, p.y), 2.6, 2.9, 3.4); this.add(h.x, h.y - 1.4, h.z, 3, 3.4, 4, 5); }
+    if (h) { const p = game.player; shine.add(SPOT, p.x + Math.sin(time) * 0.8, p.z + Math.sin(time * 0.7) * 0.6, 0, 1, 6.5, 0, Math.max(0, p.y), 2.6, 2.9, 3.4); this.add(h.x + Math.sin(h.yaw) * 1.68, h.y - 1.49, h.z + Math.cos(h.yaw) * 1.68, 3, 3.4, 4, 5); }
     for (const s of game.shots) if (s.kind === 'pijl') this.add(s.x, s.y, s.z, 5, 2.4, 0.7, 2); else if (s.kind === 'pellet') this.add(s.x, s.y, s.z, 1, 1.6, 2.4, 0.4); else if (Math.sin(time * 40) > 0) this.add(s.x, s.y + 0.1, s.z, 4, 1.5, 0.3, 0.7);
     // What the windows of a tram throw on the street, rockets on their way, and bangs.
     for (const t of game.trams) for (const c of t.cars) if (!c.hidden) shine.add(RIM, c.x, c.z, c.sin, c.cos, 1.2, 4.6, c.y, 0.62, 0.6, 0.5);

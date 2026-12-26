@@ -1,20 +1,22 @@
 // The truck and the water cannon: a cab stretched over lines like the cars, and what stands on the frame behind it.
 import * as THREE from 'three';
 import { Skin, steps } from './carskin.js';
+import { lerp } from '../core/util.js';
 import { K } from './paint.js';
 import { art } from './carart.js';
 import { body } from './carbody.js';
-import { CHROME, PAINT, PLASTIC, cabin, mirrors, plate, sticker } from './fittings.js';
+import { CHROME, PAINT, PLASTIC, badge, cabin, driver, lightBar, mirrors, plate, sticker } from './fittings.js';
 import { wheel } from './wheels.js';
 import { SEATS } from './seats.js';
 
 const M = (x, y, z) => new THREE.Matrix4().makeTranslation(x, y, z); const OUT = new THREE.Matrix4().makeRotationY(-Math.PI / 2);
-const HEAD = { color: 0xfff1dc, rough: 0.12, kind: K.HEAD }; const TAIL = { color: 0xe01a0c, rough: 0.2, kind: K.TAIL }; const AMBER = { color: 0xff8a10, rough: 0.2, kind: K.NIGHT }; const FRAME = { color: 0x141517, rough: 0.8, ao: 0.6 }; const ALU = { color: 0xb4b8bb, rough: 0.38, metal: 0.85 };
+const HEAD = { color: 0xfff1dc, rough: 0.12, kind: K.HEAD }; const DAY = { color: 0xf4f6ff, rough: 0.2, kind: K.DAY }; const TAIL = { color: 0xe01a0c, rough: 0.2, kind: K.TAIL }; const AMBER = { color: 0xff8a10, rough: 0.2, kind: K.NIGHT }; const FRAME = { color: 0x141517, rough: 0.8, ao: 0.6 }; const ALU = { color: 0xb4b8bb, rough: 0.38, metal: 0.85 };
 const STRIPE = { ...PAINT, kind: K.LIVERY, paint: 0, color: (Math.round(1.02 / 4 * 255) << 16) | (Math.round(1.42 / 4 * 255) << 8) | Math.round(0.62 * 255) }; const RIB = { color: 0xa9aeb1, rough: 0.42, metal: 0.7 }; // blocks of the police and roller shutters
 
 // n: z of the nose, w: half width, axle: z of the front wheels.
 const CAB = (n, w, axle) => ({
   w: w * 2, zF: n - 0.75, zR: n - 1.85, wheel: 0.495, arch: 0.57, arches: [[axle, 0.495, 0.57]], deck: 4, cabover: true, bow: [0, 0, 0], glass: [0.05, 0.01, 0], g: [[0, 0.5, 1, 1.5, 2, 2.5, 3], [0, 0.5, 1, 1.5, 2, 2.5, 3]],
+  bulbs: [[0.5, 0.71, 0.07], [0.65, 0.71, 0.06]], // headlights, as in cars.js
   lines: [
     [[n - 0.1, , , n - 2.02], [w - 0.07, w - 0.05, w - 0.05], [5, 12], [0.36, 0.38, 0.42, 0.44, 0.5, 0.5, 0.5], [0.04, 0.03, 0.03]],
     [[n - 0.03, , , n - 2.05], [w - 0.03, w - 0.02, w - 0.02], [4.6, 12], [0.5, 0.52, 0.55, 0.56, 0.62, 0.62, 0.62], [0.05, 0.03, 0.03]],
@@ -45,7 +47,8 @@ export function truck(type, lod) {
   const t = TRUCKS[type]; const out = { solid: new Skin(), glass: new Skin() }; const { solid } = out; const s = body(out, t.cab, lod); const near = !lod; const W = t.cab.w / 2; const nose = t.l / 2; const back = -nose; const S = SEATS[type]; const spuit = type === 'spuit';
   const pair = (fn) => { const a = solid.size; const b = solid.i.length; fn(); solid.mirror(a, b); };
   const box = (x, y, z, w, h, d, o, r = 0.012) => solid.box(x, y, z, w, h, d, r, o);
-  const axles = [0.31 * t.l, -0.3 * t.l]; if (lod > 2) { hint(solid, s, t, W, back, spuit); return out; }
+  const axles = [0.31 * t.l, -0.3 * t.l]; out.lamps = [s.spot(0.5, 0.71, 0.06).elements.slice(12, 15), [W * 0.66 + 0.06, 0.72, back - 0.02], spuit && [0.5, 2.8, s.zF]]; if (lod > 1) driver(solid, S);
+  if (lod > 2) { hint(out, s, t, W, back, spuit); return out; }
   axles.forEach((z, i) => { wheel(solid, { x: W - 0.14, z, r: 0.495, steer: !i, ...t.wheels }, lod); if (i && lod < 2) wheel(solid, { x: W - 0.44, z, r: 0.495, ...t.wheels, look: 'fan' }, 2); });
   // Ladder frame, axles, tanks and mudguards.
   pair(() => { box(0.42, 0.8, (nose - 0.4 + back) / 2, 0.09, 0.24, t.l - 0.7, FRAME); if (near) box(0.5, 0.52, axles[1] + 0.75, 0.05, 0.05, 1.1, FRAME); });
@@ -57,21 +60,27 @@ export function truck(type, lod) {
   const visor = (u, v) => { const p = s.at(Math.min(0.62, u), 7.9); return [p[0], p[1] - v * 0.24, p[2] + 0.06 + v * 0.13]; }; if (!spuit) pair(() => { const us = steps(0, 0.62, lod ? 4 : 10); solid.sheet((u, v) => visor(u, 1 - v), us, [0, 1], { color: 0x14181a, rough: 0.15 }); solid.sheet((u, v) => visor(u, v), us, [0, 1], { color: 0x14181a, rough: 0.4 }); });
   if (lod < 2) pair(() => { for (const u of [0.13, 0.42]) { const p = s.at(u, 8.75); solid.pillow(p[0], p[1] + 0.012, p[2], 0.12, 0.035, 0.06, AMBER, { fine: 0.5 }); } solid.tube([[W - 0.03, 1.1, nose - 1.86], [W + 0.03, 1.15, nose - 1.86], [W + 0.03, 1.95, nose - 1.86], [W - 0.07, 2.0, nose - 1.86]], 0.013, CHROME, 6); box(W - 0.06, 0.62, nose - 0.64, 0.14, 0.05, 0.3, FRAME); const h = s.spot(s.uz(nose - 1.7), 1.36, 0.014).elements; solid.pillow(h[12], h[13], h[14], 0.03, 0.045, 0.2, PLASTIC, { fine: 0.6 }); });
   const strip = (y0, a, b, d, r, o) => { const p = steps(a, b, 6).map((u) => { const e = s.spot(u, y0, d).elements; return [e[12], e[13], e[14]]; }); solid.tube(a ? p : [...p.slice(1).reverse().map(([x, y, z]) => [-x, y, z]), ...p], r, o, 6); };
-  if (near) { for (const y of [1.04, 1.12, 1.2, 1.28, 1.36]) strip(y, 0, 0.44, -0.012, 0.014, PLASTIC); for (const [u, r] of [[0.5, 0.07], [0.65, 0.06]]) pair(() => solid.place(s.spot(u, 0.71, -0.05).multiply(OUT), () => { solid.turn([[0.03, 0.001], [0.026, r * 0.5], [0.014, r * 0.85], [0, r]], HEAD, 20); solid.turn([[0, r], [0.014, r * 1.06], [0.01, r * 1.18], [-0.03, r * 1.25]], CHROME, 20); }));
-    solid.place(s.spot(0, 1.5, 0.004), () => sticker(solid, spuit ? 'crest' : 'sjouwer', 0.2, 0.2)); const at = (u, v) => { const p = s.at(Math.abs(u), v); return [Math.sign(u || 1) * p[0], p[1], p[2] + 0.02]; }; for (const a of [-0.5, 0.02]) solid.tube(steps(a, a + 0.44, 6).map((u, i) => at(u, 6.14 + i * 0.05)), 0.011, PLASTIC, 5); }
-  plate(solid, s.spot(0, 0.59, 0.02)); plate(solid, new THREE.Matrix4().makeRotationY(Math.PI).setPosition(0, 0.68, back + 0.05));
+  if (lod < 2) {
+    for (const [u, y, r] of t.cab.bulbs) pair(() => solid.place(s.spot(u, y, -0.05).multiply(OUT), () => { solid.turn(near ? [[0.03, 0.001], [0.026, r * 0.5], [0.014, r * 0.85], [0, r]] : [[0.03, 0.001], [0, r]], HEAD, near ? 20 : 8); solid.turn(near ? [[0, r], [0.014, r * 1.06], [0.01, r * 1.18], [-0.03, r * 1.25]] : [[0, r], [0.012, r * 1.15], [-0.03, r * 1.25]], CHROME, near ? 20 : 8); }));
+    const [, [a, lo], [b, hi]] = t.cab.parts.face.grille[0]; for (let k = 0; k < 5; k++) { const q = (k + 0.5) / 5; strip(lo + (hi - lo) * q, 0, lerp(a, b, q) - 0.004, near ? -0.012 : -0.004, near ? 0.013 : 0.016, PLASTIC); } // slats from side to side of the opening
+    pair(() => strip(0.635, 0.45, 0.7, near ? -0.03 : 0.003, 0.008, DAY));
+  }
+  if (near) {
+    solid.place(s.spot(0, 1.5, 0.004), () => badge(solid, spuit ? 'crest' : 'sjouwer', 0.2, near)); const at = (u, v) => { const p = s.at(Math.abs(u), v); return [Math.sign(u || 1) * p[0], p[1], p[2] + 0.02]; }; for (const a of [-0.5, 0.02]) solid.tube(steps(a, a + 0.44, 6).map((u, i) => at(u, 6.14 + i * 0.05)), 0.011, PLASTIC, 5); }
+  plate(solid, s.spot(0, 0.59, 0.02), false, lod); plate(solid, new THREE.Matrix4().makeRotationY(Math.PI).setPosition(0, 0.68, back + 0.05), false, lod);
   // Lamps at the back, in a bar that keeps cars from sliding underneath.
   box(0, 0.5, back + 0.12, W * 1.8, 0.12, 0.08, FRAME); pair(() => { box(W * 0.66, 0.72, back + 0.08, 0.46, 0.16, 0.07, PLASTIC); box(W * 0.66 + 0.06, 0.72, back + 0.05, 0.28, 0.11, 0.03, TAIL, 0.008); box(W * 0.66 - 0.13, 0.72, back + 0.05, 0.08, 0.11, 0.03, { color: 0xf2f2ea, rough: 0.2, kind: K.BACK }, 0.008); box(W * 0.66, 0.6, back + 0.1, 0.05, 0.16, 0.05, FRAME); });
   if (!spuit) pair(() => { for (const y of [0.56, 0.86]) box(W - 0.05, y, 0.05, 0.03, 0.11, 2.9, ALU, lod > 1 ? 0 : 0.012); if (lod < 2) for (const z of [1.2, 0, -1.2]) box(W - 0.1, 0.78, z, 0.05, 0.5, 0.06, FRAME); });
-  if (spuit) tank(solid, s, W, back, lod, pair, box); else crate(solid, s, W, back, lod, pair, box);
+  if (spuit) tank(out, s, W, back, lod, pair, box); else crate(solid, s, W, back, lod, pair, box);
   return out;
 }
 
 // All there is of it from far away: wheels, frame, and the load as a box.
-function hint(solid, s, t, W, back, spuit) {
+function hint(out, s, t, W, back, spuit) {
+  const { solid } = out;
   for (const z of [0.31 * t.l, -0.3 * t.l]) wheel(solid, { x: W - 0.14, z, r: 0.495, ...t.wheels }, 3); solid.box(0, 0.75, (t.l / 2 + back) / 2, W * 1.5, 0.45, t.l - 1.2, 0, { ...FRAME, ao: 0.4 });
   const [y0, y1, z0, z1] = spuit ? [0.98, 2.62, back + 0.08, 1.62] : [1.0, 3.08, back + 0.05, 1.48]; const w = spuit ? W - 0.01 : W; const part = (a, b, o, out = 0) => solid.box(0, (a + b) / 2, (z0 + z1) / 2, (w + out) * 2, b - a, z1 - z0 + out * 2, 0, o); part(y0, y1, { ...PAINT, rough: 0.5 });
-  if (spuit) { part(1.55, 2.4, RIB, 0.01); for (const k of [1, -1]) { const q = [[k * (w + 0.01), 1.02, k > 0 ? z1 : z0], [k * (w + 0.01), 1.02, k > 0 ? z0 : z1], [k * (w + 0.01), 1.42, k > 0 ? z0 : z1], [k * (w + 0.01), 1.42, k > 0 ? z1 : z0]]; solid.quad(...q, STRIPE); solid.box(k * 0.42, 2.85, t.l / 2 - 0.75, 0.7, 0.11, 0.28, 0, { color: 0x1450e8, rough: 0.08, kind: k > 0 ? K.LEFT : K.RIGHT }); } solid.box(0, 2.9, 2.0, 0.4, 0.5, 0.6, 0, FRAME); }
+  if (spuit) { part(1.55, 2.4, RIB, 0.01); for (const k of [1, -1]) { const q = [[k * (w + 0.01), 1.02, k > 0 ? z1 : z0], [k * (w + 0.01), 1.02, k > 0 ? z0 : z1], [k * (w + 0.01), 1.42, k > 0 ? z0 : z1], [k * (w + 0.01), 1.42, k > 0 ? z1 : z0]]; solid.quad(...q, STRIPE); } lightBar(out, 2.74, s.zF, 1.8, 3); solid.box(0, 2.9, 2.0, 0.4, 0.5, 0.6, 0, FRAME); }
   else { const [a, b, c, d] = art('firm'); for (const k of [1, -1]) solid.sheet((u, v) => [k * (W + 0.01), 1.42 + v * 1.45, (z0 + z1) / 2 + k * (0.5 - u) * 3.6], [0, 1], [0, 1], { ...PAINT, rough: 0.5, kind: K.DECAL }, (u, v) => [a + (c - a) * u, b + (d - b) * v]); solid.box(0, 2.8, 2.45, W * 1.6, 0.5, 1, 0, PAINT); }
   for (const x of [0.67, -0.67]) solid.box(W * x, 0.72, back + 0.05, 0.4, 0.13, 0.04, 0, TAIL);
 }
@@ -93,20 +102,20 @@ function crate(solid, s, W, back, lod, pair, box) {
 }
 
 // The water cannon: lockers behind roller shutters, a turret on the roof, bars and wire in front.
-function tank(solid, s, W, back, lod, pair, box) {
-  const near = !lod; const [y0, y1, z0, z1] = [0.98, 2.62, back + 0.08, 1.62]; const l = z1 - z0;
+function tank(out, s, W, back, lod, pair, box) {
+  const { solid } = out; const near = !lod; const [y0, y1, z0, z1] = [0.98, 2.62, back + 0.08, 1.62]; const l = z1 - z0;
   const side = (z, w, a, b, o, uv) => pair(() => solid.quad([W - 0.01, a, z + w / 2], [W - 0.01, a, z - w / 2], [W - 0.01, b, z - w / 2], [W - 0.01, b, z + w / 2], o, uv)); const far = [[9, 9], [9, 9], [9, 9], [9, 9]]; const mid = (z0 + z1) / 2;
   side(mid, l, y0, 1.02, PAINT, far); side(mid, l, 1.02, 1.42, STRIPE); side(mid, l, 1.42, 1.55, PAINT, far); side(mid, l, 2.4, y1, PAINT, far);
   { const n = 4; const w = l / n; for (let k = 0; k <= n; k++) side(z0 + 0.05 + (k * (l - 0.1)) / n, 0.1, 1.55, 2.4, PAINT, far); const rows = near ? 26 : lod === 1 ? 6 : 1; pair(() => solid.sheet((u, v) => [W - 0.05 + (near ? Math.abs(Math.sin(v * rows * Math.PI / 2)) * 0.012 : 0), 1.55 + v * 0.85, z1 - u * l], [0, 1], steps(0, 1, near ? rows * 2 : rows), RIB)); if (lod < 2) pair(() => { for (let k = 0; k < n; k++) solid.tube([[W - 0.02, 1.62, z0 + w * (k + 0.3)], [W - 0.02, 1.62, z0 + w * (k + 0.7)]], 0.014, CHROME, 5); }); }
   solid.quad([-W + 0.01, y1, z1], [W - 0.01, y1, z1], [W - 0.01, y1, z0], [-W + 0.01, y1, z0], PAINT, far); solid.quad([W - 0.01, y0, z0], [-W + 0.01, y0, z0], [-W + 0.01, y1, z0], [W - 0.01, y1, z0], PAINT, far); solid.quad([-W + 0.01, y0, z1], [W - 0.01, y0, z1], [W - 0.01, y1, z1], [-W + 0.01, y1, z1], PAINT, far); solid.quad([-W, y0, z0], [W, y0, z0], [W, y0, z1], [-W, y0, z1], FRAME); box(0, 0.82, mid - 0.2, W * 1.7, 0.4, l - 1.2, { ...FRAME, ao: 0.35 }, 0.03);
   pair(() => { solid.tube([[W - 0.05, y1, z0 + 0.03], [W - 0.05, y1, z1 - 0.03]], 0.035, ALU, lod ? 4 : 8); solid.tube([[W - 0.03, y0, z0 + 0.02], [W - 0.03, y1, z0 + 0.02]], 0.03, ALU, lod ? 4 : 8); if (lod < 2) { box(W - 0.14, 1.9, z0 - 0.01, 0.14, 0.6, 0.03, { color: 0xc9260f, rough: 0.4 }); } });
-  solid.place(new THREE.Matrix4().makeRotationY(Math.PI).setPosition(0, 1.95, z0 - 0.004), () => { sticker(solid, 'wacht', 1.7, 0.22, { rough: 0.4 }, 0.002, 0, 0.36); if (near) sticker(solid, 'crest', 0.5, 0.5, { rough: 0.4 }, 0.002, 0, -0.1); });
+  solid.place(new THREE.Matrix4().makeRotationY(Math.PI).setPosition(0, 1.95, z0 - 0.004), () => { sticker(solid, 'wacht', 1.7, 0.22, { rough: 0.4 }, 0.002, 0, 0.36); }); if (near) solid.place(new THREE.Matrix4().makeRotationY(Math.PI).setPosition(0, 1.85, z0 - 0.004), () => badge(solid, 'crest', 0.5));
   { const [a, b, c, d] = art('wacht'); for (const k of [1, -1]) solid.sheet((u, v) => [k * (W - 0.006), 2.42 + v * 0.18, mid + k * (0.5 - u) * 1.44], [0, 1], [0, 1], { ...PAINT, kind: K.DECAL }, (u, v) => [a + (c - a) * u, b + (d - b) * v]); }
   // Turret: the jet leaves from z 2.6, y 3.1.
   solid.place(M(0, 0, 1.92).multiply(new THREE.Matrix4().makeRotationZ(Math.PI / 2)), () => solid.turn([[3.0, 0.001], [3.0, 0.2], [2.96, 0.24], [2.78, 0.26], [2.74, 0.36], [2.62, 0.36]], { color: 0x33373a, rough: 0.45, metal: 0.5 }, lod ? 10 : 24)); pair(() => box(0.17, 3.04, 1.95, 0.05, 0.28, 0.3, { color: 0x2a2d30, rough: 0.5 }, 0.02));
   solid.place(M(0, 3.1, 0).multiply(OUT), () => solid.turn([[2.6, 0.045], [2.6, 0.07], [2.5, 0.075], [2.48, 0.055], [2.1, 0.07], [2.06, 0.1], [1.78, 0.1], [1.74, 0.001]], { color: 0xc9cdd0, rough: 0.25, metal: 0.9 }, lod ? 8 : 18)); solid.place(M(0, 3.1, 2.59).multiply(OUT), () => solid.turn([[0, 0.001], [0, 0.046]], FRAME, 10));
   // Blue lights, bull bar and wire over the windscreen.
-  const n = s.zF + 0.75; box(0, 2.78, n - 0.75, 1.7, 0.04, 0.3, PLASTIC); for (const k of [1, -1]) for (const x of [0.28, 0.62]) solid.pillow(k * x, 2.85, n - 0.75, 0.32, 0.11, 0.28, { color: 0x1450e8, rough: 0.08, kind: k > 0 ? K.LEFT : K.RIGHT }, { e: 0.28, fine: near ? 1 : 0.6 });
+  const n = s.zF + 0.75; lightBar(out, 2.74, s.zF, 1.8, lod);
   const bar = (p, r, o = { color: 0x1d2022, rough: 0.5, metal: 0.4 }) => solid.tube(p, r, o, lod ? 4 : 8); const f = n + 0.03; if (lod < 2) { bar([[-0.95, 0.62, f - 0.1], [-0.9, 0.72, f], [0.9, 0.72, f], [0.95, 0.62, f - 0.1]], 0.04); bar([[-0.95, 1.18, f - 0.08], [-0.88, 1.12, f], [0.88, 1.12, f], [0.95, 1.18, f - 0.08]], 0.035); for (const x of [-0.6, 0.6]) bar([[x, 0.5, f - 0.05], [x, 0.6, f + 0.01], [x, 1.42, f + 0.01], [x, 1.5, f - 0.05]], 0.035);
     for (const x of steps(-1, 1, near ? 14 : 8)) solid.tube([[x * 1.02, 1.64, n - 0.02 - Math.abs(x) ** 6 * 0.2], [x * 0.98, 2.5, n - 0.25 - Math.abs(x) ** 6 * 0.2]], 0.006, FRAME, 4, true); for (const y of steps(0, 1, near ? 7 : 4)) solid.tube(steps(-1, 1, 10).map((x) => [x * (1.02 - 0.04 * y), 1.64 + y * 0.86, n - 0.02 - y * 0.23 - Math.abs(x) ** 6 * 0.2]), y % 1 ? 0.006 : 0.013, FRAME, 4, true); for (const x of [-1, 1]) solid.tube([[x * 1.02, 1.64, n - 0.22], [x * 0.98, 2.5, n - 0.45]], 0.013, FRAME, 5); }
 }

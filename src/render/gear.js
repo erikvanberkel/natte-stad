@@ -38,7 +38,7 @@ export function gear(s, L, G) {
   const grey = tag(PIPE, 10, L.shell); const dark = tag(PIPE, 9, L.plain); const from = -0.45; const to = 0.7;
   const pipe = curve([[0, from, 0.064], [0.004, from, 0.0665], [0.085, from + 0.1, 0.0665], [0.093, from + 0.108, 0.0555], [0.93, to - 0.075, 0.0555], [0.936, to - 0.07, 0.061], [0.96, to - 0.045, 0.061], [0.966, to - 0.04, 0.0555], [0.996, to, 0.0555], [1, to, 0.05]]);
   const barrel = [0, 0.004, 0.085, 0.093, 0.35, 0.6, 0.93, 0.936, 0.96, 0.966, 0.996, 1];
-  s.add(24, barrel.length + 0, (u, v, o) => { const q = barrel[Math.min(barrel.length - 1, Math.round(v * barrel.length))]; const a = u * TAU; const r = pipe(q, 2); o.x = sin(a) * r; o.z = cos(a) * r; o.y = pipe(q, 1); }, w, grey, { steps: [1, 2, 4] });
+  s.add(24, barrel.length, (u, v, o) => { const q = barrel[Math.min(barrel.length - 1, Math.round(v * barrel.length))]; const a = u * TAU; const r = pipe(q, 2); o.x = sin(a) * r; o.z = cos(a) * r; o.y = pipe(q, 1); }, w, grey, { steps: [1, 2, 4] });
   for (const [y0, y1, r] of [[from, from + 0.12, 0.05], [to, to - 0.14, 0.049]]) s.add(24, 4, (u, v, o) => { const a = u * TAU; o.x = sin(a) * r * (1 - max(0, v - 0.75) * 4); o.z = cos(a) * r * (1 - max(0, v - 0.75) * 4); o.y = y0 + (y1 - y0) * Math.min(1, v * 1.34); o.ao = 0.55 - 0.5 * Math.min(1, v * 1.3); }, w, dark, { steps: [1, 2, 4], flip: y1 > y0 });
   // Hose clamps, tape, a wooden grip and a shoulder pad.
   const band = (y, wide, r, t) => s.add(24, 4, (u, v, o) => { const a = u * TAU; o.x = sin(a) * (v === 0 || v === 1 ? 0.05 : r); o.z = cos(a) * (v === 0 || v === 1 ? 0.05 : r); o.y = y + wide * Math.min(1, Math.max(0, (v - 0.25) * 2)); }, w, t, { steps: [1, 2, 4] });

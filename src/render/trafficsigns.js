@@ -1,13 +1,13 @@
 // Road signs, street names on corners, signposts for cyclists and the sign at the edge of town.
 import { K } from './finish.js';
-import { made, rounded, disc, soften } from './smith.js';
+import { ZINC, made, rounded, disc, soften } from './smith.js';
 import { PLACES, SHAPES } from './prints.js';
 import { OLD, blockAt } from './places.js';
 import { CURB } from '../world/layout.js';
 import { S } from '../world/surface.js';
 import { makeRng } from '../core/util.js';
 
-const PI = Math.PI; const ZINC = made(0xa3a9ab, K.ZINC, 0.42, 0.75); const BACK = made(0x9ba1a3, K.PAINT, 0.45, 0.4); const SIGN = made(0xffffff, K.SIGN + K.SHIFT, 0.34);
+const PI = Math.PI; const BACK = made(0x9ba1a3, K.PAINT, 0.45, 0.4); const SIGN = made(0xffffff, K.SIGN + K.SHIFT, 0.34);
 // A plate with a print over its whole front, its back at z = 0. w, h: the size of the print.
 function plate(g, outline, w, h, q, s = SIGN, t = 0.004) { g.plate(outline, 0, t, BACK, { face: s, uv: (x, y) => [q.u0 + (q.u1 - q.u0) * (x / w + 0.5), q.v0 + (q.v1 - q.v0) * (y / h + 0.5)] }); }
 const clamps = (g, y) => { if (g.fine) for (const k of y) g.board(0, k, -0.02, 0.09, 0.03, 0.03, ZINC, 0.003); };
@@ -15,24 +15,25 @@ const cell = (w, pts) => soften(pts.map(([x, y]) => [(x - 0.5) * w, (0.5 - y) * 
 const post = (g, h) => { g.turn(0, 0, 0, [[0.055, 0], [0.055, 0.006], [0.034, 0.02]], ZINC, { seg: 12 }); g.turn(0, 0, 0, [[0.03, 0.01], [0.03, h - 0.02], [0.026, h], [0.001, h + 0.004]], ZINC, { seg: 12 }); };
 
 export const SIGNS = {
-  pole: { near: 36, far: 130, make(g, at) { post(g, 2.62); if (g.fine) g.wrap(0, 0, 0.0308, 1.18, 1.25, 0.6, 0.07, at['sticker:0'], made(0xffffff, K.PRINT + K.SHIFT, 0.5)); } },
+  pole: { near: 36, far: 150, make(g, at) { post(g, 2.62); g.wrap(0, 0, 0.0308, 1.18, 1.25, 0.6, 0.07, at['sticker:0'], made(0xffffff, K.PRINT + K.SHIFT, 0.5)); } },
   high: { near: 40, far: 150, make: (g) => post(g, 3.3) },
-  disc: { near: 45, far: 130, shadow: false, make(g, at) { plate(g, disc(0.3, g.fine ? 30 : 12), 0.6, 0.6, at.noentry); clamps(g, [-0.16, 0.12]); } }, square: { near: 45, far: 130, shadow: false, make(g, at) { plate(g, rounded(0.6, 0.6, 0.04), 0.6, 0.6, at.zebra); clamps(g, [-0.2, 0.17]); } },
-  give: { near: 45, far: 130, shadow: false, make(g, at) { plate(g, cell(0.82, [[0.015, 0.88], [0.985, 0.88], [0.5, 0.06]].map(([x, y]) => [x, 0.94 - y]).reverse()), 0.82, 0.82, at.give, made(0xffffff, K.SIGN, 0.34)); clamps(g, [0.1, 0.28]); } }, warn: { near: 45, far: 130, shadow: false, make(g, at) { plate(g, cell(0.82, [[0.015, 0.92], [0.985, 0.92], [0.5, 0.1]]), 0.82, 0.82, at.tram); clamps(g, [-0.28, 0]); } },
-  zone: { near: 45, far: 120, shadow: false, make(g, at) { plate(g, rounded(0.5, 0.625, 0.04), 0.5, 0.625, at.zone, made(0xffffff, K.SIGN, 0.34)); clamps(g, [-0.2, 0.17]); } },
+  disc: { near: 45, far: 150, shadow: false, make(g, at) { plate(g, disc(0.3, g.fine ? 30 : 12), 0.6, 0.6, at.noentry); clamps(g, [-0.16, 0.12]); } }, square: { near: 45, far: 150, shadow: false, make(g, at) { plate(g, rounded(0.6, 0.6, 0.04), 0.6, 0.6, at.zebra); clamps(g, [-0.2, 0.17]); } },
+  give: { near: 45, far: 150, shadow: false, make(g, at) { plate(g, cell(0.82, [[0.015, 0.88], [0.985, 0.88], [0.5, 0.06]].map(([x, y]) => [x, 0.94 - y]).reverse()), 0.82, 0.82, at.give, made(0xffffff, K.SIGN, 0.34)); clamps(g, [0.1, 0.28]); } }, warn: { near: 45, far: 150, shadow: false, make(g, at) { plate(g, cell(0.82, [[0.015, 0.92], [0.985, 0.92], [0.5, 0.1]]), 0.82, 0.82, at.tram); clamps(g, [-0.28, 0]); } },
+  zone: { near: 45, far: 150, shadow: false, make(g, at) { plate(g, rounded(0.5, 0.625, 0.04), 0.5, 0.625, at.zone, made(0xffffff, K.SIGN, 0.34)); clamps(g, [-0.2, 0.17]); } },
   // The name of a street in white on blue enamel; print on the front, so two make a plate for both sides.
   name: { near: 50, far: 110, shadow: false, make(g, at) { plate(g, rounded(1, 0.2, 0.022), 1, 0.2, at['name:Regenboulevard'], made(0xffffff, K.PRINT + K.SHIFT, 0.18), 0.006); if (g.fine) for (const x of [-0.47, 0.47]) g.ball(x, 0, 0.006, 0.007, ZINC, { seg: 6, rows: 3 }); } },
   // Yellow pillar at the head of an island in the road, lit from within after dark.
-  pillar: { near: 40, far: 130, make(g, at) {
+  pillar: { near: 40, far: 150, make(g, at) {
     const y = made(0xe0ad18, K.PLASTIC, 0.35, 0, -1.2); g.board(0, 0, 0, 0.44, 0.06, 0.3, made(0x1b1d1f, K.PLASTIC, 0.7), 0.012); g.at(0, 0.54, 0, () => g.plate(rounded(0.36, 0.98, 0.1), -0.09, 0.09, y, { e: 0.018 }));
     g.board(0, 0.1, 0, 0.364, 0.1, 0.184, made(0x1b1d1f, K.PLASTIC, 0.7), 0.004);
     for (const s of [0, PI]) g.at(0, 0.82, 0, () => g.at(0, 0, 0.09, () => plate(g, disc(0.142, g.fine ? 28 : 12), 0.284, 0.284, at.keepright, made(0xffffff, K.PRINT, 0.3, 0, -1.6), 0.003)), s);
   } },
   finger: { near: 50, far: 110, shadow: false, make(g, at) { plate(g, rounded(0.95, 0.19, 0.02), 0.95, 0.19, at['way:0:0'], SIGN, 0.008); } },
-  town: { near: 60, far: 170, make(g, at) { for (const x of [-0.62, 0.62]) g.at(x, 0, -0.05, () => post(g, 2.2)); const blue = made(0x1b4f9c, K.PAINT, 0.35); const white = made(0xf1f0ea, K.PAINT, 0.35);
+  town: { near: 60, far: 280, shade: 0, make(g, at) { for (const x of [-0.45, 0.45]) g.at(x, 0, -0.05, () => post(g, 2.98)); // high enough to walk under it
+    const blue = made(0x1b4f9c, K.PAINT, 0.35); const white = made(0xf1f0ea, K.PAINT, 0.35);
     // The skyline of the old town along the top: gables, the church and a tower block, in blue with a white edge.
     const roofs = [[0.8, 0.02], [0.8, 0.17], [0.62, 0.17], [0.62, 0.24], [0.42, 0.24], [0.42, 0.16], [0.36, 0.16], [0.27, 0.27], [0.18, 0.16], [0.1, 0.16], [0.06, 0.38], [0.02, 0.16], [-0.1, 0.16], [-0.1, 0.22], [-0.16, 0.22], [-0.16, 0.28], [-0.3, 0.28], [-0.3, 0.22], [-0.36, 0.22], [-0.36, 0.14], [-0.46, 0.25], [-0.56, 0.14], [-0.68, 0.24], [-0.8, 0.14]]; const wide = (e) => [[-0.8 - e, -0.42 - e], [0.8 + e, -0.42 - e], ...roofs.map(([x, y]) => [x + Math.sign(x) * (Math.abs(x) > 0.75 ? e : 0), y + e])];
-    g.at(0, 1.75, 0, () => { g.plate(wide(0.03), -0.012, -0.002, white, { back: BACK }); const e = g.fine ? 0.002 : 0.02; g.plate(wide(0), -0.002, e, blue); g.print(0, -0.18, e + 0.0015, 1.5, 0.393, at.town, made(0x1b4f9c, K.SIGN, 0.35)); }); } },
+    g.at(0, 2.68, 0, () => { g.plate(wide(0.03), -0.012, -0.002, white, { back: BACK }); const e = g.fine ? 0.002 : 0.02; g.plate(wide(0), -0.002, e, blue); g.print(0, -0.18, e + 0.0015, 1.5, 0.393, at.town, made(0x1b4f9c, K.SIGN, 0.35)); }); } },
 };
 const KIND = {}; for (const [shape, names] of Object.entries(SHAPES)) for (const n of names) KIND[n] = [n === 'give' ? 'give' : shape === 'point' ? 'warn' : shape, shape === 'disc' ? 'noentry' : shape === 'square' ? 'zebra' : n === 'give' ? 'give' : 'tram'];
 // Where the front of a house is bare: how high, and from how far from its corner. Shops have none: a board, awnings, bay windows and glass leave no room for the name of the street.
@@ -109,6 +110,10 @@ export function trafficSigns(city, put, fix, room) {
   // ---- the edge of town ----
   for (const [x, z] of [[-470, -300], [-440, 330], [470, -330], [455, 300], [230, -500], [-180, 505]]) {
     const q = city.nearestEdge(x, z); if (!q) continue; const e = q.e; const inward = (q.x - e.path.at(q.s + 1).x) * q.x + (q.z - e.path.at(q.s + 1).z) * q.z > 0;
-    for (let t = 0; t < 12; t++) { const s = q.s + t * 2; const p = e.path.at(s, (inward ? 1 : -1) * (e.half + 0.75)); if (s > e.len - 8 || city.surface(p.x, p.z) !== S.WALK || !room.free(p.x, p.z, 1.6)) continue; room.take(p.x, p.z); put('town', p.x, CURB, p.z, Math.atan2(p.dx * (inward ? -1 : 1), p.dz * (inward ? -1 : 1)), { tall: true, size: 0.5 }); break; }
+    for (let t = 0; t < 20; t++) {
+      const s = q.s + t * 2; const p = e.path.at(s, (inward ? 1 : -1) * (e.half + 0.88)); if (s > e.len - 8 || city.surface(p.x, p.z) !== S.WALK || !room.free(p.x, p.z, 1.6)) continue; const [a, b] = inward ? [-p.dx, -p.dz] : [p.dx, p.dz];
+      if (city.lamps.some((l) => { const [x, z] = [l.x - p.x, l.z - p.z]; const d = x * a + z * b; return d > 0 && d < 12 && Math.abs(x * b - z * a) < 2; })) continue; // a lamp post would hide it from whoever drives up to it
+      room.take(p.x, p.z); put('town', p.x, CURB, p.z, Math.atan2(a, b), { tall: true, size: 0.5 }); break;
+    }
   }
 }

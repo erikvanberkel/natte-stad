@@ -2,7 +2,7 @@
 // ground with two tiers, a roof on trusses and a pitch. Everything stays within the ring that the game treats as solid.
 import * as THREE from 'three';
 import { Craft, circle, mix } from './craft.js';
-import { OWN, cloth, coat } from './stonework.js';
+import { OWN, cloth, coat, print, uplight } from './stonework.js';
 import { CLOTH } from './fabrics.js';
 import { Face, LOOK, skin } from './mason.js';
 import { SHOP } from './interiors.js';
@@ -10,12 +10,12 @@ import { SHOP } from './interiors.js';
 const { PI, cos, sin, hypot, round, floor, min, max, abs, sqrt } = Math; const TAU = PI * 2;
 const N = 48; const EDGE = 7.15; const DECK = 5.1; const RIM = 25.7; // bays round the ground; gates (metres outside the middle of the ring); underside of the bath; top of its edge
 const BLUE = 0x1d4a96; const YELLOW = 0xf0bd2a;
-const ENAMEL = cloth(0xdfe2dc, 'PLAIN', 0.16); const SHELL = { ...ENAMEL, cloth: OWN.PANEL }; const CHROME = cloth(0xc9ced1, 'PLAIN', 0.13, 0.95); const GOLD = cloth(0xc2923a, 'PLAIN', 0.3, 0.92);
+const ENAMEL = cloth(0xdfe2dc, 'PLAIN', 0.16); const SHELL = cloth(0xdfe2dc, 'PANEL', 0.16, 1); const CHROME = cloth(0xc9ced1, 'PLAIN', 0.13, 0.95); const GOLD = cloth(0xc2923a, 'PLAIN', 0.3, 0.92);
 const CLAW = cloth(0x8a5f1d, 'PLAIN', 0.35, 0.9);
 const CONCRETE = cloth(0x9c998f, 'CONCRETE', 0.85); const STEP = cloth(0x86847d, 'PLASTER', 0.9, 0, -0.1); const RISER = cloth(0x6a6964, 'PLASTER', 0.9, 0, -0.06);
 const FLOOR = cloth(0x77756f, 'PLASTER', 0.7, 0, -0.35); const WHITE = coat(0xdddeda, 0.06, 0.4); const STEEL = cloth(0x90989b, 'PLAIN', 0.38, 0.75); const DARK = coat(0x2a3136, 0.05, 0.45);
 const CLUB = coat(BLUE, 0.04, 0.35); const BARS = skin(0x7d868a, CLOTH.PLAIN, 0.4, 0.7);
-const LAMP = skin(0xe9f1ff, CLOTH.PLAIN, 0.4, 0, -2.4); const TUBE = skin(0xffeccc, CLOTH.PLAIN, 0.5, 0, -2.2); const print = (glow = -0.9, rough = 0.35) => skin(0xffffff, OWN.PRINT, rough, 0, glow);
+const LAMP = skin(0xe9f1ff, CLOTH.PLAIN, 0.4, 0, -2.4); const TUBE = skin(0xffeccc, CLOTH.PLAIN, 0.5, 0, -2.2);
 
 // Letters that need no curves, or just one.
 const GLYPH = { E: [0.66, [[0, 0], [0.64, 0], [0.64, 0.19], [0.23, 0.19], [0.23, 0.41], [0.57, 0.41], [0.57, 0.59], [0.23, 0.59], [0.23, 0.81], [0.64, 0.81], [0.64, 1], [0, 1]]], T: [0.7, [[0.24, 0], [0.47, 0], [0.47, 0.8], [0.71, 0.8], [0.71, 1], [0, 1], [0, 0.8], [0.24, 0.8]]], I: [0.24, [[0, 0], [0.23, 0], [0.23, 1], [0, 1]]], L: [0.6, [[0, 0], [0.6, 0], [0.6, 0.2], [0.23, 0.2], [0.23, 1], [0, 1]]] };
@@ -93,7 +93,7 @@ export function stadium(yard, l) {
   }
 
   // Ground floor: piers under the bath, and between them gates, fences, a ticket office and a shop; the hall behind them is lit.
-  band(big, 0, N, N * 2, [[EDGE + 0.1, 0.13], [1.5, 0.13]], FLOOR, { shade: 0.7 }); band(big, 0, N, N * 2, [[1.5, 0.13], [1.5, 1.3]], cloth(BLUE, 'PLASTER', 0.6, 0, -0.35), { shade: 0.7 });
+  band(big, 0, N, N * 2, [[EDGE + 0.1, 0.13], [1.5, 0.13]], FLOOR, { shade: 0.7 }); band(big, 0, N, N * 2, [[1.5, -0.3], [1.5, 1.3]], cloth(BLUE, 'PLASTER', 0.6, 0, -0.35), { shade: 0.7 }); // into the ground, or the sun shines under it
   band(big, 0, N, N * 2, [[1.5, 1.3], [1.5, DECK]], cloth(0xb9b7ad, 'PLASTER', 0.8, 0, -0.45), { shade: 0.65 });
   const feet = [0.6, 2.5, 3.75, 5.7].map(near); const doors = [near(PI), near(0), near(1.05), near(4.5)]; const LETTER = 'ABCDEFGHJKLMNPRSTUVWXYZ'; let gate = 0;
   for (let k = 0; k < N; k++) {
@@ -113,7 +113,7 @@ export function stadium(yard, l) {
     };
     const kind = feet.includes(k) ? 'foot' : doors.some((d) => abs(((k - d + N * 1.5) % N) - N / 2) <= 1) ? 'gate' : k % 6 === 4 ? 'gate' : k % 12 === 1 ? 'tickets' : k % 12 === 7 ? 'shop' : k % 4 === 2 ? 'posters' : 'fence';
     if (kind === 'foot') {
-      claw(bay(local(p[0], p[2], { rough: 150 }), k)); { const [a, b] = [P(k + 0.045, EDGE - 3.4, 0), P(k + 0.955, EDGE - 3.4, 0)]; c.iron.sheet(b[0], 0.12, b[2], a[0], 0.12, a[2], 2.6, BARS, 0); }
+      claw(bay(local(p[0], p[2], { rough: 150 }).lit(uplight(0.6, 8)), k)); { const [a, b] = [P(k + 0.045, EDGE - 3.4, 0), P(k + 0.955, EDGE - 3.4, 0)]; c.iron.sheet(b[0], 0.12, b[2], a[0], 0.12, a[2], 2.6, BARS, 0); }
       f.dressed(0, 0, -1.55, W - 0.9, 0.42, 2.6, cloth(0x7c7a72, 'STONE'), 0.06, 0.7);
     } else if (kind === 'tickets') shop(SHOP.lobby, 3.3, 'KASSA', '#1d4a96', '#ffffff');
     else if (kind === 'shop') shop(SHOP.clothes, 3.3, 'DE EENDENWINKEL', '#f0bd2a', '#16305f');
@@ -226,7 +226,7 @@ export function stadium(yard, l) {
   }
 
   // Pitch, goals, benches and the screen.
-  inside.flat(Array.from({ length: N }, (_, i) => P(N - i, -7.55, 0.15)), skin(0x3c7a30, OWN.GRASS, 0.95, 0, -0.42), 0.9, Array.from({ length: N }, (_, i) => { const p = P(N - i, -7.55, 0); return [p[0] - x, p[2] - z]; }));
+  inside.flat(Array.from({ length: N }, (_, i) => P(N - i, -7.55, 0.15)), skin(0x35502a, OWN.GRASS, 0.95, 0, -0.75), 0.9, Array.from({ length: N }, (_, i) => { const p = P(N - i, -7.55, 0); return [p[0] - x, p[2] - z]; }));
   for (const s of [-1, 1]) {
     const g = mid.at(x + s * 41, 0.15, z, (s * PI) / 2);
     for (const e of [-3.4, 3.4]) { g.pipe([e, 0, 0], [e, 2.4, 0], 0.06, WHITE, 6); g.pipe([e, 2.4, 0], [e, 2.2, 0.9], 0.03, WHITE, 4); g.pipe([e, 2.2, 0.9], [e, 0, 1.9], 0.03, WHITE, 4); }
@@ -321,7 +321,7 @@ function tap(yard, big, P, yaw, x, z, rx) {
       p.font = '700 70px Georgia, serif'; p.textAlign = 'center'; p.textBaseline = 'middle'; p.fillText(word, 64, 68);
     });
     const n = 20;
-    g.flat(circle(0, 0, 0.82, n).map(([a, b]) => [a, 0.02, -b]), skin(0xffffff, OWN.PRINT, 0.2, 0, -0.4), 1, circle(0, 0, 1, n).map(([a, b]) => [mix(uv[0][0], uv[1][0], 0.5 + a * 0.47), mix(uv[0][1], uv[2][1], 0.5 + b * 0.47)]));
+    g.flat(circle(0, 0, 0.82, n).map(([a, b]) => [a, 0.02, -b]), print(-0.4, 0.2), 1, circle(0, 0, 1, n).map(([a, b]) => [mix(uv[0][0], uv[1][0], 0.5 + a * 0.47), mix(uv[0][1], uv[2][1], 0.5 + b * 0.47)]));
   };
   for (const s of [-1, 1]) {
     const p = P(s * 1.08, 10.85, RIM - 0.25); const h = big.at(p[0], p[1], p[2], yaw(P, s * 1.08) + PI);
@@ -338,8 +338,8 @@ function tap(yard, big, P, yaw, x, z, rx) {
   yard.then((m) => {
     const p = new Craft(); p.lathe([[0.001, -0.42], [0.26, -0.3], [0.4, -0.05], [0.36, 0.2], [0.2, 0.55], [0.06, 0.95], [0.001, 1.15]], 14, skin(0xa8d4e8, CLOTH.PLAIN, 0.05, 0.3, 0.1));
     const d = new THREE.Mesh(p.heap.geometry(), m.solid); d.position.set(...lip); d.matrixAutoUpdate = false; d.updateMatrix(); d.frustumCulled = false; d.layers.set(1); d.userData.near = 420;
-    d.onBeforeRender = (r) => {
-      m.develop(r); const t = (m.uniforms.uTime.value % 6) - 1.6; const s = min(1, max(0.01, (t + 1.6) / 1.5)); const y = t < 0 ? -0.35 * s : -4.9 * t * t - 0.35; const lost = lip[1] + y < 0.2;
+    d.onBeforeRender = (...a) => {
+      m.pass(...a); const t = (m.uniforms.uTime.value % 6) - 1.6; const s = min(1, max(0.01, (t + 1.6) / 1.5)); const y = t < 0 ? -0.35 * s : -4.9 * t * t - 0.35; const lost = lip[1] + y < 0.2;
       d.matrixWorld.makeScale(lost ? 0 : s, lost ? 0 : s, lost ? 0 : s).setPosition(lip[0], lip[1] + y, lip[2]);
     };
     return d;

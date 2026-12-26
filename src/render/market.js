@@ -1,21 +1,22 @@
 // The market hall De Oogst: a hill of flats with green terraces, bent into an arch over the market. Its vault is painted from side to side.
 import { circle, mix, rect } from './craft.js';
-import { OWN, cloth, coat } from './stonework.js';
+import { OWN, cloth, coat, print } from './stonework.js';
 import { CLOTH } from './fabrics.js';
 import { Face, LOOK, skin } from './mason.js';
-import { shopOf, shopfront } from './shopfronts.js';
+import { FLUSH, GLASS, shopOf, shopfront } from './shopfronts.js';
 import { harvest } from './mural.js';
 import { makeRng } from '../core/util.js';
 
 const { PI, cos, sin, abs, max, hypot } = Math;
 const STONE = cloth(0xa79c89, 'STONE', 0.85); const TRIM = cloth(0xc4bba9, 'PLASTER', 0.75); const SOFFIT = cloth(0x8f8676, 'WOOD', 0.7); const ROOF = cloth(0x5d5a54, 'GRAVEL', 0.95);
 const SOIL = cloth(0x33431f, 'FELT', 0.95); const DARK = coat(0x23272a, 0, 0.45); const STEEL = coat(0xb9bec0, 0, 0.35); const CABLE = cloth(0x8d9294, 'PLAIN', 0.35, 0.8);
-const GLASS = skin(0x9fb2b4, CLOTH.PLAIN, 0.04, 0.05); const RAIL = skin(0xa9bcc0, CLOTH.PLAIN, 0.2, 0.1); const TROUGH = cloth(0x8c8579, 'CONCRETE', 0.85);
+const PANES = skin(0x9fb2b4, CLOTH.PLAIN, 0.04, 0.05); const RAIL = skin(0x55686a, CLOTH.PLAIN, 0.08, 0.1); const TROUGH = cloth(0x8c8579, 'CONCRETE', 0.85);
 const BULB = skin(0xffdba8, CLOTH.PLAIN, 0.5, 0, 1.5);
 // Half widths of the arch outside and inside at height y.
 const OUT = (y) => 28 * max(0, 1 - (y / 35) ** 2.6) ** (1 / 1.9); const IN = (y) => 20.4 * max(0, 1 - (y / 26.6) ** 2.3) ** (1 / 2.1); const SHOP = 4.6; const H = 3.2; const FLOORS = 9;
 const STALLS = [['KAAS', '#f2c230', '#4a2a08'], ['VIS', '#1f5f8a', '#ffffff'], ['BROOD', '#8a4a1c', '#ffe9c0'], ['FRUIT', '#d8402c', '#fff4d8'], ['BLOEMEN', '#c23a7a', '#ffffff'], ['NOTEN', '#5a3a1c', '#f2d9a0'], ['OLIJVEN', '#5f7a24', '#fff8d8'], ['STROOPWAFELS', '#e08a1c', '#3a1a04'], ['GROENTE', '#2f7a3a', '#ffffff'], ['HARING', '#e8e4d8', '#b02020']];
-const NAMES = ['De Kaaskoning', 'Haring Harry', 'Bakkerij Korst', 'Bloem & Blad', 'Wijn & Zn', 'Koffie Boven', 'Slager Worst', 'Snoep van Toen', 'Boek & Bol', 'Olijf en Zo', 'Bami Express', 'Vis van Vandaag', 'Plantenbak', 'Kaas uit het Vuistje', 'De Tostibar', 'Drogist Druppel'];
+// The shops on the west and on the east side. What hangs behind their windows follows from the name (shopOf).
+const NAMES = [['De Kaaskoning', 'Bakkerij Korst', 'Koffie Boven', 'Boek & Bol', 'Bami Express', 'Plantenbak', 'Slager Worst', 'Snoep van Toen', 'Paraplu Piet'], ['Haring Harry', 'Bloem & Blad', 'De Tostibar', 'Drogist Druppel', 'Kaas uit het Vuistje', 'Supermarkt Jet', 'Vis van Vandaag', 'De Knipperij', 'IJzerwaren Ida']];
 
 export function market(yard, l) {
   const { x: X, z: Z, d } = l; const D = d / 2; const rng = makeRng(811); const pile = (o) => yard.pile(X, Z, { cell: 400, key: 'markt', ...o }).at(X, 0, Z); const big = pile().lit(0.2);
@@ -26,7 +27,8 @@ export function market(yard, l) {
   const wall = { ...base, w: 3.05, h: 2.55, lift: -0.1, deep: 0.22, across: 3, shelter: 0.2, seed: 47 };
 
   for (const s of [-1, 1]) {
-    const side = (w, y, h) => new Face(c, [X + s * w, Z - s * D], [X + s * w, Z + s * D], y, h); const n = 16; const bay = d / n; const edge = far.at(0, 0, 0, (s * PI) / 2); // edge: x runs to the right along this side, z outwards
+    const iron = yard.railings((p) => s * (p.x - X) > 12 || abs(p.z - Z) > D + 6); // not for those inside
+    const side = (w, y, h) => new Face({ ...c, iron }, [X + s * w, Z - s * D], [X + s * w, Z + s * D], y, h); const n = 16; const bay = d / n; const edge = far.at(0, 0, 0, (s * PI) / 2); // edge: x runs to the right along this side, z outwards
     for (let j = 1; j <= FLOORS; j++) {
       const w = wide[j]; const y = levels[j]; const f = side(w, y, H); const deep = wide[j - 1] - w; const terrace = deep > 1.35; let i = 0;
       // Lower floors have loggias, higher ones step back behind terraces.
@@ -41,7 +43,7 @@ export function market(yard, l) {
         edge.box(-D, y, e - 0.5, D, y + 0.55, e, TROUGH, 'yY'); edge.box(-D, y + 0.5, e - 0.45, D, y + 0.52, e - 0.05, SOIL, 'yxXzZ'); edge.box(-D, y, w, D, y + 0.03, e - 0.5, cloth(0x7b6a55, 'BOARDS', 0.8), 'yzZxX');
         for (let q = 0; q < n * 2; q++) if (rng.chance(0.86)) {
           const a = -D + (q / (n * 2)) * d + 0.05; const h = rng.range(0.45, 0.95); const P = edge.world(a, 0, e - 0.25); const Q = edge.world(a + bay / 2 - 0.1, 0, e - 0.25);
-          c.iron.sheet(P[0], y + 0.42, P[2], Q[0], y + 0.42, Q[2], h, skin(rng.pick([0xc86a8a, 0xe0a030, 0x9a5ab0, 0xd8d4c0]), CLOTH.PLAIN, 0.9), 6);
+          iron.sheet(P[0], y + 0.42, P[2], Q[0], y + 0.42, Q[2], h, skin(rng.pick([0xc86a8a, 0xe0a030, 0x9a5ab0, 0xd8d4c0]), CLOTH.PLAIN, 0.9), 6);
         }
         for (let q = 1; q < n; q++) if (q % 2 === j % 2) {
           const a = -D + q * bay; edge.box(a - 0.06, y, w, a + 0.06, y + 1.9, w + deep * 0.62, STONE, 'yz');
@@ -52,34 +54,29 @@ export function market(yard, l) {
     }
     // Ground floor on the street side, with entrances to the flats.
     const g = side(28, 0, SHOP); g.patch(0, 0.5, d, SHOP - 0.34, { ...base, w: 2.9, h: 2.9, lift: -0.1, deep: 0.35, across: 2, room: 2, drape: 0, seed: 51 }, n, 1);
-    edge.box(-D, 0, 27.7, D, 0.5, 28.06, cloth(0x6a675f, 'STONE', 0.8), 'yz');
+    edge.box(-D + 0.05, 0, 27.7, D - 0.05, 0.5, 28.06, cloth(0x6a675f, 'STONE', 0.8), 'yz');
     for (const q of [3, 8, 13]) {
       const u = -D + (q - 0.5) * bay; edge.box(u - 1.3, 0, 27.6, u + 1.3, 3.2, 28.08, DARK, 'yz');
       for (const k of [-1, 1]) edge.box(u + (k < 0 ? -1.14 : 0.06), 0.14, 28.06, u + (k < 0 ? -0.06 : 1.14), 2.6, 28.09, skin(0xffd9a8, OWN.PANE, 0.1, 0, -0.5), 'xXyYz');
       edge.box(u - 1.7, 3.05, 27.9, u + 1.7, 3.25, 29.2, TRIM, 'z'); const P = edge.world(u, 2.95, 28.6); yard.lamp(P, 0.7, 0xffc080, 0, 0.8);
     }
-    // Shops along the passage, with a terrace on their roofs.
-    const units = 9; const uw = d / units;
-    for (let q = 0; q < units; q++) {
-      const a = new Face(c, [X + s * 12, Z + s * D], [X + s * 12, Z - s * D], 0, SHOP); const shop = shopOf({ text: NAMES[(q * 2 + (s > 0 ? 0 : 1) + (s > 0 ? 0 : 6)) % NAMES.length] }, rng);
-      shop.awning = null; shop.modern = q % 2 === 0; shopfront(a, q * uw, (q + 1) * uw, shop, { sign: false, height: SHOP - 0.1 });
-    }
-    const inner = far.at(0, 0, 0, (-s * PI) / 2);
-    for (let q = 0; q < units; q++) {
-      const [t, bg, ink] = [NAMES[(q * 2 + (s > 0 ? 0 : 7)) % NAMES.length], ['#1f3a34', '#55201f', '#27304a', '#5c4026', '#2b5254'][q % 5], '#f4e6c4'];
-      const uv = yard.prints.text(t, { w: 512, h: 64, paper: bg, ink, font: 'italic 700 {h}px Georgia, serif', size: 0.7 }); const x0 = -D + (q + 0.5) * uw;
-      inner.flat([[x0 - 2.4, 3.42, -11.78], [x0 + 2.4, 3.42, -11.78], [x0 + 2.4, 4.02, -11.78], [x0 - 2.4, 4.02, -11.78]], skin(0xffffff, OWN.PRINT, 0.4, 0, 0.25), 1, uv);
-    }
-    inner.box(-D, SHOP - 0.12, -20.6, D, SHOP + 0.06, -11.55, TRIM, '', 1, cloth(0x7b6a55, 'BOARDS', 0.8));
+    // Shops along the passage, each with its name on the board over the windows and a terrace on the roof.
+    const names = NAMES[s > 0 ? 1 : 0]; const uw = d / names.length; const inner = far.at(0, 0, 0, (-s * PI) / 2); const row = new Face(c, [X + s * 12, Z + s * D], [X + s * 12, Z - s * D], 0, SHOP);
+    names.forEach((name, q) => {
+      const shop = Object.assign(shopOf({ text: name }, rng), { says: null, awning: null, modern: q % 2 === 0 }); shopfront(row, q * uw, (q + 1) * uw, shop, { sign: false, height: SHOP - 0.1 });
+      const uv = yard.prints.text(name, { w: 512, h: 80, paper: ['#1f3a34', '#55201f', '#27304a', '#5c4026', '#2b5254'][q % 5], ink: '#f4e6c4', font: 'italic 700 {h}px Georgia, serif', size: 0.62 }); const [x0, z1] = [(q + 0.5) * uw - D, FLUSH + 0.01 - 12];
+      inner.flat([[x0 - 2.5, GLASS + 0.14, z1], [x0 + 2.5, GLASS + 0.14, z1], [x0 + 2.5, GLASS + 0.92, z1], [x0 - 2.5, GLASS + 0.92, z1]], print(0.25), 1, uv);
+    });
+    inner.box(0.04 - D, SHOP - 0.12, -20.6, D - 0.04, SHOP + 0.06, -11.35, TRIM, '', 1, cloth(0x7b6a55, 'BOARDS', 0.8));
     for (let q = 0; q < 14; q++) {
-      const a = Face.stand(c, X, Z, 0, 1, 0); const z0 = -D + (q / 14) * d + 0.08; a.rail([s * 11.7, SHOP + 0.06, z0], [s * 11.7, SHOP + 0.06, z0 + d / 14 - 0.16], 1.05, RAIL, 5);
+      const a = Face.stand(c, X, Z, 0, 1, 0); const z0 = -D + (q / 14) * d + 0.08; a.rail([s * 11.5, SHOP + 0.06, z0], [s * 11.5, SHOP + 0.06, z0 + d / 14 - 0.16], 1.05, RAIL, 5);
     }
     for (let q = 0; q < 11; q++) if (q % 3 !== 1) seat(fine.at(s * rng.range(13.4, 14.2), SHOP + 0.06, -D + 2.6 + q * 5.3, rng.range(0, 3)), rng, true);
-    // Small windows of the flats look down on the market.
+    // Small windows of the flats look down on the market. By day you see the light of the street through some of them.
     for (let j = 1; j < 7; j++) for (let q = 0; q < 8; q++) {
       if ((j + q * 2) % 5 === 0) continue; const y = levels[j] + 1.7; const w = IN(y); const t = Math.atan2(IN(y - 0.5) - IN(y + 0.5), 1);
       const o = far.at(s * w, y, -D + 4.2 + q * 7.1, (-s * PI) / 2, t); o.box(-0.85, -0.75, 0, 0.85, 0.75, 0.14, DARK, 'z');
-      o.flat([[-0.74, -0.64, 0.145], [0.74, -0.64, 0.145], [0.74, 0.64, 0.145], [-0.74, 0.64, 0.145]], skin(0xffd9a0, OWN.PANE, 0.08, 0, (j * 3 + q) % 4 ? -0.8 : -0.12));
+      o.flat([[-0.74, -0.64, 0.145], [0.74, -0.64, 0.145], [0.74, 0.64, 0.145], [-0.74, 0.64, 0.145]], [skin(0xffd9a0, OWN.PANE, 0.08, 0, 0.75), skin(0xc4d8e4, OWN.PANE, 0.08, 0, 0.3), skin(0xffcf94, OWN.PANE, 0.08, 0, 0.45), skin(0xd8dcd0, OWN.PANE, 0.08, 0, 0.16)][(j * 3 + q * 5) % 7 % 4]);
       o.box(-0.03, -0.64, 0.14, 0.03, 0.64, 0.17, DARK, 'z');
     }
     big.box(s > 0 ? 12.2 : -20.5, 0, -D + 0.1, s > 0 ? 20.5 : -12.2, SHOP - 0.1, D - 0.1, cloth(0x4a4844, 'PLAIN'), 'yYzZ');
@@ -121,10 +118,10 @@ export function market(yard, l) {
       e.plate(k > 0 ? all : all.reverse(), D, D, STONE, { holes, sides: false });
       for (let j = 1; j <= FLOORS; j++) m.box(Math.min(k * wide[j - 1], k * (IN(levels[j]) + 0.2)), levels[j] - 0.34, D - 0.1, max(k * wide[j - 1], k * (IN(levels[j]) + 0.2)), levels[j], D + 0.1, TRIM, 'z');
     }
-    m.box(-wide[FLOORS], levels[FLOORS] + H - 0.34, D - 0.1, wide[FLOORS], levels[FLOORS] + H + 0.25, D + 0.1, TRIM, 'z');
+    m.box(-wide[FLOORS] - 0.12, levels[FLOORS] + H - 0.34, D - 0.3, wide[FLOORS] + 0.12, levels[FLOORS] + H + 0.45, D + 0.1, TRIM, '');
     // A net of cables carries the panes; people walk in underneath.
     const Y0 = 6.4; const glass = yard.pile(X, Z, { cell: 400, kind: 'glass', key: 'markt', near: 800 }).at(X, 0, Z, s > 0 ? 0 : PI);
-    const O = [[-IN(Y0), Y0], [IN(Y0), Y0], ...curve.filter((p) => p[1] > Y0).reverse()]; glass.plate(O, D - 0.9, D - 0.9, GLASS, { sides: false });
+    const O = [[-IN(Y0), Y0], [IN(Y0), Y0], ...curve.filter((p) => p[1] > Y0).reverse()]; glass.plate(O, D - 0.9, D - 0.9, PANES, { sides: false });
     e.pipe([-IN(Y0) - 0.2, Y0, D - 0.9], [IN(Y0) + 0.2, Y0, D - 0.9], 0.16, STEEL, 10); const roof = (x) => { let y = Y0; for (let t = Y0; t < 26.6; t += 0.05) if (IN(t) > abs(x)) y = t; return y; };
     for (let i = -7; i <= 7; i++) { const x = i * 2.6; m.beam([x, Y0, D - 0.9], [x, roof(x), D - 0.9], 0.05, 0.05, CABLE, { cap: false }); }
     for (let y = Y0 + 2.6; y < 26; y += 2.6) m.beam([-IN(y), y, D - 0.9], [IN(y), y, D - 0.9], 0.05, 0.05, CABLE, { cap: false });
@@ -132,7 +129,7 @@ export function market(yard, l) {
     m.strip(curve.filter((p) => p[1] > SHOP), 0.5, D - 1.1, D + 0.14, TRIM);
     const uv = yard.prints.text('DE OOGST', { w: 640, h: 112, paper: '#16191b', ink: '#f6e7c2', font: '700 {h}px "Bahnschrift", "DIN Condensed", Arial, sans-serif' });
     m.box(-3.5, Y0 + 0.25, D - 0.82, 3.5, Y0 + 1.55, D - 0.6, coat(0x16191b, 0, 0.4), 'Z');
-    m.flat([[-3.5, Y0 + 0.25, D - 0.6], [3.5, Y0 + 0.25, D - 0.6], [3.5, Y0 + 1.55, D - 0.6], [-3.5, Y0 + 1.55, D - 0.6]], skin(0xffffff, OWN.PRINT, 0.4, 0, -1.3), 1, uv);
+    m.flat([[-3.5, Y0 + 0.25, D - 0.6], [3.5, Y0 + 0.25, D - 0.6], [3.5, Y0 + 1.55, D - 0.6], [-3.5, Y0 + 1.55, D - 0.6]], print(-1.3), 1, uv);
   }
   // Lamps and names over the stalls, on two rails that hang from the vault.
   for (const s of [-1, 1]) {
@@ -143,7 +140,7 @@ export function market(yard, l) {
       const uv = yard.prints.text(t, { w: 384, h: 112, paper, ink, font: '700 {h}px Rockwell, Georgia, serif', extra: (p, w, h) => {
         p.strokeStyle = ink; p.lineWidth = 4; p.strokeRect(9, 9, w - 18, h - 18);
       } });
-      const o = fine.at(s * 6.5, 4.4, k * 10); const S = skin(0xffffff, OWN.PRINT, 0.45, 0, 0.5); o.box(-0.035, 0, -1.4, 0.035, 0.82, 1.4, DARK, 'xX');
+      const o = fine.at(s * 6.5, 4.4, k * 10); const S = print(0.5); o.box(-0.035, 0, -1.4, 0.035, 0.82, 1.4, DARK, 'xX');
       o.flat([[0.035, 0, 1.4], [0.035, 0, -1.4], [0.035, 0.82, -1.4], [0.035, 0.82, 1.4]], S, 1, uv);
       o.flat([[-0.035, 0, -1.4], [-0.035, 0, 1.4], [-0.035, 0.82, 1.4], [-0.035, 0.82, -1.4]], S, 1, uv); for (const z of [-1.2, 1.2]) o.pipe([0, 0.82, z], [0, 2.5, z], 0.012, CABLE, 4);
       for (const z of [-3.2, -1.2, 1.2, 3.2]) {

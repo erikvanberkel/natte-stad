@@ -47,7 +47,7 @@ export function* buildCityMeshes(city, solid, q, art, hand) {
     const m = new THREE.Mesh(new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2), make('POND', p)); m.scale.set(p.rx, 1, p.rz); m.position.set(p.x, CURB + 0.03, p.z); m.layers.set(1); add(m);
   }
   add(signs(city));
-  const ship = buildShip(solid, root, rng);
+  const ship = buildShip(solid, root, rng, hand);
   const near = [];
   root.traverse((m) => { const u = m.userData; if (!u.near && !u.far) return; const o = m.isInstancedMesh ? m : m.geometry; o.computeBoundingSphere(); u.ball = o.boundingSphere; near.push(m); });
   return { root, water, ship, near };

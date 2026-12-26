@@ -52,10 +52,27 @@ function cells(prints) {
   return out;
 }
 
+// At night the lanes get their light from frames clamped on top of the stacks: one on a high box near the middle of every row that is long enough.
+export function lights(yard, boxes) {
+  const near = (list, c, d) => list.filter((o) => hypot(o.x - c.x, o.z - c.z) < d).length; const tops = boxes.filter((c) => !boxes.some((o) => o.y > c.y && hypot(o.x - c.x, o.z - c.z) < 1));
+  const FRAME = coat(0xd9a51e, 0.35, 0.5); const PANEL = skin(0xfff0d8, CLOTH.PLAIN, 0.4, 0, -3); const done = [];
+  for (const [c, n] of tops.map((c) => [c, near(tops, c, 11)]).sort(([a, n], [b, m]) => b.y - a.y || m - n || a.x - b.x || a.z - b.z)) {
+    if (n < 6 || near(done, c, 24)) continue; done.push(c); const f = yard.pile(c.x, c.z, { near: 420, cell: 400, key: 'yard light' }).at(c.x, c.y + H, c.z, c.yaw);
+    for (const e of [-1, 1]) {
+      f.box(-1.2, 0, e * 0.55 - 0.08, 1.2, 0.14, e * 0.55 + 0.08, FRAME, ''); f.beam([-1.1, 0.12, e * 0.5], [0, 2.3, 0], 0.07, 0.07, FRAME); f.beam([1.1, 0.12, e * 0.5], [0, 2.3, 0], 0.07, 0.07, FRAME); f.beam([-1.2, 4.4, e * 0.12], [1.2, 4.4, e * 0.12], 0.08, 0.08, FRAME);
+      for (const x of [-0.7, 0.7]) {
+        const g = f.at(x, 4.3, e * 0.3, e > 0 ? 0 : PI, 0.6); g.box(-0.44, -0.3, -0.12, 0.44, 0.3, 0, BLACK, 'Z'); g.flat([[-0.4, -0.26, 0], [0.4, -0.26, 0], [0.4, 0.26, 0], [-0.4, 0.26, 0]], PANEL); yard.lamp(g.world(0, 0, 0.1), 2.6, 0xffe9c8, 0, 1.5);
+      }
+      const p = f.world(0, 0, e * (L / 2 + 9)); yard.pool(p[0], p[2], 34, 34, 8, 0xffe2b8);
+    }
+    f.pipe([0, 0.1, 0], [0, 4.5, 0], 0.075, STEEL, 8, 0.06); f.box(0.45, 0.14, -0.3, 1.05, 0.95, 0.3, coat(0x4e585c, 0.3, 0.5), 'y');
+  }
+}
+
 // One container standing at the origin, 12.1 m along z with its doors at +z. The place on a wall says which wall it is: 0 and 20 the sides, 40 the doors, 60 the front, 80 the roof.
 const PAINT = coat(0xffffff, 0.4, 0.5); const FOLD = { ...PAINT, cloth: OWN.FLUTED }; const STEEL = cloth(0x8e9496, 'PLAIN', 0.45, 0.6); const BLACK = cloth(0x101213, 'PLAIN', 0.9);
 function near() {
-  const c = new Craft().lit(0.15); const w = W / 2; const l = L / 2; const T = 0.16;
+  const c = new Craft().lit(0.45); const w = W / 2; const l = L / 2; const T = 0.16;
   for (const s of [-1, 1]) for (const e of [-1, 1]) {
     c.box(s * w - (s > 0 ? T : 0), 0.1, e * l - (e > 0 ? T : 0), s * w + (s > 0 ? 0 : T), H - 0.1, e * l + (e > 0 ? 0 : T), PAINT, 'yY', 0.8);
     for (const y of [0, H - 0.118]) {
@@ -95,16 +112,17 @@ function near() {
     for (const [a, b] of [[0.06, 0.29], [0.38, 0.62], [0.71, 0.94]]) {
       const [p, q] = [x0 + (x1 - x0) * a, x0 + (x1 - x0) * b]; d.box(p, 0.3, 0.022, q, H - 0.26, 0.045, PAINT, 'zZ'); face(p, q, 0.3, H - 0.26, 0.045);
     }
-    for (const x of [s * 0.27, s * 0.8]) {
-      d.pipe([x, 0.1, 0.075], [x, H - 0.07, 0.075], 0.017, STEEL, 6); for (const y of [0.13, 0.62, 1.7, H - 0.12]) d.box(x - 0.05, y - 0.035, 0.02, x + 0.05, y + 0.035, 0.085, PAINT, 'z');
-      d.box(s > 0 ? x : x - 0.42, 1.05 + (x === s * 0.27 ? 0 : 0.12), 0.09, s > 0 ? x + 0.42 : x, 1.085 + (x === s * 0.27 ? 0 : 0.12), 0.105, STEEL, '');
+    // The handles of the two bars on a door point at each other.
+    for (const [r, l, h] of [[0.27, 0.42, 1.05], [0.8, -0.42, 1.17]]) {
+      const x = s * r; const e = s * (r + l); d.pipe([x, 0.1, 0.075], [x, H - 0.07, 0.075], 0.017, STEEL, 6); for (const y of [0.13, 0.62, 1.7, H - 0.12]) d.box(x - 0.05, y - 0.035, 0.02, x + 0.05, y + 0.035, 0.085, PAINT, 'z');
+      d.box(min(x, e), h, 0.09, max(x, e), h + 0.035, 0.105, STEEL, '');
     }
     for (const y of [0.42, 0.98, 1.6, 2.2]) d.box(s * (w - T) - 0.09, y - 0.05, 0.01, s * (w - T) + 0.09, y + 0.05, 0.05, PAINT, 'z');
   }
   d.flat([[-0.86, 0.34, 0.052], [-0.6, 0.34, 0.052], [-0.6, 0.52, 0.052], [-0.86, 0.52, 0.052]], skin(0xb9bcb8, CLOTH.PLAIN, 0.4, 0.5)); return c.heap.geometry();
 }
 function far() {
-  const c = new Craft().lit(0.15); const w = W / 2; const l = L / 2;
+  const c = new Craft().lit(0.45); const w = W / 2; const l = L / 2;
   const side = (f, half, off, s) => f.flat([[-half, 0, 0], [half, 0, 0], [half, H, 0], [-half, H, 0]], s, [0.75, 0.75, 1, 1], [[off, 0], [off + half * 2, 0], [off + half * 2, H], [off, H]]);
   side(c.at(w, 0, 0, PI / 2), l, 0, FOLD); side(c.at(-w, 0, 0, -PI / 2), l, 20, FOLD); side(c.at(0, 0, l), w, 40, PAINT); side(c.at(0, 0, -l, PI), w, 60, FOLD);
   c.flat([[-w, H, l], [w, H, l], [w, H, -l], [-w, H, -l]], FOLD, 0.95, [[80, 0], [80, W], [80 + L, W], [80 + L, 0]]); c.flat([[-w, 0, -l], [w, 0, -l], [w, 0, l], [-w, 0, l]], BLACK);
@@ -133,7 +151,7 @@ export class Stacks {
       head: `varying vec4 vName, vSpot, vCode; varying vec3 vMark;
         float painted(vec4 cell, vec2 q, vec2 size) { vec2 k = (cell.zw - cell.xy) / size; return textureGrad(uPrint, mix(cell.xy, cell.zw, q), gX * k, gY * k).g; }
         float serial(vec2 q, vec2 size) { float n = floor(q.x * 12.), g = n < 4. ? 10. + n : floor(h12(vec2(vMark.x * 97., n)) * 10.); return n == 4. ? 0. : painted(vCode, vec2((g + fract(q.x * 12.)) / 14., q.y), size * vec2(14. / 12., 1.)); }`,
-      paint: `if (steel) { extra = vMark.z; vec2 p = vec2(mod(vRun.x, 20.), vRun.y); int wall = int(vRun.x * .05 + 1e-3); float mark = 0.;
+      paint: `if (steel && !glimpse) { extra = vMark.z; vec2 p = vec2(mod(vRun.x, 20.), vRun.y); int wall = int(vRun.x * .05 + 1e-3); float mark = 0.;
         if (wall < 2) { vec2 q = (p - vSpot.xy) / (vSpot.zw - vSpot.xy); if (max(abs(q.x - .5), abs(q.y - .5)) < .5) mark = painted(vName, q, vSpot.zw - vSpot.xy); q = (p - vec2(9.9, 2.2)) / vec2(1.8, .17); if (max(abs(q.x - .5), abs(q.y - .5)) < .5) mark = serial(q, vec2(1.8, .17)); }
         if (wall == 2) { vec2 q = (p - vec2(1.4, 1.98)) / vec2(.86, .12); if (max(abs(q.x - .5), abs(q.y - .5)) < .5) mark = serial(q, vec2(.86, .12)); q = (p - vec2(.26, 1.95)) / vec2(.84, .17); if (max(abs(q.x - .5), abs(q.y - .5)) < .5) mark = painted(vName, q, vec2(.84, .17)); }
         c = mix(c, vec3(vMark.y), smoothstep(.3, .7, mark) * (.94 - .7 * smoothstep(.6, .8, W.r * .6 + t.r * .4))); }`,
@@ -154,7 +172,7 @@ export class Stacks {
     const batch = (shape, m, n) => {
       const g = new THREE.BufferGeometry(); g.index = shape.index; Object.assign(g.attributes, shape.attributes);
       for (const [key, size, Type, whole] of PARTS) g.setAttribute(key, new THREE.InstancedBufferAttribute(new Type(n * size), size, whole)); const o = new THREE.InstancedMesh(g, m, n);
-      o.receiveShadow = true; o.onBeforeRender = f.develop; return o;
+      o.receiveShadow = true; o.onBeforeRender = f.pass; return o;
     };
     const fill = (o, list) => {
       o.count = list.length; list.forEach((c, i) => { o.setMatrixAt(i, c.place); for (const [key, size] of PARTS) o.geometry.attributes[key].set(c[key], i * size); });

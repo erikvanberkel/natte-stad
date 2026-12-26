@@ -1,6 +1,6 @@
 // Natte Stad Centraal: a front of brick and stone with stepped gables, and behind it a train shed of steel and glass with trains that never leave.
 import { arc, arched, circle, grown, mix, plot, rect } from './craft.js';
-import { OWN, cloth, coat, uplight } from './stonework.js';
+import { OWN, cloth, coat, print, uplight } from './stonework.js';
 import { CLOTH } from './fabrics.js';
 import { Face, LOOK, skin } from './mason.js';
 import { SHOP } from './interiors.js';
@@ -32,7 +32,7 @@ export function station(yard, l) {
   const gable = (f, d, h, y0, n, dx, dy, holes, foot = 0) => {
     const S = steps(h, y0, n, dx, dy); f.plate([[-h, foot], [h, foot], ...S, ...S.map(([x, y]) => [-x, y]).reverse()], -0.5, 0, BRICK, { holes, back: true });
     for (const s of [-1, 1]) for (let i = 0; i <= n; i++) {
-      const x = s * (h - i * dx); const y = y0 + (i + 1) * dy; const e = i === n ? s * 0.0 : x - s * dx; f.box(min(x, e) - 0.06, y, -0.6, max(x, e) + 0.06, y + 0.2, 0.12, TRIM, '');
+      const x = s * (h - i * dx); const y = y0 + (i + 1) * dy; const e = i === n ? 0 : x - s * dx; f.box(min(x, e) - 0.06, y, -0.6, max(x, e) + 0.06, y + 0.2, 0.12, TRIM, '');
       if (i < n) d.block(x - s * 0.3, y + 0.2, -0.24, 0.3, 0.55, 0.3, TRIM); d.box(min(x, x - s * 0.62), y - 0.42, -0.02, max(x, x - s * 0.62), y, 0.03, TRIM, 'z');
     }
   };
@@ -56,9 +56,8 @@ export function station(yard, l) {
     for (const k of [-0.12, 0.12]) close.at(0, 0, 15).box(x + k - 0.02, 1.0, 0.02, x + k + 0.02, 1.5, 0.08, GILT);
   }
   const face_ = yard.prints.cell('station', 256, 256, dial);
-  front.flat(circle(0, 17.6, 1.42, 28).map(([x, y]) => [x, y, -0.06]), skin(0xffffff, OWN.PRINT, 0.35, 0, -0.8), 1, circle(0.5, 0.5, 0.5, 28).map(([u, v]) => [mix(face_[0][0], face_[1][0], u), mix(face_[0][1], face_[2][1], v)]));
-  front.strip(circle(0, 17.6, 1.55, 32), 0.3, -0.1, 0.18, TRIM, { closed: true, bevel: 0.08 }); front.at(0, 17.6, 0.02, 0, 0, -2.3).box(-0.05, -0.25, 0, 0.05, 1.18, 0.03, IRON, 'z');
-  front.at(0, 17.6, 0.05, 0, 0, 1.05).box(-0.075, -0.25, 0, 0.075, 0.82, 0.03, IRON, 'z');
+  front.flat(circle(0, 17.6, 1.42, 28).map(([x, y]) => [x, y, -0.06]), print(-0.8, 0.8), 1, circle(0.5, 0.5, 0.5, 28).map(([u, v]) => [mix(face_[0][0], face_[1][0], u), mix(face_[0][1], face_[2][1], v)]));
+  front.strip(circle(0, 17.6, 1.55, 32), 0.3, -0.1, 0.18, TRIM, { closed: true, bevel: 0.08 }); yard.hands(front.at(0, 17.6, -0.02), 1.2, IRON);
   for (const y of [6.3, 7.15, 9.15, 13.0]) front.box(-W, y, 0, W, y + 0.22, y === 13 ? 0.16 : 0.05, TRIM, 'zxX');
   for (const [a, b] of [[-W, -7.2], [-3.2, -2], [2, 3.2], [7.2, W]]) front.box(a, 0, 0, b, 0.75, 0.09, STONE, 'zy');
   for (const s of [-1, 1]) {
@@ -71,10 +70,11 @@ export function station(yard, l) {
   detail.at(0, 21.9, -0.24).lathe([[0.001, 0], [0.42, 0], [0.42, 0.3], [0.2, 0.42], [0.16, 0.8], [0.34, 1.0], [0.34, 1.3], [0.05, 1.6]], 8, TRIM);
   detail.pipe([0, 23.3, -0.24], [0, 25.2, -0.24], 0.03, IRON, 5);
   fine.at(0, 25.2, 14.76, 0.5).plate([[0, 0], [0.9, 0.12], [1.2, 0.02], [1.2, 0.42], [0.8, 0.5], [0, 0.4]], -0.015, 0.015, GILT, { back: true });
-  // Roof of the hall, running back over the shed.
-  for (const s of [-1, 1]) big.flat(s > 0 ? [[W - 0.1, 12.6, 14.6], [W - 0.1, 12.6, -5], [0, 20.4, -5], [0, 20.4, 14.6]] : [[-W + 0.1, 12.6, -5], [-W + 0.1, 12.6, 14.6], [0, 20.4, 14.6], [0, 20.4, -5]], SLATE);
-  big.pipe([0, 20.42, 14.5], [0, 20.42, -5], 0.11, LEAD, 6); big.plate([[-W, 0], [W, 0], [W, 12.6], [0, 20.4], [-W, 12.6]], -5, -5, BRICK, { front: false, back: true, sides: false });
-  for (const s of [-1, 1]) big.flat(s > 0 ? [[W, 0, 15], [W, 0, -5], [W, 12.8, -5], [W, 12.8, 15]] : [[-W, 0, -5], [-W, 0, 15], [-W, 12.8, 15], [-W, 12.8, -5]], BRICK);
+  // Roof of the hall. It ends where the shed begins, with a gable that looks out over the glass.
+  for (const s of [-1, 1]) big.flat(s > 0 ? [[W + 0.1, 12.45, 14.6], [W + 0.1, 12.45, 4.7], [0, 20.4, 4.7], [0, 20.4, 14.6]] : [[-W - 0.1, 12.45, 4.7], [-W - 0.1, 12.45, 14.6], [0, 20.4, 14.6], [0, 20.4, 4.7]], SLATE);
+  big.pipe([0, 20.42, 14.5], [0, 20.42, 4.7], 0.11, LEAD, 6); const rear = big.at(0, 0, 5, PI); const eye = circle(0, 15.6, 1.4, 20); rear.plate([[-W, 0], [W, 0], [W, 12.5], [0, 20.35], [-W, 12.5]], 0, 0, BRICK, { holes: [eye], sides: false });
+  rear.strip(eye, 0.34, -0.12, 0.1, TRIM, { closed: true }); rear.plate(eye, -0.1, -0.1, PANE, { sides: false }); for (const a of [0, PI / 2]) rear.at(0, 15.6, 0, 0, 0, a).box(-1.35, -0.05, -0.1, 1.35, 0.05, -0.02, GREEN, 'xXz');
+  for (const s of [-1, 1]) big.flat(s > 0 ? [[W, 0, 10.8], [W, 0, 5], [W, 12.6, 5], [W, 12.6, 10.8]] : [[-W, 0, 5], [-W, 0, 10.8], [-W, 12.6, 10.8], [-W, 12.6, 5]], BRICK);
 
   // Canopy over the doors, held by rods.
   {
@@ -120,7 +120,8 @@ export function station(yard, l) {
     const a = 14.7; const b = 32; const zw = 13.7; const lo = s > 0 ? a : -b; const hi = s > 0 ? b : -a; const f = face(lo, zw, hi, zw, 0, 9.4); f.patch(0, 1, b - a, 6.7, tall, 5, 1);
     f.patch(0, 6.7, b - a, 9.4, small, 5, 1); big.box(lo, 0, zw, hi, 1, zw + 0.1, STONE, 'zyxX'); big.box(lo, 6.55, zw, hi, 6.75, zw + 0.07, TRIM, 'zxX'); const row = [[lo, zw], [hi, zw]];
     cornice(row, 9.2, 1, false);
-    for (let i = 0; i <= 5; i++) light(lo + (i * (b - a)) / 5, 1, zw + 0.19, 0, 8, 2.6); light(s * 12.6, 0.9, 15.06, 0, 15, 3.8, 1.2); light(s * 36, 1, 15.18, 0, 12, 3.4, 1.1); light(s * 40.05, 1, 10, s * PI / 2, 9, 5);
+    // Spots at the feet of the piers: their fans stay clear of the windows.
+    for (let i = 0; i <= 5; i++) light(lo + (i * (b - a)) / 5, 1, zw + 0.19, 0, 8, 1.7); for (const x of [11.2, 14]) light(s * x, 0.9, 15.06, 0, 15, 1.7, 1.2); light(s * 36, 1, 15.18, 0, 9.5, 1.9, 1.2); for (const z of [8.33, 11.67]) light(s * 40.05, 1, z, (s * PI) / 2, 8, 1.6);
     for (let i = 1; i < 5; i++) {
       const x = lo + (i * (b - a)) / 5; big.box(x - 0.34, 1, zw, x + 0.34, 9.2, zw + 0.13, BRICK, 'zyY');
       for (let y = 1.4; y < 9; y += 1.2) fine.box(x - 0.36, y, zw, x + 0.36, y + 0.24, zw + 0.16, TRIM, 'z');
@@ -132,8 +133,7 @@ export function station(yard, l) {
       for (const dz of [0, -0.28]) c.iron.sheet(p[0], 0.55, p[2] + dz, q[0], 0.55, q[2] + dz, 0.62, skin([0xc86a8a, 0xd8d4c0, 0x9a5ab0][i % 3], CLOTH.PLAIN, 0.9), 6);
     }
     {
-      const P = (x, y, z) => [x, y, z]; big.flat([P(lo, 9.94, zw), P(hi, 9.94, zw), P(hi, 15, 9.6), P(lo, 15, 9.6)], SLATE);
-      big.flat([P(hi, 9.94, 5.2), P(lo, 9.94, 5.2), P(lo, 15, 9.6), P(hi, 15, 9.6)], SLATE); big.pipe([lo, 15.02, 9.6], [hi, 15.02, 9.6], 0.1, LEAD, 6); const p = big.world(lo, 0, 9.6);
+      big.flat([[lo, 9.94, zw], [hi, 9.94, zw], [hi, 15, 9.6], [lo, 15, 9.6]], SLATE); big.flat([[hi, 9.94, 5.2], [lo, 9.94, 5.2], [lo, 15, 9.6], [hi, 15, 9.6]], SLATE); big.pipe([lo, 15.02, 9.6], [hi, 15.02, 9.6], 0.1, LEAD, 6); const p = big.world(lo, 0, 9.6);
       const q = big.world(hi, 0, 9.6); c.iron.sheet(p[0], 15.05, p[2], q[0], 15.05, q[2], 0.55, IRON, 2); big.box(lo, 0, 5, hi, 9.94, 5.2, BRICK, 'yYxX');
       big.flat([[hi, 9.94, zw], [hi, 9.94, 5.2], [hi, 15, 9.6]], BRICK); big.flat([[lo, 9.94, 5.2], [lo, 9.94, zw], [lo, 15, 9.6]], BRICK);
     }
@@ -167,18 +167,23 @@ export function station(yard, l) {
       o.at(0, 0.28, 0.42).lathe([[0.2, -0.07], [0.21, -0.04], [0.06, 0.1], [0.02, 0.2]], 6, IRON); yard.lamp([X + s * x, 4.1, Z + 15.62], 0.9, 0xffc27a, 0, 0.8);
     }
   }
-  shed(yard, l, big, fine, pile({ near: 800, mirror: true }), c, face, look);
+  shed(yard, l, big, fine, pile({ near: 800, mirror: true }).lit(0.42), face, look);
 }
 
 // Arches of riveted steel from wall to wall, glass between them, a raised ridge that lets the smoke of older days out.
-function shed(yard, l, big, fine, mid, c, face, look) {
+function shed(yard, l, big, fine, mid, face, look) {
   const zc = -5; const H = 10; const Y = 6.4; const rise = 11.2; const at = (a, k = 0) => [zc + cos(a) * (H + k), Y + sin(a) * (rise + k)]; const L = 40; const STEEL = coat(0x35564b, 0.3, 0.45);
   // Outer walls: a long blind back with round arches, and low walls under the end screens.
   const back = face(40, -15, -40, -15, 0, 7.2);
   back.patch(0, 0.9, 80, 7.2, { ...look, w: 2.6, h: 4.2, rise: 1.2, lintel: 3, across: 4, up: 4, transom: 0.7, above: 4, room: 14, share: 1, seed: 13 }, 20, 1);
   big.course([[40, 5], [40, -15], [-40, -15], [-40, 5]], 0, [[0.1, 0], [0.1, 0.9], [0, 1]], STONE, { closed: false });
   for (let i = 0; i <= 20; i++) big.box(-40.1 + i * 3.96, 0.9, -15.16, -39.5 + i * 3.96, 7.1, -15, BRICK, 'ZyY');
-  big.flat([[-L, 0, -14.62], [L, 0, -14.62], [L, 7.82, -14.62], [-L, 7.82, -14.62]], cloth(0x8d8272, 'PLASTER', 0.85), [0.4, 0.4, 0.7, 0.7]);
+  mid.flat([[-L, 0, -14.62], [L, 0, -14.62], [L, 7.82, -14.62], [-L, 7.82, -14.62]], cloth(0xa09480, 'PLASTER', 0.85), [0.5, 0.5, 0.8, 0.8]);
+  // The same windows from the inside: pale with the light of the day.
+  for (let i = 0; i < 20; i++) {
+    const f = fine.at(L - 2 - i * 4, 0, -14.6); const A = arched(0, 2.6, 2.1, 5, 0, 6); f.plate(A, 0, 0, skin(0xb4c2c6, CLOTH.PLAIN, 0.15), { sides: false, shade: 0.9 }); f.strip(A, 0.24, 0, 0.09, TRIM, { closed: true, shade: 0.8 });
+    for (const x of [-0.65, 0, 0.65]) f.box(x - 0.03, 2.1, 0, x + 0.03, x ? 6.1 : 6.3, 0.04, GREEN, 'yYz'); for (const y of [3.1, 4.1, 5.1]) f.box(-1.3, y - 0.03, 0, 1.3, y + 0.03, 0.035, GREEN, 'xXz');
+  }
   big.course([[40, -15], [-40, -15]], 7.1, [[0, 0], [0.12, 0.12], [0.12, 0.3], [0.34, 0.5], [0.34, 0.7], [-0.4, 0.72]], TRIM, { closed: false });
   for (const s of [-1, 1]) {
     const w = s > 0 ? [[40, 5], [40, -15]] : [[-40, -15], [-40, 5]]; big.walls(w, 0, 2.2, BRICK, { closed: false });
@@ -186,8 +191,9 @@ function shed(yard, l, big, fine, mid, c, face, look) {
     big.course(w, 2.2, [[0.02, 0], [0.14, 0.05], [0.14, 0.2], [-0.3, 0.24]], TRIM, { closed: false });
   }
   // Ribs, purlins and glass.
+  const N = 22;
   for (let i = 0; i <= 12; i++) {
-    const x = -L + 0.4 + (i * (2 * L - 0.8)) / 12; const N = 22; const rib = mid.at(x, 0, 0, -PI / 2); const P = Array.from({ length: N + 1 }, (_, k) => at((k / N) * PI)); // z runs to the right in this frame
+    const x = -L + 0.4 + (i * (2 * L - 0.8)) / 12; const rib = mid.at(x, 0, 0, -PI / 2); const P = Array.from({ length: N + 1 }, (_, k) => at((k / N) * PI)); // z runs to the right in this frame
     const Q = Array.from({ length: N + 1 }, (_, k) => at((k / N) * PI, -0.62));
     for (const o of [P, Q]) for (let k = 0; k < N; k++) rib.beam([...o[k], 0], [...o[k + 1], 0], 0.07, 0.32, STEEL, { cap: false, up: [0, 0, 1] }); const inn = fine.at(x, 0, 0, -PI / 2);
     for (let k = 0; k < N; k++) {
@@ -196,24 +202,22 @@ function shed(yard, l, big, fine, mid, c, face, look) {
     }
     for (const s of [-1, 1]) mid.box(x - 0.2, 0.5, zc + s * (H - 0.3) - 0.25, x + 0.2, Y, zc + s * (H - 0.3) + 0.25, STEEL, 'yY');
   }
-  for (let k = 1; k < 16; k++) { const [z, y] = at((k / 16) * PI, 0.03); mid.beam([-L, y, z], [L, y, z], 0.09, 0.12, STEEL, { cap: false, up: [0, sin((k / 16) * PI), cos((k / 16) * PI)] }); }
-  const roof = yard.pile(l.x, l.z, { cell: 400, kind: 'glass', key: 'shed' }).at(l.x, 0, l.z);
-  roof.sheet(1, 16, (u, v) => { const [z, y] = at(PI - v * PI, 0.05); return [-L + u * 2 * L, y, z]; }, skin(0x8ea39f, CLOTH.PLAIN, 0.12, 0.24, 0.02));
-  for (let i = 0; i < 80; i++) for (let k = 0; k < 8; k++) {
-    const a = (k / 8) * PI; const b = ((k + 1) / 8) * PI; const p = at(a, 0.07); const q = at(b, 0.07);
-    fine.beam([-L + 0.5 + i, p[1], p[0]], [-L + 0.5 + i, q[1], q[0]], 0.035, 0.04, STEEL, { cap: false, up: [0, 0, 1] });
-  }
+  for (let k = 2; k < N; k += 2) { const a = (k / N) * PI; const [z, y] = at(a, 0.02); mid.beam([-L, y, z], [L, y, z], 0.09, 0.12, STEEL, { cap: false, up: [0, sin(a), cos(a)] }); }
+  // The glass has as many bends as the ribs under it and lies free of them; the bars between the panes lie on it, with an upper and a lower side.
+  const roof = yard.pile(l.x, l.z, { cell: 400, kind: 'glass', key: 'shed' }).at(l.x, 0, l.z); const bend = (k) => (u, v) => { const [z, y] = at(PI - v * PI, k); return [-L + u * 2 * L, y, z]; };
+  roof.sheet(1, N, bend(0.12), skin(0x8ea39f, CLOTH.PLAIN, 0.12, 0.24, 0.02));
+  for (let i = 0; i < 80; i++) for (const [k, inside] of [[0.15, false], [0.13, true]]) fine.sheet(1, N, (u, v) => bend(k)((i + 0.48 + u * 0.04) / 80, v), STEEL, { inside });
   {
     const y = Y + rise; for (const s of [-1, 1]) { mid.box(-L + 3, y - 0.3, zc + s * 1.5 - 0.05, L - 3, y + 0.9, zc + s * 1.5 + 0.05, STEEL, 'yY'); }
     mid.flat([[-L + 2.8, y + 0.85, zc + 1.8], [L - 2.8, y + 0.85, zc + 1.8], [L - 2.8, y + 1.5, zc], [-L + 2.8, y + 1.5, zc]], cloth(0x6d7a77, 'ZINC', 0.5, 0.3));
     mid.flat([[L - 2.8, y + 0.85, zc - 1.8], [-L + 2.8, y + 0.85, zc - 1.8], [-L + 2.8, y + 1.5, zc], [L - 2.8, y + 1.5, zc]], cloth(0x6d7a77, 'ZINC', 0.5, 0.3));
     mid.flat([[-L + 3, y + 0.84, zc - 1.8], [L - 3, y + 0.84, zc - 1.8], [L - 3, y + 0.84, zc + 1.8], [-L + 3, y + 0.84, zc + 1.8]], STEEL, 0.6);
-    for (const s of [-1, 1]) mid.at(s * (L - 3), 0, zc, (s * PI) / 2).plate([[-1.8, y - 0.2], [1.8, y - 0.2], [1.8, y + 0.85], [0, y + 1.5], [-1.8, y + 0.85]], -0.02, 0.02, STEEL, { back: true });
+    for (const s of [-1, 1]) mid.at(s * (L - 3), 0, zc, (s * PI) / 2).plate([[-1.8, y - 0.2], [1.8, y - 0.2], [1.8, y + 0.83], [0, y + 1.48], [-1.8, y + 0.83]], -0.02, 0.02, STEEL, { back: true });
   }
   // End screens like a fan, with panes in the lower part, and the trains behind them.
   for (const s of [-1, 1]) {
     const e = mid.at(s * L, 0, zc, s * PI / 2); const O = [[-H, 2.3], [H, 2.3], ...arc(0, 0, 1, 0, PI, 26).map(([a, b]) => [a * H, Y + b * rise])];
-    roof.at(s * L, 0, zc, s * PI / 2).plate(O, 0, 0, skin(0x9fb4b4, CLOTH.PLAIN, 0.06, 0.12, 0.02), { sides: false }); e.strip(O, 0.34, -0.2, 0.16, STEEL, { closed: true });
+    roof.at(s * L, 0, zc, s * PI / 2).plate(O, -0.03, -0.03, skin(0x9fb4b4, CLOTH.PLAIN, 0.06, 0.12, 0.02), { sides: false }); e.strip(O, 0.34, -0.2, 0.16, STEEL, { closed: true });
     e.box(-H, Y - 0.16, -0.12, H, Y + 0.16, 0.14, STEEL, ''); const hub = 3.1; e.strip(arc(0, Y, hub, 0, PI, 18), 0.16, -0.1, 0.12, STEEL);
     e.strip(arc(0, 0, 1, 0, PI, 24).map(([a, b]) => [a * 6.6, Y + b * 7.2]), 0.1, -0.08, 0.1, STEEL);
     for (let i = 1; i < 16; i++) {
@@ -222,13 +226,17 @@ function shed(yard, l, big, fine, mid, c, face, look) {
     }
     for (let i = -7; i <= 7; i++) { const x = i * 1.32; e.beam([x, 2.3, 0], [x, Y, 0], i % 2 ? 0.06 : 0.13, 0.1, STEEL, { cap: false, up: [0, 0, 1] }); }
     for (const y of [3.7, 5.05]) e.beam([-H, y, 0], [H, y, 0], 0.08, 0.06, STEEL, { cap: false }); const uv = yard.prints.text('SPOOR 1-3', { w: 320, h: 80, paper: '#1c2f4c', ink: '#ffffff' });
-    e.flat([[-1.6, 2.5, 0.12], [1.6, 2.5, 0.12], [1.6, 3.3, 0.12], [-1.6, 3.3, 0.12]], skin(0xffffff, OWN.PRINT, 0.3, 0, -0.9), 1, uv);
+    e.flat([[-1.6, 2.5, 0.12], [1.6, 2.5, 0.12], [1.6, 3.3, 0.12], [-1.6, 3.3, 0.12]], print(-0.9, 0.3), 1, uv);
   }
-  const DECK = cloth(0x77746c, 'CONCRETE', 0.85); big.box(-L + 0.2, 0, -14.8, L - 0.2, 0.3, 4.9, cloth(0x4a4641, 'GRAVEL', 0.95), 'y');
-  for (const [a, b] of [[-7.6, -2.4], [3.2, 4.9], [-14.8, -13]]) big.box(-L + 0.4, 0.3, a, L - 0.4, 1.15, b, DECK, 'y');
-  for (const [z, x0, n, col] of [[-10.2, -37, 2, 0x1f6f78], [0.3, -16, 2, 0xb8502c]]) for (let i = 0; i < n; i++) carriage(mid, x0 + 13 + i * 26.4, z, col, i === 0 ? -1 : i === n - 1 ? 1 : 0);
+  // Three tracks: two along the platform in the middle, with a train on either side of it, and an empty one under the windows.
+  const DECK = cloth(0x8c887e, 'CONCRETE', 0.85); mid.box(-L + 0.2, 0, -14.6, L - 0.2, 0.3, 4.9, cloth(0x4a4641, 'GRAVEL', 0.95), 'y'); const EDGE = cloth(0xd8d2c0, 'PLASTER', 0.7);
+  for (const [a, b] of [[-7.4, -2.6], [0.6, 4.9]]) { mid.box(-L + 0.4, 0.3, a, L - 0.4, 1.15, b, DECK, 'y', 0.6); for (const z of [a + 0.35, b - 0.35]) if (z < 4) mid.box(-L + 0.4, 1.15, z - 0.1, L - 0.4, 1.165, z + 0.1, EDGE, 'xXyzZ'); }
+  for (const z of [-12.4, -9, -1]) {
+    for (const s of [-1, 1]) mid.box(-L + 0.3, 0.32, z + s * 0.75 - 0.035, L - 0.3, 0.46, z + s * 0.75 + 0.035, cloth(0x8a8d8e, 'PLAIN', 0.3, 0.8), 'yxX'); for (let x = -L + 0.6; x < L; x += 0.75) fine.box(x - 0.13, 0.3, z - 1.25, x + 0.13, 0.34, z + 1.25, cloth(0x6a665d, 'CONCRETE', 0.9), 'yxXzZ');
+  }
+  for (const [z, x0, col] of [[-9, -37, 0x1f6f78], [-1, -14, 0xb8502c]]) for (const i of [0, 1]) carriage(mid, fine, x0 + 13 + i * 26.4, z, col, i ? 1 : -1);
   for (let i = 0; i < 9; i++) {
-    const x = -L + 5 + i * 8.8; mid.pipe([x, 1.1, zc], [x, 4.6, zc], 0.07, STEEL, 7); mid.beam([x, 4.6, zc - 1.6], [x, 4.6, zc + 1.6], 0.08, 0.1, STEEL);
+    const x = -L + 5 + i * 8.8; yard.pool(l.x + x, l.z + zc, 9.5, 9, 5, 0xffdca8, 1.18); mid.pipe([x, 1.1, zc], [x, 4.6, zc], 0.07, STEEL, 7); mid.beam([x, 4.6, zc - 1.6], [x, 4.6, zc + 1.6], 0.08, 0.1, STEEL);
     for (const s of [-1, 1]) {
       mid.at(x, 4.25, zc + s * 1.5).lathe([[0.26, 0], [0.12, 0.2], [0.04, 0.3]], 8, STEEL); mid.at(x, 4.26, zc + s * 1.5).flat(circle(0, 0, 0.24, 8).map(([a, b]) => [a, 0, b]), LAMP);
       yard.lamp([l.x + x, 4.2, l.z + zc + s * 1.5], 1.3, 0xffdca8, 0, 0.8);
@@ -236,8 +244,8 @@ function shed(yard, l, big, fine, mid, c, face, look) {
   }
 }
 
-// A carriage 26 m long along x. end: which end has the driver's cab, -1, 1 or 0 for neither.
-function carriage(f, x, z, color, end) {
+// A carriage 26 m long along x. end: at which end the driver's cab is, -1 or 1.
+function carriage(f, fine, x, z, color, end) {
   const o = f.at(x, 1.0, z); const PAINT = coat(color, 0, 0.3); const LIGHT = coat(0xe6e2d6, 0, 0.35); const DARK = coat(0x1c1f22, 0.1, 0.5); const g = skin(0xffe2b4, OWN.PANE, 0.06, 0, -0.7);
   const X = 12.9; const W = 1.42; o.box(-X, 0, -W, X, 0.95, W, PAINT, 'Y'); o.box(-X, 0.95, -W + 0.02, X, 2.0, W - 0.02, DARK, 'yY'); o.box(-X, 2.0, -W, X, 2.4, W, LIGHT, 'yY');
   o.sheet(1, 6, (u, v) => { const a = v * PI; return [-X + u * 2 * X, 2.4 + sin(a) * 0.55, cos(a) * W]; }, LIGHT);
@@ -251,10 +259,13 @@ function carriage(f, x, z, color, end) {
       } else F.flat([[u - 0.95, 1.02, 0], [u + 0.95, 1.02, 0], [u + 0.95, 1.92, 0], [u - 0.95, 1.92, 0]], g);
     }
   }
-  o.box(-X + 0.8, -0.75, -1.2, X - 0.8, 0, 1.2, DARK, 'yY');
-  if (end) {
-    const N = o.at(end * X, 0, 0, end * PI / 2); N.plate([[-W, 0], [W, 0], [W, 2.3], [W * 0.7, 2.8], [-W * 0.7, 2.8], [-W, 2.3]], -0.05, 0.12, coat(0xe8b62c, 0, 0.35));
-    N.plate([[-1.15, 1.2], [1.15, 1.2], [1.05, 2.25], [-1.05, 2.25]], 0.12, 0.13, g, { sides: false });
-    for (const s of [-1, 1]) N.at(s * 0.95, 0.6, 0.12).box(-0.16, -0.1, 0, 0.16, 0.1, 0.03, skin(0xfff2d0, CLOTH.PLAIN, 0.3, 0, -3), 'z');
+  // What hangs under the floor, between two bogies.
+  o.box(-X + 5.4, -0.5, -1.2, X - 5.4, 0, 1.2, DARK, 'yY');
+  for (const s of [-1, 1]) {
+    const b = fine.at(x + s * 9.2, 0.92, z); b.box(-1.7, -0.28, -1.05, 1.7, 0, 1.05, DARK, 'Y');
+    for (const u of [-1.25, 1.25]) for (const e of [-1, 1]) b.pipe([u, 0, e * 0.7], [u, 0, e * 0.83], 0.46, cloth(0x6f7476, 'PLAIN', 0.4, 0.7), 16, 0.46, true);
   }
+  const N = o.at(end * X, 0, 0, (end * PI) / 2); N.plate([[-1.45, 0.03], [1.45, 0.03], [1.45, 2.33], [1.02, 2.83], [-1.02, 2.83], [-1.45, 2.33]], -0.05, 0.12, coat(0xe8b62c, 0, 0.35));
+  N.plate([[-1.15, 1.2], [1.15, 1.2], [1.05, 2.25], [-1.05, 2.25]], 0.12, 0.13, g, { sides: false });
+  for (const s of [-1, 1]) N.at(s * 0.95, 0.6, 0.12).box(-0.16, -0.1, 0, 0.16, 0.1, 0.03, skin(0xfff2d0, CLOTH.PLAIN, 0.3, 0, -3), 'z');
 }

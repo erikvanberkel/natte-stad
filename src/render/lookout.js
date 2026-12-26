@@ -1,7 +1,7 @@
 // The Spriet: a concrete mast with a crow's nest at ninety metres, from where you can see the whole city when it does not rain.
 import * as THREE from 'three';
 import { Craft, mix } from './craft.js';
-import { OWN, cloth, coat, uplight } from './stonework.js';
+import { OWN, cloth, coat, print, uplight } from './stonework.js';
 import { CLOTH } from './fabrics.js';
 import { Face, LOOK, skin } from './mason.js';
 import { SHOP } from './interiors.js';
@@ -24,7 +24,7 @@ export function spriet(yard, l) {
     const flat = abs(near) < 0.42 ? 1 : 0; const r = R(y) * (flat ? 0.9 : 1) + 0.24 * rib * rib * (flat ? 0 : 1); return [sin(a) * r, y, cos(a) * r];
   }, CONCRETE, { ringU: true, shade: (u, v) => 0.82 + 0.18 * v, uv: (u, v) => [u * TAU * 4.2, (v * v * 0.35 + v * 0.65) * NEST] });
   for (let y = 7.5; y < NEST; y += 7.5) {
-    const r = R(y) + 0.27; big.lathe([[r - 0.3, -0.16], [r, -0.12], [r, 0.12], [r - 0.3, 0.16]].map(([q, h]) => [q, y + h]), 48, cloth(0x8c887d, 'PLASTER', 0.85), { a0: 0.44, a1: TAU - 0.44 });
+    const r = R(y) + 0.42; big.lathe([[r - 0.48, -0.2], [r, -0.14], [r, 0.14], [r - 0.48, 0.2]].map(([q, h]) => [q, y + h]), 48, cloth(0x8c887d, 'PLASTER', 0.85), { a0: 0.44, a1: TAU - 0.44 }); // stands out clear of the ribs
   }
   // The lift runs behind glass; its cabin is drawn on its own below.
   for (const s of [-1, 1]) {
@@ -68,7 +68,7 @@ export function spriet(yard, l) {
         big.flat([[a[0], y0, a[1]], [b[0], y0, b[1]], [b[0], y1, b[1]], [a[0], y1, a[1]]], s, 1, [[U(u), uv[0][1]], [U(v), uv[0][1]], [U(v), uv[2][1]], [U(u), uv[2][1]]]);
       }
     };
-    bend(n, 5.15, 6.45, 5.2, skin(0xffffff, OWN.PRINT, 0.35, 0, -1)); bend(m, 3.75, 4.55, 3.2, skin(0xffffff, OWN.PRINT, 0.35, 0, -1.2));
+    bend(n, 5.15, 6.45, 5.2, print(-1)); bend(m, 3.75, 4.55, 3.2, print(-1.2));
     for (const s of [-0.3, 0, 0.3]) big.beam([sin(s) * 7.5, 4.9, cos(s) * 7.5], [sin(s) * 7.65, 6.3, cos(s) * 7.65], 0.1, 0.1, DARK);
   }
 
@@ -126,11 +126,11 @@ export function spriet(yard, l) {
   yard.then((f) => {
     const out = [];
     for (const phase of [0, 0.5]) {
-      const p = new Craft(); p.box(-1.05, 0, -0.5, 1.05, 2.5, 0.34, skin(0xffe2b4, OWN.PANE, 0.08, 0, -1.2), 'yY'); p.box(-1.1, -0.2, -0.5, 1.1, 0.12, 0.38, RED);
+      const p = new Craft(); p.box(-1.05, 0, -0.5, 1.05, 2.5, 0.34, skin(0xffe2b4, OWN.PANE, 0.08, 0, -1.2), 'yYz'); p.box(-1.1, -0.2, -0.5, 1.1, 0.12, 0.38, RED);
       p.box(-1.1, 2.4, -0.5, 1.1, 2.7, 0.38, RED); const o = new THREE.Mesh(p.heap.geometry(), f.solid); o.matrixAutoUpdate = false; o.frustumCulled = false; o.layers.set(1); o.receiveShadow = true;
       o.userData.near = 400;
-      o.onBeforeRender = (r) => {
-        f.develop(r); const t = ((f.uniforms.uTime.value / 46 + phase) % 1) * 2; const k = t < 1 ? t : 2 - t; const e = min(1, max(0, (k - 0.06) / 0.88));
+      o.onBeforeRender = (...a) => {
+        f.pass(...a); const t = ((f.uniforms.uTime.value / 46 + phase) % 1) * 2; const k = t < 1 ? t : 2 - t; const e = min(1, max(0, (k - 0.06) / 0.88));
         const y = 5 + (NEST - 9) * e * e * (3 - 2 * e); cabin.set(x, y, z + R(y) * 0.9 + 0.02); o.matrixWorld.setPosition(cabin);
       };
       o.position.set(x, 40, z); o.updateMatrix(); out.push(o);

@@ -2,15 +2,15 @@
 // that somebody with too much time and a car has knocked together.
 import * as THREE from 'three';
 import { Craft, arc, mix } from './craft.js';
-import { OWN, cloth, coat } from './stonework.js';
+import { OWN, cloth, coat, print } from './stonework.js';
 import { CLOTH } from './fabrics.js';
 import { skin } from './mason.js';
 import { makeRng } from '../core/util.js';
 import { CURB } from '../world/layout.js';
 
-const { PI, cos, sin, max, min, abs, round, sqrt, ceil, hypot, atan2 } = Math;
+const { PI, cos, sin, exp, max, min, abs, round, sqrt, ceil, hypot, atan2 } = Math;
 const CONCRETE = cloth(0x98958b, 'CONCRETE', 0.9); const STEEL = coat(0x868e91, 0.4, 0.45); const DARK = coat(0x23292b, 0.2, 0.5); const RAIL = skin(0x3a4244, CLOTH.PLAIN, 0.5, 0.3);
-const ZINC = cloth(0x99a1a3, 'PLAIN', 0.45, 0.6); const print = (glow = 0) => skin(0xffffff, OWN.PRINT, 0.45, 0, glow);
+const ZINC = cloth(0x99a1a3, 'PLAIN', 0.45, 0.6);
 
 // ---- The tunnel ----
 // Behind the mouth the tunnel goes on, but only as a picture: where in a long hall does the line of sight end?
@@ -21,32 +21,32 @@ const HALL = `{
 
 export function portal(yard, l) {
   const at = (o) => yard.pile(l.x, l.z, { cell: 60, key: 'portal', ...o }).at(l.x, 0, l.z, l.yaw); const big = at(); const fine = at({ near: 260 }); const close = at({ near: 70 });
-  const c = yard.front(l.x, l.z); const front = (f) => f.at(0, 0, -8, PI); const F = front(big); const D = front(fine);
+  // The face is a frame 0.74 m thick whose front lies at z = -8, where the solid walls begin. Everything inside starts behind it, at IN.
+  const c = yard.front(l.x, l.z); const front = (f) => f.at(0, 0, -7.86, PI); const F = front(big); const D = front(fine); const IN = -7.26; yard.pool(l.x, l.z, 11, 13, 2.2, 0xffdca8);
   for (const s of [-1, 1]) {
-    const g = big.at(s * 6, 0, 0, (-s * PI) / 2); g.flat([[-8, 0, 0], [8, 0, 0], [8, 5.2, 0], [-8, 5.2, 0]], CONCRETE, [0.55, 0.55, 0.5, 0.5]);
-    g.flat([[-8, 5.2, 0], [8, 5.2, 0], [8, 6.1, 1], [-8, 6.1, 1]], CONCRETE, 0.45);
-    g.flat([[-8, 0.9, 0.03], [8, 0.9, 0.03], [8, 3.3, 0.03], [-8, 3.3, 0.03]], skin(0xcfc9b4, OWN.PANEL, 0.4, 0, 0.09), 0.6);
-    fine.at(s * 6, 0, 0, (-s * PI) / 2).box(-8, 0.84, 0, 8, 0.9, 0.05, DARK, 'z'); fine.at(s * 6, 0, 0, (-s * PI) / 2).box(-8, 3.3, 0, 8, 3.36, 0.05, DARK, 'z');
-    big.at(s * 7.2, 0, 0, (s * PI) / 2).flat([[-8, 0, 0], [8, 0, 0], [8, 8.1, 0], [-8, 8.1, 0]], CONCRETE, [0.7, 0.7, 1, 1]);
-    // Lamps, cables on a tray, a handrail and the way out.
-    const h = fine.at(s * 6, 0, 0, (-s * PI) / 2);
+    const [a, b] = s > 0 ? [IN, 8] : [-8, -IN]; const g = big.at(s * 6, 0, 0, (-s * PI) / 2).lit((y) => 0.12 + 0.6 * exp(-(((y - 4) / 1.6) ** 2))); g.flat([[a, 0, 0], [b, 0, 0], [b, 2.6, 0], [a, 2.6, 0]], CONCRETE, [0.55, 0.55, 0.5, 0.5]);
+    g.flat([[a, 2.6, 0], [b, 2.6, 0], [b, 5.2, 0], [a, 5.2, 0]], CONCRETE, 0.5); g.flat([[a, 5.2, 0], [b, 5.2, 0], [b, 6.1, 1], [a, 6.1, 1]], CONCRETE, 0.45);
+    g.flat([[a, 0.9, 0.03], [b, 0.9, 0.03], [b, 3.3, 0.03], [a, 3.3, 0.03]], skin(0xcfc9b4, OWN.PANEL, 0.4, 0, 0.09), 0.6);
+    big.at(s * 7.2, 0, 0, (s * PI) / 2).flat([[-b, 0, 0], [-a, 0, 0], [-a, 8.1, 0], [-b, 8.1, 0]], CONCRETE, [0.7, 0.7, 1, 1]);
+    // Strips round the panels, lamps, cables on a tray, a handrail and the way out.
+    const h = fine.at(s * 6, 0, 0, (-s * PI) / 2); for (const y of [0.84, 3.3]) h.box(a, y, 0, b, y + 0.06, 0.05, DARK, 'z');
     for (let z = -6; z <= 6; z += 4) {
       h.box(z - 0.75, 4.68, 0.02, z + 0.75, 4.82, 0.16, DARK, 'z');
       h.flat([[z - 0.72, 4.69, 0.165], [z + 0.72, 4.69, 0.165], [z + 0.72, 4.81, 0.165], [z - 0.72, 4.81, 0.165]], skin(0xffdca8, CLOTH.PLAIN, 0.4, 0, 1.9));
     }
-    h.box(-8, 4.3, 0, 8, 4.34, 0.2, STEEL, 'z');
-    for (let i = 0; i < 3; i++) close.at(s * 6, 0, 0, (-s * PI) / 2).pipe([-8, 4.37, 0.05 + i * 0.055], [8, 4.37, 0.05 + i * 0.055], 0.022, DARK, 5, 0.022, true);
-    h.pipe([-8, 1.02, 0.08], [8, 1.02, 0.08], 0.022, STEEL, 6, 0.022, true); for (let z = -7; z <= 7; z += 2) h.pipe([z, 1.02, 0], [z, 1.02, 0.08], 0.014, STEEL, 5);
+    h.box(a, 4.3, 0, b, 4.34, 0.2, STEEL, 'z');
+    for (let i = 0; i < 3; i++) close.at(s * 6, 0, 0, (-s * PI) / 2).pipe([a, 4.37, 0.05 + i * 0.055], [b, 4.37, 0.05 + i * 0.055], 0.022, DARK, 5, 0.022, true);
+    h.pipe([a, 1.02, 0.08], [b, 1.02, 0.08], 0.022, STEEL, 6, 0.022, true); for (let z = -7; z <= 7; z += 2) h.pipe([z, 1.02, 0], [z, 1.02, 0.08], 0.014, STEEL, 5);
     if (s > 0) {
       const n = yard.prints.text('NOODUITGANG', { w: 320, h: 64, paper: '#0c6b3c', ink: '#ffffff' }); h.box(1.2, 0, 0.03, 2.2, 2.25, 0.07, coat(0x2d5a49, 0.2, 0.4), 'yz');
       h.flat([[1.05, 2.36, 0.09], [2.35, 2.36, 0.09], [2.35, 2.62, 0.09], [1.05, 2.62, 0.09]], print(1.1), 1, n);
     }
   }
   // Soffit with beams, and grass on top.
-  big.flat([[-5, 6.1, -8], [5, 6.1, -8], [5, 6.1, 8], [-5, 6.1, 8]], CONCRETE, 0.45); for (let z = -5.4; z < 8; z += 2.6) big.box(-5.4, 5.78, z - 0.2, 5.4, 6.1, z + 0.2, CONCRETE, 'xXY', 0.5);
+  big.lit(0.25).flat([[-5, 6.1, IN], [5, 6.1, IN], [5, 6.1, 8], [-5, 6.1, 8]], CONCRETE, 0.45); for (let z = -5.4; z < 8; z += 2.6) big.lit(0.25).box(-5.4, 5.78, z - 0.2, 5.4, 6.1, z + 0.2, CONCRETE, 'xXY', 0.5);
   big.flat([[-7.2, 8.06, 8], [7.2, 8.06, 8], [7.2, 8.06, -7.6], [-7.2, 8.06, -7.6]], cloth(0x46592b, 'FELT', 0.95));
   // The face: one thick frame with chamfered corners, a coping, the board with the name.
-  F.plate([[-7.35, 0], [-6, 0], [-6, 5.2], [-5, 6.1], [5, 6.1], [6, 5.2], [6, 0], [7.35, 0], [7.35, 8.1], [-7.35, 8.1]], -0.6, 0.14, CONCRETE, { back: true, shade: 0.95 });
+  F.plate([[-7.2, 0], [-6, 0], [-6, 5.2], [-5, 6.1], [5, 6.1], [6, 5.2], [6, 0], [7.2, 0], [7.2, 8.1], [-7.2, 8.1]], -0.6, 0.14, CONCRETE, { back: true, shade: 0.95 });
   F.dressed(0, 8.1, -0.22, 15.1, 0.3, 1, cloth(0xa9a599, 'PLASTER', 0.8), 0.05); for (const s of [-1, 1]) { F.box(s * 6.68 - 0.16, 0.3, 0.14, s * 6.68 + 0.16, 7.9, 0.2, CONCRETE, 'z', 0.8); }
   {
     const n = yard.prints.cell('dijktunnel', 720, 96, (p) => {
@@ -78,12 +78,12 @@ export function portal(yard, l) {
     }
     const p = g.world(0, -0.02, 0.3); yard.lamp(p, 0.6, 0xffb02a, 3, 0.9);
   }
-  const top = (x0, z0, x1, z1) => { const [a, b] = [big.world(x0, 8.4, z0), big.world(x1, 8.4, z1)]; c.iron.sheet(...a, ...b, 1.05, RAIL, 0); }; top(-7.3, -7.95, 0, -7.95); top(0, -7.95, 7.3, -7.95);
-  for (const s of [-1, 1]) top(s * 7.3, -7.95, s * 7.3, 3);
+  const top = (x0, z0, x1, z1) => { const [a, b] = [big.world(x0, 8.4, z0), big.world(x1, 8.4, z1)]; c.iron.sheet(...a, ...b, 1.05, RAIL, 0); }; top(-7.3, -7.8, 0, -7.8); top(0, -7.8, 7.3, -7.8);
+  for (const s of [-1, 1]) top(s * 7.3, -7.8, s * 7.3, 3);
   yard.then((f) => {
     hall ??= f.make({}, { key: 'hall', vertexHead: 'varying vec3 vRay;', vertex: 'vRay = transpose(mat3(modelMatrix)) * (vW - cameraPosition);', head: 'varying vec3 vRay;', look: HALL });
     const p = new Craft(); p.flat([[-6, 0, 0], [6, 0, 0], [6, 6.1, 0], [-6, 6.1, 0]], DARK, 1, [[-6, 0], [6, 0], [6, 6.1], [-6, 6.1]]); const o = new THREE.Mesh(p.heap.geometry(), hall);
-    const m = big.world(0, 0, 7.75); o.position.set(m[0], 0, m[2]); o.rotation.y = l.yaw + PI; o.layers.set(1); o.onBeforeRender = f.develop; return o;
+    const m = big.world(0, 0, 7.75); o.position.set(m[0], 0, m[2]); o.rotation.y = l.yaw + PI; o.layers.set(1); o.onBeforeRender = f.pass; return o;
   });
 }
 let hall = null;
@@ -213,6 +213,6 @@ export function turbines(yard) {
       });
       o.instanceMatrix.needsUpdate = true;
     };
-    turn(); o.layers.set(1); o.frustumCulled = false; o.onBeforeRender = (r) => { m.develop(r); }; o.onAfterRender = turn; return o;
+    turn(); o.layers.set(1); o.frustumCulled = false; o.onBeforeRender = m.pass; o.onAfterRender = turn; return o;
   });
 }

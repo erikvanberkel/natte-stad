@@ -1,16 +1,19 @@
 // Makes street furniture from the parts a smith or a joiner would use: boards with worn edges, turned posts, bent pipes, castings,
 // sheets of cloth and printed plates. Round things get smooth normals, and an edge gets a small bevel that catches the light.
 import * as THREE from 'three';
-import { K } from './finish.js';
+import { K, LAY } from './finish.js';
 
 const TAU = Math.PI * 2; const SMOOTH = Math.cos(0.75); // corners sharper than this stay sharp
 const V = new THREE.Vector3(); const N = new THREE.Vector3();
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const unit = (a) => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 
-// What a part is made of: { color, kind (see K in finish.js), rough, metal, glow (negative: after dark only) }. own: takes the colour of the instance.
+// What a part is made of: { color, kind (see K in finish.js), rough, metal, glow (negative: after dark only) }. own: takes the colour of the instance. lift: is thin and lies on something else.
 export const made = (color, kind = K.PAINT, rough = 0.5, metal = 0, glow = 0) => ({ color, kind, rough, metal, glow });
 export const own = (s) => ({ ...s, kind: s.kind + K.OWN });
+export const lift = (s) => ({ ...s, kind: s.kind + K.LIFT });
+// Galvanised steel as it looks after some winters: dull and grey, hardly a mirror any more.
+export const ZINC = made(0xa2a3a0, K.ZINC, 0.56, 0.35);
 
 // A line with its corners rounded off, each over r metres.
 export function bend(pts, r, n = 4) {
@@ -34,12 +37,21 @@ export const disc = (r, n = 24, x = 0, y = 0) => Array.from({ length: n }, (_, k
 
 const triangles = (outline, holes = []) => THREE.ShapeUtils.triangulateShape(outline.map((p) => new THREE.Vector2(...p)), holes.map((h) => h.map((p) => new THREE.Vector2(...p))));
 
+// A line without the points that lie within t of where it would run anyway.
+const beside = (p, a, b) => { let l = 0; let m = 0; for (let k = 0; k < p.length; k++) { const d = b[k] - a[k]; l += d * d; m += (p[k] - a[k]) * d; } const u = l ? Math.max(0, Math.min(1, m / l)) : 0; return Math.hypot(...p.map((c, k) => c - a[k] - (b[k] - a[k]) * u)); };
+function thin(pts, t) {
+  const z = pts[pts.length - 1]; let most = t; let at = 0; for (let i = 1; i < pts.length - 1; i++) { const d = beside(pts[i], pts[0], z); if (d > most) { most = d; at = i; } }
+  return at ? [...thin(pts.slice(0, at + 1), t).slice(0, -1), ...thin(pts.slice(at), t)] : [pts[0], z];
+}
+const FINE = 0; const CRUDE = 2; const ROUGH = 0.03; const TINY = 0.02; // the crude version leaves out bends of less than three centimetres and parts smaller than so many square metres
+
 // The corners of what is being made lie on a bench that is doubled when it is full, and used again for the next thing.
 const bench = (n) => ({ n, p: new Float32Array(n * 3), q: new Int8Array(n * 4), u: new Float32Array(n * 2), c: new Uint8Array(n * 4), f: new Uint8Array(n * 4) }); const EMPTY = bench(0); const spare = [];
 
 export class Smith {
-  // fine: false makes the plain version for a distance: fewer sides, no bevels. glass: takes the panes, which are drawn apart. lit: how strongly a bulb near by lights what is made next, after dark.
-  constructor(fine = true, glass = null) { this.fine = fine; this.glass = glass ?? this; this.lit = 0; this.size = 0; this.b = EMPTY; this.i = []; this.m = new THREE.Matrix4(); this.nm = new THREE.Matrix3(); this.moved = false; }
+  // level: 0 for close by, 1 for the plain version with fewer sides and no bevels, 2 for a crude one that is only seen from afar. glass: takes the panes, which are drawn apart.
+  // lit: how strongly a bulb near by lights what is made next, after dark.
+  constructor(level = FINE, glass = null) { this.fine = level === FINE; this.crude = level === CRUDE; this.glass = glass ?? this; this.lit = 0; this.size = 0; this.b = EMPTY; this.i = []; this.m = new THREE.Matrix4(); this.nm = new THREE.Matrix3(); this.moved = false; }
   // Everything fn makes is turned and moved to x, y, z.
   at(x, y, z, fn, yaw = 0, pitch = 0, roll = 0, scale = 1) {
     const was = [this.m, this.nm, this.moved]; const m = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(pitch, yaw, roll, 'YXZ')); if (scale !== 1) m.scale(typeof scale === 'number' ? V.setScalar(scale) : V.set(...scale)); m.setPosition(x, y, z);
@@ -56,15 +68,15 @@ export class Smith {
   tri(a, b, c) { this.i.push(a, b, c); }
   // A flat convex shape, anticlockwise as seen from outside. uv: places on the pattern or the print, in metres along the first side unless given.
   poly(pts, s, uv = null, ao = 1) {
-    let n = [0, 0, 0]; for (let k = 2; k < pts.length; k++) { const q = cross(sub(pts[k - 1], pts[0]), sub(pts[k], pts[0])); n = [n[0] + q[0], n[1] + q[1], n[2] + q[2]]; } n = unit(n); const t = unit(sub(pts[1], pts[0])); const b = cross(n, t);
+    let n = [0, 0, 0]; for (let k = 2; k < pts.length; k++) { const q = cross(sub(pts[k - 1], pts[0]), sub(pts[k], pts[0])); n = [n[0] + q[0], n[1] + q[1], n[2] + q[2]]; } if (this.crude && Math.hypot(...n) < 2 * TINY) return; n = unit(n); const t = unit(sub(pts[1], pts[0])); const b = cross(n, t);
     const at = pts.map((p, k) => { const d = sub(p, pts[0]); const [u, v] = uv ? uv[k] : [d[0] * t[0] + d[1] * t[1] + d[2] * t[2], d[0] * b[0] + d[1] * b[1] + d[2] * b[2]]; return this.v(...p, ...n, u, v, s, Array.isArray(ao) ? ao[k] : ao); });
     for (let k = 2; k < at.length; k++) this.tri(at[0], at[k - 1], at[k]);
   }
   // A board or a box: middle at x and z, resting on y. e: width of the bevel. The pattern runs along its longest side.
   board(x, y, z, w, h, d, s, e = 0.004, ao = 1) {
-    const H = [w / 2, h / 2, d / 2]; const O = [x, y + h / 2, z]; const L = w >= h && w >= d ? 0 : h >= d ? 1 : 2; if (!this.fine) e = 0; e = Math.min(e, H[0] * 0.8, H[1] * 0.8, H[2] * 0.8); const F = []; const id = (a, q, i, j) => F[a * 2 + (q > 0 ? 1 : 0)] + (j < 0 ? (i < 0 ? 0 : 1) : i < 0 ? 3 : 2); const low = Array.isArray(ao) ? ao[0] : ao; const high = Array.isArray(ao) ? ao[1] : ao;
+    if (this.crude && w * h * d < TINY * Math.min(w, h, d)) return; const H = [w / 2, h / 2, d / 2]; const O = [x, y + h / 2, z]; const L = w >= h && w >= d ? 0 : h >= d ? 1 : 2; if (!this.fine) e = 0; e = Math.min(e, H[0] * 0.8, H[1] * 0.8, H[2] * 0.8); const F = []; const id = (a, q, i, j) => F[a * 2 + (q > 0 ? 1 : 0)] + (j < 0 ? (i < 0 ? 0 : 1) : i < 0 ? 3 : 2); const low = Array.isArray(ao) ? ao[0] : ao; const high = Array.isArray(ao) ? ao[1] : ao;
     for (let a = 0; a < 3; a++) for (const q of [-1, 1]) {
-      const b = (a + 1) % 3; const c = (a + 2) % 3; const n = [0, 0, 0]; n[a] = q; F.push(this.size);
+      const b = (a + 1) % 3; const c = (a + 2) % 3; const n = [0, 0, 0]; n[a] = q; F.push(this.size); if (this.crude && H[b] * H[c] < TINY / 8) continue;
       for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const P = [0, 0, 0]; P[a] = q * H[a]; P[b] = i * (H[b] - e); P[c] = j * (H[c] - e); const [u, v] = a === L ? [P[b], P[c]] : [P[L], P[3 - a - L]]; this.v(O[0] + P[0], O[1] + P[1], O[2] + P[2], ...n, u + O[L], v + a * 0.31, s, P[1] > 0 ? high : low); }
       const r = [id(a, q, -1, -1), id(a, q, 1, -1), id(a, q, 1, 1), id(a, q, -1, 1)]; if (q < 0) r.reverse(); this.tri(r[0], r[1], r[2]); this.tri(r[0], r[2], r[3]);
     }
@@ -74,7 +86,8 @@ export class Smith {
   }
   // Something turned on a lathe: profile [radius, height] from the foot up, standing at x, z. flutes: [number, depth, from, to]; flat: sides like a cut stone.
   turn(x, y, z, profile, s, { seg = 16, flutes = null, flat = false, arc = [0, TAU], ao = 1, cap = true, twist = 0, sx = 1, sz = 1 } = {}) {
-    if (!this.fine) { seg = flat ? seg : Math.max(5, Math.ceil(seg * 0.4)); flutes = null; } const n = profile.length; const full = arc[1] - arc[0] > TAU - 0.01; const mean = profile.reduce((m, p) => m + p[0], 0) / n; const grain = s.kind % 32 === K.WOOD; // wood runs up a post, not round it
+    if (this.crude) { const r = Math.max(...profile.map((p) => p[0])); if (r * (profile[profile.length - 1][1] - profile[0][1] + r * 0.5) < TINY / 2) return; profile = thin(profile, ROUGH); seg = Math.max(4, Math.min(flat ? seg : 8, Math.round(r * 16))); flutes = null; }
+    else if (!this.fine) { seg = flat ? seg : Math.max(5, Math.ceil(seg * 0.4)); flutes = null; } const n = profile.length; const full = arc[1] - arc[0] > TAU - 0.01; const mean = profile.reduce((m, p) => m + p[0], 0) / n; const grain = s.kind % 32 === K.WOOD; // wood runs up a post, not round it
     const dir = []; for (let i = 0; i < n - 1; i++) { const dr = profile[i + 1][0] - profile[i][0]; const dy = profile[i + 1][1] - profile[i][1]; const l = Math.hypot(dr, dy) || 1; dir.push([dy / l, -dr / l, l]); }
     const soft = (i) => i > 0 && i < n - 1 && dir[i - 1][0] * dir[i][0] + dir[i - 1][1] * dir[i][1] > SMOOTH; const mid = (i) => { const a = dir[i - 1]; const b = dir[i]; const l = Math.hypot(a[0] + b[0], a[1] + b[1]); return [(a[0] + b[0]) / l, (a[1] + b[1]) / l]; };
     const step = (arc[1] - arc[0]) / seg; const m = flat ? seg * 2 : seg + 1; const round = []; for (let k = 0; k < m; k++) { const t = arc[0] + twist + (flat ? (k + 1) >> 1 : k) * step; const a = flat ? arc[0] + twist + ((k >> 1) + 0.5) * step : t; round.push([t, Math.sin(t), Math.cos(t), Math.sin(a), Math.cos(a)]); } // where each corner is and which way it looks
@@ -96,11 +109,12 @@ export class Smith {
   }
   // A round bar or pipe along a line. radius: a number, or one per point.
   pipe(pts, radius, s, { seg = 8, caps = true, ao = 1 } = {}) {
-    if (!this.fine) seg = Math.max(3, Math.min(5, Math.ceil(seg * 0.5))); const n = pts.length; const R = (k) => (Array.isArray(radius) ? radius[k] : radius); let along = 0; let first = -1; let X = null;
+    if (this.crude) { if (Array.isArray(radius)) radius = Math.max(...radius); pts = thin(pts, ROUGH); seg = 3; caps = false; if (radius * pts.reduce((l, p, k) => l + (k ? Math.hypot(...sub(p, pts[k - 1])) : 0), 0) < TINY / 2) return; }
+    else if (!this.fine) seg = Math.max(3, Math.min(5, Math.ceil(seg * 0.5))); const n = pts.length; const R = (k) => (Array.isArray(radius) ? radius[k] : radius); const round = s.kind % 32 === K.ROPE ? () => LAY / TAU : R; let along = 0; let first = -1; let X = null;
     for (let k = 0; k < n; k++) {
       const T = unit(sub(pts[Math.min(n - 1, k + 1)], pts[Math.max(0, k - 1)])); if (!X) X = unit(cross(Math.abs(T[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0], T)); else { const d = X[0] * T[0] + X[1] * T[1] + X[2] * T[2]; X = unit([X[0] - T[0] * d, X[1] - T[1] * d, X[2] - T[2] * d]); }
       const Y = cross(T, X); if (k) along += Math.hypot(...sub(pts[k], pts[k - 1])); const row = this.size; const r = R(k);
-      for (let j = 0; j <= seg; j++) { const a = (j / seg) * TAU; const c = Math.cos(a); const q = Math.sin(a); const m = [X[0] * c + Y[0] * q, X[1] * c + Y[1] * q, X[2] * c + Y[2] * q]; this.v(pts[k][0] + m[0] * r, pts[k][1] + m[1] * r, pts[k][2] + m[2] * r, ...m, along, a * r, s, ao); }
+      for (let j = 0; j <= seg; j++) { const a = (j / seg) * TAU; const c = Math.cos(a); const q = Math.sin(a); const m = [X[0] * c + Y[0] * q, X[1] * c + Y[1] * q, X[2] * c + Y[2] * q]; this.v(pts[k][0] + m[0] * r, pts[k][1] + m[1] * r, pts[k][2] + m[2] * r, ...m, along, a * round(k), s, ao); }
       if (first >= 0) for (let j = 0; j < seg; j++) { this.tri(first + j, first + j + 1, row + j + 1); this.tri(first + j, row + j + 1, row + j); }
       if (caps && (k === 0 || k === n - 1) && r > 0.003) { const ends = Array.from({ length: seg }, (_, j) => { const a = ((k ? j : seg - j) / seg) * TAU; const c = Math.cos(a) * r; const q = Math.sin(a) * r; return [0, 1, 2].map((e) => pts[k][e] + X[e] * c + Y[e] * q); }); this.poly(ends, s, null, ao); }
       first = row;
@@ -108,6 +122,7 @@ export class Smith {
   }
   // A plate cut to an outline [[x, y], ...] (anticlockwise from the front) between z0 and z1. face: what its front is made of; back: null leaves the back out; uv(x, y): the place on the print; holes run clockwise.
   plate(outline, z0, z1, s, { face = s, back = s, uv = (x, y) => [x, y], e = 0, holes = [] } = {}) {
+    if (this.crude) { const far = outline.reduce((m, p, k) => (Math.hypot(p[0] - outline[0][0], p[1] - outline[0][1]) > Math.hypot(outline[m][0] - outline[0][0], outline[m][1] - outline[0][1]) ? k : m), 0); outline = [...thin(outline.slice(0, far + 1), ROUGH).slice(0, -1), ...thin([...outline.slice(far), outline[0]], ROUGH).slice(0, -1)]; holes = []; if (outline.length < 3) return; }
     if (!this.fine) e = 0;
     // For every line round it: which way its sides face, how that blends where it bends softly, and the same line moved in by the width of the bevel.
     const rims = [outline, ...holes].map((pts) => {
@@ -130,7 +145,7 @@ export class Smith {
   }
   // A sheet through f(u, v), u and v from 0 to 1, with its front on the side of du x dv. thick: also a back, that much behind the front.
   sheet(f, nu, nv, s, { thick = 0, back = s, uv = null, ao = 1 } = {}) {
-    if (!this.fine) { nu = Math.max(1, Math.ceil(nu * 0.35)); nv = Math.max(1, Math.ceil(nv * 0.35)); } const P = []; for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) P.push(f(i / nu, j / nv)); const at = (i, j) => P[j * (nu + 1) + i]; const M = [];
+    if (!this.fine) { const k = this.crude ? 0.14 : 0.35; nu = Math.max(1, Math.ceil(nu * k)); nv = Math.max(1, Math.ceil(nv * k)); } const P = []; for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) P.push(f(i / nu, j / nv)); const at = (i, j) => P[j * (nu + 1) + i]; const M = [];
     for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) M.push(unit(cross(sub(at(Math.min(nu, i + 1), j), at(Math.max(0, i - 1), j)), sub(at(i, Math.min(nv, j + 1)), at(i, Math.max(0, j - 1))))));
     for (const k of thick ? [1, -1] : [1]) { const b = this.size; for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
       const q = j * (nu + 1) + i; const p = P[q]; const n = M[q]; const t = k < 0 ? thick : 0; const [u, v] = uv ? uv(i / nu, j / nv) : [i / nu, j / nv];
@@ -139,22 +154,36 @@ export class Smith {
     if (thick < 0.01 || !this.fine) return; const w = nu + 1; const under = (q) => P[q].map((c, k) => c - M[q][k] * thick); const edge = (a, b) => this.poly([under(a), under(b), P[b], P[a]], back); // or one looks in between the two sides
     for (let i = 0; i < nu; i++) { edge(i, i + 1); edge(nv * w + i + 1, nv * w + i); } for (let j = 0; j < nv; j++) { edge((j + 1) * w, j * w); edge(j * w + nu, (j + 1) * w + nu); }
   }
-  ball(x, y, z, r, s, { seg = 12, rows = 6, sy = 1, from = -1, to = 1, ao = 1 } = {}) { if (!this.fine) rows = Math.max(2, rows >> 1); this.turn(x, y, z, Array.from({ length: rows + 1 }, (_, k) => { const a = (from + ((to - from) * k) / rows) * Math.PI / 2; return [Math.max(0.0005, Math.cos(a) * r), Math.sin(a) * r * sy]; }), s, { seg, cap: false, ao }); }
+  ball(x, y, z, r, s, { seg = 12, rows = 6, sy = 1, from = -1, to = 1, ao = 1 } = {}) { if (!this.fine) rows = this.crude ? 3 : Math.max(2, rows >> 1); this.turn(x, y, z, Array.from({ length: rows + 1 }, (_, k) => { const a = (from + ((to - from) * k) / rows) * Math.PI / 2; return [Math.max(0.0005, Math.cos(a) * r), Math.sin(a) * r * sy]; }), s, { seg, cap: false, ao }); }
   // A picture from the sheet of prints on a flat place facing +z, middle at x, y.
   print(x, y, z, w, h, q, s) { this.poly([[x - w / 2, y - h / 2, z], [x + w / 2, y - h / 2, z], [x + w / 2, y + h / 2, z], [x - w / 2, y + h / 2, z]], s, [[q.u0, q.v0], [q.u1, q.v0], [q.u1, q.v1], [q.u0, q.v1]]); }
   // The same, wrapped round a post of radius r between two heights; a: its middle, wide: its width in metres.
   wrap(x, z, r, y0, y1, a, wide, q, s) {
-    const t = wide / r / 2; const n = Math.max(1, Math.ceil(t * (this.fine ? 16 : 5))); if (!this.fine) r *= 1.035; const b = this.size;
+    if (this.crude) return; const t = wide / r / 2; const n = Math.max(1, Math.ceil(t * (this.fine ? 16 : 5))); if (!this.fine) r *= 1.035; const b = this.size;
     for (let k = 0; k <= n; k++) { const e = a - t + (2 * t * k) / n; const c = Math.sin(e); const d = Math.cos(e); for (const [y, v] of [[y0, q.v0], [y1, q.v1]]) this.v(x + c * r, y, z + d * r, c, 0, d, q.u0 + ((q.u1 - q.u0) * k) / n, v, s); } for (let k = 0; k < n; k++) { const i = b + k * 2; this.tri(i, i + 2, i + 3); this.tri(i, i + 3, i + 1); }
   }
-  // Leaves, each a small bent diamond, spread over an egg-shaped bush; rng gives the same bush every time.
+  // One leaf from P in the direction d, l long and folded along its rib; w: to its side, up: which way it looks. both: seen from below as well.
+  leaf(P, d, w, up, l, s, ao, both = false) {
+    const wide = l * 0.24; const at = (u, v, sink, n) => this.v(P[0] + d[0] * u * l + w[0] * v * wide - up[0] * sink * l, P[1] + d[1] * u * l + w[1] * v * wide - up[1] * sink * l, P[2] + d[2] * u * l + w[2] * v * wide - up[2] * sink * l, ...n, 1 + u, v, s, ao * (0.7 + 0.3 * u));
+    if (!this.fine) { const q = [at(0, 0, 0, up), at(0.5, 1.15, 0, up), at(1, 0, 0.12, up), at(0.5, -1.15, 0, up)]; this.i.push(q[0], q[1], q[2], q[0], q[2], q[3]); if (both) this.i.push(q[0], q[2], q[1], q[0], q[3], q[2]); return; }
+    for (const k of [1, -1]) { const n = unit([0, 1, 2].map((j) => up[j] - w[j] * k * 0.45)); const q = [at(0, 0, 0, n), at(0.3, k, -0.05, n), at(0.68, k * 0.9, 0, n), at(1, 0, 0.14, n)]; if (k < 0) q.reverse(); this.i.push(q[0], q[1], q[2], q[0], q[2], q[3]); if (both) this.i.push(q[0], q[2], q[1], q[0], q[3], q[2]); }
+  }
+  // Leaves spread over an egg-shaped bush; rng gives the same bush every time.
   leaves(x, y, z, rx, ry, rz, n, size, colors, rng) {
-    if (!this.fine) { n = Math.ceil(n * 0.3); size *= 1.7; }
+    if (this.crude) { n = Math.ceil(n * 0.08); size *= 3; } else if (!this.fine) { n = Math.ceil(n * 0.45); size *= 1.4; }
     for (let k = 0; k < n; k++) {
       const a = rng.range(0, TAU); const h = rng.range(-0.25, 1); const q = Math.sqrt(Math.max(0, 1 - h * h * 0.96)) * rng.range(0.72, 1); const o = [Math.cos(a) * q, h, Math.sin(a) * q]; const P = [x + o[0] * rx, y + o[1] * ry, z + o[2] * rz];
-      const d = unit([o[0] + rng.range(-0.6, 0.6), o[1] + rng.range(-0.1, 0.9), o[2] + rng.range(-0.6, 0.6)]); const w = unit(cross(d, unit([rng.range(-1, 1), rng.range(0.2, 1), rng.range(-1, 1)]))); const l = size * rng.range(0.7, 1.3); const e = l * 0.32; const s = made(rng.pick(colors), K.LEAF, 0.55); const up = unit([o[0] * 0.6, 0.7 + o[1] * 0.4, o[2] * 0.6]);
-      const Q = [P, [P[0] + d[0] * l * 0.5 + w[0] * e, P[1] + d[1] * l * 0.5 + w[1] * e, P[2] + d[2] * l * 0.5 + w[2] * e], [P[0] + d[0] * l, P[1] + d[1] * l - l * 0.18, P[2] + d[2] * l], [P[0] + d[0] * l * 0.5 - w[0] * e, P[1] + d[1] * l * 0.5 - w[1] * e, P[2] + d[2] * l * 0.5 - w[2] * e]].map((p, i) => this.v(...p, ...up, i * 0.1, k * 0.37, s, 0.45 + 0.55 * Math.max(0, h)));
-      this.i.push(Q[0], Q[1], Q[2], Q[0], Q[2], Q[3], Q[0], Q[2], Q[1], Q[0], Q[3], Q[2]);
+      const d = unit([o[0] + rng.range(-0.6, 0.6), o[1] + rng.range(-0.1, 0.9), o[2] + rng.range(-0.6, 0.6)]); const w = unit(cross(d, unit([rng.range(-1, 1), rng.range(0.2, 1), rng.range(-1, 1)]))); const up = unit([o[0] * 0.6, 0.7 + o[1] * 0.4, o[2] * 0.6]);
+      this.leaf(P, d, w, up, size * rng.range(0.7, 1.3), made(rng.pick(colors), K.LEAF, 0.5), 0.45 + 0.55 * Math.max(0, h), true);
+    }
+  }
+  // A bush clipped to a ball: its leaves lie over each other like scales and show their outside only.
+  clipped(x, y, z, r, n, size, colors, rng) {
+    if (this.crude) { n = Math.ceil(n * 0.05); size *= 3.6; } else if (!this.fine) { n = Math.ceil(n * 0.5); size *= 1.35; } const any = () => [rng.range(-1, 1), rng.range(-1, 1), rng.range(-1, 1)];
+    for (let k = 0; k < n; k++) {
+      const a = rng.range(0, TAU); const h = rng.range(-1, 1); const q = Math.sqrt(1 - h * h); const o = [Math.cos(a) * q, h, Math.sin(a) * q]; const t = any(); const e = t[0] * o[0] + t[1] * o[1] + t[2] * o[2]; const d = unit(t.map((c, i) => c + o[i] * (0.45 - e))); const w = unit(cross(d, unit(o.map((c, i) => c + any()[i] * 0.35))));
+      const deep = rng.range(0, 1); const f = r * (1 - 0.16 * deep); const up = unit(o.map((c, i) => c + any()[i] * 0.45)); // what lies deeper is darker
+      this.leaf([x + o[0] * f, y + o[1] * f, z + o[2] * f], d, w, up, size * rng.range(0.7, 1.3), made(rng.pick(colors), K.LEAF, 0.42), (0.72 + 0.28 * h) * (1 - 0.5 * deep));
     }
   }
   build() {

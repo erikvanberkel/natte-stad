@@ -1,6 +1,6 @@
 // The gull on the roof of the snack bar: painted fibreglass on a steel frame, with neon along its edges and a chip it did not pay for.
 import { circle, mix, softened } from './craft.js';
-import { OWN, cloth, coat, uplight } from './stonework.js';
+import { cloth, coat, print, uplight } from './stonework.js';
 import { CLOTH } from './fabrics.js';
 import { skin } from './mason.js';
 
@@ -16,7 +16,7 @@ const egg = (x, y, z, cy, cz, a, b, c, tilt = 0) => {
   const k = sqrt(p * p + q * q + r * r); const m = sqrt((p / a) ** 2 + (q / b) ** 2 + (r / c) ** 2); return m < 1e-6 ? -b : (k * (k - 1)) / m;
 };
 const melt = (a, b, k) => { const h = max(0, min(1, 0.5 + (0.5 * (b - a)) / k)); return mix(b, a, h) - k * h * (1 - h); };
-const solid = (x, y, z) => melt(melt(egg(x, y, z, 2, -0.35, 1.72, 1.46, 2.1, 0.3), egg(x, y, z, 3.25, 0.72, 0.98, 1.1, 0.95), 0.62), egg(x, y, z, 4.36, 0.86, 1.06, 1, 1.08), 0.34);
+const solid = (x, y, z) => melt(melt(egg(x, y, z, 2, -0.35, 1.72, 1.46, 2.1, 0.3), egg(x, y, z, 3.25, 0.72, 0.98, 1.1, 0.95), 0.62), egg(x, y, z, 4.42, 0.86, 1.16, 1.06, 1.14), 0.34);
 const middle = (y) => { const t = max(0, min(1, (y - 2.2) / 1.8)); return mix(-0.3, 0.86, t * t * (3 - 2 * t)); };
 function skinAt(a, y, d = 0) {
   const z = middle(y); const [s, c] = [sin(a), cos(a)]; let r = 0; while (r < 4 && solid(s * r, y, z + c * r) < 0) r += 0.3; let lo = max(0, r - 0.3);
@@ -39,7 +39,7 @@ export function gull(yard, l) {
   const fine = at({ near: 140 }).lit(glow);
   // Skin, tail, and the two halves that mirror each other.
   {
-    const [y0, y1] = [0.64, 5.33];
+    const [y0, y1] = [0.64, 5.47];
     big.sheet(38, 32, (u, v) => {
       const y = mix(y0, y1, 0.5 - 0.5 * cos(v * PI)); return v < 0.002 || v > 0.998 ? [0, y, middle(y)] : skinAt((u * 2 + 1) * PI, y);
     }, WHITE, { ringU: true, shade: (u, v) => mix(0.72, 1, min(1, v * 2.2)) });
@@ -55,8 +55,11 @@ export function gull(yard, l) {
       return [sin(yaw) * r + cos(yaw) * w + i * 0.05, 1.66 - r * 0.12 - abs(i) * 0.035, -1.95 - cos(yaw) * r + sin(yaw) * w];
     }, WHITE, { shade: 0.6 });
   }
-  for (const s of [1, -1]) half(big.scaled(s, 1, 1), fine.scaled(s, 1, 1));
-  beak(big, fine); cone(big.at(-4.1, 0, 0.35, 0.35), fine.at(-4.1, 0, 0.35, 0.35), yard.prints);
+  for (const s of [1, -1]) half(big.scaled(s, 1, 1));
+  // The head is turned to the cone, so that nobody gets any ideas. A few feathers on its crown will not lie down.
+  const [head, trim] = [big, fine].map((f) => f.at(0, 0, 0.86, -0.3).at(0, 0, -0.86)); for (const s of [1, -1]) eye(head.scaled(s, 1, 1), trim.scaled(s, 1, 1)); beak(head, trim);
+  for (const [x, h] of [[-0.13, 0.3], [0.02, 0.46], [0.15, 0.26]]) head.tube([[x, 5.4, 0.8], [x * 1.4, 5.46 + h * 0.6, 0.72], [x * 2, 5.46 + h, 0.46]], (t) => 0.075 * (1 - t) + 0.006, WHITE, 7);
+  cone(big.at(-4.1, 0, 0.35, 0.35), fine.at(-4.1, 0, 0.35, 0.35), yard.prints);
   // What holds it up: a frame on concrete tiles, and the box of the neon.
   for (const s of [-0.75, 0.75]) {
     fine.pipe([s, 0.1, -3], [s * 0.6, 1.5, -1.5], 0.06, STEEL, 8); fine.pipe([s, 0.1, -3], [s, 0.1, 0.4], 0.05, STEEL, 8); for (const z of [-3, -1.6]) fine.block(s, 0, z, 0.5, 0.09, 0.5, TILE);
@@ -69,7 +72,7 @@ export function gull(yard, l) {
     big.tube(Array.from({ length: 21 }, (_, i) => { const t = i / 20; return skinAt(mix(-1.02, 1.02, t), 0.98 + 1.0 * abs(2 * t - 1) ** 2.2, 0.06); }), 0.03, neon(0xa8e2ff), 6); }
 }
 
-function half(f, g) {
+function half(f) {
   // The wing: a shell, and on it rows of feathers that overlap like tiles, each with a pale edge.
   f.sheet(18, 8, (u, v) => { const e = min(u * 5, (1 - u) * 8, v * 5, (1 - v) * 5, 1); return wing(u * 0.985, 1 - v, -0.12 + 0.13 * sqrt(max(0, e))); }, GREY);
   f.sheet(12, 3, (u, v) => wing(u * 0.985, 1 - v, -0.12), GREY, { inside: true, shade: 0.5 });
@@ -85,18 +88,6 @@ function half(f, g) {
   for (let i = 8; i >= 0; i--) feather(0.12 + i * 0.06, 0.34, 0.29 + i * 0.062, 0.73, 0.064, 0.07 + (i % 2) * 0.012, i % 2 ? gloss(0x87929a) : GREY);
   for (let i = 8; i >= 0; i--) feather(0.07 + i * 0.065, 0.08, 0.22 + i * 0.066, 0.46, 0.07, 0.11 + (i % 2) * 0.012, i % 2 ? gloss(0x8f9aa1) : gloss(0x87929a));
   for (const b of [0, 1]) f.tube(Array.from({ length: 22 }, (_, i) => wing(mix(0.04, 0.97, i / 21), b, 0.16 - 0.06 * b)), 0.03, neon(0xff6aa6), 5);
-  // The eye looks down its beak at the customers from under a heavy lid.
-  {
-    const c = [0.72, 4.56, 1.44]; const tip = f.frame(c, [cos(0.72), 0, -sin(0.72)], [0, 1, 0], [sin(0.72), 0, cos(0.72)]); tip.ball(0, 0, 0.03, 0.28, gloss(0xf2e7a4, 0.08), 18);
-    tip.at(-0.06, -0.03, 0.262, 0, 0.1).ball(0, 0, 0, 0.125, gloss(0x08090a, 0.05), 12, 1); g.at(c[0], c[1], c[2], 0.72).ball(-0.09, 0.03, 0.36, 0.028, gloss(0xffffff, 0.1), 6);
-    tip.sheet(16, 5, (u, v) => {
-      const a = mix(-PI * 0.56, PI * 0.56, u); const b = mix(-0.02 + 0.2 * sin(a), PI / 2, v); return [sin(a) * cos(b) * 0.33, sin(b) * 0.33, 0.03 + cos(a) * cos(b) * 0.33];
-    }, gloss(0xb9c1c4));
-    tip.tube(circle(0, 0, 0.282, 22).map(([x, y]) => [x, y, 0.07]), 0.03, RED, 6, true);
-    tip.tube(Array.from({ length: 15 }, (_, i) => {
-      const a = mix(-PI * 0.56, PI * 0.56, i / 14); const b = -0.02 + 0.2 * sin(a); return [sin(a) * cos(b) * 0.335, sin(b) * 0.335, 0.03 + cos(a) * cos(b) * 0.335];
-    }), 0.022, gloss(0x6f7a80), 5);
-  }
   // Leg and webbed foot.
   {
     const x = 0.68; f.tube(softened([[x, 0.14, 0.02], [x, 0.62, -0.12], [x * 0.95, 1.15, -0.05]], 0.2, 4), (t) => 0.105 + 0.12 * max(0, t - 0.6) * 2.5, LEG, 10); f.ball(x, 0.56, -0.11, 0.14, LEG, 10);
@@ -109,22 +100,30 @@ function half(f, g) {
   }
 }
 
+// An eye that looks down the beak from under a heavy lid and a brow that sees no reason to be friendly.
+function eye(f, g) {
+  const R = 0.4; const c = [0.6, 4.78, 1.52, 0.5]; const e = f.at(...c); const on = (a, b, r) => [sin(a) * cos(b) * r, sin(b) * r, cos(a) * cos(b) * r]; const low = (a) => 0.16 + 0.32 * sin(a); // where the lid ends
+  const rim = (n, w, rise, r) => Array.from({ length: n }, (_, i) => { const a = mix(-w, w, i / (n - 1)); return on(a, low(a) + rise, r); });
+  e.ball(0, 0, 0, R, gloss(0xf4e9ae, 0.08), 22); e.at(0, 0, 0, -0.16, 0.12).at(0, 0, R - 0.045).scaled(1, 1, 0.4).ball(0, 0, 0, 0.155, gloss(0x08090a, 0.05), 16); g.at(...c).ball(...on(-0.36, 0.04, R + 0.015), 0.045, gloss(0xffffff, 0.1), 8);
+  e.sheet(18, 5, (u, v) => { const a = mix(-PI * 0.56, PI * 0.56, u); return on(a, mix(low(a), PI / 2, v), R + 0.045); }, gloss(0xb9c1c4)); e.tube(circle(0, 0, R, 26).map(([x, y]) => [x, y, 0.06]), 0.045, RED, 6, true);
+  e.tube(rim(15, PI * 0.56, 0, R + 0.05), 0.03, gloss(0x6f7a80), 6); e.tube(rim(11, 0.95, 0.5, R + 0.08), (t) => 0.03 + 0.06 * sin(t * PI), gloss(0x434c52), 7);
+}
+
 function beak(f, g) {
-  // The mouth stands open just far enough for the chip.
+  // The mouth stands open just far enough for the chip, which hangs out of a corner like a cigar.
   const ring = (P, seg, colour, o = {}) => f.sheet(seg, P.length - 1, (u, v) => {
     const [y, z, w, h] = P[Math.round(v * (P.length - 1))]; const a = -u * 2 * PI; return [sin(a) * w, y + cos(a) * h, z];
   }, colour, { ringU: true, ...o });
-  const upper = [[4.34, 1.5, 0.52, 0.42], [4.36, 1.95, 0.44, 0.36], [4.34, 2.35, 0.36, 0.3], [4.28, 2.75, 0.29, 0.26], [4.18, 3.05, 0.23, 0.25], [4.05, 3.24, 0.17, 0.27], [3.92, 3.33, 0.1, 0.24], [3.76, 3.36, 0.03, 0.12], [3.75, 3.365, 0.001, 0.05]];
+  const upper = [[4.16, 1.5, 0.52, 0.38], [4.21, 1.95, 0.46, 0.34], [4.21, 2.35, 0.39, 0.3], [4.16, 2.75, 0.32, 0.27], [4.07, 3.05, 0.26, 0.26], [3.95, 3.26, 0.2, 0.28], [3.8, 3.37, 0.12, 0.26], [3.62, 3.41, 0.035, 0.13], [3.6, 3.415, 0.001, 0.05]];
   ring(upper, 20, BEAK);
-  const lower = [[3.8, 1.5, 0.46, 0.32], [3.62, 1.95, 0.4, 0.2], [3.49, 2.35, 0.32, 0.15], [3.41, 2.7, 0.22, 0.12], [3.38, 2.94, 0.1, 0.07], [3.39, 3.02, 0.015, 0.02], [3.39, 3.025, 0.001, 0.001]];
-  ring(lower, 18, gloss(0xd58d18, 0.3));
+  const lower = [[3.62, 1.5, 0.47, 0.24], [3.57, 1.95, 0.41, 0.18], [3.49, 2.35, 0.33, 0.15], [3.41, 2.72, 0.24, 0.12], [3.38, 2.98, 0.11, 0.07], [3.39, 3.07, 0.015, 0.02], [3.39, 3.075, 0.001, 0.001]];
+  ring(lower, 18, gloss(0xd58d18, 0.3)); ring([[3.83, 1.5, 0.45, 0.16], [3.81, 1.95, 0.39, 0.14], [3.77, 2.35, 0.28, 0.12], [3.74, 2.55, 0.14, 0.07], [3.73, 2.6, 0.001, 0.001]], 14, gloss(0x4a1512, 0.5));
   for (const s of [-1, 1]) {
-    const e = g.at(s * 0.245, 3.45, 2.52, (s * PI) / 2 - s * 0.24); e.scaled(1, 0.75, 0.3).ball(0, 0, 0, 0.12, RED, 12); const n = g.at(s * 0.35, 4.46, 2.15, (s * PI) / 2 - s * 0.2, -0.3);
+    const e = g.at(s * 0.262, 3.45, 2.52, (s * PI) / 2 - s * 0.24); e.scaled(1, 0.75, 0.3).ball(0, 0, 0, 0.13, RED, 12); const n = g.at(s * 0.36, 4.36, 2.15, (s * PI) / 2 - s * 0.2, -0.3);
     n.scaled(1, 0.4, 0.3).ball(0, 0, 0.06, 0.15, BLACK, 10);
   }
-  f.sheet(8, 3, (u, v) => { const x = (u - 0.5) * 2; return [x * mix(0.44, 0.36, v), 3.95 - 0.24 * v - 0.06 * x * x, mix(1.55, 2.1, v)]; }, gloss(0x5e1d1a, 0.5));
-  f.at(0, 3.66, 2.12, 0, 0.28).scaled(1, 0.4, 2.4).ball(0, 0, 0, 0.2, gloss(0xb8524c, 0.35), 14); fry(f, [0.08, 3.8, 2.6], 0.1, 0.04, 2, 0.24);
-  for (const [x, y, z, q, k] of [[1.06, 3.86, 2.5, 0.2, 0.85], [0.93, 3.95, 2.56, 0.14, 0.8], [1.1, 3.66, 2.52, 0.08, 1.7]]) f.ball(x, y, z, q, MAYO, 12, k);
+  f.at(0, 3.64, 2.42, 0, 0.2).scaled(1, 0.35, 2.2).ball(0, 0, 0, 0.18, gloss(0xb8524c, 0.35), 14); fry(f, [0.72, 3.82, 2.42], -0.12, 0.1, 2.1, 0.24);
+  for (const [x, y, z, q, k] of [[1.7, 3.97, 2.54, 0.22, 0.85], [1.54, 4.04, 2.5, 0.15, 0.8], [1.76, 3.74, 2.56, 0.09, 1.7]]) f.ball(x, y, z, q, MAYO, 12, k);
   f.tube(upper.slice(0, 7).map(([y, z, , h]) => [0, y + h + 0.05, z]), 0.028, neon(0xffb43a), 5);
 }
 // A chip, square and a little bent, along x.
@@ -142,7 +141,7 @@ function cone(f, g, prints) {
   });
   const c = f.at(0, 0.18, 0, 0, 0.06, -0.05);
   const P = (u, v, d = 0) => { const a = (u - 0.5) * 2 * PI; const r = mix(0.05, R, v) + d; return [sin(a) * r, v * (H - 0.2 * cos(a) + 0.05 * abs(((u * 9) % 1) - 0.5)), cos(a) * r]; };
-  c.sheet(36, 6, (u, v) => P(u, v), skin(0xffffff, OWN.PRINT, 0.55, 0, -0.35), { ringU: true, uv: (u, v) => [mix(uv[0][0], uv[1][0], u), mix(uv[0][1], uv[2][1], v)] });
+  c.sheet(36, 6, (u, v) => P(u, v), print(-0.35, 0.55), { ringU: true, uv: (u, v) => [mix(uv[0][0], uv[1][0], u), mix(uv[0][1], uv[2][1], v)] });
   c.sheet(36, 2, (u, v) => P(1 - u, 0.6 + v * 0.4, -0.02), gloss(0xe9e2d0, 0.6), { ringU: true, shade: 0.7 });
   for (let i = 0; i < 26; i++) {
     const a = i * 2.4; const r = 0.13 * sqrt(i); const q = c.at(sin(a) * r * 0.4, H - 1.05 + (i % 5) * 0.06, cos(a) * r * 0.4, a, Math.atan(r * 0.62));

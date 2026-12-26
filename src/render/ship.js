@@ -2,19 +2,19 @@
 // She lies far enough east for her stern to clear the piers of the arch bridge.
 import * as THREE from 'three';
 import { Craft, mix } from './craft.js';
-import { OWN, cloth, coat } from './stonework.js';
+import { OWN, cloth, coat, print } from './stonework.js';
 import { CLOTH } from './fabrics.js';
 import { Face, LOOK, skin } from './mason.js';
 import { SHOP } from './interiors.js';
 import { Stacks } from './containers.js';
 import { makeRng } from '../core/util.js';
 
-const { PI, cos, sin, min, max, abs, sqrt, hypot } = Math; const X = -361; const Z = 50; const DECK = 5.2; const STERN = -52; const FORE = 38.6;
+const { PI, cos, sin, min, max, abs, round, sqrt, hypot } = Math; const X = -361; const Z = 50; const DECK = 5.2; const STERN = -52; const FORE = 38.6;
+const WAIST = -33; const GATE = 0.75; const MID = -1.7; // where the gangway comes aboard and half the width of the opening in the bulwark there; the middle of the ship
 const BLUE = { ...coat(0x1c3148, 0.42, 0.42), cloth: OWN.HULL }; const RED = { ...coat(0x7c2a22, 0.55, 0.6), cloth: OWN.HULL }; const WHITE = coat(0xdedcd2, 0.34, 0.42);
 const LINE = coat(0xd6d6cc, 0.25, 0.5); const FLOOR = coat(0x4c5f55, 0.5, 0.75); const HATCH = coat(0x6e3a30, 0.5, 0.6); const DARK = coat(0x2b3236, 0.25, 0.5);
 const STEEL = cloth(0x8e9699, 'PLAIN', 0.4, 0.7); const RAIL = skin(0xe6e4da, CLOTH.PLAIN, 0.5, 0.1); const LAMP = skin(0xfff0d6, CLOTH.PLAIN, 0.4, 0, -2.6); const ORANGE = coat(0xd9541c, 0.08, 0.4);
 const ROPE = { ...cloth(0x9a8a63, 'PLAIN', 0.9), cloth: OWN.ROPE };
-const print = (glow = 0, rough = 0.45) => skin(0xffffff, OWN.PRINT, rough, 0, glow);
 
 // Half the breadth of the hull at a height above the water, and where stem and sheer line run.
 const RAKE = 0.62; const SWEEP = 0.034; const stem = (y) => 48.6 + RAKE * max(0, y) + SWEEP * max(0, y) ** 2; const sheer = (z) => DECK + 1.1 + 2.6 * max(0, (z - 26) / 28) ** 1.7 + 0.9 * max(0, (-z - 36) / 16) ** 2;
@@ -38,18 +38,21 @@ export function ship(yard) {
     if (t > 0.9999) return [0, y, stem(y) + d]; const z = mix(STERN, stem(y) - 0.02, t); const b = breadth(z, y); const e = 0.05;
     const slope = (breadth(min(z + e, stem(y)), y) - breadth(z - e, y)) / (2 * e); const l = hypot(1, slope); return [s * (b + d / l), y, z - (d * slope) / l];
   };
+  const LONG = stem(DECK) - 0.02 - STERN; const top = (t) => sheer(mix(STERN, 54, t));
+  const COLUMNS = Array.from({ length: 47 }, (_, i) => 1 - (1 - i / 46) ** 1.7); // how far along the hull, closer together towards the bow
   for (const s of [-1, 1]) {
-    const strake = (y0, y1, nv, skinOf) => {
-      const g = (t) => 1 - (1 - t) ** 1.7;
-      big.sheet(46, nv, (u, v) => {
-        const t = g(s > 0 ? 1 - u : u); const top = y1 === 99 ? sheer(mix(STERN, 54, t)) : y1; return hull(s, t, mix(y0, top, v));
-      }, skinOf, { uv: (u, v) => [mix(0, 106, g(s > 0 ? 1 - u : u)), mix(y0, min(y1, 6.3), v)] });
+    const strake = (T, y0, y1, nv, skinOf) => {
+      const n = T.length - 1; const t = (u) => T[round((s > 0 ? 1 - u : u) * n)]; const high = typeof y1 === 'function' ? y1 : () => y1;
+      big.sheet(n, nv, (u, v) => { const y = mix(y0, high(t(u)), v); return hull(s, upright(t(u), y), y); }, skinOf, { uv: (u, v) => [t(u) * 106, mix(y0, min(high(0), 6.3), v)] });
     };
-    strake(-1.4, 0.62, 2, RED); strake(0.62, 0.8, 1, LINE); strake(0.8, 99, 6, BLUE);
+    // Above the deck the after part does not lean forward with the stem, so that the opening for the gangway on the quay side stands upright.
+    const upright = (t, y) => (y > DECK ? t * mix(LONG / (stem(y) - 0.02 - STERN), 1, max(0, t - 0.25) / 0.75) : t);
+    const gate = s < 0 ? [-GATE, GATE].map((d) => (WAIST + d - STERN) / LONG) : []; const T = [...COLUMNS, ...gate].sort((a, b) => a - b); const sides = gate.length ? [T.slice(0, T.indexOf(gate[0]) + 1), T.slice(T.indexOf(gate[1]))] : [T];
+    strake(COLUMNS, -1.4, 0.62, 2, RED); strake(COLUMNS, 0.62, 0.8, 1, LINE); strake(COLUMNS, 0.8, DECK, 4, BLUE); for (const t of sides) strake(t, DECK, top, 2, BLUE);
+    for (const d of gate) { const z = STERN + d * LONG; big.box(-9.06, DECK, z - 0.07, -8.76, top(d) + 0.06, z + 0.07, LINE); } if (s < 0) big.box(-9.05, DECK - 0.06, WAIST - GATE, -8.7, DECK + 0.02, WAIST + GATE, STEEL, '');
     // Bulwark: a rail along the edge, the inside, and stays that hold it up.
-    const edge = Array.from({ length: 47 }, (_, i) => { const t = 1 - (1 - i / 46) ** 1.7; const y = sheer(mix(STERN, 54, t)); return hull(s, t, y); });
-    for (let i = 0; i < 46; i++) {
-      const [a, b] = [edge[i], edge[i + 1]]; const In = (p, d, y = p[1]) => [p[0] - s * min(d, abs(p[0])), y, p[2]]; const Q = (...P) => big.flat(s > 0 ? P.reverse() : P, LINE);
+    for (const part of sides) for (let i = 0; i < part.length - 1; i++) {
+      const [a, b] = [part[i], part[i + 1]].map((t) => hull(s, upright(t, top(t)), top(t))); const In = (p, d, y = p[1]) => [p[0] - s * min(d, abs(p[0])), y, p[2]]; const Q = (...P) => big.flat(s > 0 ? P.reverse() : P, LINE);
       Q([a[0] + s * 0.06, a[1] + 0.05, a[2]], [b[0] + s * 0.06, b[1] + 0.05, b[2]], In(b, 0.2, b[1] + 0.05), In(a, 0.2, a[1] + 0.05));
       Q([a[0], a[1] - 0.05, a[2]], [b[0], b[1] - 0.05, b[2]], [b[0] + s * 0.06, b[1] + 0.05, b[2]], [a[0] + s * 0.06, a[1] + 0.05, a[2]]);
       const foot = (p, d) => {
@@ -59,7 +62,7 @@ export function ship(yard) {
       const inner = [In(b, 0.2), In(a, 0.2), foot(a, 0.2), foot(b, 0.2)]; big.flat(s > 0 ? inner : inner.reverse(), WHITE, 0.7);
       if (i % 2 === 0 && a[2] < 50) close.beam([a[0] - s * 0.16, a[1] - 0.05, a[2]], foot(a, 0.6), 0.05, 0.16, WHITE, { up: [0, 0, 1], cap: false });
     }
-    // Marks of the draught at bow, middle and stern, the load line, the owner in tall letters, and the name.
+    // Marks of the draught at bow, middle and stern, the owner in tall letters with the load line between the two words, and the name.
     const patch = (z0, z1, y0, y1, uv, skinOf, n = 4) => big.sheet(n, 2, (u, v) => {
       const y = mix(y0, y1, v); const z = s > 0 ? mix(z1, z0, u) : mix(z0, z1, u); return hull(s, (z - STERN) / (stem(y) - STERN - 0.02), y, 0.035);
     }, skinOf, { uv: (u, v) => [mix(uv[0][0], uv[1][0], u), mix(uv[0][1], uv[2][1], v)] });
@@ -68,13 +71,16 @@ export function ship(yard) {
       p.fillStyle = '#000'; p.fillRect(0, 0, 48, 384); p.fillStyle = '#fff'; p.font = '700 34px Arial'; p.textAlign = 'center';
       ['6M', '8', '6', '4', '2', '5M', '8', '6', '4', '2'].forEach((q, i) => p.fillText(q, 24, 32 + i * 38));
     });
-    for (const z of [44.5, 0.5, -45]) patch(z - 0.22, z + 0.22, 0.85, 4.1, marks, ink(0x1c3148, 235), 1);
+    for (const z of [44.5, MID + s * 0.9, -45]) patch(z - 0.22, z + 0.22, 0.85, 4.1, marks, ink(0x1c3148, 235), 1);
     const plim = yard.prints.cell('plimsoll', 96, 96, (p) => {
       p.fillStyle = '#000'; p.fillRect(0, 0, 96, 96); p.strokeStyle = p.fillStyle = '#fff'; p.lineWidth = 7; p.beginPath(); p.arc(40, 48, 26, 0, 2 * PI); p.stroke(); p.fillRect(4, 45, 72, 6);
       p.fillRect(84, 14, 5, 68); for (const y of [14, 34, 54, 78]) p.fillRect(74, y, 14, 4);
     });
-    patch(1.6, 2.7, 1.1, 2.2, plim, ink(0x1c3148, 235), 1);
-    patch(-22, 20, 1.35, 4.75, yard.prints.text('DRUPPEL LINE', { w: 1152, h: 96, font: '800 {h}px "Bahnschrift", "Arial Narrow", Arial, sans-serif', size: 1.02, pad: 0.01 }), ink(0x1c3148, 232), 14);
+    patch(MID - s * 0.45 - 0.55, MID - s * 0.45 + 0.55, 1.1, 2.2, plim, ink(0x1c3148, 235), 1);
+    for (const [word, w, k] of [['DRUPPEL', 704, s], ['LINE', 400, -s]]) {
+      const [a, b] = [MID + k * 1.5, MID + k * (1.5 + w / 27.4)]; const uv = yard.prints.text(word, { w, h: 96, font: '800 {h}px "Bahnschrift", "Arial Narrow", Arial, sans-serif', size: 1.02, pad: 0.01 });
+      patch(min(a, b), max(a, b), 1.35, 4.75, uv, ink(0x1c3148, 232), 8);
+    }
     patch(37.5, 45.5, 5.9, 6.95, yard.prints.text('TEGENWIND', { w: 448, h: 64, size: 0.95, pad: 0.02 }), ink(0x1c3148, 240), 6);
     // Anchor in its pipe, fairleads, side lights.
     {
@@ -163,7 +169,7 @@ export function ship(yard) {
     yard.then((f) => {
       const p = new Craft(); p.box(-1.9, 0.15, -0.12, 1.9, 0.38, 0.12, WHITE, ''); p.box(-1.9, 0.18, 0.12, 1.9, 0.35, 0.16, DARK, 'z'); p.lathe([[0.18, -0.3], [0.18, 0.16]], 10, DARK);
       return [[0, y + 3.95, -41.9, 1.5], [0, y + 6.6, -42, -2.2]].map(([a, b, e, k]) => {
-        const o = new THREE.Mesh(p.heap.geometry(), f.solid); o.position.set(...w(a, b, e)); o.userData.near = 330; o.castShadow = true; o.layers.set(1); o.onBeforeRender = (r) => { f.develop(r); };
+        const o = new THREE.Mesh(p.heap.geometry(), f.solid); o.position.set(...w(a, b, e)); o.userData.near = 330; o.castShadow = true; o.layers.set(1); o.onBeforeRender = f.pass;
         o.onAfterRender = () => { o.rotation.y = f.uniforms.uTime.value * k; }; return o;
       });
     });
@@ -198,20 +204,26 @@ export function ship(yard) {
     for (const [x, z, y] of [[s * 5.4, 42, 6.9], [s * 3.4, 48.6, 6.9], [s * 6.6, -50, DECK], [s * 7.6, 32, DECK]]) for (const e of [-0.4, 0.4]) fine.at(x, y, z + e).lathe([[0.2, 0], [0.2, 0.7], [0.27, 0.74], [0.27, 0.86], [0.1, 0.9]], 10, DARK);
     fine.at(s * 4.4, 6.9, 44).lathe([[0.55, 0], [0.62, 0.12], [0.55, 0.26], [0.3, 0.26]], 14, ROPE);
   }
-  return { cargo, ends: { bow: [stem(6) + X - 5, 4.4, Z + breadth(stem(6) - 5, 6)], stern: [X + STERN + 1.5, 3.5, Z + 8.3], waist: [X - 33, DECK - 2.2, Z + 9] } };
+  // A lamp and a lifebuoy where the gangway comes aboard.
+  fine.pipe([-8.9, 6.3, WAIST - 1], [-8.9, 7.9, WAIST - 1], 0.035, WHITE, 6); fine.beam([-8.9, 7.9, WAIST - 1], [-9.3, 7.9, WAIST - 0.7], 0.12, 0.08, DARK); lamp(-9.25, 7.8, WAIST - 0.7, 1.5, 0xffe0b0, 0, 1.3);
+  fine.at(-9.06, 5.8, WAIST + 1.7, -PI / 2).tube(Array.from({ length: 16 }, (_, i) => [cos((i / 8) * PI) * 0.3, sin((i / 8) * PI) * 0.3, 0.07]), 0.07, ORANGE, 6, true);
+  return { cargo, ends: { bow: [stem(6) + X - 5, 4.4, Z + breadth(stem(6) - 5, 6)], stern: [X + STERN + 1.5, 3.5, Z + 8.3], waist: [X + WAIST, DECK - 2.14, Z + 8.7] } };
 }
 
-// Lines to the quay at z = 70 and the gangway; these do not move with the ship.
-export function moorings(yard, ends) {
+// Lines to rings in the wall of the quay, and the gangway, which ends where the quay begins: at z = edge(x). These do not move with the ship.
+export function moorings(yard, ends, edge) {
   const at = (x, o) => yard.pile(x, 66, { near: 190, cell: 60, key: 'moor', ...o });
   const line = (a, b, sag) => at(a[0]).tube(Array.from({ length: 11 }, (_, i) => {
     const t = i / 10; return [mix(a[0], b[0], t), mix(a[1], b[1], t) - sag * 4 * t * (1 - t), mix(a[2], b[2], t)];
   }), 0.045, ROPE, 6);
-  const bitt = (x) => { at(x).at(x, 0.12, 70.42).lathe([[0.3, 0], [0.24, 0.08], [0.2, 0.36], [0.34, 0.46], [0.34, 0.56], [0.1, 0.62]], 12, DARK); return [x, 0.44, 70.42]; };
+  const ring = (x) => {
+    const z = edge(x) - 0.05; const f = at(x).at(x, -0.5, z); f.box(-0.28, -0.3, -0.05, 0.28, 0.22, 0.05, DARK, 'Z'); f.tube(Array.from({ length: 14 }, (_, i) => [cos((i / 7) * PI) * 0.2, sin((i / 7) * PI) * 0.2 - 0.12, -0.09]), 0.035, DARK, 6, true); return [x, -0.76, z - 0.11];
+  };
   const { bow, stern, waist } = ends;
-  for (const [d, sag] of [[13, 0.9], [15.5, 1.1], [-19, 1.3]]) line(bow, bitt(bow[0] + d), sag); for (const [d, sag] of [[-9.5, 0.8], [-7, 0.7], [20, 1.4]]) line(stern, bitt(stern[0] + d), sag);
-  const f = at(waist[0]); const [x, y, z] = waist; const a = [x, y, z]; const b = [x, 0.2, 70.9]; f.steps(b, a, 0.9, STEEL, { rail: 1.05 }); f.box(x - 0.6, 0.12, 70.4, x + 0.6, 0.2, 71.3, STEEL, 'y');
-  const n = yard.prints.text('TEGENWIND', { w: 256, h: 48, paper: '#1c3148', ink: '#f4f2ea' });
-  f.at(x, 0, 0, 0).flat([[-1.1, y + 0.2, z + 0.5], [1.1, y + 0.2, z + 0.5], [1.1, y + 0.75, z + 0.5], [-1.1, y + 0.75, z + 0.5]], print(-0.3), 1, n);
-  yard.lamp([x, y + 1.6, z + 0.3], 1.2, 0xffe0b0, 0, 1.1);
+  for (const [d, sag] of [[13, 0.5], [15.5, 0.7], [-19, 0.9]]) line(bow, ring(bow[0] + d), sag); for (const [d, sag] of [[2.5, 0.3], [5, 0.4], [13.5, 0.7]]) line(stern, ring(stern[0] + d), sag);
+  const f = at(waist[0]); const [x, y, z] = waist; const foot = edge(x) + 0.08; const Y = (q) => mix(y, 0.24, (q - z) / (foot - z)); f.steps([x, Y(foot), foot], waist, 0.9, STEEL, { rail: 1.05 });
+  f.box(x - 0.5, 0.12, foot - 0.15, x + 0.5, 0.17, foot + 0.2, STEEL, 'y'); f.pipe([x - 0.5, 0.25, foot], [x + 0.5, 0.25, foot], 0.08, DARK, 10, 0.08, true);
+  // The name on canvas along either rail.
+  const uv = yard.prints.text('TEGENWIND', { w: 256, h: 48, paper: '#1c3148', ink: '#f4f2ea' });
+  for (const s of [-1, 1]) { const [a, b] = s > 0 ? [66.6, 63.2] : [63.2, 66.6]; const q = x + s * 0.5; f.flat([[q, Y(a) + 0.28, a], [q, Y(b) + 0.28, b], [q, Y(b) + 0.92, b], [q, Y(a) + 0.92, a]], print(-0.4), 1, uv); }
 }

@@ -6,9 +6,9 @@ import { makeRng } from '../core/util.js';
 const PI = Math.PI; const GREY = made(0x97897a, K.WOOD, 0.8); const BLACK = made(0x101112, K.PLASTIC, 0.3); const PRINT = made(0xffffff, K.PRINT, 0.5); const rng = makeRng(90210);
 const shade = (c, f) => [16, 8, 0].reduce((s, b) => s | (Math.min(255, Math.round(((c >> b) & 255) * f)) << b), 0);
 // Everything stands on the counter, which slopes a little to the front and has a lamp above it.
-const goods = (lay) => ({ near: 34, far: 100, shadow: false, make(g, at) { g.lit = 0.45; g.at(0, 0.83, 0.1, () => lay(g, at), 0, 0.1); } });
-// A card with a price: on a stick, or low down leaning on what it is about.
-function price(g, at, name, x, y, z) { if (g.fine) g.at(x, y, z, () => { if (y > 0.1) g.board(0, -0.04, -0.004, 0.012, 0.1, 0.006, GREY); g.plate(rounded(0.13, 0.082, 0.006, 1), -0.002, 0, made(0xf2efe4, K.PLASTIC, 0.6)); g.print(0, 0, 0.0008, 0.128, 0.078, at[`card:${name}`], PRINT); }, 0, -0.25); }
+const goods = (lay) => ({ near: 34, far: 150, shadow: false, make(g, at) { g.lit = 0.45; g.at(0, 0.83, 0.1, () => lay(g, at), 0, 0.1); } });
+// A card with a price: on a stick that goes so far down, or leaning on what it is about.
+function price(g, at, name, x, y, z, stick) { if (g.fine) g.at(x, y, z, () => { if (stick) g.board(0, -stick, -0.004, 0.012, stick + 0.06, 0.006, GREY); g.plate(rounded(0.13, 0.082, 0.006, 1), -0.002, 0, made(0xf2efe4, K.PLASTIC, 0.6)); g.print(0, 0, 0.0008, 0.128, 0.078, at[`card:${name}`], PRINT); }, 0, -0.25); }
 
 // ---- fish on ice ----
 // One fish on its side with its head towards +z: a dark back, a light belly, an eye, a fin and a forked tail. l: its length without the tail.
@@ -47,7 +47,7 @@ const HEADS = {
 };
 // A bunch in a bucket: stems that spread from its foot, leaves, and the heads in a dome above them.
 function bunch(g, x, y, z, [color, kind]) {
-  if (!g.fine) { g.ball(x, y + 0.42, z, 0.15, made(color, K.LEAF, 0.6), { seg: 6, rows: 4, sy: 0.7 }); return; }
+  if (!g.fine) { g.turn(x, y, z, [[0.07, 0.2], [0.13, 0.36]], made(GREENS[1], K.LEAF, 0.7), { seg: 6, cap: false }); g.ball(x, y + 0.42, z, 0.15, made(color, K.LEAF, 0.6), { seg: 6, rows: 4, sy: 0.7 }); return; }
   const n = kind === 'sun' ? 8 : 14; const wide = kind === 'sun' ? 0.15 : 0.16; const stem = made(GREENS[1], K.LEAF, 0.6);
   for (let k = 0; k < n; k++) {
     const a = k * 2.4 + rng.range(-0.2, 0.2); const q = wide * Math.sqrt((k + 0.35) / n); const h = 0.49 - 0.11 * (q / wide) ** 2 + rng.range(-0.015, 0.015); const [c, d] = [Math.sin(a), Math.cos(a)]; const head = [x + c * q, y + h, z + d * q]; const f = rng.range(0.86, 1.12);
@@ -65,10 +65,10 @@ function bunch(g, x, y, z, [color, kind]) {
 function crate(g, x, y, z, w, h, d) {
   if (!g.fine) { g.board(x, y, z, w, h * 0.7, d, GREY); return; } for (const k of [-1, 1]) { for (const j of [0.05, 0.56]) { g.board(x, y + h * j, z + k * (d / 2 - 0.006), w, h * 0.38, 0.011, GREY, 0.002); g.board(x + k * (w / 2 - 0.006), y + h * j, z, 0.011, h * 0.38, d - 0.02, GREY, 0.002); } for (const i of [-1, 1]) g.board(x + k * (w / 2 - 0.02), y, z + i * (d / 2 - 0.02), 0.02, h, 0.02, GREY, 0.002, 0.5); } g.board(x, y, z, w - 0.02, 0.012, d - 0.02, GREY, 0, 0.45);
 }
-// It lies in rows, with a few on top of the others.
-function fruit(g, x, y, z, w, d, r, color) {
+// It lies in rows, with a few on top of the others. close: where a buyer looks at it.
+function fruit(g, x, y, z, w, d, r, color, close) {
   if (!g.fine) { g.board(x, y, z, w, r * 2 + 0.03, d, made(color, K.PLASTIC, 0.5)); return; } g.board(x, y, z, w, r * 0.9, d, made(shade(color, 0.5), K.PLASTIC, 0.6), 0, 0.4); const nx = Math.floor(w / (r * 2)); const nz = Math.floor(d / (r * 2));
-  const one = (a, b, h) => g.ball(a, h, b, r * rng.range(0.93, 1.05), made(shade(color, rng.chance(0.2) ? 1.25 : rng.range(0.8, 1.1)), K.PLASTIC, 0.35), { seg: r < 0.03 ? 7 : 8, rows: 3, from: -0.35, ao: h > y + r * 1.4 ? 1 : 0.75 });
+  const one = (a, b, h) => g.ball(a, h, b, r * rng.range(0.93, 1.05), made(shade(color, rng.chance(0.2) ? 1.25 : rng.range(0.8, 1.1)), K.PLASTIC, 0.35), { seg: close ? 12 : 8, rows: close ? 5 : 3, from: -0.35, ao: h > y + r * 1.4 ? 1 : 0.75 });
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) one(x - w / 2 + (i + (j % 2 ? 0.7 : 0.3)) * (w / nx) + rng.range(-1, 1) * r * 0.25, z - d / 2 + (j + 0.5) * (d / nz) + rng.range(-1, 1) * r * 0.15, y + r * rng.range(0.95, 1.15)); for (let k = 0; k < (nx * nz) / 4; k++) one(x + rng.range(-0.36, 0.36) * w, z + rng.range(-0.34, 0.34) * d, y + r * 2.5);
 }
 // Bananas on blue paper, in hands that are joined at one end.
@@ -103,22 +103,22 @@ export const GOODS = {
     // One is cut.
     g.turn(0.9, 0.113, 0.12, wheel, made(rind[0], K.PLASTIC, 0.35), { seg: 16, arc: [0.6, 5.2] }); g.turn(0.9, 0.225, 0.12, [[0.17, 0], [0.001, 0.001]], made(rind[0], K.PLASTIC, 0.35), { seg: 14, cap: false, arc: [0.6, 5.2] });
     for (const a of [0.6, 5.2]) g.at(0.9, 0.113, 0.12, () => g.poly(a < 1 ? [[0, 0, 0], [0, 0, 0.18], [0, 0.112, 0.18], [0, 0.112, 0]] : [[0, 0, 0.18], [0, 0, 0], [0, 0.112, 0], [0, 0.112, 0.18]], made(0xe8c060, K.PLASTIC, 0.5)), a);
-    ['Oude', 'Jong', 'Komijn'].forEach((n, k) => price(g, at, n, -0.9 + k * 0.85, 0.16, 0.36));
+    ['Oude', 'Jong', 'Komijn'].forEach((n, k) => price(g, at, n, -1.12 + k * 0.9, 0.045, 0.334));
   }),
   fish: goods((g, at) => Object.keys(CATCH).forEach((name, k) => {
     const x = -0.99 + k * 0.66; const tray = made(0xd6dadb, K.PLASTIC, 0.4); g.board(x, 0, 0, 0.62, 0.05, 0.86, tray, 0.01); for (const s of [-1, 1]) { g.board(x + s * 0.3, 0.05, 0, 0.02, 0.055, 0.86, tray, 0.004); g.board(x, 0.05, s * 0.42, 0.6, 0.055, 0.02, tray, 0.004); }
-    g.sheet((u, v) => [x - 0.29 + u * 0.58, 0.072 + 0.012 * Math.sin(u * 23 + k) * Math.sin(v * 31), 0.41 - v * 0.82], 14, 18, made(0xdde8ec, K.STONE, 0.15)); g.at(x, 0, 0, () => CATCH[name](g, 0.084)); price(g, at, name, x + 0.17, 0.17, 0.4);
+    g.sheet((u, v) => [x - 0.29 + u * 0.58, 0.072 + 0.012 * Math.sin(u * 23 + k) * Math.sin(v * 31), 0.41 - v * 0.82], 14, 18, made(0xdde8ec, K.STONE, 0.15)); g.at(x, 0, 0, () => CATCH[name](g, 0.084)); price(g, at, name, x + 0.17, 0.17, 0.4, 0.05);
   })),
   flowers: goods((g, at) => {
-    const zinc = made(0x9aa2a4, K.ZINC, 0.4, 0.8); for (let i = 0; i < 8; i++) for (let j = 0; j < 2; j++) {
-      const x = -1.16 + i * 0.33; const z = -0.26 + j * 0.42; const y = j ? 0 : 0.12; if (!j) g.board(x, 0, z, 0.32, 0.12, 0.3, GREY); g.turn(x, y, z, [[0.085, 0], [0.115, 0.22], [0.12, 0.225], [0.112, 0.222], [0.104, 0.15]], zinc, { seg: 16, cap: false }); g.turn(x, y + 0.16, z, [[0.106, 0], [0.001, 0]], made(0x141a16, K.PLASTIC, 0.2), { seg: 12, cap: false });
+    const tub = made(0x23282b, K.PLASTIC, 0.45); for (let i = 0; i < 8; i++) for (let j = 0; j < 2; j++) {
+      const x = -1.16 + i * 0.33; const z = -0.26 + j * 0.42; const y = j ? 0 : 0.12; if (!j) g.board(x, 0, z, 0.32, 0.12, 0.3, GREY); g.turn(x, y, z, [[0.085, 0], [0.112, 0.19], [0.12, 0.195], [0.123, 0.222], [0.113, 0.224], [0.104, 0.15]], tub, { seg: 16, cap: false }); g.turn(x, y + 0.16, z, [[0.106, 0], [0.001, 0]], made(0x141a16, K.PLASTIC, 0.2), { seg: 12, cap: false });
       bunch(g, x, y, z, BLOOMS[(i * 5 + j * 2) % 6]);
     }
     [['Tulpen', 0], ['Zonnebloem', 1], ['Rozen', 3], ['Tulpen', 5]].forEach(([n, i]) => price(g, at, n, -1.16 + i * 0.33, 0.045, 0.325));
   }),
   fruit: goods((g, at) => {
     for (let i = 0; i < 5; i++) for (let j = 0; j < 2; j++) {
-      const x = -1.08 + i * 0.54; const z = -0.26 + j * 0.44; const y = j ? 0 : 0.1; const [name, r, color] = FRUIT[(i * 3 + j * 2) % 5]; crate(g, x, y, z, 0.5, 0.16, 0.4); if (r) fruit(g, x, y + 0.07, z, 0.45, 0.35, r, color); else bananas(g, x, y + 0.07, z); if (j) price(g, at, name, x + 0.14, 0.2, 0.42);
+      const x = -1.08 + i * 0.54; const z = -0.26 + j * 0.44; const y = j ? 0 : 0.1; const [name, r, color] = FRUIT[(i * 3 + j * 2) % 5]; crate(g, x, y, z, 0.5, 0.16, 0.4); if (r) fruit(g, x, y + 0.07, z, 0.45, 0.35, r, color, j); else bananas(g, x, y + 0.07, z); if (j) price(g, at, name, x + 0.13, 0.235, 0.3, 0.13);
     }
   }),
   bread: goods((g, at) => {

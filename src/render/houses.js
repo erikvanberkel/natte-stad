@@ -1,9 +1,9 @@
 // The old town: canal houses, city blocks from around 1900, terraced houses.
 import { BACK, BOTTOM, Face, LOOK, TOP, skin } from './mason.js';
 import { CLOTH } from './fabrics.js';
-import { IRON, LEAD, balcony, band, bay, bicycle, blank, blend, bush, chimney, coping, cornice, doorSet, doorway, dormer, downpipe, from, gutter, ivy, lantern, planter, shutters, stone, stoop, storey, surround, tint, turret, wood } from './parts.js';
+import { IRON, LEAD, balcony, band, bay, bicycle, blank, blend, bush, chimney, coping, cornice, doorSet, doorway, dormer, downpipe, from, gutter, ivy, lantern, plate, planter, shutters, skylight, stone, stoop, storey, surround, tint, turret, wood } from './parts.js';
 import { SLATES, TILE, clutter, endWall, flat, hip, mansard, ridge } from './roofs.js';
-import { STOREY, shopfront } from './shopfronts.js';
+import { STOREY, hems, shopfront } from './shopfronts.js';
 import { billboard } from './adverts.js';
 import { centre } from '../world/shape.js';
 
@@ -23,7 +23,8 @@ function quiet(f, kind, levels, look, rng, free = Infinity) {
   const n = Math.max(1, Math.round(f.len / (side_ ? 3.4 : 2.9))); const skip = side_ ? rng.int(1, 3) : open ? 1 : 9; const plain = { ...look, lintel: look.lintel === 3 ? 0 : look.lintel, bands: false, rise: 0 }; const closed = open && rng.chance(0.65); const gap = rng.int(2, 3);
   let v = 0; for (const [top, h] of levels) {
     const at = (o) => from({ ...plain, w: Math.min(1.3, (f.len / n) * 0.55), h, ...o }, top - v, (top - v - h) * 0.52); const [l, shut, none] = [at(), at({ room: BRICKED, sill: false, deep: 0.1 }), blank(plain)]; const under = (i) => ad && top > ad[1] && v < ad[3] && ((i + 1) / n) * f.len > ad[0] + 0.4 && (i / n) * f.len < ad[2] - 0.4;
-    storey(f, v, top, Array.from({ length: n }, (_, i) => (under(i) ? none : i % skip !== skip - 1 ? l : closed && (skip > 1 || i % gap === 1) ? shut : none))); v = top;
+    const way = kind === 'back' && !v && f.len > 3.4 ? look.seed % n : -1; if (way >= 0) { const u = ((way + 0.5) * f.len) / n; doorSet(f, u, 0.1, 0.95); f.box(f.c.big, u - 0.7, 0, 0, u + 0.7, 0.1, 0.42, stone(0x8a867c), BACK | BOTTOM, 0.7); }
+    storey(f, v, top, Array.from({ length: n }, (_, i) => (i === way ? doorway(plain, top - v, 0.1, DOORS[look.seed % DOORS.length], { w: Math.min(0.95, f.len / n - 0.3), h: 2.35, across: 1, transom: 0 }) : under(i) ? none : i % skip !== skip - 1 ? l : closed && (skip > 1 || i % gap === 1) ? shut : none))); v = top;
   }
   if (open && rng.chance(0.65)) lantern(f, rng.chance(0.5) ? 1.1 : f.len - 1.1, 3.1, 0.34);
   if (open && skip === 1 && !ad && rng.chance(0.55)) { const w = Math.min(f.len, rng.range(3, 7)); const u = rng.chance(0.5) ? 0 : f.len - w; ivy(f, u, u + w, Math.min(f.h, rng.range(4, 9)), rng); }
@@ -41,7 +42,7 @@ const GABLES = {
 function gable(f, kind, r, look, white) {
   const a = f.len / 2; const { big, small } = f.c; const half = GABLES[kind](a, r); const P = [...half, ...half.map(([u, v]) => [-u, v]).reverse()].map(([u, v]) => [a + u, f.h + v]); const top = P[half.length - 1][1];
   const hatch = kind === 'spout'; const w = Math.min(1.05, a * 0.4); f.shape([[a, f.h], ...P], { ...look, w, h: hatch ? 1.75 : 1.45, single: true, eaves: 0, lift: 0, sill: !hatch, room: 1, ...(hatch ? { apron: 1, transom: 0.62, across: 2, up: 1, above: 2, trim: look.frame } : {}) }, a - 1, f.h + 0.25, a + 1, f.h + 2.3);
-  f.poly(big, [[a, f.h - 0.3], ...P].map(([u, v]) => [u, v, -0.3]).reverse(), skin(look.color, OLD), 0.9); coping(f, P, -0.34, 0.07, 0.11, white);
+  f.poly(big, [[a, f.h - 0.3], ...[...P].reverse()].map(([u, v]) => [u, v, -0.3]), skin(look.color, OLD), 0.9); coping(f, P, -0.34, 0.07, 0.11, white);
   if (kind === 'neck') {
     const c = half.slice(1, 10); const n = c.at(-1)[0]; for (const s of [-1, 1]) { const Q = [[n, 0.42], ...c].map(([u, v]) => [a + s * u, f.h + v, 0.1]); f.poly(big, s > 0 ? Q : Q.reverse(), white); for (const [u, v, q] of [[a + s * (half[1][0] - 0.34), 0.72, 0.24], [a + s * (n + 0.2), c.at(-1)[1] - 0.42, 0.17]]) disc(f, u, f.h + v, q, white); }
     f.box(big, a - n - 0.12, top, -0.3, a + n + 0.12, top + 0.16, 0.2, white, BACK, 0.8); f.poly(big, [[a - n - 0.12, top + 0.16, 0.14], [a + n + 0.12, top + 0.16, 0.14], [a, top + 0.75, 0.14]], white); coping(f, [[a + n + 0.14, top + 0.16], [a, top + 0.78], [a - n - 0.14, top + 0.16]], -0.3, 0.22, 0.1, white); f.poly(big, [[a + n + 0.12, top + 0.16, -0.3], [a - n - 0.12, top + 0.16, -0.3], [a, top + 0.75, -0.3]], white);
@@ -62,8 +63,8 @@ export function canal(c, b, rng) {
   F.forEach((f, i) => {
     const kind = b.walls[i]; if (i !== b.front && (kind !== 'street' || f.len < 2.2)) { quiet(f, kind, levels, look, rng, b.free?.[i]); return; }
     const main = i === b.front; const bays = Math.max(1, Math.round(f.len / (main ? 2.05 : 2.6))); const cw = f.len / bays; const w = Math.min(1.34, cw * 0.62); let v0 = foot;
-    if (b.shop) shopfront(f, 0, f.len, b.kind, { door: main, sign: main }); else ground(f, bays, w, main);
-    for (let k = 1; k < levels.length; k++) { const [top, h] = levels[k]; const room = k === levels.length - 1 ? top - head - v0 : top - v0; const win = from({ ...look, w, h }, top - v0, (room - h) * 0.5); storey(f, v0, top, Array(bays).fill(win)); if (main && brick && k < levels.length - 1) for (const u of bays > 1 ? [cw, f.len - cw] : []) anchor(f, u, top - 0.1); if (main && type === 'spout') shutters(f, f.len / 2, v0 + (room - h) * 0.5, w * (bays % 2 ? 1 : 0), h, wood(0x2f4a3a)); v0 = top; }
+    if (b.shop) shopfront(f, 0, f.len, b.kind, { door: main, sign: main, hem: hems(b, i, (j) => j === b.front || (b.walls[j] === 'street' && F[j].len >= 2.2)) }); else ground(f, bays, w, main);
+    for (let k = 1; k < levels.length; k++) { const [top, h] = levels[k]; const room = k === levels.length - 1 ? top - head - v0 : top - v0; const win = from({ ...look, w, h }, top - v0, (room - h) * 0.5); storey(f, v0, top, Array(bays).fill(win)); if (main && brick && k < levels.length - 1) for (const u of bays > 1 ? [cw, f.len - cw] : []) anchor(f, u, top - 0.1); if (main && type === 'spout' && bays % 2) shutters(f, f.len / 2, v0 + (room - h) * 0.5, w, h, wood(0x2f4a3a)); v0 = top; }
     if (type === 'cornice' || !main) cornice(f, b.h - 0.72, 0.74, main ? 0.42 : 0.26, white, main ? 0.62 : 0); else band(f, b.h - 0.02, 0.1, 0.07, white);
     if (main) downpipe(f, 0.16, b.shop ? STOREY + 0.1 : 0.1, b.h - 0.7);
   });
@@ -72,7 +73,7 @@ export function canal(c, b, rng) {
     const up = 0.86; const cw = f.len / bays; const door = main ? (rng.chance(0.5) ? 0 : bays - 1) : -1; const base = { ...look, color: brick ? 0x6f6a62 : tint(color, 0.7), cloth: STONE, trim: 0x77726a, eaves: 0, lintel: 0, sill: false, room: 3, drape: 0, across: 3, up: 1, transom: 0, wood: 0.05, w, h: 0.4, lift: -0.04, deep: 0.16 }; const paint = rng.pick(DOORS);
     storey(f, 0, up, Array.from({ length: bays }, (_, i) => (i === door ? blank(base) : base))); band(f, up - 0.06, 0.1, 0.05, stone(0x8a857b));
     const win = from({ ...look, w, h: 2.25 }, foot - up, 0.45); const entry = doorway({ ...look, rise: 0 }, foot - up, 0, paint, { w: Math.min(1.12, cw - 0.4), h: 2.95 }); storey(f, up, foot, Array.from({ length: bays }, (_, i) => (i === door ? entry : win)));
-    if (door < 0) return; const u = (door + 0.5) * cw; const dir = bays === 1 ? 1 : door === 0 ? 1 : -1; stoop(f, u, up, dir, stone(0x8b877e)); doorSet(f, u, up, entry.w); if (rng.chance(0.6)) surround(f, u, up, entry.w, 2.98, white, rng.chance(0.5)); lantern(f, u + dir * (entry.w / 2 + 0.4), up + 2.1); if (bays > 1) { const x = u + dir * (cw * (bays - 1)); const r = rng.next(); if (r < 0.45) planter(f, x, 0.7, rng, 0.12); else if (r < 0.75) bicycle(f, x - dir * 0.2, 0.12, rng); if (rng.chance(0.3)) { const k = dir > 0 ? f.len - 0.02 : 0.62; ivy(f, k - 0.6, k, rng.range(4, 8), rng); } }
+    if (door < 0) return; const u = (door + 0.5) * cw; const dir = bays === 1 ? 1 : door === 0 ? 1 : -1; stoop(f, u, up, dir, stone(0x8b877e)); doorSet(f, u, up, entry.w, 1 + (b.seed % 98)); if (rng.chance(0.6)) surround(f, u, up, entry.w, 2.98, white, rng.chance(0.5)); lantern(f, u + dir * (entry.w / 2 + 0.4), up + 2.1); if (bays > 1) { const x = u + dir * (cw * (bays - 1)); const r = rng.next(); if (r < 0.45) planter(f, x, 0.7, rng, 0.12); else if (r < 0.75) bicycle(f, x - dir * 0.2, 0.12, rng); if (rng.chance(0.3)) { const k = dir > 0 ? f.len - 0.02 : 0.62; ivy(f, k - 0.6, k, rng.range(4, 8), rng); } }
   }
   if (type === 'cornice') { const r = hip(c.big, b.poly, b.y + b.h, 1.05, roof, 4.2); if (r.poly) c.big.poly([...r.poly].reverse().map(([x, z]) => [x, r.y, z]), LEAD); if (W > 4.4) dormer(front, W / 2, b.h, Math.min(1.7, W * 0.32), 1.7, 0.5, 1.05, { ...look, frame: 0xe6e1d3 }, roof, roof, true); const [x, z] = centre(b.poly); chimney(c, x, z, b.y + b.h + 1.6, 2.4, front.nx, front.nz, skin(0x6e4438, OLD)); return; }
   const r = ridge(c, b, (b.front + 1) % 4, pitch, roof, { over: 0.22 }); gable(front, type, r.rise, look, white); endWall(F[(b.front + 2) % 4], r.rise, look, true);
@@ -91,11 +92,11 @@ export function block(c, b, rng) {
     // Bay windows and balconies repeat every few bays, mirrored about the middle.
     const spot = (k) => bays >= 3 && Math.min(k, bays - 1 - k) % 3 === Math.min(pattern, (bays - 1) >> 1);
     // Ground floor: shops, or windows above a stone foot and a front door.
-    if (b.shop) shopfront(f, 0, f.len, b.kind, { door: corner || (main && !beside), sign: main });
+    if (b.shop) shopfront(f, 0, f.len, b.kind, { door: corner || (main && !beside), sign: main, hem: hems(b, i, (j) => b.walls[j] === 'street' && F[j].len >= 1.6) });
     else {
       const base = { ...look, ...(rng.chance(0.6) ? { color: tint(trim, rng.range(0.7, 0.95)), cloth: STONE } : { color: tint(color, 0.8) }), bands: false, lintel: 1, trim: tint(trim, 0.95), rise: 0, eaves: 0 }; const door = main && !corner ? (bays > 2 ? bays >> 1 : 0) : corner ? 0 : -1; const paint = rng.pick(DOORS);
       const win = from({ ...base, w, h: 2.2 }, foot, 1.25); const entry = doorway(base, foot, 0.17, paint, { w: Math.min(1.5, cw - 0.5), h: 3 }); storey(f, 0, foot, Array.from({ length: bays }, (_, k) => (k === door ? entry : win))); band(f, 0, 0.62, 0.06, stone(tint(trim, 0.62)), 0, door < 0 ? f.len : door * cw + cw / 2 - entry.w / 2 - 0.05); if (door >= 0) band(f, 0, 0.62, 0.06, stone(tint(trim, 0.62)), (door + 0.5) * cw + entry.w / 2 + 0.05, f.len);
-      if (door >= 0) { const u = (door + 0.5) * cw; doorSet(f, u, 0.17, entry.w); surround(f, u, 0.02, entry.w, 3.2, s, bays > 3 && (style === 'plain' || !spot(door))); f.box(c.big, u - entry.w / 2 - 0.3, 0, 0, u + entry.w / 2 + 0.3, 0.16, 0.4, stone(0x8a867c), BACK | BOTTOM, 0.7); lantern(f, u - entry.w / 2 - 0.42, 2.4); lantern(f, u + entry.w / 2 + 0.42, 2.4); }
+      if (door >= 0) { const u = (door + 0.5) * cw; doorSet(f, u, 0.17, entry.w); plate(f, 1 + (b.seed % 98), u + entry.w / 2 + 0.42, 1.55); surround(f, u, 0.02, entry.w, 3.2, s, bays > 3 && (style === 'plain' || !spot(door))); f.box(c.big, u - entry.w / 2 - 0.3, 0, 0, u + entry.w / 2 + 0.3, 0.16, 0.4, stone(0x8a867c), BACK | BOTTOM, 0.7); lantern(f, u - entry.w / 2 - 0.42, 2.4); lantern(f, u + entry.w / 2 + 0.42, 2.4); }
     }
     band(f, foot - 0.04, 0.2, 0.11, s);
     const looks = (k) => { const l = from({ ...look, w, h: levels[k][1], rise: k === n ? Math.max(0.16, look.rise) : look.rise }, fh, (fh - levels[k][1]) * 0.45); const d = from({ ...l, h: fh * 0.8, apron: 0, sill: false }, fh, 0.06); return [l, d]; };
@@ -128,7 +129,7 @@ export function house(c, b, rng) {
     // Door and hall at one side, a wide window for the front room at the other.
     const left = b.seed % 2 === 0; const dw = Math.min(1.9, W * 0.34); const entry = doorway({ ...look, sill: false }, fh, 0.14, paint, { w: 1.0, h: 2.45, across: 1, up: 2, transom: 0.8 }); const big = from({ ...look, w: W - dw - 0.75, h: 1.72, across: Math.max(2, Math.round((W - dw) / 1.3)), above: Math.max(2, Math.round((W - dw) / 1.3)), transom: 0.74 }, fh, 0.62); const [a, e] = left ? [0, dw] : [W - dw, W];
     f.patch(a, 0, e, fh, entry); f.patch(left ? dw : 0, 0, left ? W : W - dw, fh, big); const u = (a + e) / 2;
-    doorSet(f, u, 0.14, 1); f.box(c.big, u - 0.75, 0, 0, u + 0.75, 0.14, 0.5, stone(0x8a867c), BACK | BOTTOM, 0.7); f.box(c.big, u - 0.8, 2.72, 0, u + 0.8, 2.84, 0.8, wood(frame), BACK, 0.55); f.box(c.big, u - 0.83, 2.84, 0, u + 0.83, 2.89, 0.84, LEAD, BACK); lantern(f, u + (left ? 0.72 : -0.72), 2.05, 0.18); f.box(c.small, u + (left ? 0.62 : -0.86), 1.5, 0, u + (left ? 0.86 : -0.62), 1.66, 0.02, wood(0x26323a));
+    doorSet(f, u, 0.14, 1); f.box(c.big, u - 0.75, 0, 0, u + 0.75, 0.14, 0.5, stone(0x8a867c), BACK | BOTTOM, 0.7); f.box(c.big, u - 0.8, 2.72, 0, u + 0.8, 2.84, 0.8, wood(frame), BACK, 0.55); f.box(c.big, u - 0.83, 2.84, 0, u + 0.83, 2.89, 0.84, LEAD, BACK); lantern(f, u + (left ? 0.72 : -0.72), 2.05, 0.18); plate(f, 1 + (b.seed % 98), u + (left ? 0.74 : -0.74), 1.5);
     band(f, 0, 0.3, 0.035, stone(0x5f5b55), left ? dw : 0, left ? W : W - dw); const g = (left ? dw + W : W - dw) / 2; planter(f, g, Math.min(1.8, W - dw - 1), rng, 0.12, 0.46, 0.36); if (rng.chance(0.5)) planter(f, u + (left ? 0.95 : -0.95), 0.34, rng, 0.12, 0.42, 0.4);
     for (let k = 1; k < n; k++) { const m = W > 5.2 ? 2 : 1; const l = { ...look, ...(boards ? { cloth: CLOTH.BOARDS, color: blend(frame, 0x9aa39a, 0.35), lintel: 0 } : {}) }; storey(f, fh * k, fh * (k + 1), Array(m).fill(from({ ...l, w: Math.min(1.75, (W / m) * 0.6), h: 1.35 }, fh, 0.85))); }
     if (boards) band(f, fh - 0.06, 0.12, 0.05, wood(frame)); if (rng.chance(0.35)) { f.box(c.small, g - 0.9, 0.44, 0.03, g + 0.9, 0.62, 0.24, wood(tint(frame, 0.8)), BACK | BOTTOM); bush(f, g, 0.62, 0.13, 1.8, 0.26, rng); } if (rng.chance(0.3)) ivy(f, left ? W - 0.7 : 0, left ? W : 0.7, rng.range(3, 5.2), rng); if (rng.chance(0.35)) bicycle(f, g + 0.5, 0.12, rng);
@@ -138,6 +139,6 @@ export function house(c, b, rng) {
   const r = ridge(c, b, b.front, 0.98, roof, { over: 0.32 }); const drop = 0.32 * r.pitch; for (const k of [0, 2]) { const f = F[(b.front + k) % 4]; if (b.walls[(b.front + k) % 4] === 'party') continue; gutter(f, b.h - drop + 0.14, 0.46, wood(frame)); f.box(c.big, 0, b.h - drop - 0.12, 0, f.len, b.h - drop + 0.02, 0.3, wood(frame), BACK, 0.5); }
   for (const k of [1, 3]) { const i = (b.front + k) % 4; endWall(F[i], r.rise, look, b.walls[i] !== 'party'); if (b.walls[i] !== 'party') { const f = F[i]; const e = 0.12; f.bar(c.big, [-0.1, b.h - 0.05, e], [f.len / 2, b.h + r.rise + 0.06, e], 0.07, wood(frame), 0.24); f.bar(c.big, [f.len + 0.1, b.h - 0.05, e], [f.len / 2, b.h + r.rise + 0.06, e], 0.07, wood(frame), 0.24); } }
   const end = b.seed % 2; const t = end ? 0.07 : 0.93; chimney(c, r.M[0][0] + r.ux * r.len * t, r.M[0][1] + r.uz * r.len * t, r.y - 0.7, 1.55, -r.uz, r.ux, skin(near(rng, 0x74483a), OLD), 0.95);
-  const kind = rng.next(); const W = front.len; if (kind < 0.4) dormer(front, W / 2, b.h, W * 0.55, 1.35, 1.1, r.pitch, { ...look, across: 1, transom: 0, frame: 0xe6e1d3 }, wood(0xd8d2c4), LEAD, false, 2); else if (kind < 0.72) dormer(front, W * 0.5, b.h, 1.4, 1.35, 1, r.pitch, { ...look, frame: 0xe6e1d3 }, roof, roof, true); else for (const k of [0.3, 0.68]) { const g = front; const d = 1.6; const p = r.pitch; const u = W * k; g.poly(c.big, [[u - 0.42, b.h + d * p + 0.09, -d], [u + 0.42, b.h + d * p + 0.09, -d], [u + 0.42, b.h + (d + 0.95) * p + 0.09, -d - 0.95], [u - 0.42, b.h + (d + 0.95) * p + 0.09, -d - 0.95]], skin(0x3a4a54, PLAIN, 0.12, 0.2, -0.5)); }
+  const kind = rng.next(); const W = front.len; if (kind < 0.4) dormer(front, W / 2, b.h, W * 0.55, 1.35, 1.1, r.pitch, { ...look, across: 1, transom: 0, frame: 0xe6e1d3 }, wood(0xd8d2c4), LEAD, false, 2); else if (kind < 0.72) dormer(front, W * 0.5, b.h, 1.4, 1.35, 1, r.pitch, { ...look, frame: 0xe6e1d3 }, roof, roof, true); else for (const k of [0.3, 0.68]) skylight(front, W * k, b.h, 1.5, 0.84, 1.25, r.pitch, look);
   if (rng.chance(0.3)) { const t2 = end ? 0.9 : 0.1; const g = Face.stand(c, r.M[0][0] + r.ux * r.len * t2, r.M[0][1] + r.uz * r.len * t2, r.y - 0.1, r.ux, r.uz); g.post(c.big, 0, 0, 0, 0.022, 0.018, 1.8, 4, IRON, false); for (let k = 0; k < 4; k++) g.box(c.big, -0.45 + k * 0.07, 1.2 + k * 0.17, -0.01, 0.45 - k * 0.07, 1.22 + k * 0.17, 0.01, IRON, 0); }
 }

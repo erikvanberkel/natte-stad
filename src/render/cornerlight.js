@@ -14,12 +14,13 @@ export const CORNER_LIGHT = /* glsl */`
     if (far > 0.) { vec2 s = textureLod(uTownShade, uv + n.xz * 1.2 * uTown.zw, 0.).rg; sun *= mix(1., smoothstep(-1.1, .7, p.y - mix(s.x, s.y, uTownShadeAt)), far); }
     if (uTownPatches > 0.) { vec4 k = textureLod(uClouds, p.xz * .000217 + uSunAt.xz * .13 / (max(uSunAt.y, 0.) + .1) + uDrift.xy, 1.); sun *= 1. - uTownPatches * smoothstep(.03, .16, k.r * .78 + .1 + (k.a - .5) * .3 - mix(.68, .24, uCover)); } return sun;
   }
-  // Light from the sky, the shop windows and the lamps. open: how much of the sky the leaves around it leave free.
-  vec3 softAt(vec3 p, vec3 n, float open) {
-    vec2 uv = (p.xz - uTown.xy) * uTown.zw, o = textureLod(uTownOpen, uv, 0.).rg; vec3 sum = (mix(hemisphereLights[0].groundColor, hemisphereLights[0].skyColor, .5 * n.y + .5) + PI * textureLod(envMap, envMapRotation * n, 20.).rgb * envMapIntensity) * open * mix(mix(o.x, 1., .4 * uTownLit), 1., smoothstep(0., 1., p.y / max(o.y, 1.)));
-    if (uTownLit > .01) {
+  // Light from the sky, the shop windows and the lamps. open: how much of the sky the leaves around it leave free; sky: the share that comes from there.
+  vec3 softAt(vec3 p, vec3 n, float open, out float sky) {
+    vec2 uv = (p.xz - uTown.xy) * uTown.zw, o = textureLod(uTownOpen, uv, 0.).rg; vec3 sum = (mix(hemisphereLights[0].groundColor, hemisphereLights[0].skyColor, .5 * n.y + .5) + PI * textureLod(envMap, envMapRotation * n, 20.).rgb * envMapIntensity) * open * mix(mix(o.x, 1., .4 * uTownLit), 1., smoothstep(0., 1., p.y / max(o.y, 1.))); sky = 1.;
+    if (uTownLit > .01) { sky = sum.g;
       sum += uTownLit * shineAt(textureLod(uTownShops, uv, 0.), p.y); vec4 near = texelFetch(uTownLampMap, ivec2(clamp(p.xz - uTown.xy + .5, vec2(0.), 1. / uTown.zw)), 0);
       for (int q = 0; q < uTownMost; q++) { int k = int(near[q] + .5); if (k == 0) break; vec4 head = texelFetch(uTownLamps, ivec2(k - 1, 0), 0), tint = texelFetch(uTownLamps, ivec2(k - 1, 1), 0); vec3 to = head.xyz - p; float d = dot(to, to), l; to *= inversesqrt(d); l = head.w * lampFall(d) * mix(tint.w, 1., smoothstep(.05, .45, to.y)) * clamp(dot(n, to) * .6 + .4, 0., 1.); sum += tint.rgb * (uTownLit * l / (1. + l * .05)); } // leaves may touch a lantern, and should not burn out
+      sky /= max(sum.g, 1e-5);
     } return sum * RECIPROCAL_PI;
   }
   // The haze in front of it as in light.js: its colour, and what it lets through.

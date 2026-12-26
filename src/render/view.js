@@ -127,7 +127,7 @@ export class View {
     // Showers come and go; the ground stays wet for a while after. A game begins just after one. `weather` fixes both, for pictures.
     const w = Math.sin(this.game.time * 0.021 + 3.5) * 0.5 + Math.sin(this.game.time * 0.0073) * 0.5; const want = smooth(-0.35, 0.6, w); const fixed = this.weather;
     this.rainNow = fixed ? fixed.rain : damp(this.rainNow, want, 0.2, dt); U.rain.value = this.rainNow; U.wet.value = fixed ? fixed.wet : damp(U.wet.value, 0.55 + 0.45 * smooth(0.05, 0.5, this.rainNow), 0.05, dt);
-    const night = U.night.value = n(8); this.night = night; const foul = smooth(0.05, 0.7, this.rainNow);
+    U.hour.value = h; const night = U.night.value = n(8); this.night = night; const foul = smooth(0.05, 0.7, this.rainNow);
     // Rain clouds take the colour out of the light and most of its direction.
     const dull = (k, u, by, dim) => { const o = c(k, u); const l = (o.r * 0.25 + o.g * 0.6 + o.b * 0.15) * dim; o.lerp(this._c.setRGB(l * 0.92, l, l * 1.09), foul * by); };
     dull(1, AIR.uTop.value, 0.9, 1.15); dull(2, AIR.uHorizon.value, 0.72, 0.8); dull(9, AIR.uGlow.value, 0.85, 0.2); dull(10, AIR.uLit.value, 0.9, 0.55); dull(11, AIR.uBase.value, 0.7, 0.72);
@@ -224,7 +224,7 @@ export class View {
     this.vehicles.update(g, dt, T, c.position); this.people.update(g, T, this.rainNow > 0.2 ? this.rainNow : 0, c.position, this.vehicles, this.mouth);
     for (const m of this.city.near) { const { ball, near = Infinity, far = -Infinity } = m.userData; const d = (Math.hypot(ball.center.x - c.position.x, ball.center.z - c.position.z) - ball.radius) / this.q.detail; m.visible = d < near && d >= far; }
     this.props.update(g, dt, g.fx);
-    this.emit(); this.particles.update(dt, this.pxH); this.markers.update(g, T, c.position, this.night); this.lights.update(g, this.props, this.night, c.position, T, dt, this.pxH, this.particles.flashes); this.skids.update(g); this.rain.update(c, dt, this.rainNow, this.pxH);
+    this.emit(); this.particles.update(dt, this.pxH); this.markers.update(g, T, c.position, this.night); this.lights.update(g, this.props, this.night, c.position, T, dt, this.pxH, this.particles.flashes, this.vehicles); this.skids.update(g); this.rain.update(c, dt, this.rainNow, this.pxH);
     const v = p.vehicle; this.head.intensity = v?.alive ? (v.spec.bike ? 25 : 130) * Math.max(0, this.night - 0.15) : 0; if (v) { this.head.position.set(v.x + v.sin * v.spec.l * 0.4, v.y + 0.9, v.z + v.cos * v.spec.l * 0.4); this.head.target.position.set(v.x + v.sin * 20, v.y - 0.3, v.z + v.cos * 20); }
     const h = g.police.heli; this.heli.visible = !!h; if (h) { this.heli.position.set(h.x, h.y, h.z); this.heli.rotation.set(0.12, h.yaw, 0, 'YXZ'); this.heli.userData.rotor.rotation.y = T * 34; }
     this.cable.update(g.crane, p.state === 'crane' ? this.cam.position : null);

@@ -8,6 +8,7 @@ import { grow, SPECIES } from './grow.js';
 import { lawn } from './lawn.js';
 import { Foliage } from './leaves.js';
 import { parks } from './parks.js';
+import { blockAt } from './places.js';
 import { Thicket } from './thicket.js';
 
 // The pictures of leaves and bark: stacks of textures that are empty until the first plant is about to be drawn. Given a renderer, the driver gets what
@@ -25,12 +26,11 @@ export function pictures(q, renderer) {
 export function treeMeshes(city, solid, q, { green = pictures(q), stain } = {}) {
   const { foliage, skins, paint } = green; const thicket = new Thicket(grow(), foliage, skins, q);
   for (const t of city.trees) plantTree(city, thicket, t);
-  const tools = { city, thicket, yard: new Yard(skins), claims: new Claims(city) }; gardens(tools); parks(tools); const built = tools.yard.meshes(); thicket.settle();
+  const tools = { city, thicket, yard: new Yard(skins), claims: new Claims(city) }; gardens(tools); parks(tools); const built = tools.yard.meshes(q.detail); thicket.settle();
   for (const m of [...thicket.group.children, ...built]) m.onBeforeRender = paint;
   const out = [thicket.group, ...built]; if (q.detail > 0.5) out.push(lawn(city, tools.claims, foliage, thicket.sun, stain, q)); return out;
 }
 
-export const plotAt = (city, x, z) => { const id = city.plot[(Math.floor(z) + 530) * city.W + Math.floor(x) + 500]; return id ? city.blocks[id - 1] : null; };
 // A number between 0 and 1 for a place, that changes gradually: trees of a kind stand together.
 const patch = (x, z, size, k) => 0.5 + 0.25 * (Math.sin(x / size + k * 7.1 + 1.3 * Math.sin(z / size + k * 3.3)) + Math.sin(z / size * 1.27 + k * 5.7 + 1.1 * Math.sin(x / size * 0.83 + k)));
 const pick = (list, r) => { let sum = 0; for (const v of Object.values(list)) sum += v; r *= sum; for (const [k, v] of Object.entries(list)) if ((r -= v) < 0) return k; return Object.keys(list)[0]; };
@@ -56,11 +56,23 @@ function nearestWall(city, x, z, reach) {
   let best = [0, 0, reach]; for (let k = 0; k < 20; k++) { const a = (k / 20) * 2 * Math.PI; const dx = Math.sin(a); const dz = Math.cos(a); for (let d = 0.5; d < best[2]; d += 0.5) if (city.surface(x + dx * d, z + dz * d) === S.BUILDING) { best = [dx, dz, d]; break; } } return best;
 }
 
+// Metres above the ground below which nothing hangs, where a crown of this size reaches over places where people walk and ride.
+const OVER = { [S.WALK]: 3.4, [S.ROAD]: 3.4, [S.BIKE]: 3.4, [S.PARKING]: 3.4, [S.PLAZA]: 2.7 };
+function clearance(city, x, z, reach) {
+  let most = 0; for (let k = 0; k < 24; k++) for (const d of [0.35, 0.7, 1]) most = Math.max(most, OVER[city.surface(x + Math.sin(k * 0.2618) * reach * d, z + Math.cos(k * 0.2618) * reach * d)] ?? 0); return most;
+}
+// Draws a crown in until it no longer reaches into a house, for trees in a corner or between two of them.
+function prune(city, t) {
+  const c = Math.cos(t.yaw); const s = Math.sin(t.yaw); const [wx, wz, share] = t.wall;
+  const into = () => t.P.sprays.some((q) => { const x = c * q.c[0] * t.sx + s * q.c[2] * t.sz; const z = c * q.c[2] * t.sz - s * q.c[0] * t.sx; const back = Math.max(0, x * wx + z * wz) * (1 - share); return city.surface(t.x + x - wx * back, t.z + z - wz * back) === S.BUILDING; });
+  for (let k = 0; k < 8 && into(); k++) { t.sx *= 0.94; t.sz *= 0.94; t.k *= 0.97; }
+}
+
 function plantTree(city, thicket, t) {
-  const block = plotAt(city, t.x, t.z); const ground = city.surface(t.x, t.z); let kind = species(city, t, block, ground); if (ground !== S.GRASS && SPECIES[kind].clear < 2.7) kind = 'lime'; const s = SPECIES[kind]; const r = (k) => (t.seed * 7717 * k + k * 0.317) % 1;
+  const block = blockAt(city, t.x, t.z); const ground = city.surface(t.x, t.z); let kind = species(city, t, block, ground); if (ground !== S.GRASS && SPECIES[kind].clear < 2.7) kind = 'lime'; const s = SPECIES[kind]; const r = (k) => (t.seed * 7717 * k + k * 0.317) % 1;
   const wide = 2 + 1.55 * t.s; const size = clamp(wide / s.wide, 0.62, 1.3) * lerp(0.93, 1.07, r(1.3)); // Over paving the lowest twigs stay clear of heads and vans.
   const tall = Math.max(size * lerp(0.92, 1.1, r(2.7)), ground === S.GRASS ? 0 : 3.55 / s.clear); const [dx, dz, room] = nearestWall(city, t.x, t.z, 8);
   // Some are ahead of the others, and a few have lost half their leaves.
   const stage = clamp(s.turn[1] + (r(3.1) - 0.5) * 0.56 + (patch(t.x, t.z, 60, 4) - 0.5) * 0.24, 0.05, 0.92); const bare = r(5.3) < 0.14 ? lerp(0.3, 0.6, r(6.7)) : 1;
-  thicket.add(kind, t.x, ground === S.ROAD || ground === S.PARKING ? 0 : 0.12, t.z, { size: [size, tall, size], leaf: size, yaw: r(4.9) * 6.283, seed: r(1.9), stage: bare < 1 ? Math.min(0.95, stage + 0.2) : stage, full: bare, wall: [dx, dz, clamp((room - 0.6) / (s.wide * size + 0.35), 0.34, 1)] });
+  const tree = thicket.add(kind, t.x, ground === S.ROAD || ground === S.PARKING ? 0 : 0.12, t.z, { size: [size, tall, size], leaf: size, yaw: r(4.9) * 6.283, seed: r(1.9), stage: bare < 1 ? Math.min(0.95, stage + 0.2) : stage, full: bare, wall: [dx, dz, clamp((room - 0.6) / (s.wide * size + 0.35), 0.34, 1)], lift: clearance(city, t.x, t.z, s.wide * size * 1.1) }); if (room < tree.P.reach * size + 0.5) prune(city, tree);
 }

@@ -30,7 +30,7 @@ const PAINT = `${HEAD}
     vec3 c = near[0], n = near[1];
     if (uLayer == ${SKIN.FURROW}) { float gap = smoothstep(.02, .5, c.y - c.x), split = smoothstep(.52, .3, cloud(u, vec2(28., 4.), 1)), flake = cloud(u, vec2(20., 12.), 2); h = gap * (.6 + .4 * c.z) - .2 * split + .22 * flake; b = .36 + .27 * gap * (.7 + .6 * c.z) + .34 * (flake - .5) + .22 * (fine - .5) - .12 * split; two = .55 * smoothstep(.52, .8, soft); }
     else if (uLayer == ${SKIN.SMOOTH}) { float dash = smoothstep(.62, .74, cloud(u, vec2(4., 28.), 2)) * smoothstep(.45, .65, cloud(u, vec2(8., 4.), 3)), crease = smoothstep(.5, .56, cloud(u, vec2(4., 12.), 1)); h = .5 + .14 * dash + .08 * crease + .05 * fine; b = .5 + .2 * (soft - .5) + .12 * (fine - .5) - .1 * dash - .05 * crease; two = .8 * smoothstep(.45, .75, cloud(u, vec2(8., 4.), 2)); }
-    else if (uLayer == ${SKIN.PLATES}) { float old = step(.42, c.z) * smoothstep(.02, .09, c.y - c.x), bare = step(.62, n.z) * smoothstep(.03, .1, n.y - n.x) * (1. - old * .4); h = .3 + .5 * old - .2 * bare + .06 * fine; b = .5 + .16 * (fine - .5) + .12 * bare - .1 * old + .14 * (c.z - .5); two = .42 - .42 * old + .75 * bare; }
+    else if (uLayer == ${SKIN.PLATES}) { float old = smoothstep(.47, .52, cloud(u, vec2(12., 8.), 2)), bare = smoothstep(.55, .6, cloud(u, vec2(8., 8.), 3)) * (1. - .6 * old), split = smoothstep(.42, .32, cloud(u, vec2(36., 4.), 1)); h = .45 + .2 * old - .14 * bare - .12 * split + .08 * fine; b = .5 + .2 * (fine - .5) + .05 * bare - .06 * old - .08 * split; two = .42 - .28 * old + .4 * bare; }
     else if (uLayer == ${SKIN.BIRCH}) { float line = smoothstep(.62, .74, cloud(u, vec2(4., 40.), 2)) * smoothstep(.4, .62, cloud(u, vec2(8.), 3)), scar = smoothstep(.36, .1, c.x * 1.3 + abs(cloud(u, vec2(8.), 1) - .5) * .5) * step(.45, c.z); h = .55 - .3 * scar - .1 * line + .05 * fine; b = .5 + .16 * (soft - .5) + .1 * (fine - .5); two = scar * 1.1 + line * .75; }
     else if (uLayer == ${SKIN.BRICK}) { vec2 p = u * vec2(8., 16.); p.x += .5 * mod(floor(p.y), 2.); float j = joint(p.x, .055) * joint(p.y, .2); h = .75 * j + .12 * fine; b = .5 + (.36 * (cell(floor(p), vec2(8., 16.), 3.).r - .5) + .2 * (fine - .5)) * j; two = (1. - j) * .9 + .1 * smoothstep(.6, .8, soft); }
     else if (uLayer == ${SKIN.TILES}) { vec2 p = u * 4., q = min(fract(p), 1. - fract(p)); float j = joint(p.x, .022) * joint(p.y, .022); h = .8 * j + .06 * fine; b = .5 + (.12 * (cell(floor(p), vec2(4.), 3.).r - .5) + .16 * (fine - .5) + .18 * (soft - .5)) * j - .22 * (1. - j); two = max((1. - j) * .85, .55 * smoothstep(.56, .8, soft) * smoothstep(.2, .02, min(q.x, q.y))); }
@@ -43,7 +43,7 @@ const PAINT = `${HEAD}
     gl_FragColor = vec4(b, clamp(two, 0., 1.), h, 1.);
   }`;
 // The grids of points (cells across and up, twice), how far the first is bent out of shape, how slim the chips are and how much smaller they get per layer.
-const GRID = { [SKIN.FURROW]: [11, 5, 11, 5, 0.3, 0.12], [SKIN.PLATES]: [7, 6, 5, 4, 0.2, 0.2], [SKIN.BIRCH]: [3, 4, 3, 4, 0.05, 0.05], [SKIN.GRAVEL]: [34, 34, 34, 34, 0, 0], [SKIN.SOIL]: [24, 24, 24, 24, 0, 0, 0.36, -4], [SKIN.HEDGE]: [23, 23, 23, 23, 0, 0, 0.56, -1] };
+const GRID = { [SKIN.FURROW]: [11, 5, 11, 5, 0.3, 0.12], [SKIN.BIRCH]: [3, 4, 3, 4, 0.05, 0.05], [SKIN.GRAVEL]: [34, 34, 34, 34, 0, 0], [SKIN.SOIL]: [24, 24, 24, 24, 0, 0, 0.36, -4], [SKIN.HEDGE]: [23, 23, 23, 23, 0, 0, 0.56, -1] };
 const RELIEF = `uniform sampler2D uLook; uniform float uDeep; varying vec2 vUv; void main() { ivec2 p = ivec2(gl_FragCoord.xy), n = textureSize(uLook, 0); vec3 c = texelFetch(uLook, p, 0).rgb; vec2 s = vec2(texelFetch(uLook, ivec2((p.x + 1) % n.x, p.y), 0).b, texelFetch(uLook, ivec2(p.x, (p.y + 1) % n.y), 0).b) - c.b; gl_FragColor = vec4(c.rg, clamp(.5 - s * uDeep, 0., 1.)); }`;
 const DEEP = [2.5, 1.6, 2, 1.6, 2.4, 2.6, 3, 2.2, 2, 2.2, 1.6, 2];
 
@@ -67,7 +67,8 @@ export class Skins {
   }
 }
 
-// What the fragment shader of every surface has in common. It wants vSkin (metres across and up), vTintA (first colour, picture) and vTintB (second colour, roughness when dry).
+// What the fragment shader of every surface has in common. It wants vSkin (metres across and up), vTintA (first colour, picture), vTintB (second colour, roughness when dry)
+// and vPlace (share of the sky it sees, how much it faces up, share of the sunlight that leaves keep out).
 const SKIN_HEAD = `uniform highp sampler2DArray uSkins; uniform float uWet; varying vec2 vSkin; varying vec4 vTintA, vTintB; varying vec3 vPlace; ${NOISE}
   const vec2 SPAN[${SPAN.length}] = vec2[](${SPAN.map((s) => `vec2(${s.map((v) => v.toFixed(2)).join(', ')})`).join(', ')});`;
 const LOOK = `int layer = int(vTintA.a + .5); vec4 skin = texture(uSkins, vec3(vSkin / SPAN[layer], float(layer))); float damp = uWet * (.55 + .45 * smoothstep(-.3, .6, vPlace.y));
@@ -78,5 +79,5 @@ export function skinShader(s, uniforms) {
     .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(vTintB.a, vTintB.a * .55, damp * (.6 + .8 * skin.r));')
     .replace('#include <normal_fragment_maps>', `vec2 slope = (skin.ba * 2. - 1.) * 1.3; vec3 px = dFdx(vViewPosition), py = dFdy(vViewPosition); vec2 ux = dFdx(vSkin), uy = dFdy(vSkin); vec3 T = cross(py, normal) * ux.x + cross(normal, px) * uy.x, B = cross(py, normal) * ux.y + cross(normal, px) * uy.y; float len = max(dot(T, T), dot(B, B));
       if (len > 0.) { len = inversesqrt(len) * (gl_FrontFacing ? -1. : 1.); normal = normalize(normal + (T * slope.x + B * slope.y) * len); }`)
-    .replace('#include <aomap_fragment>', 'float shade = vPlace.x * mix(1., min(1., .35 + skin.r * 1.4), .7); reflectedLight.indirectDiffuse *= shade; reflectedLight.indirectSpecular *= shade; reflectedLight.directDiffuse *= mix(1., shade, .35);');
+    .replace('#include <aomap_fragment>', 'float shade = vPlace.x * mix(1., min(1., .35 + skin.r * 1.4), .7); reflectedLight.indirectDiffuse *= shade; reflectedLight.indirectSpecular *= shade; reflectedLight.directDiffuse *= mix(1., shade, .35) * (1. - vPlace.z);');
 }

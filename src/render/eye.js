@@ -33,6 +33,6 @@ export function brein(yard, l) {
   yard.then((f) => {
     const screen = f.make({}, { key: 'eye', vertexHead: GAZE.head, vertex: GAZE.body, head: GAZE.head, look: PICTURE }); const edge = Array.from({ length: 33 }, (_, i) => mix(-W, W, i / 32));
     const g = new Craft(); g.plate([...edge.map((x) => [x, -lidAt(x)]), ...edge.slice(1, -1).reverse().map((x) => [x, lidAt(x)])], 0, 0, DARK, { sides: false }); const shape = g.heap.geometry();
-    return [-1, 1].map((s) => { const o = new THREE.Mesh(shape, screen); o.position.set(X, y, Z + s * 11.2); o.rotation.y = s > 0 ? 0 : PI; o.onBeforeRender = f.develop; return o; });
+    return [-1, 1].map((s) => { const o = new THREE.Mesh(shape, screen); o.position.set(X, y, Z + s * 11.2); o.rotation.y = s > 0 ? 0 : PI; o.onBeforeRender = f.pass; return o; });
   });
 }

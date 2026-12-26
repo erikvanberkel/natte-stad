@@ -7,12 +7,13 @@ import { adverts } from './adverts.js';
 import { materials } from './facade.js';
 import { block, canal, house } from './houses.js';
 import { apartments, offices, podium, shed, tower } from './blocks.js';
-import { shopOf } from './shopfronts.js';
+import { STOREY, Trades, shopOf } from './shopfronts.js';
 import { wood } from './parts.js';
 import { centre, inside, rect, side } from '../world/shape.js';
 import { S } from '../world/layout.js';
 import { makeRng } from '../core/util.js';
 
+const KIOSK = STOREY + 0.25; // even the lowest one has a wall behind its name and a roof above it
 const STYLE = { canal, brick: block, house, flat: apartments, concrete: offices, glass: tower, plinth: podium, shed };
 
 // Older records are a box without an outline: work out what every side looks onto.
@@ -56,19 +57,21 @@ export function pictures(renderer, q) {
 
 // art: what the function above gives.
 export function buildingMeshes(city, solid, q, art) {
-  const town = new Town(); const signs = city.signs.map((s) => ({ s, used: false })); const all = city.buildings.map((r) => outline(r, city)); stack(all); overlook(all); let beside = []; // the trades in the building before: often the neighbour
+  const town = new Town(); const signs = city.signs.map((s) => ({ s, used: false })); const all = city.buildings.map((r) => outline(r, city)); for (const b of all) if (b.style === 'plinth') b.h = Math.max(b.h, KIOSK); stack(all); overlook(all); const trades = new Trades(city.signs);
   for (const b of all) {
     const [x, z] = centre(b.poly); const [x0, z0] = centre(b.root.poly); const rng = makeRng(b.root.seed * 7919 + Math.round(x0 * 13 + z0 * 7)); const c = town.at(x, z); const hung = signsOn(b, signs); const name = hung.find((h) => h.s.y < 4.1); if (name) { b.front = name.side; b.shop = true; }
-    b.kind = { ...shopOf((name ?? hung[0])?.s, rng), named: name ? Math.min(name.s.w, name.s.text.length * (/[a-z]/.test(name.s.text) ? 0.46 : 0.52) + 0.6) : 0, beside }; (STYLE[b.style] ?? block)(c, b, rng); beside = [...(b.kind.seen ?? [b.kind.trade])];
+    b.kind = { ...shopOf((name ?? hung[0])?.s, rng, b.shop ? () => trades.pick(x, z, rng) : undefined), named: name ? name.s.w * 1.14 + 1 : 0, trades }; // named leaves room for the small sign that sticks out at one end of a name
     // Names that hang higher than a shop board get one of their own.
-    for (const h of hung) if (h !== name) h.f(c).box(c.big, h.u - h.s.w / 2 - 0.15, h.s.y - b.y - 0.68, 0, h.u + h.s.w / 2 + 0.15, h.s.y - b.y + 0.68, 0.42, wood(0x101214));
+    b.boards = hung.filter((h) => h !== name).map((h) => ({ side: h.side, v: h.s.y - b.y - 0.68, h })); for (const { v, h } of b.boards) h.f(c).box(c.big, h.u - h.s.w / 2 - 0.15, v, 0, h.u + h.s.w / 2 + 0.15, v + 1.36, 0.42, wood(0x101214));
+    (STYLE[b.style] ?? block)(c, b, rng);
   }
   const m = materials(art); const out = []; const add = (pile, material, near) => { if (!pile.n) return; const o = pile.mesh(material); if (near) { o.userData.near = near; o.layers.set(1); } o.castShadow = !near; o.receiveShadow = pile instanceof Glow === false; out.push(o); };
-  for (const c of town.far.values()) { add(c.walls, m.wall); add(c.big, m.solid); add(c.paint, m.iron, 450); }
+  for (const c of town.far.values()) { add(c.walls, m.wall); add(c.big, m.solid); }
   // Solid parts go before the walls, which take more work and are often behind them.
   for (const o of out) if (o.material === m.solid) o.renderOrder = -0.5;
   for (const w of out.filter((o) => o.material === m.wall)) { const o = new THREE.Mesh(w.geometry, m.depth); o.renderOrder = -1; out.push(o); }
-  for (const c of town.near.values()) { add(c.small, m.solid, 90); add(c.iron, m.iron, 160); add(c.glow, m.glow, 140); }
+  for (const c of town.near.values()) { add(c.small, m.solid, 90); add(c.iron, m.iron, Math.max(160, 100 / q.detail)); add(c.glow, m.glow, 140); } // railings are never gone before 100 m
+  for (const c of town.far.values()) add(c.paint, m.paint, 450); // after the ironwork, which others find by its shape
   return out;
 }
 

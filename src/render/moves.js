@@ -2,7 +2,7 @@
 // Places are in metres from the feet, for somebody of 1.75 m: x to the left, y up, z ahead.
 import { clamp, lerp } from '../core/util.js';
 import { smooth } from './bones.js';
-import { arm, BEND, CP, CR, CURL, CW, DX, FLEX, HOLD, HP, HR, HW, HX, HY, HZ, IK, LB, leg, LK, LP, LW, LX, LY, LZ, NP, NR, NW, PINCH, SHRUG, SP, SR, stand, SW, TX, walk, WIDE } from './pose.js';
+import { arm, BEND, CP, CR, CURL, CW, DX, FLEX, HOLD, HP, HR, HW, HX, HY, HZ, IK, LB, leg, LK, LP, LS, LW, LX, LY, LZ, NP, NR, NW, PINCH, SHRUG, SP, SR, stand, SW, TX, walk, WIDE } from './pose.js';
 import { BIKES, grip, pedal, SEATS } from './seats.js';
 
 const { sin, cos, max, min, PI } = Math; const LEFT = 0; const RIGHT = 1; const TAU = PI * 2;
@@ -15,7 +15,7 @@ function hand(t, side, k, x, y, z, dir, thumb, curl = 0.3, pinch = 0.2, pole = P
   const h = [m * dir[0], dir[1], dir[2], m * thumb[0], thumb[1], thumb[2]]; for (let i = 0; i < 6; i++) mix(t, at + DX + i, h[i], k); t[at + HOLD] = max(t[at + HOLD], k);
 }
 const POLE = [0.75, -0.8, -0.45]; const LOW = [0.45, -1, -0.2];
-function foot(t, side, x, y, z, pitch = 0, out = 0.12, toes = 0, knee = 0) { const m = side ? -1 : 1; const l = leg(side, 0); t[l + LX] = m * x; t[l + LY] = y; t[l + LZ] = z; t[l + LP] = pitch; t[l + LW] = out; t[l + LB] = toes; t[l + LK] = knee; }
+function foot(t, side, x, y, z, pitch = 0, out = 0.12, toes = 0, knee = 0) { const m = side ? -1 : 1; const l = leg(side, 0); t[l + LX] = m * x; t[l + LY] = y; t[l + LZ] = z; t[l + LP] = pitch; t[l + LW] = out; t[l + LB] = toes; t[l + LK] = knee; t[l + LS] = 0; }
 function trunk(t, hx, hy, hz, hp, hw, hr, sp, cp, cw = 0, cr = 0) { t[HX] = hx; t[HY] = hy; t[HZ] = hz; t[HP] = hp; t[HW] = hw; t[HR] = hr; t[SP] = sp; t[SW] = cw * 0.5; t[SR] = cr * 0.5; t[CP] = cp; t[CW] = cw * 0.5; t[CR] = cr * 0.5; }
 const look = (t, pitch, yaw = 0, roll = 0) => { t[NP] = pitch; t[NW] = yaw; t[NR] = roll; };
 const wave = (time, seed) => sin(time * 1.7 + seed) * 0.6 + sin(time * 2.9 + seed * 2.3) * 0.4;
@@ -70,14 +70,18 @@ function habit(t, a, k) {
   else if (h === 3) { hand(t, RIGHT, calm, 0.1, 1.16 + t[HY] * 0.6, 0.25, [-0.5, 0.62, 0.6], [0.8, 0.44, 0.33], 0.62, 0.75, LOW); t[NP] = lerp(t[NP], 0.42, calm); t[NW] = lerp(t[NW], -0.12, calm); a.shaft[0] = 0.15; a.shaft[1] = 0.8; a.shaft[2] = 0.6; } else if (h === 4 && still > 0) {
     hand(t, LEFT, still, -0.1, 1.16 + t[HY], 0.17, [-0.93, 0.18, -0.1], [0.2, 1, 0.1], 0.35, 0.1, [0.9, -0.9, 0.35]); hand(t, RIGHT, still, -0.09, 1.21 + t[HY], 0.195, [-0.95, 0.05, -0.12], [0, 1, 0.15], 0.4, 0.1, [0.9, -0.9, 0.35]);
   } else if (h === 5 && still > 0) { // one hand folded over the other, low in front
-    hand(t, LEFT, still, 0.055, 0.945 + t[HY], 0.185, [-0.78, -0.6, 0.12], [0.35, -0.2, 0.92], 0.5, 0.2, [1, -0.35, -0.5]); hand(t, RIGHT, still, 0.03, 0.925 + t[HY], 0.215, [-0.8, -0.52, 0.02], [0.3, -0.3, 0.9], 0.55, 0.2, [1, -0.35, -0.5]);
+    hand(t, LEFT, still, 0.07, 0.945 + t[HY], 0.18, [-0.74, -0.66, 0.08], [-0.6, 0.7, 0.2], 0.3, 0.25, [1, -0.35, -0.5]); hand(t, RIGHT, still, 0.055, 0.96 + t[HY], 0.222, [-0.78, -0.62, -0.02], [-0.6, 0.7, 0.2], 0.16, 0.3, [1, -0.35, -0.5]);
   }
 }
 function talk(t, a, c) {
   const n = c.time; const s = a.seed * 9; const a1 = wave(n, s); const a2 = wave(n * 1.13, s + 4); const loud = smooth(-0.5, 0.4, sin(n * 0.9 + s) + 0.4);
   t[NP] += 0.05 * a1 * loud; t[NW] += 0.09 * a2; t[NR] += 0.05 * wave(n * 0.7, s + 8); t[CW] += 0.05 * a2; t[CP] += 0.02 * a1;
-  if (!c.umbrella && !c.item?.length) hand(t, RIGHT, 0.55 + 0.45 * loud, 0.2 + 0.05 * a2, 1.03 + 0.09 * a1 * loud, 0.27 + 0.05 * a2, [-0.35, 0.3 + 0.25 * a1, 0.85], [-0.2, 0.75, -0.3], 0.25 + 0.15 * a2, 0.15);
-  if (a.style.lively > 0.4) hand(t, LEFT, 0.4 + 0.5 * loud, 0.21 - 0.04 * a1, 1.0 + 0.07 * a2 * loud, 0.25 + 0.05 * a1, [-0.35, 0.25 + 0.2 * a2, 0.88], [-0.25, 0.7, -0.35], 0.25, 0.15);
+  if (!c.umbrella && !c.item) raise(t, a, RIGHT, loud, 0.2 + 0.05 * a2, 1.03 + 0.09 * a1 * loud, 0.27 + 0.05 * a2, 0.3 + 0.25 * a1, 0.25 + 0.15 * a2);
+  if (a.style.lively > 0.4) raise(t, a, LEFT, smooth(-0.3, 0.7, sin(n * 0.9 + s - 0.5) + 0.3), 0.21 - 0.04 * a1, 1.0 + 0.07 * a2 * loud, 0.25 + 0.05 * a1, 0.25 + 0.2 * a2, 0.25);
+}
+// Lifts a hand from beside the coat to a place in front of it. It goes forwards before it goes inwards, and so stays out of the cloth.
+function raise(t, a, side, u, x, y, z, tip, curl) {
+  hand(t, side, 1, lerp(max(0.24, a.room * 1.06 + 0.035), x, u * u), lerp(0.875 + t[HY], y, u), lerp(0.05 + t[HZ], z, u * (2 - u)), [-0.35 * u, lerp(-1, tip, u), lerp(0.2, 0.86, u)], [-0.2 * u, lerp(0.2, 0.75, u), lerp(1, -0.3, u)], lerp(0.3, curl, u), 0.15);
 }
 const phaseOf = (u, ...k) => { let i = 0; while (i < k.length - 4 && u > k[i + 2]) i += 2; const f = clamp((u - k[i]) / (k[i + 2] - k[i]), 0, 1); return k[i + 1] + (k[i + 3] - k[i + 1]) * f * f * (3 - 2 * f); };
 function fight(t, a, p, c) {
@@ -138,7 +142,7 @@ export function inWater(t, a, p, c) {
   const reach = phaseOf(u, 0, 1, 0.25, 1, 0.62, 0, 0.75, 0.05, 1, 1); const wide = phaseOf(u, 0, 0, 0.25, 0.1, 0.5, 1, 0.75, 0.1, 1, 0);
   for (let i = 0; i < 2; i++) {
     hand(t, i, 1, lerp(0.38 + 0.08 * sin(c.time * 3.3), 0.08 + 0.42 * wide, go), lerp(WATER - 0.16, WATER - 0.1 - 0.12 * wide, go) + bob, lerp(0.28 + 0.1 * cos(c.time * 3.3), -0.02 + 0.62 * reach + 0.12, go), [lerp(0.4, 0.55 * wide, go), 0, 1], [-1, 0, 0.3], 0.08, 0.05, [1, 0.1, -0.3]);
-    const kick = phaseOf(u, 0, 0, 0.45, 0, 0.7, 1, 0.88, 0.2, 1, 0); const y = t[HY] + 0.95; const m = i ? -1 : 1; const tread = c.time * 3.1 + i * PI;
+    const kick = phaseOf(u, 0, 0, 0.45, 0, 0.7, 1, 0.88, 0.2, 1, 0); const y = t[HY] + 0.95; const tread = c.time * 3.1 + i * PI;
     foot(t, i, lerp(0.16 + 0.05 * sin(tread), 0.1 + 0.26 * kick, go), lerp(y - 0.72 + 0.08 * cos(tread), y - 0.36 + 0.12 * kick, go), lerp(0.12 * sin(tread), -1.05 + 0.36 * kick, go), lerp(0.6, 1.5 - 0.5 * kick, go), 0.3 + 0.5 * kick * go, 0, 0.5 * kick * go);
   }
 }
@@ -146,9 +150,10 @@ export function inWater(t, a, p, c) {
 // ---- on and in vehicles: everything measured in the frame of the vehicle, k makes up for the size of the person ----
 export function onBike(t, a, v, k, c) {
   stand(t, c.time, a.style); const b = BIKES[v.type]; const go = smooth(0.25, 1.4, v.speed); const spin = v.wheelSpin; const effort = smooth(1, 7, v.speed); const turn = spin * 0.315;
-  const y = b.saddle[1] * k + 0.09 - 0.95; const z = b.saddle[2] * k + 0.035; const sway = 0.02 * sin(turn) * go;
-  // Slowing down to nothing, one foot goes to the ground and the hips leave the saddle.
-  trunk(t, lerp(0.07, sway, go), lerp(0.9 - 0.95 - 0.02, y, go), lerp(z + 0.2, z, go), lerp(0.06, 0.16 + 0.12 * effort, go) + a.style.stoop * 0.6, -0.04 * sin(turn) * go, 0.03 * sin(turn) * go - (1 - go) * 0.05, 0.1 + 0.06 * effort, 0.06, 0.04 * sin(turn) * go, 0); look(t, 0.06, clamp((v.steerAngle ?? 0) * -0.5, -0.4, 0.4) + t[NW] * 0.3);
+  const short = max(0, k - 1.02); const y = b.saddle[1] * k + 0.09 - 0.95 - short * 0.6; const z = b.saddle[2] * k - 0.02 + short * 0.4; const sway = 0.02 * sin(turn) * go;
+  // The shoulders turn with the handlebar. Short riders bend further and sit on the tip of the saddle. Slowing down to nothing, one foot goes to the ground and the hips leave the saddle.
+  const steer = clamp(v.steerAngle ?? 0, -0.6, 0.6); const bow = Math.abs(steer) * 0.35 + max(0, k - 1) * 0.8 + (b.grip[2] - b.saddle[2] - 0.44) * 1.3;
+  trunk(t, lerp(0.07, sway, go), lerp(0.9 - 0.95 - 0.02, y, go), lerp(z + 0.2, z, go), lerp(0.06, 0.16 + 0.12 * effort, go) + a.style.stoop * 0.6 + bow, -0.04 * sin(turn) * go - steer * 0.25, 0.03 * sin(turn) * go - (1 - go) * 0.05, 0.1 + 0.06 * effort, 0.06, 0.04 * sin(turn) * go - steer * 0.9, 0); look(t, 0.06, clamp(steer * -0.5, -0.4, 0.4) + t[NW] * 0.3);
   for (let i = 0; i < 2; i++) {
     const side = i ? -1 : 1; const g = grip(v.type, v.steerAngle ?? 0, side); hand(t, i, 1, side * g[0] * k + 0.01, g[1] * k + 0.032, g[2] * k - 0.082, [-0.12, -0.25, 1], [-1, 0.1, 0.1], 0.78, 0.55, [1, -0.75, -0.3]); t[arm(i, HOLD)] = 0.9;
     const q = pedal(v.type, spin, side); const w = turn + (i ? PI : 0); const pitch = 0.18 - 0.22 * cos(w) + 0.12 * sin(w); const px = q[0] * k; const py = q[1] * k + 0.02 + 0.125 * sin(pitch) + 0.085 * cos(pitch); const pz = q[2] * k - 0.11 * cos(pitch) + 0.085 * sin(pitch) - 0.01;
@@ -156,15 +161,23 @@ export function onBike(t, a, v, k, c) {
   }
   if (c.umbrella) { hand(t, RIGHT, 1, 0.14, 1.52, z + 0.3, [-0.42, 0.18, 0.9], [-0.1, 1, -0.1], 0.94, 0.8, LOW); a.shaft[0] = 0.18; a.shaft[1] = 1; a.shaft[2] = 0.3; }
 }
+// Hips, waist and chest of somebody at the wheel: n is 0 leaning back and 1 sitting up on the edge of the seat. How far the shoulders are then from hands at ten to two.
+const sit = (n, lean) => [-lean * lerp(0.92, 0.35, n), lerp(0.06, 0.16, n), lerp(0.08, 0.2, n)]; const SLIDE = 0.09;
+function toWheel(s, k, n) {
+  const [h, w, b] = sit(n, s.recline); const z = s.z * k + SLIDE * n + 0.11 * sin(h) + 0.16 * sin(h + w) + 0.19 * sin(h + w + b); const y = s.y * k + 0.11 * cos(h) + 0.16 * cos(h + w) + 0.19 * cos(h + w + b);
+  return Math.hypot((s.wheel[2] + 0.5 * s.rim * sin(s.tilt)) * k - 0.08 - z, (s.wheel[1] + 0.5 * s.rim * cos(s.tilt)) * k - 0.035 - y);
+}
 export function inCar(t, a, v, k, c) {
-  stand(t, c.time, a.style); const s = SEATS[v.type]; const hips = [s.x * k, s.y * k, s.z * k]; const lean = s.recline; const steer = clamp((v.steerAngle ?? 0) * 2.4, -1.5, 1.5); const jolt = 0.006 * sin(c.time * 7.3 + a.seed * 9) * min(1, (v.speed ?? 0) / 8);
+  stand(t, c.time, a.style); const s = SEATS[v.type]; const steer = clamp((v.steerAngle ?? 0) * 2.4, -1.5, 1.5); const jolt = 0.006 * sin(c.time * 7.3 + a.seed * 9) * min(1, (v.speed ?? 0) / 8);
   const side = clamp((v.steerAngle ?? 0) * (v.speed ?? 0) * 0.012, -0.12, 0.12); // thrown to the outside of the bend
-  trunk(t, hips[0], hips[1] - 0.95 + jolt, hips[2] + 0.01, -lean * 0.92, 0, side * 0.5, 0.06, 0.08, -steer * 0.05, side); look(t, 0.02, clamp(-steer * 0.35, -0.45, 0.45) + t[NW] * 0.35, side * -0.6);
+  // People come forward until they hold the wheel with bent arms: short ones further than tall ones.
+  if (a.seated !== v.type) { a.seated = v.type; const back = toWheel(s, k, 0); a.near = clamp((back - 0.475) / (back - toWheel(s, k, 1)), 0, 1); }
+  const hips = [s.x * k, s.y * k, s.z * k]; const [pelvis, waist, chest] = sit(a.near, s.recline); trunk(t, hips[0], hips[1] - 0.95 + jolt, hips[2] + 0.01 + SLIDE * a.near, pelvis, 0, side * 0.5, waist, chest, -steer * 0.05, side); look(t, 0.02, clamp(-steer * 0.35, -0.45, 0.45) + t[NW] * 0.35, side * -0.6);
   const [wx, wy, wz] = s.wheel; const cu = cos(s.tilt); const su = sin(s.tilt);
   for (let i = 0; i < 2; i++) {
     // Hands at ten to two, going round with the wheel as far as arms allow.
-    const o = (i ? 1.05 : -1.05) + steer * 0.75; const x = wx - s.rim * sin(o); const y = wy + s.rim * cos(o) * cu; const z = wz + s.rim * cos(o) * su; const m = i ? -1 : 1; const away = [m * sin(-o) * 0.25, 0.35, 0.9];
-    const at = arm(i, 0); const wrist = [x * k + m * 0.02, y * k - 0.035, z * k - 0.085]; hand(t, i, 1, m * wrist[0], wrist[1], wrist[2], [m * away[0] - 0.25, away[1], away[2]], [m * -cos(o) * 0.0 - 0.45, 0.85, 0.25], 0.8, 0.55, [0.9, -0.9, -0.1]);
+    const o = (i ? 1.05 : -1.05) + steer * 0.75; const x = wx - s.rim * sin(o); const y = wy + s.rim * cos(o) * cu; const z = wz + s.rim * cos(o) * su; const m = i ? -1 : 1;
+    hand(t, i, 1, m * x * k + 0.02, y * k - 0.035, z * k - 0.085, [-0.25 * sin(o) - 0.25, 0.35, 0.9], [-0.45, 0.85, 0.25], 0.8, 0.55, [0.9, -0.9, -0.1]);
     const deep = lerp(0.2, 0.44, smooth(0.6, 1.3, s.y)); const far = lerp(0.76, 0.52, smooth(0.6, 1.3, s.y)); const gas = i ? clamp(v.throttle ?? 0, 0, 1) * 0.1 : 0;
     foot(t, i, m * hips[0] + 0.1 + (i ? -0.02 : 0.05), hips[1] - deep, hips[2] + far, -0.55 + gas, 0.12, 0, 0.12);
   }
@@ -172,6 +185,6 @@ export function inCar(t, a, v, k, c) {
 // Reaching for the door handle, ducking in. u: 0 to 1.
 export function boarding(t, a, p, c, u) {
   stand(t, c.time, a.style); const e = p.entering; const inside = e.side > 0 ? 1 : 0; const d = smooth(0.35, 1, u); const m = inside ? -1 : 1; const v = e.v; const low = v.spec.h < 1.7 ? 0.26 : -0.12;
-  trunk(t, -m * 0.0, -low * d, 0.03 * d, 0.35 * d, -m * 0.5 * d, m * 0.1 * d, 0.25 * d, 0.1 * d); look(t, 0.2 * d, -m * 0.6 * (1 - d * 0.5));
+  trunk(t, 0, -low * d, 0.03 * d, 0.35 * d, -m * 0.5 * d, m * 0.1 * d, 0.25 * d, 0.1 * d); look(t, 0.2 * d, -m * 0.6 * (1 - d * 0.5));
   hand(t, inside, 1 - d * 0.4, 0.42, 0.98 + d * 0.25, 0.12 + 0.1 * d, [0.8, -0.1, 0.5], [0, 0.9, 0.2], 0.7, 0.4); foot(t, inside, 0.12 + 0.3 * d, 0.085 + 0.24 * sin(d * PI * 0.8), 0.05 * d, 0, 0.1);
 }
