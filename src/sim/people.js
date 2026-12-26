@@ -261,7 +261,7 @@ export function updateHunter(p, dt, game) {
   let gz = p.post?.z ?? p.z;
   let speed = 1.6;
   if (hostile) {
-    const see = guard || game.heat.unseen < 1.5;
+    const see = guard || game.heat.known;
     gx = see ? t.x : game.heat.last.x; gz = see ? t.z : game.heat.last.z;
     speed = guard ? 5.4 : 5.9;
     say(p, guard ? 'guard' : 'officer', game, 0.004);

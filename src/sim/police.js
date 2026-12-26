@@ -9,6 +9,7 @@ export class Heat {
   constructor() { this.points = 0; this.unseen = 0; this.last = { x: 0, z: 0 }; this.seen = false; }
   get level() { return Math.min(5, Math.ceil(this.points)); }
   get need() { return 8 + this.level * 5; }
+  get known() { return this.unseen < 1.5; } // whether they know where you are
   crime(amount, x, z, game, force = false) {
     if (game.peace) return;
     if (!force) {
@@ -48,6 +49,9 @@ export class Heat {
 // Can you drive straight from a to b without getting wet?
 function dryWay(city, a, b) { const n = Math.ceil(dist(a.x, a.z, b.x, b.z) / 3); for (let k = 0; k <= n; k++) if (city.isWater(a.x + ((b.x - a.x) * k) / (n || 1), a.z + ((b.z - a.z) * k) / (n || 1))) return false; return true; }
 
+// How fast they go after you, by the number of stars. With one or two you can outrun them, even in a van; from three on they mean it.
+const PACE = [45, 15, 18, 45, 45, 45];
+
 export class PoliceDriver {
   constructor(v) { this.v = v; this.route = null; this.timer = 0; this.stuck = 0; this.back = 0; }
   update(dt, game) {
@@ -57,12 +61,12 @@ export class PoliceDriver {
     v.siren = true;
     const t = p.vehicle ?? p;
     const d = dist(v.x, v.z, t.x, t.z);
-    const known = heat.unseen < 1.5;
+    const { known } = heat; const pace = PACE[heat.level];
     let gx = known ? t.x + t.vx * clamp(d / 30, 0, 1.1) : heat.last.x;
     let gz = known ? t.z + t.vz * clamp(d / 30, 0, 1.1) : heat.last.z;
     this.timer -= dt;
     const direct = known && d < 60 && dryWay(city, v, t) && city.lineOfSight(v.x, v.z, t.x, t.z);
-    let want = 45;
+    let want = pace;
     if (!direct) {
       if (this.timer <= 0 || !this.route) {
         this.timer = 1.2 + Math.random() * 0.6;
@@ -93,12 +97,12 @@ export class PoliceDriver {
       if (this.search) want = Math.min(want, 15);
     } else {
       this.route = null; this.search = null;
-      if (!p.vehicle || p.vehicle.speed < 4) want = clamp((d - (p.vehicle ? 5 : 8)) * 1.1, 0, 30);
-      else if (heat.level < 2) want = Math.min(want, t.speed + 4 + d * 0.3); // follow, do not ram yet
+      if (!p.vehicle || p.vehicle.speed < 4) want = clamp((d - (p.vehicle ? 5 : 8)) * 1.1, 0, Math.min(30, pace));
+      else if (heat.level < 3) want = Math.min(want, Math.max(0, t.speed + (d - 12) * 0.4)); // follow, do not ram yet
     }
-    // Coming towards you they ease off until you close at 26 m/s, or they are down to 8 themselves. They steer too well to miss, and head-on at full speed costs a third of your car or more.
+    // Coming towards you they ease off until you close at 26 m/s, or they are down to 8 themselves; with one or two stars at 16 and 3. They steer too well to miss, and head-on at full speed costs a third of your car or more.
     const nearing = (t.vx * (v.x - t.x) + t.vz * (v.z - t.z)) / Math.max(d, 1);
-    if (known && nearing > 4) want = Math.min(want, Math.max(8, 26 - nearing));
+    if (known && nearing > 4) want = Math.min(want, heat.level < 3 ? Math.max(3, 16 - nearing) : Math.max(8, 26 - nearing));
     let err = wrapAngle(Math.atan2(gx - v.x, gz - v.z) - v.yaw);
     // Feel ahead for walls and water.
     const probe = (ang, len) => {
@@ -199,7 +203,9 @@ export class Police {
     if (this.timer <= 0) {
       this.timer = lvl ? 1.4 : 3;
       const units = g.vehicles.filter((v) => v.spec.police && v.alive && v.driver && v !== g.player.vehicle);
-      const want = [1, 2, 3, 4, 6, 7][lvl];
+      // More of them come only while they see you. Lost, one car still goes to have a look where you were last, but nobody turns up where you really are.
+      const near = dist(g.heat.last.x, g.heat.last.z, g.player.x, g.player.z) < 90;
+      const want = !lvl || g.heat.known ? [1, 2, 3, 4, 6, 7][lvl] : near ? 1 : 0;
       if (units.length < want) {
         let type = 'wacht';
         if (lvl >= 4 && !units.some((v) => v.type === 'spuit')) type = 'spuit';
@@ -207,10 +213,10 @@ export class Police {
         this.spawnUnit(type, lvl === 0);
       }
     }
-    // Roadblocks ahead of a fast car.
+    // Roadblocks ahead of a fast car, as long as they see it coming.
     const car = g.player.vehicle;
     this.block -= dt;
-    if (lvl >= 3 && car && car.speed > 14 && this.block <= 0) {
+    if (lvl >= 3 && g.heat.known && car && car.speed > 14 && this.block <= 0) {
       this.block = 16;
       const at = streetAhead(g.city, car, 105 + Math.random() * 45);
       if (at && dist(at.x, at.z, car.x, car.z) > 70) {

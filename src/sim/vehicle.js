@@ -350,6 +350,7 @@ export function collideVehicles(a, b, onHit) {
   a.x += hit.nx * hit.depth * sa; a.z += hit.nz * hit.depth * sa;
   b.x -= hit.nx * hit.depth * (1 - sa); b.z -= hit.nz * hit.depth * (1 - sa);
   for (const v of [a, b]) if (v.scrape !== undefined) grind(v, a.vx - b.vx, a.vz - b.vz, hit); // a tram does not mind
+  hit.ram = -(a.vx + b.vx) * hit.nx - (a.vz + b.vz) * hit.nz; // above 0: a drove into b more than b into a
   const power = impulse(a, b, hit, 0.2, 0.3);
   if (power > 0.5) onHit(a, b, power, hit, null);
 }

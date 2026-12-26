@@ -118,17 +118,18 @@ test('every ramp in the city launches every kind of vehicle, nose up', () => {
   for (let k = 0; k < 120; k++) { g.step(DT, idle()); near = Math.min(near, (v.x - r.x) * r.s + (v.z - r.z) * r.c); } assert.ok(near > r.len / 2, 'drives in through the back');
 });
 
-test('a police car eases off when you meet head-on, but still rams from behind', () => {
-  const meet = (gap, speed) => {
+test('with three stars a police car eases off when you meet head-on, but rams from behind; with fewer it only follows', () => {
+  const meet = (gap, speed, stars = 3) => {
     const g = free(); g.population.update = () => {}; g.police.spawnUnit = () => null; g.player.hurt = () => {}; const p = straight(g.city, 150, 4); const mine = p.at(36); g.teleport(mine.x, mine.z); g.vehicles = []; g.peds = []; g.trams = [];
     const v = p.go(g.addVehicle('sedan', mine.x, mine.z, p.yaw), speed); v.keep = true; g.board(v); p.go(v, speed);
-    const at = p.at(36 + gap); const back = spot(at.x, at.z, p.yaw + (gap > 0 ? Math.PI : 0)); const c = back.go(g.addVehicle('wacht', at.x, at.z, back.yaw), gap > 0 ? 10 : speed); c.crew = 2; c.driver = g.makeDriver(c); g.heat.set(2, g);
+    const at = p.at(36 + gap); const back = spot(at.x, at.z, p.yaw + (gap > 0 ? Math.PI : 0)); const c = back.go(g.addVehicle('wacht', at.x, at.z, back.yaw), gap > 0 ? 10 : speed); c.crew = 2; c.driver = g.makeDriver(c); g.heat.set(stars, g);
     let power = 0; let was = 0; const hit = g.onHit; g.onHit = (a, b, ...rest) => { if (b && (a === v || b === v)) power ||= was; hit(a, b, ...rest); };
     for (let i = 0; i < 60 * 8 && !power; i++) { was = Math.hypot(v.vx - c.vx, v.vz - c.vz); g.step(DT, { ...idle(), my: v.vf < speed ? 1 : 0 }); }
     return power;
   };
   for (const gap of [55, 80]) for (const speed of [12, 18]) { const p = meet(gap, speed); assert.ok(p > 15 && p < 28, `from ${gap} m ahead at ${speed} m/s they meet at ${p.toFixed(0)} m/s`); }
   for (const speed of [12, 18]) { const p = meet(-35, speed); assert.ok(p > 10, `from behind at ${speed} m/s: ${p.toFixed(0)} m/s`); }
+  for (const stars of [1, 2]) for (const speed of [8, 12]) { const p = meet(-35, speed, stars); assert.ok(p < 4, `with ${stars} they ram a car of ${speed} m/s at ${p.toFixed(0)} m/s`); }
 });
 
 test('crossing a ramp from the side does not throw a car into the air', () => {

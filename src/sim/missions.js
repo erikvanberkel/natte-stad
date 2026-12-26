@@ -133,7 +133,7 @@ function* reach(s, at, o = {}) {
     const target = lost ? o.need : at;
     g.waypoint = hot && !lost ? null : { x: target.x, z: target.z };
     g.markers = [{ x: target.x, z: target.z, kind: lost ? 'car' : 'goal', r }];
-    g.objective = lost ? (o.lost ?? `Get back in the ${o.need.spec.name}`) : hot ? 'Lose the Stadswacht' : o.text;
+    g.objective = lost ? (o.lost ?? `Get back in the ${o.need.spec.name}`) : hot ? "Get out of the Stadswacht's sight" : o.text;
     if (o.onFoot && p.vehicle && dist(p.x, p.z, at.x, at.z) < r + 9) g.objective = 'Get out of the vehicle and walk to the marker (F)';
     if (o.need && !o.need.alive) throw new Failed(o.broken ?? 'The vehicle is a write-off.');
     if (g.timer && g.timer.t <= 0) throw new Failed(g.timer.why);
@@ -220,7 +220,7 @@ export const CHAPTERS = [
       const c2 = chat(s, [['F', 'Is that the good stuff? My bikes smell like Saturday night. Customers follow them home.']]);
       yield* reach(s, POI.station, { ...o, text: 'Deliver a drum to Natte Stad Centraal', tick: () => { c2.tick(); spilt(); } });
       g.fx.toast('Two drums delivered');
-      g.heat.set(1.6, g);
+      g.heat.set(0.9, g);
       const c3 = chat(s, [['S', 'Rinus. The Stadswacht is looking at my tyres. My tyres are looking very shiny.'], ['R', 'Leaking without a permit. Shake them off first, then the last one. Old East.']]);
       yield* reach(s, POI.dropEast, { ...o, calm: true, text: 'Deliver the last drum in Old East', tick: () => { c3.tick(); spilt(); } });
       s.pay = 100 + Math.round(fat) * 2;

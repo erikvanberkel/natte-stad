@@ -483,8 +483,8 @@ export class Game {
       } else if (v === me && power > 13) p.hurt((power - 13) * 1.5, this);
       if (v.ai && o === me && power > 3) v.ai.panic = 4;
     }
-    const other = a === me ? b : a;
-    if (mine && other?.driver && other.spec?.name && power > 4) this.heat.crime(other.spec.police ? 0.35 : 0.1 + power * 0.008, hit.px, hit.pz, this, other.spec.police && power > 7);
+    const other = a === me ? b : a; const fault = a === me ? hit.ram > 0 : hit.ram < 0; // being rammed is no crime
+    if (mine && fault && other?.driver && other.spec?.name && power > 4) this.heat.crime(other.spec.police ? 0.35 : 0.1 + power * 0.008, hit.px, hit.pz, this, other.spec.police && power > 7);
   };
 
   peopleVsVehicles() {
