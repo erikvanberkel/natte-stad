@@ -62,7 +62,7 @@ export class Person {
   get up() { return this.down <= 0; }
 }
 
-const near = [];
+const near = []; const things = [];
 // Shared walking physics. (mx, mz) is the wanted velocity.
 export function movePerson(p, mx, mz, dt, game, accel = 12) {
   const { city, world } = game;
@@ -76,6 +76,8 @@ export function movePerson(p, mx, mz, dt, game, accel = 12) {
   p.x += p.vx * dt;
   p.z += p.vz * dt;
   world.query(p.x, p.z, 1.2, near);
+  // Street furniture only exists where the city is drawn, and only the player minds it: the others keep to where nothing stands.
+  if (p === game.player && game.clutter) for (const c of game.clutter.query(p.x, p.z, 1.2, things)) if (!c.of.hit && p.y + 1.5 > c.of.y) near.push(c);
   let bumped = false;
   for (const c of near) {
     if (p.y > c.top - 0.2 || (c.kind === 'rail' && p.y < -0.5)) continue;

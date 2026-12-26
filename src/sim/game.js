@@ -77,8 +77,8 @@ export class Game {
   }
   // Begins again from a save in this same object, because the picture and the sound hold on to it. onHit goes on belonging to this one.
   restart(save) {
-    const next = new Game({ fx: this.fx, save }); const { onHit } = this; for (const k of Object.keys(this)) delete this[k];
-    Object.assign(this, next, { onHit }); for (const o of [this.population, this.police, this.story]) o.game = this;
+    const next = new Game({ fx: this.fx, save }); const { onHit, clutter } = this; for (const k of Object.keys(this)) delete this[k];
+    Object.assign(this, next, { onHit, clutter }); for (const o of [this.population, this.police, this.story]) o.game = this;
   }
   save() {
     const p = this.player;

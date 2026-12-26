@@ -15,7 +15,7 @@ import { craneRig } from './landmarks.js';
 import { PropsView } from './props.js';
 import { Rain, Particles, Lights, Skids } from './effects.js';
 import { Markers } from './markers.js';
-import { circleVs } from '../sim/collide.js';
+import { StaticWorld, circleVs } from '../sim/collide.js';
 import { clamp, damp, lerp, smooth, wrapAngle } from '../core/util.js';
 import { S, WATER_Y } from '../world/layout.js';
 import { Chase, fovFor } from './chase.js';
@@ -82,7 +82,7 @@ export class View {
     const sun = this.sun = new THREE.DirectionalLight(0xffffff, 2); sun.castShadow = true; sun.shadow.mapSize.set(this.q.shadow, this.q.shadow);
     Object.assign(sun.shadow.camera, { left: -NEAR / 2, right: NEAR / 2, top: NEAR / 2, bottom: -NEAR / 2, near: 10, far: 420 }); sun.shadow.bias = -0.00015; sun.shadow.normalBias = 0.05; s.add(sun, sun.target);
     this.head = new THREE.SpotLight(0xfff0d0, 0, 55, 0.62, 0.7, 1.3); s.add(this.head, this.head.target);
-    this.solid = solidMaterial(); this.props = new PropsView(s, game.city, this.solid, this.q); this.town = new TownLight(game.city, r, this.q, this.props.lamps);
+    this.solid = solidMaterial(); this.props = new PropsView(s, game.city, this.solid, this.q); game.clutter = new StaticWorld(this.props.stock.solids((x, z) => game.city.footHeight(x, z))); this.town = new TownLight(game.city, r, this.q, this.props.lamps);
     this.rainNow = 0.1; this.daylight(0); this.hand(s);
 
     this.city = yield* buildCityMeshes(game.city, this.solid, this.q, this.art, (o) => this.hand(o));

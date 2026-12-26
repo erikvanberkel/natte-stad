@@ -2,6 +2,8 @@
 import * as THREE from 'three';
 import { Smith } from './smith.js';
 import { DISSOLVE } from './finish.js';
+import { bulk } from './bulk.js';
+import { WATER_Y } from '../world/surface.js';
 
 const M = new THREE.Matrix4(); const L = new THREE.Matrix4(); const Q = new THREE.Quaternion(); const E = new THREE.Euler(); const V = new THREE.Vector3(); const S = new THREE.Vector3();
 const SIDE = 0.35; // cosine of half the widest view, with room to turn a little before the lists are made anew
@@ -80,6 +82,11 @@ export class Stock {
   place(o) {
     M.compose(V.set(o.x, o.y, o.z), Q.setFromEuler(E.set(o.pitch, o.yaw, o.roll, 'YXZ')), typeof o.scale === 'number' ? S.setScalar(o.scale) : S.set(...o.scale)); o.m.set(M.elements); o.set.dirty = true;
     for (const p of o.parts) { p.m.set(L.fromArray(p.local).premultiply(M).elements); p.set.dirty = true; }
+  }
+  // What somebody on foot bumps into, as boxes that name the thing they belong to. floor(x, z): how high the ground lies; what hangs overhead is in nobody's way.
+  solids(floor) {
+    const out = []; for (const k of this.kinds.values()) if (k.solid !== false) { const parts = bulk(k.plain.geometry); for (const o of k.items) if (!o.local && parts.length && o.y - Math.max(floor(o.x, o.z), WATER_Y) < 0.9) { const s = Math.sin(o.yaw); const c = Math.cos(o.yaw); const [u, v, w] = typeof o.scale === 'number' ? [o.scale, o.scale, o.scale] : o.scale; for (const p of parts) out.push({ x: o.x + p.x * u * c + p.z * w * s, z: o.z - p.x * u * s + p.z * w * c, hx: p.hx * u, hz: p.hz * w, top: o.y + p.top * v, yaw: o.yaw, kind: 'thing', of: o }); } }
+    return out;
   }
   // How far below its foot a thing reaches as it is turned now.
   lowest(o) { const { min, max } = o.set.box; M.makeRotationFromEuler(E.set(o.pitch, o.yaw, o.roll, 'YXZ')); const e = M.elements; let y = Infinity; for (let k = 0; k < 8; k++) y = Math.min(y, e[1] * (k & 1 ? max.x : min.x) + e[5] * (k & 2 ? max.y : min.y) + e[9] * (k & 4 ? max.z : min.z)); return y; }
