@@ -104,8 +104,8 @@ settings();
 // ?fps in the address: a line with how fast it goes, for a phone, which has no console to look in.
 let gauge = null;
 if (query.has('fps')) {
-  const e = document.body.appendChild(Object.assign(document.createElement('div'), { id: 'fps' })); let n = 0; let t = 0; let most = 0;
-  gauge = (dt) => { n++; t += dt; most = Math.max(most, dt); if (t < 1) return; const c = view.r.domElement; const s = view.post.scene; e.textContent = `${device} ${opts.quality} ${(n / t).toFixed(0)} fps, slowest ${(most * 1000).toFixed(0)} ms, 3D ${s.width}x${s.height} on ${c.width}x${c.height}, ${view.r.info.render.calls} draws, ${view.r.info.memory.geometries} shapes, sound ${audio.c?.state ?? 'none'}`; n = t = most = 0; };
+  const e = document.body.appendChild(Object.assign(document.createElement('div'), { id: 'fps' })); const told = () => { const { failed } = view; const gl = view.r.getContext(); return failed.length ? `, room ${gl.getParameter(gl.MAX_FRAGMENT_UNIFORM_VECTORS)}/${gl.getParameter(gl.MAX_VERTEX_UNIFORM_VECTORS)}/${gl.getParameter(gl.MAX_VARYING_VECTORS)}, ${failed.length} SHADERS FAILED: ${failed[0]}` : ''; }; let n = 0; let t = 0; let most = 0;
+  gauge = (dt) => { n++; t += dt; most = Math.max(most, dt); if (t < 1) return; const c = view.r.domElement; const s = view.post.scene; e.textContent = `${device} ${opts.quality} ${(n / t).toFixed(0)} fps, slowest ${(most * 1000).toFixed(0)} ms, 3D ${s.width}x${s.height} on ${c.width}x${c.height}, ${view.r.info.render.calls} draws, ${view.r.info.memory.geometries} shapes, sound ${audio.c?.state ?? 'none'}${told()}`; n = t = most = 0; };
 }
 const shown = () => new Promise((ok) => { requestAnimationFrame(() => setTimeout(ok)); setTimeout(ok, 150); }); // on the screen, that is; a tab in the background never gets there
 (async () => {

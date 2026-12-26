@@ -172,7 +172,7 @@ const SWAP = { cafe: 'snacks', snacks: 'cafe' };
 const TRADES = Object.keys(SHOPS); const CARDS = [...TRADES.map((k) => DISPLAYS[k]), [0.95, 4, 1, 0, 0, [[0, 0, 1, 0, 1, 0], [0, 0, 1, 0, 1, 0]], FOLK]]; const tall = ([w, across, down]) => (w * across) / (2 * down);
 export const SHOW = {
   CARD: CARDS.flatMap(([w, across, down], i) => [w, across, down, TRADES.indexOf(SWAP[TRADES[i]] ?? TRADES[i])]), STEP: CARDS.flatMap(([, , , c]) => [...rgb(c), 1]),
-  ROWS: CARDS.flatMap((c) => c[5].flatMap(([z, base, apart, , , often]) => [z, base, apart, often])), PICK: CARDS.flatMap((c) => c[5].flatMap(([, , , first, count]) => [first, count, 0, 0])),
+  ROWS: CARDS.flatMap((c) => c[5].flatMap(([z, base, apart, , , often]) => [z, base, apart, often])), PICK: CARDS.flatMap((c) => c[5].flatMap(([, , , first, count]) => [first, count])), // both rows of a trade in one
 };
 
 // Returns the function that paints them and gives both stacks: rooms, size pixels each, and shops of twice that. A shop has its room in the upper half and its display in the lower.

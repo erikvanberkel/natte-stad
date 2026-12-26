@@ -38,11 +38,12 @@ const KINDS = {
 };
 export const KIND = Object.fromEntries(Object.keys(KINDS).map((k, i) => [k, i]));
 export const KIND_COUNT = Object.keys(KINDS).length;
+const tone = (hex, more = 0) => { const c = new THREE.Color(hex); return new THREE.Vector4(c.r, c.g, c.b, more); };
 export function kindUniforms() {
   const v = Object.values(KINDS);
   return {
-    uKind: { value: v.map((k) => new THREE.Vector4(k.layer, k.scale ?? 1, k.rough, k.soak)) }, uTurn: { value: v.map((k) => new THREE.Vector2(k.turn ?? 0, k.metal ?? 0)) },
-    uLo: { value: v.map((k) => new THREE.Color(k.lo)) }, uHi: { value: v.map((k) => new THREE.Color(k.hi)) },
+    // Phones have little room for tables: whether the courses turn with the street goes with the dark colour, and how much metal it is with the light one.
+    uKind: { value: v.map((k) => new THREE.Vector4(k.layer, k.scale ?? 1, k.rough, k.soak)) }, uLo: { value: v.map((k) => tone(k.lo, k.turn)) }, uHi: { value: v.map((k) => tone(k.hi, k.metal)) },
   };
 }
 

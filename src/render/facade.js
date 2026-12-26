@@ -9,7 +9,8 @@ import { WIND } from './living.js';
 
 // Tables are uniforms, because the compiler takes far longer over constant ones.
 const SHARED = `uniform highp sampler2DArray uCloth; uniform float uNight, uWet, uTime; uniform vec2 SPAN[${SPAN.length / 2}];
-  varying vec3 vW, vAlong, vUp; varying vec2 vRun; float gStripe = 0.; ${NOISE}
+  varying vec3 vW, vAlong; varying vec2 vRun; float gStripe = 0.; ${NOISE}
+  vec3 upward() { return normalize(cross(vNormal, vAlong)); } // up along the surface. Worked out here: a phone lets only fifteen things through from the corners to the pixels
   // How much of a pixel w wide around x lies between a and b.
   float span(float x, float a, float b, float w) { return clamp((min(x + .5 * w, b) - max(x - .5 * w, a)) / w, 0., 1.); }
   // The same for a whole row of openings, 2h wide and one every P metres, because from the side a pixel can hold several of them. x counts from the middle of one.
@@ -32,10 +33,10 @@ const SUN = `
     float phi = interleavedGradientNoise(gl_FragCoord.xy) * PI2, s = 0.; for (int i = 0; i < 5; i++) s += textureGrad(map, vec3(p.xy + vogelDiskSample(i, 5, phi) * radius / size, p.z), vec2(0.), vec2(0.)); return gSun * mix(1., s * .2, strength); }
   #define getShadow(map, size, strength, bias, radius, at) sunlight(dot(geometryNormal, directLight.direction), map, size, strength, bias, radius, at)`;
 
-const VERTEX = `varying vec3 vW, vAlong, vUp; varying vec2 vRun;
+const VERTEX = `varying vec3 vW, vAlong; varying vec2 vRun;
   vec3 linear(vec3 c) { return c * (c * (c * .305306011 + .682171111) + .012522878); }`;
 const PLACE = `vW = position; vec3 along = abs(normal.y) > .999 ? vec3(1., 0., 0.) : normalize(vec3(normal.z, 0., -normal.x)); vec3 up = normalize(cross(normal, along));
-  vRun = vec2(dot(vW, along), dot(vW, up)); vAlong = (viewMatrix * vec4(along, 0.)).xyz; vUp = (viewMatrix * vec4(up, 0.)).xyz;`;
+  vRun = vec2(dot(vW, along), dot(vW, up)); vAlong = (viewMatrix * vec4(along, 0.)).xyz;`;
 
 // Everything the standard shader needs to know comes from the g... variables above.
 function hook(s, uniforms, vertexHead, vertexBody, fragmentHead, look) {
@@ -46,7 +47,7 @@ function hook(s, uniforms, vertexHead, vertexBody, fragmentHead, look) {
     .replace('#include <lights_physical_pars_fragment>', `${THREE.ShaderChunk.lights_physical_pars_fragment.replace('max( material.roughness, 0.045 )', 'material.roughness')}\n${SHARED}\n${fragmentHead}`)
     .replace('#include <color_fragment>', look)
     .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gRough;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = gMetal;')
-    .replace('#include <normal_fragment_maps>', 'normal = normalize(vAlong * gN.x + vUp * gN.y + normal * gN.z);')
+    .replace('#include <normal_fragment_maps>', 'normal = normalize(vAlong * gN.x + upward() * gN.y + normal * gN.z);')
     .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += gGlow;')
     .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor = mix(material.specularColor, vec3(gF0), gPane); material.specularColorBlended = mix(material.specularColorBlended, vec3(gF0), gPane); material.roughness = mix(material.roughness, .018, gPane);') // glass is smoother than three.js allows for: a street lamp would show in it as a big soft blot
     .replace('#include <shadowmap_pars_fragment>', `#include <shadowmap_pars_fragment>\n#ifdef USE_SHADOWMAP\n${SUN}\n#endif`)
@@ -54,12 +55,12 @@ function hook(s, uniforms, vertexHead, vertexBody, fragmentHead, look) {
     .replace('#include <aomap_fragment>', '#if NUM_DIR_LIGHTS > 0\nvec3 up = viewMatrix[1].xyz, sun = directionalLights[0].direction; reflectedLight.indirectDiffuse += material.diffuseColor * RECIPROCAL_PI * directionalLights[0].color * (.07 * max(dot(sun, up), 0.) * (1. - dot(normal, up)) * (1. - .7 * max(dot(normal, sun), 0.)));\n#endif\nreflectedLight.indirectDiffuse *= gShade; reflectedLight.indirectSpecular *= gShade; reflectedLight.directSpecular *= gGloss;'); // a street in the sun lights the walls in the shade
 }
 
-const WALL_VERTEX = `attribute vec2 cell; attribute vec4 size, form, bars, kind, wall, frame, trim; varying vec2 vCell; varying vec3 vEye;
+const WALL_VERTEX = `attribute vec2 cell; attribute vec4 size, form, bars, kind, wall, frame, trim; varying vec2 vCell;
   varying vec4 vSize, vForm, vBars, vKind, vWall, vFrame, vTrim;`;
-const WALL_BODY = `vCell = cell; vec3 eye = cameraPosition - vW; vEye = vec3(dot(eye, along), dot(eye, up), dot(eye, normal));
+const WALL_BODY = `vCell = cell;
   vSize = size; vForm = vec4((form.x / 255. - .5) * 4., form.y / 255., form.z / 127., form.w); vBars = vec4(bars.x, bars.y / 255., bars.z / 1000., bars.w); vKind = kind;
   vWall = vec4(linear(wall.rgb), wall.a); vFrame = vec4(linear(frame.rgb), frame.a * 255. / 2000.); vTrim = vec4(linear(trim.rgb), trim.a);`;
-const WALL_HEAD = `varying vec2 vCell; varying vec3 vEye; varying vec4 vSize, vForm, vBars, vKind, vWall, vFrame, vTrim; uniform highp sampler2DArray uRooms, uGoods;
+const WALL_HEAD = `varying vec2 vCell; varying vec4 vSize, vForm, vBars, vKind, vWall, vFrame, vTrim; uniform highp sampler2DArray uRooms, uGoods;
   // Height of the top of the opening at x: straight or an arch.
   float crown(float x) { if (vForm.z < .004) return vSize.w; float R = (vSize.z * vSize.z + vForm.z * vForm.z) / (2. * vForm.z); return vSize.w - R + sqrt(max(R * R - x * x, 0.)); }
   // Glazing bars between n panes over a width of 2h: how much of the pixel they cover, and how far to which side of the nearest one x is.
@@ -100,11 +101,11 @@ const WALL_HEAD = `varying vec2 vCell; varying vec3 vEye; varying vec4 vSize, vF
     }
     int more = int(clamp(ceil(.42 * C.x * sqrt(1. + k.x * k.x) / (two ? min(P.z, Q.z) : P.z) - .44), 0., 2.)), row = 2 * more + 1, goods = show ? two ? 2 * row : row : 0; vec4 A = vec4(0.); float ground = k.y < 0. ? -o.y / k.y : 99.;
     for (int i = 0; i < goods + 2 && A.a < .97; i++) {
-      bool who = i >= goods; if (who && hit < 90.) break; int r = i / row; vec4 R = who ? vec4(2., 0., 2.6, .55) : r < 1 ? P : Q; vec2 pick = who ? vec2(0., 8.) : PICK[set * 2 + r].xy; float x = (o.x + k.x * abs(R.x)) / R.z, n = floor(x);
+      bool who = i >= goods; if (who && hit < 90.) break; int r = i / row; vec4 R = who ? vec4(2., 0., 2.6, .55) : r < 1 ? P : Q; vec2 pick = who ? vec2(0., 8.) : r < 1 ? PICK[set].xy : PICK[set].zw; float x = (o.x + k.x * abs(R.x)) / R.z, n = floor(x);
       // The nearest one first. The pictures take turns, so that neighbours are never the same; on the second row every other turn may come from another trade.
       n += who ? i == goods ? 0. : fract(x) < .5 ? -1. : 1. : float(i - r * row - more) * side_; float a = h12(vec2(n + (who ? 90. : 40. * float(r)), lot)), c = fract(a * 13.7), m = mod(n + lot * (1. + float(r)), pick.y * 2.); if (a > (R.w > 2. ? R.w - 2. : R.w)) continue;
       vec3 at = vec3((n + .5 + (c - .5) * (who ? .4 : .12)) * R.z, who ? 1.5 + 1.4 * fract(a * 37.1) : abs(R.x), R.y); if (who && ground < z + .02) { vec2 q = vec2(o.x + k.x * ground - at.x, ground - at.y) / .34; room *= 1. - .5 * exp(-dot(q, q)); }
-      if (at.y > (who ? z : hit)) continue; vec4 t = card(who ? CARD.length() - 1 : r > 0 && m >= pick.y ? int(C.w) : set, pick.x + mod(m, pick.y), step(.5, fract(a * 57.3)), at, o, k, who ? l + log2(1. + at.y / length(vEye)) : l);
+      if (at.y > (who ? z : hit)) continue; vec4 t = card(who ? CARD.length() - 1 : r > 0 && m >= pick.y ? int(C.w) : set, pick.x + mod(m, pick.y), step(.5, fract(a * 57.3)), at, o, k, who ? l + log2(1. + at.y / length(vViewPosition)) : l);
       t.rgb *= lamp + day * (who ? mix(.3, .04, at.y / 5.5) : .42); A += (1. - A.a) * t;
     }
     if (show && two && Q.x < 0.) A += (1. - A.a) * vec4(.15 * lamp, 1.) * span(o.y + k.y * z1, Q.y + C.x * C.y / C.z * .5 - .012, Q.y + C.x * C.y / C.z * .5 + .012, exp2(l));
@@ -112,7 +113,7 @@ const WALL_HEAD = `varying vec2 vCell; varying vec3 vEye; varying vec4 vSize, vF
   }`;
 
 const WALL_LOOK = `
-  vec3 E = normalize(vEye); vec2 px = max(fwidth(vRun), vec2(1e-4)); float seed = floor(vKind.z + .5);
+  vec3 E = normalize(vec3(dot(vViewPosition, vAlong), dot(vViewPosition, upward()), dot(vViewPosition, vNormal))); vec2 px = max(fwidth(vRun), vec2(1e-4)); float seed = floor(vKind.z + .5);
   vec4 W = texture(uCloth, vec3(vRun / SPAN[${CLOTH.WEATHER}] + seed * vec2(.37, .61), ${CLOTH.WEATHER}.));
   vec3 c = clad(int(vKind.x + .5), vWall.rgb, seed, gN); if (abs(vKind.x - ${CLOTH.STEEL}.) < .5) W.rb = mix(W.rb, vec2(.5, .8), .75); if (abs(vKind.x - ${CLOTH.PLASTER}.) < .5 || abs(vKind.x - ${CLOTH.PAINTED}.) < .5) W.rg = mix(vec2(.52, .4), W.rg, .65);
   // Weather: patches, streaks, splashes near the ground, and the dark soaked look of wet stone.
@@ -141,7 +142,7 @@ const WALL_LOOK = `
     vec2 P = (flags & 128) > 0 ? vec2(99.) : vSize.xy; float hole = comb(p0.x, P.x, H.x, px.x) * comb(p0.y - (top - H.y) * .5, P.y, (top + H.y) * .5, px.y);
     if (hole > 0.) {
       float d = vForm.y; vec2 k = -E.xy / max(E.z, .14), p = p0 + k * d; float topP = crown(p.x);
-      vec3 L = directionalLights[0].direction, S = vec3(dot(L, vAlong), dot(L, vUp), dot(L, normalize(vNormal)));
+      vec3 L = directionalLights[0].direction, S = vec3(dot(L, vAlong), dot(L, upward()), dot(L, normalize(vNormal)));
       // The sides of the opening.
       vec2 t = (vec2(H.x, k.y > 0. ? top : H.y) * sign(k) - p0) / (k + sign(k) * 1e-4); float side_ = step(t.x, t.y), deep = clamp(min(t.x, t.y) / d, 0., 1.);
       vec3 rc = mix(k.y < 0. ? vTrim.rgb : vWall.rgb, vWall.rgb, side_) * .92 * (1. - .3 * wet), rn = side_ > .5 ? vec3(-sign(k.x), 0., .05) : vec3(0., -sign(k.y), .05);

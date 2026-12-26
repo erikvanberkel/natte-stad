@@ -7,7 +7,7 @@ import { PERIOD } from './groundmap.js';
 import { WORLD } from '../world/surface.js';
 
 export const LAND = -2; export const ROAD = -1; // kinds of the base mesh
-const PLOTS = 64; const P0 = PERIOD.toFixed(1);
+const P0 = PERIOD.toFixed(1);
 // Added to a kind to say what its courses run along: its street unless told otherwise.
 const PLOT_ = 64; const KERB_ = 128; const WATER_ = 256;
 
@@ -16,9 +16,10 @@ const PLOT = {
   oud: ['geel', 'geel', 12.5, 'grass'], gracht: ['setts', 'setts'], kerk: ['brick', 'setts'], centrum: ['stone', 'lot'], kop: ['stone', 'stone'], markt: ['stone', 'stone'], station: ['stone', 'stone'], ster: ['stone', 'setts'],
   zuid: ['tiles', 'grass'], haven: ['tiles', 'slabs'], depot: ['tiles', 'slabs'], park: ['tiles', 'grass'], spriet: ['tiles', 'grass'], dobbel: ['tiles', 'brick'], teil: ['tiles', 'lot'], rondeel: ['tiles', 'tiles', 2.5, 'grass'],
 };
+// One row for each block and one for the land outside: a phone has room for few of them, and then the whole ground would be missing. The way the paving runs, the three kinds in one number, and from how many metres on: below zero is open land.
 function plots(city) {
-  const out = Array.from({ length: PLOTS * 2 }, () => new THREE.Vector4());
-  const put = (i, dir, [walk, a, from = 999, b = a], open) => { out[i * 2].set(dir[0], dir[1], KIND[walk], open); out[i * 2 + 1].set(KIND[a], from, KIND[b], 0); };
+  const out = Array.from({ length: city.blocks.length + 1 }, () => new THREE.Vector4());
+  const put = (i, dir, [walk, a, from = 999, b = a], open) => out[i].set(dir[0], dir[1], KIND[walk] + KIND[a] * 32 + KIND[b] * 1024, open ? -from : from);
   for (const b of city.blocks) {
     // Behind the fronts the paving lines up with most of the fronts.
     let best = 0; let dir = [1, 0]; for (let k = 0; k < 18; k++) { const a = (k / 18) * (Math.PI / 2); const c = Math.cos(a); const s = Math.sin(a); let n = 0; for (const [x, z] of b.front.dirs) { const d = Math.abs(x * c + z * s); if (d > 0.995 || d < 0.1) n++; } if (n > best) { best = n; dir = [c, s]; } }
@@ -27,15 +28,15 @@ function plots(city) {
   put(city.blocks.length, [1, 0], ['tiles', 'setts', 999, 'polder'], 1); return out;
 }
 
-const HEAD = /* glsl */`
+const HEAD = (rows) => /* glsl */`
   varying vec3 vW; varying vec4 vMir; flat varying float vKind;
   uniform float uTime, uWet, uRain, uMirrorOn; uniform sampler2D uMirror; uniform highp sampler2DArray uStone; uniform mediump sampler2DArray uYears; // slow noise, scars, slopes, edges of scars
-  uniform vec4 uKind[${KIND_COUNT}]; uniform vec2 uTurn[${KIND_COUNT}]; uniform vec3 uLo[${KIND_COUNT}], uHi[${KIND_COUNT}];
+  uniform vec4 uKind[${KIND_COUNT}], uLo[${KIND_COUNT}], uHi[${KIND_COUNT}]; // see kindUniforms
   uniform sampler2D uAround; uniform vec4 uMapAt;
   #ifdef OVER
     varying vec2 vAt; varying vec3 vAlong;
   #else
-    uniform sampler2D uField, uStreet, uEdge; uniform vec4 uPlot[${PLOTS * 2}];
+    uniform sampler2D uField, uStreet, uEdge; uniform vec4 uPlot[${rows}];
     // Metres along and across, read from the four nearest places so that the courses run on smoothly. Where those do not belong together the nearest one counts.
     vec2 follow(sampler2D map, vec2 g, out vec2 T) {
       vec2 c = clamp(floor(g), vec2(0.), uMapAt.zw - 2.), f = g - c, n = step(.5, f); ivec2 i = ivec2(c); vec4 q[4];
@@ -60,7 +61,7 @@ const HEAD = /* glsl */`
   Stone lay(int k, vec2 at, vec2 T, vec2 dx, vec2 dy) {
     vec4 K = uKind[k]; float z = 1. / (${P0} * K.y); vec2 N = vec2(-T.y, T.x);
     vec4 d = textureGrad(uStone, vec3(at * z, K.x), vec2(dot(dx, T), dot(dx, N)) * z, vec2(dot(dy, T), dot(dy, N)) * z);
-    vec2 q = d.xy * 2. - 1.; Stone s; s.tilt = T * q.x + N * q.y; s.color = mix(uLo[k], uHi[k], d.z) * (1. - .5 * d.w); s.rough = K.z; s.soak = K.w; s.metal = uTurn[k].y; s.gap = d.w; return s;
+    vec2 q = d.xy * 2. - 1.; Stone s; s.tilt = T * q.x + N * q.y; s.color = mix(uLo[k].rgb, uHi[k].rgb, d.z) * (1. - .5 * d.w); s.rough = K.z; s.soak = K.w; s.metal = uHi[k].a; s.gap = d.w; return s;
   }
   float cover(float d) { return clamp(.5 - d / max(fwidth(d), 1e-4), 0., 1.); }
   // A line w metres wide at d metres from its middle. Thinner than a pixel it grows fainter instead of thinner, so that it does not shimmer.
@@ -94,7 +95,7 @@ const COLOR = /* glsl */`
   #else
     bool dry = false; bool road = vKind > -1.5; vec2 g = P - uMapAt.xy;
     vec4 F = texture2D(uField, (g + .5) / uMapAt.zw); float k = road ? min(F.x, -.001) : max(F.x, .001), f = F.y, m = F.z, w = F.w;
-    ivec2 t = clamp(ivec2(floor(g + .5)), ivec2(0), ivec2(uMapAt.zw) - 1); vec4 A = texelFetch(uEdge, t, 0); int plot = int(A.w + .5); vec4 p0 = uPlot[plot * 2], p1 = uPlot[plot * 2 + 1];
+    ivec2 t = clamp(ivec2(floor(g + .5)), ivec2(0), ivec2(uMapAt.zw) - 1); vec4 A = texelFetch(uEdge, t, 0); int plot = int(A.w + .5); vec4 p0 = uPlot[plot]; int laid = int(p0.z + .5); bool open = p0.w < 0.;
     vec2 E = A.yz / max(length(A.yz), 1e-4), T; float s = A.x + dot(g - vec2(t), E); vec2 way = follow(uStreet, g, T);
     // At most two kinds meet in a pixel.
     int kA, kB; float mixAB = 1.;
@@ -104,11 +105,11 @@ const COLOR = /* glsl */`
       PUT(${KIND.gutter + KERB_}, cover(-.24 - k))
       low = smoothstep(1.4, .1, -k); mid = m < 0. ? m + 4.1 : k + 3.05; toKerb = vec2(-T.y, T.x) * sign(way.y);
     } else {
-      kA = kB = int(p0.z + .5); PUT(int(p1.x + .5) + ${PLOT_}, cover(-f)) PUT(int(p1.z + .5) + ${PLOT_}, cover(p0.w > .5 ? -max(f - 17., -w - 26.) : p1.y - f))
+      kA = kB = laid & 31; PUT(((laid >> 5) & 31) + ${PLOT_}, cover(-f)) PUT((laid >> 10) + ${PLOT_}, cover(open ? -max(f - 17., -w - 26.) : p0.w - f))
       PUT(${KIND.coping + WATER_}, cover(-.6 - w)) PUT(${KIND.kerb + KERB_}, cover(k - .17))
     }
-    #define AT(C_) (uTurn[C_ & 63].x < .5 ? P : (C_ & ${PLOT_}) != 0 ? vec2(dot(P, p0.xy), dot(P, vec2(-p0.y, p0.x))) : (C_ & ${KERB_}) != 0 ? vec2(s, k) : (C_ & ${WATER_}) != 0 ? vec2(s, w) : way)
-    #define RUN(C_) (uTurn[C_ & 63].x < .5 ? vec2(1., 0.) : (C_ & ${PLOT_}) != 0 ? p0.xy : C_ > 127 ? E : T)
+    #define AT(C_) (uLo[C_ & 63].a < .5 ? P : (C_ & ${PLOT_}) != 0 ? vec2(dot(P, p0.xy), dot(P, vec2(-p0.y, p0.x))) : (C_ & ${KERB_}) != 0 ? vec2(s, k) : (C_ & ${WATER_}) != 0 ? vec2(s, w) : way)
+    #define RUN(C_) (uLo[C_ & 63].a < .5 ? vec2(1., 0.) : (C_ & ${PLOT_}) != 0 ? p0.xy : C_ > 127 ? E : T)
     #define LAY(C_) lay(C_ & 63, AT(C_), RUN(C_), dPx, dPy)
     a = LAY(kB);
     if (mixAB < 1.) { Stone b = LAY(kA); a.color = mix(b.color, a.color, mixAB); a.tilt = mix(b.tilt, a.tilt, mixAB); a.rough = mix(b.rough, a.rough, mixAB); a.soak = mix(b.soak, a.soak, mixAB); a.gap = mix(b.gap, a.gap, mixAB); }
@@ -166,7 +167,7 @@ const COLOR = /* glsl */`
   // Sand and soot along the kerb, moss where nobody walks: in the joints, up against the fronts and behind the kerb stones.
   #ifndef OVER
     float still_ = 0.; if (road) { float dirt = smoothstep(.75, .02, -k) * clamp(.35 + blot * 1.6, 0., 1.); a.color = mix(a.color, vec3(.062, .052, .04), dirt * .62); still_ = smoothstep(.55, .1, -k); }
-    else if (p0.w < .5 && kind != ${KIND.grass} && kind != ${KIND.gravel}) {
+    else if (!open && kind != ${KIND.grass} && kind != ${KIND.gravel}) {
       still_ = max(smoothstep(-.42, -.03, f) * smoothstep(.5, .1, f) * smoothstep(.5, .7, ar.r), smoothstep(.15, .2, k) * smoothstep(.42, .2, k) * .7); float spill = smoothstep(.52, .68, st2.z * .5 + st.y * .5 + blot * .25); a.color *= 1. - .3 * spill; a.color *= 1. - .24 * sc.b * smoothstep(.48, .62, st2.y);
       a.color = mix(a.color, a.color * vec3(.62, .6, .5), still_ * .7);
       #ifdef FINE
@@ -245,7 +246,7 @@ export function groundMaterial({ map, city = null, pave, over = false }) {
           vAt = aAt; vAlong = aAlong;
         #endif`);
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\n${HEAD}`)
+      .replace('#include <common>', `#include <common>\n${HEAD(own.uPlot?.value.length ?? 1)}`)
       .replace('#include <color_fragment>', COLOR)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gRough;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = gMetal;')

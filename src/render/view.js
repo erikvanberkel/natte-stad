@@ -64,6 +64,7 @@ export class View {
   constructor(canvas, quality, small = false) {
     this.level = quality; this.q = { ...(QUALITY[quality] ?? QUALITY.high), small }; SHEET.k = small ? 0.5 : 1; this.sharp = 1;
     const r = this.r = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+    this.failed = []; r.debug.onShaderError = (gl, ...made) => { const why = made.map((o, i) => (i ? gl.getShaderInfoLog(o) : gl.getProgramInfoLog(o))?.trim()).filter(Boolean).join(' | ') || 'no reason given'; this.failed.push(why.slice(0, 300)); console.error('A shader does not run here:', why); }; // ?fps shows them on a phone, which has no console
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
     r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.12;
     r.setPixelRatio(this.ratio());
