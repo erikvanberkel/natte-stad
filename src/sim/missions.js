@@ -14,7 +14,7 @@ export class Story {
     this.game = game;
     this.chapter = chapter;
     this.run = null; this.active = null; this.line = null; this.failed = null;
-    this.job = null; this.spill = 0; this.props = [];
+    this.spill = 0; this.props = [];
     this.cool = 1;
     this.intro = chapter === 0;
   }
@@ -145,15 +145,16 @@ function* reach(s, at, o = {}) {
 }
 const look = (x, y, z, tx, ty, tz, dx = 0, dy = 0, dz = 0) => ({ x, y, z, tx, ty, tz, dx, dy, dz });
 function cast(s, name, x, z, yaw, lookOver) {
+  for (const q of s.game.peds) if (q.name === name) q.gone = true; // whoever played this part before may still stand here
   const o = new Person(x, z);
   o.keep = true; o.yaw = yaw; o.state = 'idle'; o.idle = 1e9; o.name = name; o.immune = 1e9; o.y = 0.12;
   Object.assign(o.look, { brolly: null, scale: 1 }, lookOver);
   s.game.peds.push(o); s.props.push(o);
   return o;
 }
-const RINUS = { coat: 0xe9e4d6, pants: 0x3a4148, hair: 0x9a9a9a, hat: 'cap', hatColor: 0xd9553b, scale: 1.05, voice: 'R' };
-const FENNA = { coat: 0x3f7d74, pants: 0x22282e, hair: 0xd9553b, hat: null, voice: 'F' };
-const WEELDE = { coat: 0x1d2430, pants: 0x1d2430, hair: 0xe2d6bd, hat: null, scale: 1.04, voice: 'W' };
+const RINUS = { skin: 0xf0c8a4, coat: 0xe9e4d6, pants: 0x3a4148, hair: 0x9a9a9a, hat: 'cap', hatColor: 0xd9553b, scale: 1.05, voice: 'R' };
+const FENNA = { skin: 0xf5d8bd, coat: 0x3f7d74, pants: 0x22282e, hair: 0xd9553b, hat: null, hatColor: 0x39543f, voice: 'F' };
+const WEELDE = { skin: 0xf0c8a4, coat: 0x1d2430, pants: 0x1d2430, hair: 0xe2d6bd, hat: null, hatColor: 0x39543f, scale: 1.04, voice: 'W' };
 
 export const CHAPTERS = [
   {
@@ -289,7 +290,7 @@ export const CHAPTERS = [
         ['S', 'Get in. I will wait outside with the engine running, like in films nobody finishes.'],
       ]);
       f.gone = true;
-      g.passenger = 'Fenna';
+      g.passenger = 'Fenna'; g.beside = f;
       yield* reach(s, t, { r: 7, need: car, text: 'Drive Fenna to the HavenBrein tower' });
       g.passenger = null;
       const run = cast(s, 'Fenna', t.x + 1, t.z + 1, 0, FENNA);
@@ -301,7 +302,7 @@ export const CHAPTERS = [
         ['F', 'Drive! Drive! It was on a sticky note!', look(t.x - 6, 1.8, t.z - 6, t.x + 1, 1.3, t.z + 1)],
       ]);
       run.gone = true;
-      g.passenger = 'Fenna';
+      g.passenger = 'Fenna'; g.beside = run;
       g.heat.set(3, g);
       const c = chat(s, [
         ['F', 'The password is "password". With a capital. He underlined the capital.'],

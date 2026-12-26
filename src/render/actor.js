@@ -3,8 +3,8 @@
 import { clamp, wrapAngle } from '../core/util.js';
 import { ARMS, BONES, BRAID, FOOT, HAND, HEAD, LEGS, NECK, PROP, REST, SHIN, SKIRT, smooth, SPINE, THIGH } from './bones.js';
 import { HAND_AXES } from './hand.js';
-import { boarding, grounded, inAir, inCar, inWater, onBike, onFoot, onGround, WATER } from './moves.js';
-import { blend, joints, leg, LY, LZ, middle, mul, NW, SIZE, solve, strideOf, turned } from './pose.js';
+import { boarding, grounded, inAir, inCar, inWater, onBike, onFoot, onGround, SURFACE } from './moves.js';
+import { blend, joints, leg, LP, LY, LZ, middle, mul, NW, SIZE, solve, strideOf, turned } from './pose.js';
 import { ROW, WIDTH } from './skin.js';
 import { Skirt } from './swing.js';
 
@@ -21,11 +21,11 @@ export class Actor {
     this.want = new Float64Array(SIZE); this.from = new Float64Array(SIZE); this.now = new Float64Array(SIZE); this.q = new Float64Array(BONES * 4); this.p = new Float64Array(BONES * 3); for (let i = 0; i < BONES; i++) this.q[i * 4 + 3] = 1;
     this.root = { x: 0, y: 0, z: 0, q: new Float64Array([0, 0, 0, 1]), s: 1 }; this.shaft = [0, 1, 0]; this.rest = null; this.prop = new Float64Array([0, 0, 0, 1]);
     this.skirt = skirt ? new Skirt() : null; this.air = { vx: 0, vz: 0, vy: 0, ax: 0, az: 0, turn: 0, time: 0, floor: 0, wet: 0, rate: 120 }; this.braid = null; this.key = null; this.mix = 1; this.fade = 0.25; this.since = 0;
-    this.cycle = style.seed; this.speed = 0; this.ahead = 0; this.turn = 0; this.aside = 0; this.squash = 0; this.fall = 0; this.stroke = 0; this.heading = 0; this.fallBack = true; this.last = -9; this.glance = 0; this.eyes = 0;
-    this.open = 0; this.hood = 0; this.brolly = false; // how far the umbrella is open and the hood is up, and whether the umbrella is in the hand at all
+    this.cycle = style.seed; this.speed = 0; this.slope = this.gx = this.gz = 0; this.ahead = 0; this.turn = 0; this.aside = 0; this.squash = 0; this.fall = 0; this.stroke = 0; this.fallBack = true; this.last = -9; this.glance = 0; this.eyes = 0;
+    this.rise = this.tilt = this.level = 0; this.open = 0; this.hood = 0; this.brolly = false; // how far the umbrella is open and the hood is up, and whether the umbrella is in the hand at all
     this.over = 0; this.away = null; // the leg that goes over the saddle, and where the body still was before it
   }
-  jump(p) { this.x = p.x; this.y = this.ground = p.y; this.z = p.z; this.vx = this.vz = this.vy = 0; this.yaw = p.yaw; this.phase = p.phase; this.speed = p.gait ?? 0; this.ahead = this.turn = 0; this.mix = 1; this.key = null; this.skirt?.reset(); this.braid?.reset(); }
+  jump(p) { this.x = p.x; this.y = this.stood = this.ground = p.y; this.z = p.z; this.vx = this.vz = this.vy = 0; this.yaw = p.yaw; this.phase = p.phase; this.speed = p.gait ?? 0; this.ahead = this.turn = 0; this.mix = 1; this.spin = this.key = null; this.skirt?.reset(); this.braid?.reset(); }
   // c: { time, umbrella, hood, item, talk, vehicle, frame, glance }: umbrella and hood are what somebody would like over their head, glance is how far to the left something is that catches the eye.
   update(p, c) {
     // Tall people are drawn a little smaller in a low car, or they would go through its roof.
@@ -36,16 +36,19 @@ export class Actor {
     if (dt > 0) { this.vx += (vx - this.vx) * damp; this.vz += (vz - this.vz) * damp; this.vy += (vy - this.vy) * damp; } const ax = clamp((lx - ox) * 9, -30, 30); const az = clamp((lz - oz) * 9, -30, 30);
     const gait = p.gait ?? 0; this.speed += (gait - this.speed) * (1 - Math.exp(-11 * dt)); this.ahead += (clamp((gait - this.speed) * 9, -9, 9) - this.ahead) * (1 - Math.exp(-8 * dt));
     const first = this.key === null; const want = !!c.umbrella; c.umbrella = want || this.open > 0.15; // the arm only comes down when the umbrella is closed
-    if (!p.airborne) this.ground = p.y; this.steps(p, gait, dt); const key = this.state(p, c); if (key !== this.key) this.change(key, p, c);
+    if (!p.airborne) this.stood = p.y; this.ground = Math.min(this.stood, p.y); this.steps(p, gait, dt); const key = this.state(p, c); if (key !== this.key || (p.act > this.acted && key === p.actKind)) this.change(key, p, c); this.acted = p.act;
     this.rest = null; const t = this.want; const v = c.vehicle; const k = v ? 1 / this.root.s : 1; const kind = this.kind; const up = p.down < 20 ? smooth(0.95, 0.05, p.down) : 0; // how far somebody who fell has got up again
     if (kind === 'ride') onBike(t, this, v, k, c); else if (kind === 'drive') inCar(t, this, v, k, c); else if (kind === 'swim') inWater(t, this, p, c); else if (kind === 'down') onGround(t, this, p, c, up); else if (kind === 'air') inAir(t, this, p, c); else if (kind === 'board') boarding(t, this, p, c, clamp(p.entering.t / (p.entering.v.spec.bike ? 0.25 : 0.5), 0, 1)); else onFoot(t, this, p, c);
+    // On a slope the feet follow the ground: one higher, the other lower. gx and gz: how much it goes up per metre to the east and to the south.
+    this.gx = steep(c.city, p, 0.4, 0); this.gz = steep(c.city, p, 0, 0.4); this.slope += ((kind === 'foot' ? this.gx * sn + this.gz * cs : 0) - this.slope) * (1 - Math.exp(-12 * dt));
+    if (kind === 'foot') for (let i = 0; i < 2; i++) { const l = leg(i, 0); t[l + LY] += this.slope * t[l + LZ]; t[l + LP] -= this.slope; }
     // The eyes go first, the head follows part of the way.
     this.glance += ((c.glance ?? 0) - this.glance) * (1 - Math.exp(-5 * dt)); if (kind === 'foot') { t[NW] += this.glance * 0.7; this.eyes = clamp((c.glance ?? 0) - this.glance * 0.7, -0.6, 0.6) * 1.3; } else this.eyes = 0;
     this.mix = Math.min(1, this.mix + dt / this.fade); const m = this.mix; const w = m * m * (3 - 2 * m); const o = this.now; blend(o, this.from, t, w);
-    if (this.away && m < 1) { const l = leg(this.over, 0); const arc = Math.sin(Math.PI * w); o[l + LY] += 0.5 * arc; o[l + LZ] -= 0.28 * arc; } else this.away = null; if (kind === 'down' && !p.airborne) grounded(o); this.shelter(want, !!c.hood, dt, first);
+    if (this.away && m < 1) { const l = leg(this.over, 0); const arc = Math.sin(Math.PI * w); o[l + LY] += this.lift * arc; o[l + LZ] -= 0.56 * this.lift * arc; } else this.away = null; if (kind === 'down' && !p.airborne) grounded(o); this.shelter(want, !!c.hood, dt, first);
     solve(o, this.q, this.p, kind === 'foot' || kind === 'air' || kind === 'board' ? this.room : 0); this.place(p, c, dt); this.squash *= Math.exp(-7 * dt);
     this.hold(c, w); if (this.skirt) this.cloth(c, dt, kind, lx, lz, ax, az);
-    this.braid?.update(this.q, this.p, dt, this.root, c.frame ? -99 : this.ground, kind === 'down' ? 2.5 : 1); joints(this.q, this.p);
+    this.braid?.update(this.q, this.p, dt, this.root, c.frame || this.away ? -99 : this.ground, kind === 'down' ? 2.5 : 1); joints(this.q, this.p);
   }
   // An umbrella opens once it is held up. A hood is drawn over the head, or thrown back, in the blink of an eye.
   shelter(want, hood, dt, first) {
@@ -55,7 +58,7 @@ export class Actor {
   // On a seat a coat lies round the thighs instead of hanging. Whoever drives sits in it, and it stays as it is.
   cloth(c, dt, kind, vx, vz, ax, az) {
     const { q, p, air, skirt } = this; const lies = kind === 'down'; if (kind === 'drive') { skirt.sit(q, p); skirt.reset(); return; }
-    air.vx = lies ? 0 : vx; air.vz = lies ? 0 : vz; air.ax = ax; air.az = az; air.vy = kind === 'ride' ? 0 : this.vy; air.turn = this.turn; air.time = c.time; air.wet = kind === 'swim' ? WATER : 0; air.floor = c.frame || air.wet ? -9 : (this.ground - this.y) / this.root.s; air.rate = c.rate ?? 120;
+    air.vx = lies ? 0 : vx; air.vz = lies ? 0 : vz; air.ax = ax; air.az = az; air.vy = kind === 'ride' ? 0 : this.vy; air.turn = this.turn; air.time = c.time; air.wet = kind === 'swim' ? SURFACE / this.root.s : 0; air.floor = c.frame || air.wet ? -9 : (this.ground - this.y) / this.root.s; air.rate = c.rate ?? 120;
     skirt.update(q, p, dt, air); if (kind === 'ride') skirt.sit(q, p, 0.55, 0.04); else if (kind !== 'swim') { const how = skirt.folded(q); if (how > 0.01) { skirt.sit(q, p, how); skirt.settle(q, p); } }
   }
   // Feet go round at the pace of the ground: a cycle is two steps, and its length follows from the speed.
@@ -65,25 +68,27 @@ export class Actor {
     this.cycle = (this.cycle + (way * d) / run / strideOf(Math.max(0.35, this.speed)) + 1) % 1;
   }
   state(p, c) {
-    if (c.vehicle) { this.kind = c.vehicle.spec.bike ? 'ride' : 'drive'; return this.kind + (c.umbrella ? 1 : 0); }
+    if (c.vehicle) return (this.kind = c.vehicle.spec.bike ? 'ride' : 'drive');
     if (p.swim) return (this.kind = 'swim'); if (p.entering) return (this.kind = 'board');
     if (p.down > 0) { this.kind = 'down'; return p.airborne ? 'flung' : 'down'; }
     // Small steps down a kerb are not a jump.
-    this.fall = p.airborne ? this.fall + c.dt : 0; if (p.airborne && (p.vy > 1.5 || this.fall > 0.16)) return (this.kind = 'air');
+    this.fall = p.airborne ? this.fall + c.dt : 0; if (p.airborne && (p.vy > 1.5 || this.fall > 0.16)) { this.kind = 'air'; return (c.umbrella ? 'u' : '') + (p.act > 0 && p.actKind ? 'air' + p.actKind : 'air'); }
     this.kind = 'foot'; if (p.act > 0 && p.actKind) return p.actKind; return `${c.umbrella ? 'u' : c.item ?? ''}${p.aiming && c.item === 'pijl' ? 'a' : ''}${c.talk ? 't' : ''}`;
   }
   change(key, p, c) {
-    const first = this.key === null; const was = this.was; const flung = this.key === 'flung'; const saddle = (was === 'board' && this.kind === 'ride') || (was === 'ride' && this.kind === 'foot'); this.was = this.kind; this.key = key; this.since = 0; this.from.set(this.now);
-    this.mix = first || (was !== this.kind && !saddle && (this.kind === 'ride' || this.kind === 'drive')) ? 1 : 0; this.fade = saddle ? 0.36 : FADE[key] ?? FADE[this.kind] ?? (was === 'down' ? 0.4 : was === 'air' ? 0.12 : 0.24);
+    const first = this.key === null; const was = this.was; const flung = this.key === 'flung'; const saddle = (was === 'board' && this.kind === 'ride') || (was === 'ride' && this.kind === 'foot'); const climb = was === 'swim' && this.kind === 'foot'; this.was = this.kind; this.key = key; this.since = 0; this.from.set(this.now);
+    this.mix = first || (was !== this.kind && !saddle && (this.kind === 'ride' || this.kind === 'drive')) ? 1 : 0; this.fade = saddle || climb ? 0.36 : FADE[key] ?? FADE[this.kind] ?? (was === 'down' ? 0.4 : was === 'air' ? 0.12 : 0.24);
     if (was === 'air' && this.kind === 'foot') this.squash = clamp(-this.vy * 0.028, 0.03, 0.2); if (this.kind === 'down' && !flung) this.fallBack = Math.cos(wrapAngle((p.fallYaw ?? p.yaw) - p.yaw)) < 0.25;
-    if (this.kind === 'board') this.over = p.entering.side > 0 ? 1 : 0; else if (saddle && !first) this.away = [this.root.x, this.root.y, this.root.z]; if (was === 'drive') { this.mix = 1; this.squash = 0.14; }
+    if (this.kind === 'board') this.over = p.entering.side > 0 ? 1 : 0; if ((saddle || climb || this.away) && !first) { this.away = [this.root.x, this.root.y, this.root.z]; this.lift = saddle ? 0.5 : 0; if (was === 'ride') this.over = 1; } if (was === 'drive') { this.mix = 1; this.squash = 0.14; }
     this.long = p.actKind === 'shoot' && p.act < 0.31 ? 0.3 : LAST[p.actKind];
   }
   place(p, c, dt) {
     const r = this.root; if (c.frame) { const e = c.frame.elements; r.x = e[12]; r.y = e[13]; r.z = e[14]; fromMatrix(r.q, e); this.spin = 0; } else {
       // Somebody who is knocked over turns so as to fall the way they were hit.
-      const want = this.kind === 'down' ? wrapAngle((p.fallYaw ?? p.yaw) + (this.fallBack ? Math.PI : 0) - p.yaw) : 0; this.spin = (this.spin ?? 0) + wrapAngle(want - (this.spin ?? 0)) * (1 - Math.exp(-(this.kind === 'down' ? 12 : 7) * dt)); const y = p.yaw + this.spin;
-      r.x = p.x; r.y = p.y; r.z = p.z; r.q[0] = 0; r.q[1] = Math.sin(y / 2); r.q[2] = 0; r.q[3] = Math.cos(y / 2);
+      const want = this.kind === 'down' ? wrapAngle((p.fallYaw ?? p.yaw) + (this.fallBack ? Math.PI : 0) - p.yaw) : 0; this.spin ??= want; this.spin += wrapAngle(want - this.spin) * (1 - Math.exp(-(this.kind === 'down' ? 12 : 7) * dt)); const y = p.yaw + this.spin;
+      const lies = this.kind === 'down' && !p.airborne; const k = lies ? 1 - (p.down < 20 ? smooth(0.95, 0.05, p.down) : 0) : 0; if (k > 0 && c.city) bed(c.city, p, Math.sin(y), Math.cos(y)); else BED.fill(0); const soft = c.dt ? 1 - Math.exp(-12 * c.dt) : 1; this.level += (BED[0] * k - this.level) * soft; this.rise += (BED[1] * k - this.rise) * soft; this.tilt += (BED[2] * k - this.tilt) * soft;
+      const a = Math.atan(this.rise) / -2; const sa = Math.sin(a); const ca = Math.cos(a); const sy = Math.sin(y / 2); const cy = Math.cos(y / 2); r.x = p.x; r.y = p.y + this.level; r.z = p.z; const b = Math.atan(this.tilt) / 2; const sb = Math.sin(b); const cb = Math.cos(b);
+      r.q[0] = cy * sa * cb + sy * ca * sb; r.q[1] = sy * ca * cb - cy * sa * sb; r.q[2] = cy * ca * sb - sy * sa * cb; r.q[3] = cy * ca * cb + sy * sa * sb;
     }
     // Getting on a bicycle, or off it: the body goes over from the one place to the other.
     if (this.away) { const k = (1 - this.mix) ** 2 * (1 + 2 * this.mix); r.x += (this.away[0] - r.x) * k; r.y += (this.away[1] - r.y) * k; r.z += (this.away[2] - r.z) * k; }
@@ -114,6 +119,14 @@ export class Actor {
     const { p, root } = this; let o = row * WIDTH * 4 + ROW.joints;
     for (let s = 0; s < 2; s++) for (let j = 0; j < 9; j += 3) { const back = LEG[j + 2]; const i = (LEG[j] + s * LEGS) * 3; const k = (SHIN + s * LEGS) * 3; turned(V, root.q, 0, (p[i] + (p[k] - p[i]) * back) * root.s, (p[i + 1] + (p[k + 1] - p[i + 1]) * back) * root.s, (p[i + 2] + (p[k + 2] - p[i + 2]) * back) * root.s); data[o++] = V[0] + root.x; data[o++] = V[1] + root.y; data[o++] = V[2] + root.z; data[o++] = LEG[j + 1] * this.build * root.s; }
   }
+}
+function steep(city, p, x, z) { const h = city ? city.groundHeight(p.x + x, p.z + z) - city.groundHeight(p.x - x, p.z - z) : 0; return Math.abs(h) < 0.25 ? h / (x + z) / 2 : 0; } // but not over an edge
+// How the ground carries somebody who lies stretched out along (s, c): how far above p.y, how steep lengthwise, and how much the left side is up. They lie on what sticks up most; where the ground drops they stick out over it.
+const BED = [0, 0, 0]; const ENDS = [0.4, 0.75, 1.1]; const SIDE = 0.3;
+function bed(city, p, s, c) {
+  const high = (along, left) => city.footHeight(p.x + s * along + c * left, p.z + c * along - s * left) - p.y; let top = -0.01; BED[1] = BED[2] = 0;
+  for (const b of ENDS) { const l = high(-b, 0); for (const f of ENDS) { const h = high(f, 0); const y = (l * f + h * b) / (f + b); if (y > top) { top = y; BED[1] = (h - l) / (f + b); } } }
+  const l = high(0, SIDE); const r = high(0, -SIDE); const y = (l + r) / 2; if (y > -0.01) { top = Math.max(top, y); BED[2] = (l - r) / SIDE / 2; } BED[0] = Math.max(0, top);
 }
 // The last one lies a little above the ankle, or the hem would catch on a heel that swings up behind.
 const LEG = [THIGH, 0.09, 0, SHIN, 0.074, 0, FOOT, 0.064, 0.1];

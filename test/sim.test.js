@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Game, POI } from '../src/sim/game.js';
 import { LaneDriver } from '../src/sim/traffic.js';
-import { Person, populatePeds, say, scare } from '../src/sim/people.js';
+import { knock, Person, populatePeds, say, scare } from '../src/sim/people.js';
 import { CHAPTERS } from '../src/sim/missions.js';
 import { S } from '../src/world/layout.js';
 import { dist, wrapAngle } from '../src/core/util.js';
@@ -235,6 +235,24 @@ test('nobody goes on getting into a car after being nicked or knocked out', () =
     for (let i = 0; i < 60 * 6; i++) g.step(DT, idle()); const at = end === 'arrested' ? POI.police : POI.hospital;
     assert.ok(!g.player.vehicle && !g.player.entering && dist(g.player.x, g.player.z, at.x, at.z) < 3, `${end}: ends up at ${g.player.x.toFixed(0)},${g.player.z.toFixed(0)}`);
   }
+});
+
+test('a fall ends a blow and a step into a car', () => {
+  const g = free(); const p = g.player; const v = g.car; p.x = v.x + 1.6; p.z = v.z + 1; p.entering = { v, t: 0, side: 1 }; p.act = 0.4; p.actKind = 'swing'; knock(p, 0, 3, 3, 1, g);
+  let swings = 0; for (let i = 0; i < 180; i++) { g.step(DT, idle()); if (p.act > 0) swings++; } assert.ok(!p.vehicle, 'she lies in the car'); assert.equal(swings, 0, 'she finishes the blow after getting up'); assert.ok(p.free, 'she never gets up');
+});
+
+test('an officer whose car sinks comes out of the water as an officer', () => {
+  const g = free(); const v = g.addVehicle('wacht', g.player.x, g.player.z, 0); v.driver = g.makeDriver(v); const { look } = v.driver; g.splash(v); assert.equal(g.peds.find((o) => o.look === look)?.role, 'officer');
+});
+
+test('the people of the story look the same in every chapter, and there is one of each', () => {
+  const g = free({ chapter: 1 }); const looks = {}; const { story } = g;
+  for (const n of [1, 1, 2, 2, 3, 4]) {
+    story.clean(); g.cutscene = null; const at = n === 1 ? POI.snackbar : POI.workshop; g.teleport(at.x + 6, at.z + 6); story.start(CHAPTERS[n]); for (let i = 0; i < 5; i++) g.step(DT, idle());
+    const cast = g.peds.filter((o) => o.name); assert.ok(cast.length, `nobody plays in chapter ${n + 1}`); for (const { name, look } of cast) { assert.equal(cast.filter((o) => o.name === name).length, 1, `${name} meets ${name} in chapter ${n + 1}`); looks[name] ??= look; assert.deepEqual({ ...look }, { ...looks[name] }, `${name} is somebody else in chapter ${n + 1}`); }
+  }
+  assert.deepEqual(Object.keys(looks).sort(), ['Fenna', 'Rinus']);
 });
 
 test('you swim on under a bridge, and people on its deck stay up there', () => {

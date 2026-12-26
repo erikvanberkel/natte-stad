@@ -44,7 +44,6 @@ export class Person {
     this.hp = role === 'ped' ? 45 : 70;
     this.maxHp = this.hp;
     this.state = 'walk';
-    this.pose = 'walk';
     this.phase = Math.random() * 6;
     this.gait = 0;
     this.down = 0;
@@ -78,12 +77,12 @@ export function movePerson(p, mx, mz, dt, game, accel = 12) {
   world.query(p.x, p.z, 1.2, near);
   // Street furniture only exists where the city is drawn, and only the player minds it: the others keep to where nothing stands.
   if (p === game.player && game.clutter) for (const c of game.clutter.query(p.x, p.z, 1.2, things)) if (!c.of.hit && p.y + 1.5 > c.of.y && !(p.airborne && c.top <= p.hop)) near.push(c);
-  let bumped = false;
+  let bumped = false; let room = 0.15; // whoever lands in a hedge or on a bench slides off it
   for (const c of near) {
     if (p.y > c.top - 0.2 || (c.kind === 'rail' && p.y < -0.5)) continue;
     const h = circleVs(p.x, p.z, p.r, c);
     if (!h) continue;
-    p.x += h.nx * h.depth; p.z += h.nz * h.depth;
+    const out = c.of ? Math.min(h.depth, room) : h.depth; if (c.of) room -= out; p.x += h.nx * out; p.z += h.nz * out;
     const vn = p.vx * h.nx + p.vz * h.nz;
     if (vn < 0) { p.vx -= vn * h.nx; p.vz -= vn * h.nz; }
     bumped = true;
@@ -102,7 +101,7 @@ export function movePerson(p, mx, mz, dt, game, accel = 12) {
   }
   if (p.swim) {
     // Reached a quay: haul out.
-    p.swim = false; p.y = 0; p.vy = 0; p.climbed = 0.5;
+    p.swim = false; p.y = 0; p.vy = 0;
   }
   const g = city.footHeight(p.x, p.z);
   p.vy -= 20 * dt;
@@ -117,8 +116,7 @@ export function knock(p, vx, vz, up, secs, game) {
   p.airborne = true;
   p.down = Math.max(p.down, secs);
   p.fallYaw = Math.atan2(vx, vz);
-  p.spin = (Math.random() - 0.5) * 8;
-  p.state = 'down';
+  p.state = 'down'; p.act = 0; if (p.entering) p.entering = null; // a fall ends a blow and a step into a car
   game.fx.sound('thud', p.x, p.z);
 }
 

@@ -49,7 +49,7 @@ export function gear(s, L, G) {
   line(16, 8, (v) => [0, to - 0.03 + v * 0.12, 0], (v) => 0.037 * sqrt(max(0, 1 - (v * 1.0) ** 2.2)), tag(PIPE, 11, L.nylon), { steps: [1, 2, 4] });
 
   // ---- a telephone ----
-  s.add(16, 6, (u, v, o) => { const a = u * TAU; const c = cos(a); const n = sin(a); const r = 1 / (abs(c) ** 8 + abs(n) ** 8) ** 0.125; const k = v < 0.2 ? v / 0.2 : v > 0.8 ? (1 - v) / 0.2 : 1; const e = v > 0.2 && v < 0.8 ? 1 : 0.97; o.x = r * n * 0.036 * k * e; o.y = r * c * 0.074 * k * e + 0.03; o.z = -0.0045 + 0.009 * (v < 0.3 ? 0 : v > 0.7 ? 1 : 0.5) - 0.006; }, w, tag(PHONE, 9, L.shell), { flip: true, steps: [1, 2, 0] });
+  s.add(16, 6, (u, v, o) => { const a = u * TAU; const c = cos(a); const n = sin(a); const r = 1 / (abs(c) ** 8 + abs(n) ** 8) ** 0.125; const k = v < 0.2 ? v / 0.2 : v > 0.8 ? (1 - v) / 0.2 : 1; const e = v > 0.2 && v < 0.8 ? 1 : 0.97; o.x = r * n * 0.036 * k * e; o.y = r * c * 0.074 * k * e + 0.03; o.z = -0.0045 + 0.009 * (v < 0.3 ? 0 : v > 0.7 ? 1 : 0.5) - 0.006; }, w, tag(PHONE, 9, L.shell), { flip: true, steps: [1, 2, 0], rough: [2, 4] });
 
   // ---- the paint gun of the Stadswacht ----
   const g = (slot, layer) => tag(GUN, slot, layer);

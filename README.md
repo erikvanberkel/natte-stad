@@ -21,6 +21,7 @@ Open `index.html` in Chrome, Edge or Firefox on a computer. There is nothing to 
 Progress is saved in the browser after each chapter and each umbrella you find.
 
 - **Being chased?** Break line of sight. Nobody notices a cyclist, and an open umbrella makes you hard to spot.
+- **Fence or hedge in the way?** Run at it and jump.
 - **Want to slide?** Steer, pull the handbrake, then hold the car sideways with the throttle. Rear-wheel drive does it best: the Baron 300, the Zoef R, the vans.
 - **Want to fly?** Take a run at one of the five ramps. Two of them are on the quays.
 - **Story:** six chapters, ending at the controls of Crane 12.

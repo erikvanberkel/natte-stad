@@ -47,6 +47,14 @@ test('she jumps over a fence that she cannot walk through, also out of a closed 
   yard(3); assert.ok(go(0, true, true) < 1.75, 'she jumps over a wall of three metres');
 });
 
+test('whoever jumps onto a parked car or a hedge slides off it', () => {
+  const g = new Game({}); g.story.intro = false; g.story.chapter = 99; g.population.update = () => {}; g.vehicles = []; g.peds = []; const p = g.player; const e = g.city.edges.find((q) => q.street.kind === 'main' && q.len > 60) ?? g.city.edges[0]; const { x, z } = e.path.at(e.len / 2, 0);
+  // Runs at something that begins 5 m ahead and jumps this far before it. Returns the longest way she goes in a single step.
+  const leap = (before) => { g.teleport(x, z); p.vx = p.vz = 0; let most = 0; let up = false; for (let i = 0; i < 150; i++) { g.cutscene = null; g.story.run = null; const jump = !up && 5 - (p.z - z) < before; up ||= jump; const [a, b] = [p.x, p.z]; g.step(DT, input({ my: 1, run: true, jump })); most = Math.max(most, Math.hypot(p.x - a, p.z - b)); } assert.ok(up, 'she never jumped'); return most; };
+  for (const type of ['hatch', 'sedan']) for (const yaw of [0, Math.PI / 2]) for (let before = 0.6; before < 3.8; before += 0.4) { const v = g.addVehicle(type, x, z, yaw); v.keep = v.asleep = true; v.z = z + 5 + (yaw ? v.hx : v.hz); g.vehicles = [v]; const most = leap(before); assert.ok(most < 0.3, `${type}: she is thrown ${most} m aside after a jump ${before} m before it`); }
+  g.vehicles = []; g.clutter = new StaticWorld([{ x, z: z + 5.5, hx: 3, hz: 0.5, top: 1.3, yaw: 0, of: { y: 0, hit: false } }]); for (let before = 0.4; before < 3; before += 0.2) { const most = leap(before); assert.ok(most < 0.3, `a hedge throws her ${most} m aside after a jump ${before} m before it`); }
+});
+
 test('a car stops at what it cannot knock over, a bicycle at everything that still stands', () => {
   const of = { y: 0, hit: false, loose: false }; const things = new StaticWorld([{ x: 0, z: 14, hx: 3, hz: 0.2, top: 1.2, yaw: 0, of }]); const nothing = new StaticWorld([]); const flat = track();
   const drive = (type) => { const v = car(type, 7); for (let i = 0; i < 240; i++) { v.throttle = 0.5; stepVehicle(v, DT, flat); collideStatic(v, nothing, () => {}, things); } return v.z; };

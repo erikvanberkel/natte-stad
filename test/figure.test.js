@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Actor } from '../src/render/actor.js';
-import { ARMS, CHEST, FOOT, FORE, GROIN, HAND, HEAD, HIPS, LEGS, rest, SHIN, TIPS, TOE } from '../src/render/bones.js';
+import { ARMS, CHEST, FOOT, FORE, GROIN, HAND, HEAD, HEM, HIPS, LEGS, PANELS, rest, SHIN, TIPS, TOE } from '../src/render/bones.js';
 import { HAND_AXES } from '../src/render/hand.js';
 import { BIKES, grip, pedal, SEATS } from '../src/render/seats.js';
 import { WIDTH } from '../src/render/skin.js';
@@ -17,6 +17,7 @@ const person = (o = {}) => ({ x: 0, y: 0, z: 0, yaw: 0, vx: 0, vz: 0, vy: 0, gai
 function figure(p, seed = SEEDS[0], more = {}) {
   const a = new Actor(style(seed), { skirt: true, room: 0.227 }); const data = new Float32Array(WIDTH * 4); let time = 5;
   return {
+    actor: a,
     step() { time += DT; a.update(p, { time, umbrella: null, hood: false, item: null, talk: false, vehicle: null, frame: null, glance: 0, rate: 240, ...more }); a.write(data, 0); assert.ok(data.every(Number.isFinite), 'part of the body is nowhere'); },
     at(bone, [x, y, z], side = 1) { const o = (bone + (side > 0 || bone <= HEAD ? 0 : bone >= GROIN ? LEGS : ARMS)) * 12; return [0, 4, 8].map((r) => data[o + r] * x * side + data[o + r + 1] * y + data[o + r + 2] * z + data[o + r + 3]); },
   };
@@ -42,6 +43,24 @@ test('whoever is knocked over falls on the street, lies on it and gets up from i
       f.step(); for (const [name, y] of heights(f, OUTSIDE)) assert.ok(y > -0.07, `${name} ${y} deep, thrown up at ${up} m/s, ${lying} s after landing`); flat = Math.min(flat, f.at(HEAD, rest(HEAD))[1]);
     }
     assert.ok(flat < 0.3, 'nobody lies down'); assert.ok(f.at(HEAD, rest(HEAD))[1] > 1.4, 'nobody gets up');
+  }
+});
+
+test('over the edge of a quay a coat keeps hanging, and out of the water somebody climbs instead of jumping', () => {
+  const p = person(); const f = figure(p); const hips = () => f.at(HIPS, rest(HIPS))[1]; for (let i = 0; i < 40; i++) f.step();
+  p.airborne = true; for (let vy = 0; p.y > -3; ) { vy -= 20 * DT; p.y += vy * DT; f.step(); for (let k = 0; k < PANELS; k++) { const [x, y, z] = rest(HEM + k); const hem = f.at(HEM + k, [x, y - 0.2, z])[1] - hips(); assert.ok(hem < -0.03, `the hem hangs ${hem} m above the hips, ${-p.y} m below the quay`); } }
+  Object.assign(p, { airborne: false, swim: true, y: -3.25 }); for (let i = 0; i < 90; i++) f.step();
+  Object.assign(p, { swim: false, y: 0 }); let last = hips(); let most = 0; for (let i = 0; i < 60; i++) { f.step(); most = Math.max(most, Math.abs(hips() - last)); last = hips(); }
+  assert.ok(most < 0.4, `the hips go up ${most} m in one picture`); assert.ok(Math.abs(last - rest(HIPS)[1]) < 0.08, 'she does not stand on the quay');
+});
+
+test('whoever lies across a kerb or on a bridge lies on it, and feet and the shadow under them follow a slope', () => {
+  const grounds = { kerb: (x, z) => (z > 0.2 ? 0.12 : 0), 'kerb behind': (x, z) => (z < -0.3 ? 0.12 : 0), up: (x, z) => 0.17 * z, down: (x, z) => -0.17 * z, aside: (x) => 0.17 * x };
+  for (const [name, high] of Object.entries(grounds)) {
+    const city = { footHeight: high, groundHeight: name.startsWith('kerb') ? () => 0 : high }; const deep = (f, points) => Math.min(...Object.entries(points).flatMap(([, [bone, at]]) => SIDES.map((side) => { const [x, y, z] = f.at(bone, at, side); return y - high(x, z); })));
+    for (const seed of SEEDS) for (const fallYaw of [0, Math.PI, 1.3]) { const p = person({ y: high(0, 0), down: 9, fallYaw }); const f = figure(p, seed, { city }); for (let i = 0; i < 90; i++) f.step(); const low = deep(f, OUTSIDE); assert.ok(low > -0.08, `${name}: lies ${low} deep, fallen towards ${fallYaw}`); }
+    if (name.startsWith('kerb')) continue; const p = person({ gait: 1.5, vz: 1.5 }); const f = figure(p, SEEDS[0], { city }); for (let t = 0; t < 3; t += DT) { p.z += 1.5 * DT; p.y = high(p.x, p.z); p.phase += 1.5 * DT * 2.5; f.step(); const low = deep(f, SOLE); if (t > 0.5) assert.ok(low > -0.07, `${name}: a foot ${low} deep`); }
+    const { gx, gz, ground } = f.actor; for (const [x, z] of [[0.5, 0.5], [-0.5, 0.5]]) assert.ok(Math.abs(ground + gx * x + gz * z - high(p.x + x, p.z + z)) < 0.01, `${name}: the shadow lies askew`);
   }
 });
 

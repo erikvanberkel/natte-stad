@@ -10,7 +10,7 @@ import { G, HAT } from './wardrobe.js';
 // ---- the row of one person ----
 export const WIDTH = 209; const TEXEL = 4;
 const PICK = BONES * 3; const PAINT = PICK + 4; const STATE = PAINT + 22; const WEAR = STATE + 5; const SHAPE = WEAR + 1; const JOINTS = SHAPE + 2; const LINES = JOINTS + 6;
-// Places in the array, in floats: chosen parts (and in place 0, which is nobody's, how high the seat is of whoever sits in a car), colours, the state of the face, kinds of cloth, shape of the face, legs, eyes and mouth.
+// Places in the array, in floats: chosen parts (and in place 0, which is nobody's, how high the seat is of whoever sits in a car), colours (behind the first three the slope of the ground, see shade.js), the state of the face, kinds of cloth, shape of the face, legs, eyes and mouth.
 export const ROW = { pick: PICK * TEXEL, paint: PAINT * TEXEL, state: STATE * TEXEL, wear: WEAR * TEXEL, shape: SHAPE * TEXEL, joints: JOINTS * TEXEL, lines: LINES * TEXEL };
 // Layers of cloth that every wardrobe has; its own textures follow.
 export const PLAIN = 0; export const SKIN = 1; export const HAIR = 2; export const RUBBER = 3; export const METAL = 4; export const FIRST = 5;
@@ -39,7 +39,7 @@ const TUCK = /* glsl */`
 // Optional parts that this person does not wear shrink to nothing.
 const POSE = /* glsl */`
   vec3 spot = position, turn = normal;
-  int tag = int(aTag.x + .5); int part = tag >> 4; float choice = float(tag & 15), pick = look(${PICK} + (part >> 2))[part & 3]; bool worn = part == 0 || (choice < 7.5 ? abs(pick - choice) < .5 : pick > choice - 7.5);
+  int tag = int(aTag.x + .5); int part = tag >> 4; float choice = float(tag & 15), pick = look(${PICK} + (part >> 2))[part & 3]; bool worn = part == 0 || (choice < 7.5 ? abs(pick - choice) < .5 : pick > choice - 7.5 && !(tag == ${G.hair * 16 + 8} && pick == ${HAIR_CAP.ring}.));
   vec4 m0 = vec4(0.), m1 = vec4(0.), m2 = vec4(0.);
   if (worn) for (int k = 0; k < 4; k++) { float w = aShare[k]; if (w <= 0.) break; int b = int(aBone[k] + .5) * 3; m0 += w * look(b); m1 += w * look(b + 1); m2 += w * look(b + 2); }`;
 // An umbrella folds along its shaft, and a hood swings back over the head round the nape, where it is sewn on.

@@ -16,7 +16,7 @@ export const ITEMS = [
   { id: 'pijl', name: 'Drainpipe rockets' },
 ];
 
-const LOOK = { coat: 0xf2b632, pants: 0x22303c, skin: 0xe8bd98, hair: 0x8f9296, hat: 'hood', hatColor: 0xf2b632, brolly: 0xe5532d, braid: true };
+const LOOK = { coat: 0xf2b632, pants: 0x22303c, skin: 0xe8bd98, hair: 0x8f9296, hat: 'hood', brolly: 0xe5532d };
 
 class Player extends Person {
   constructor(x, z) {
@@ -33,7 +33,7 @@ class Player extends Person {
     this.out = null; // {kind, t} while knocked out or arrested
     this.entering = null;
     this.aiming = false; this.aim = { x: 0, y: 0, z: 1 };
-    this.safe = 0; this.breath = 0;
+    this.safe = 0;
   }
   get free() { return !this.out && this.state !== 'crane' && this.state !== 'scene'; }
   hurt(n, game, nx = 0, nz = 0) {
@@ -192,7 +192,6 @@ export class Game {
     const vy = p.vy;
     movePerson(p, mx, mz, dt, this, p.airborne ? 2.5 : p.swim ? 4 : 13);
     if (!p.airborne && vy < -13 && !p.swim) { p.hurt((-vy - 12) * 6, this); knock(p, p.vx, p.vz, 1, 1, this); }
-    if (p.climbed > 0) p.climbed -= dt;
     p.act = Math.max(0, p.act - dt);
     if (p.aiming || p.act > 0) p.yaw = dampAngle(p.yaw, inp.yaw, 18, dt);
     else if (p.gait > 0.4) p.yaw = dampAngle(p.yaw, Math.atan2(p.vx, p.vz), 12, dt);
@@ -454,7 +453,7 @@ export class Game {
   splash(v) {
     v.splash = false;
     this.fx.burst('splash', v.x, WATER_Y, v.z, 3); this.fx.sound('splash', v.x, v.z, 2);
-    if (v.driver && v.driver !== this.player) { const o = this.unseat(v, 0, 0); o.down = 0; o.y = WATER_Y; o.role = 'ped'; }
+    if (v.driver && v.driver !== this.player) { const o = this.unseat(v, 0, 0); o.down = 0; o.y = WATER_Y; }
   }
 
   onHit = (a, b, power, hit, c) => {
@@ -501,7 +500,7 @@ export class Game {
         if (o === p && p.y > v.y + (v.spec.h ?? 3) - 0.3) continue;
         const h = circleVs(o.x, o.z, o.r, { x: v.x, z: v.z, hx: v.hx, hz: v.hz, sin: v.sin, cos: v.cos });
         if (!h) continue;
-        o.x += h.nx * h.depth; o.z += h.nz * h.depth;
+        const on = o === p && p.y > v.y + (v.spec.h ?? 3) - 0.6; const out = on ? Math.min(h.depth, 0.1) : h.depth; o.x += h.nx * out; o.z += h.nz * out; if (on) { const n = Math.min(0, p.vx * h.nx + p.vz * h.nz); p.vx -= n * h.nx; p.vz -= n * h.nz; p.vy = Math.max(0, p.vy); } // whoever lands on it slides off
         // Only the vehicle's own speed counts: walking into a parked car is not an accident.
         const hit = v.vx * h.nx + v.vz * h.nz;
         if (hit < 3.2 || o.down > 0) continue;
@@ -556,7 +555,7 @@ export class Game {
     if (p.out) return;
     if (p.vehicle && kind === 'ko') this.leave();
     if (p.vehicle) this.leave();
-    p.out = { kind, t: 0 }; p.entering = null;
+    p.out = { kind, t: 0 }; p.entering = null; p.act = 0;
     p.hp = Math.max(0, p.hp);
     if (kind === 'ko') knock(p, p.vx, p.vz, 1, 99, this);
     this.fx.out(kind);

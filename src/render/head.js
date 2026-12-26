@@ -64,7 +64,7 @@ export function head(s, field, tag, { nu = 144, nv = 96, steps = [1, 2, 4] } = {
   // Where the skin turns away steeply, as beside the nose, single points stick out: pull them back between their neighbours. The wider the grid, the more a nose may stand out.
   const calm = 0.0007 * (144 / nu) ** 2;
   for (let k = 0; k < 2; k++) { const t = rays.map((r) => r.t); for (let j = 1; j < nv; j++) for (let i = 0; i < nu; i++) { const at = (q, r) => t[(j + r) * w + ((i + q + nu) % nu)]; const d = (at(-1, 0) + at(1, 0) + at(0, -1) + at(0, 1)) / 4 - at(0, 0); const more = Math.abs(d) - calm; if (more > 0) rays[j * w + i].t += Math.sign(d) * more * 0.8; } for (let j = 0; j <= nv; j++) rays[j * w + nu].t = rays[j * w].t; }
-  s.add(nu, nv, (u, v, o) => { const r = rays[Math.round(v * nv) * w + Math.round(u * nu)]; const y = r.y0 + r.y * r.t; const z = r.z0 + r.z * r.t; o.x = EYES[0] + r.x * r.t; o.y = EYES[1] + y + clamp(y, CHIN, 0) * (SHORT * field.long - 1) * smooth(-0.21, CHIN, y); o.z = EYES[2] + z; o.ao = 1 - 0.38 * smooth(-0.085, -0.115, y) * smooth(0.075, 0.03, z); }, onHead, tag, { flip: true, steps, uneven: true });
+  s.add(nu, nv, (u, v, o) => { const r = rays[Math.round(v * nv) * w + Math.round(u * nu)]; const y = r.y0 + r.y * r.t; const z = r.z0 + r.z * r.t; o.x = EYES[0] + r.x * r.t; o.y = EYES[1] + y + clamp(y, CHIN, 0) * (SHORT * field.long - 1) * smooth(-0.21, CHIN, y); o.z = EYES[2] + z; o.ao = 1 - 0.38 * smooth(-0.085, -0.115, y) * smooth(0.075, 0.03, z); }, onHead, tag, { flip: true, steps, uneven: true, rough: steps[1] && [steps[1] * 2, steps[1]] });
 }
 // An ear: a dish with a rolled rim, a ridge inside it and a lobe. It leans away from the head towards the back.
 export function ear(s, tag, { steps = [1, 2, 0], nu = 24, nv = 14 } = {}) {
@@ -95,7 +95,7 @@ export function combedHair(s, skin, tag, { thick = 0.007, full = 0.005, nu = 96,
     const root = smooth(0.03, 0.17, v) * (0.25 + 0.75 * smooth(0, 0.07, Math.min(u, 1 - u))); const strand = noise(u * 46, v * 2.5, 512) * 0.0016 + noise(u * 17, v * 1.5, 512) * 0.002;
     put(o, d, skin(...d) + 0.0008 + root * (thick + strand + 0.004 * smooth(0.35, 0.75, v) + full * smooth(0.06, 0.26, v) * smooth(0.1, 0.6, d[1]))); o.u = u * 1.4; o.v = apart(h, d); o.ao = 0.8 + 48 * strand * root;
   };
-  s.add(nu, nv, lies, stuckToHead, tag, { closed: false, flip: true, steps }); if (lined) lining(s, (u, v, o) => lies(u, v * 0.4, o), tag);
+  s.add(nu, nv, lies, stuckToHead, tag, { closed: false, flip: true, steps, rough: [4, 2] }); if (lined) lining(s, (u, v, o) => lies(u, v * 0.4, o), tag);
 }
 // Hair stands off the head a little, and at the far temple one would look through under it: there it has a dark inside.
 function lining(s, lies, tag, o = {}) { s.add(24, 6, (u, v, p) => { lies(u, v, p); p.ao = 0.3; p.lean = 0; }, stuckToHead, tag, { closed: false, steps: [1, 2, 0], ...o }); }
@@ -149,7 +149,7 @@ export function hairStyles(s, skin, cap, tail) {
   combedHair(s, skin, { ...cap, option: HAIR_CAP.combed }, { thick: 0.008, nu: 48, nv: 24, steps: [1, 2, 4], lined: true });
   // Only a ring left, from behind one ear to behind the other: in front of it a full cheek would cut it to shreds.
   const upper = curve([[62, 12], [78, 38], [120, 47], [180, 38]]);
-  s.add(40, 10, (u, v, o) => { const deg = 84 + 192 * u; const q = aside(deg); const hi = upper(q, 1) + THIN; const lo = HAIRLINE(q, 1) - THIN - 14 * bump((q - 97) / 9); const d = way(deg, hi + (lo - hi) * v); const edge = smooth(0, 0.4, v) * smooth(1, 0.6, v) * smooth(0, 0.1, Math.min(u, 1 - u)); put(o, d, skin(...d) + 0.0008 + (0.003 + 0.0045 * smooth(88, 112, q) + 0.001 * strand(u * 1.6, v)) * edge); o.u = u * 1.4; o.v = Math.min(v, 1 - v) * (hi - lo) * DEG * 0.5; }, stuckToHead, { ...cap, option: HAIR_CAP.ring }, { closed: false, flip: true, steps: [1, 2, 2] });
+  s.add(40, 10, (u, v, o) => { const deg = 84 + 192 * u; const q = aside(deg); const hi = upper(q, 1) + THIN; const lo = HAIRLINE(q, 1) - THIN - 14 * bump((q - 97) / 9); const d = way(deg, hi + (lo - hi) * v); const edge = smooth(0, 0.4, v) * smooth(1, 0.6, v) * smooth(0, 0.1, Math.min(u, 1 - u)); put(o, d, skin(...d) + 0.0008 + (0.003 + 0.0045 * smooth(88, 112, q) + 0.001 * strand(u * 1.6, v)) * edge); o.u = u * 1.4; o.v = Math.min(v, 1 - v) * (hi - lo) * DEG * 0.5; }, stuckToHead, { ...cap, option: HAIR_CAP.ring }, { closed: false, flip: true, steps: [1, 2, 2], rough: 2 });
   // Parted in the middle, along the forehead to the temples and then down over the ears. A point of such hair, v of the way from the parting to where it hangs free; more: how much further out it lies there than usual.
   // It does not follow the skull inwards but falls straight down from where the head is widest. There it takes the light like a plain curtain, so that two sheets of it that cross look like one.
   const side = (u) => smooth(0, 0.09, u); const LOW = -18;
