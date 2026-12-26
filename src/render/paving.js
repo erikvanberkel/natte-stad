@@ -4,7 +4,7 @@ import { paint, painter } from './painter.js';
 
 // Layers of the pattern texture.
 const ASPHALT = 0; const TILES = 1; const KEPER = 2; const BRICK = 3; const SETTS = 4; const SLABS = 5; const GRASS = 6; const GRAVEL = 7; const STONE = 8; const LID = 9; const GRATE = 10; const LAYERS = 11;
-export const LAYER = { TILES, KEPER, BRICK, STONE, LID };
+export const LAYER = { TILES, KEPER, BRICK, SETTS, STONE, LID };
 // What can lie on the ground. scale: how much larger than life the pattern is; lo, hi: colours of the darkest and the lightest stone;
 // rough: when dry; soak: how much rain it holds; turn: whether the pattern follows the kerb.
 const KINDS = {
@@ -110,7 +110,7 @@ const STAIN = /* glsl */`${NOISE}
 
 // What time does to a street, for a square of 12 metres that repeats. r: how far the nearest long crack is, up to 25 cm; g: the nearest hair crack, up to 6 cm; b: drips and spots; a: light and dark.
 // A distance stays sharp however large it is drawn, and far away it blurs into no crack at all.
-const SCARS = /* glsl */`${NOISE}
+const WEB = /* glsl */`${NOISE}
   // Distance to the edges of irregular cells, of which only some have cracked.
   float web(vec2 u, vec2 n, float some){
     vec2 p = u * n, i = floor(p), f = fract(p), mg = vec2(0.), mr = vec2(0.); float a = 9., d = 9.;
@@ -118,21 +118,31 @@ const SCARS = /* glsl */`${NOISE}
     for (int y = -2 * uOne; y <= 2 * uOne; y++) for (int x = -2 * uOne; x <= 2 * uOne; x++) { vec2 g = mg + vec2(x, y), r = g + h2(i + g, n) - f; if (dot(mr - r, mr - r) < 1e-5) continue; vec2 e = mod(i + mg, n) + mod(i + g, n); if (h1(e, vec2(997.)) < some) d = min(d, dot(.5 * (mr + r), normalize(r - mr))); }
     return d / n.x * 12.;
   }
+  vec2 warp(vec2 u){ return u + (vec2(noise(u, vec2(17.)), noise(u + .3, vec2(17.))) - .5) * .034 + (vec2(noise(u + .6, vec2(75.)), noise(u + .1, vec2(75.))) - .5) * .0062 + (vec2(noise(u + .8, vec2(260.)), noise(u + .2, vec2(260.))) - .5) * .0016; }`;
+const SCARS = /* glsl */`${WEB}
   void main(){
-    vec2 u = vUv, w = u + (vec2(noise(u, vec2(17.)), noise(u + .3, vec2(17.))) - .5) * .034 + (vec2(noise(u + .6, vec2(75.)), noise(u + .1, vec2(75.))) - .5) * .0062 + (vec2(noise(u + .8, vec2(260.)), noise(u + .2, vec2(260.))) - .5) * .0016;
-    vec3 p = pebbles(u, vec2(44.), 1.), q = pebbles(u + .4, vec2(120.), 1.); float spots = max(smoothstep(.34, .2, p.x / (.4 + p.z)) * step(.72, p.z), smoothstep(.4, .2, q.x) * step(.86, q.z) * .8);
+    vec2 u = vUv, w = warp(u); vec3 p = pebbles(u, vec2(44.), 1.), q = pebbles(u + .4, vec2(120.), 1.); float spots = max(smoothstep(.34, .2, p.x / (.4 + p.z)) * step(.72, p.z), smoothstep(.4, .2, q.x) * step(.86, q.z) * .8);
     gl_FragColor = vec4(web(w, vec2(4.), .55) / .25, web(w, vec2(46.), .8) / .06, spots, fbm(u, vec2(22.)));
   }`;
-// How the ground slopes where the third picture of STAIN, laid over 17.3 metres, says it has sunk.
+// Which way it is to the nearest long crack and to the nearest hair crack, away from them. In the crack itself both sides meet and cancel out, and so does all of it from afar.
+const EDGES = /* glsl */`${WEB}
+  void main(){
+    vec4 o = vec4(0.); for (int k = 0; k < 4 * uOne; k++) { float s = k % 2 == 0 ? .5 : -.5; vec2 w = warp(vUv + (k < 2 ? vec2(s, 0.) : vec2(0., s)) / 1024.); vec2 d = vec2(web(w, vec2(4.), .55), web(w, vec2(46.), .8)) * 2. * s; if (k < 2) o.xz += d; else o.yw += d; }
+    o *= 1024. / 12.; o.xy /= max(length(o.xy), 1.); o.zw /= max(length(o.zw), 1.); gl_FragColor = o * .5 + .5;
+  }`;
+// How the ground slopes where the first picture of STAIN, laid over 17.3 metres, says it has sunk, and how uneven it is over a foot or two.
 const SLOPE = /* glsl */`${NOISE}
-  void main(){ float e = 1. / 256., h = fbm(vUv, vec2(4.)); gl_FragColor = vec4(vec2(fbm(vUv + vec2(e, 0.), vec2(4.)) - h, fbm(vUv + vec2(0., e), vec2(4.)) - h) / e / 12. + .5, h, 1.); }`;
+  void main(){
+    float e = 1. / 256., f = 1. / 1024., h = fbm(vUv, vec2(4.)), j = fbm(vUv, vec2(37.));
+    gl_FragColor = vec4(vec2(fbm(vUv + vec2(e, 0.), vec2(4.)) - h, fbm(vUv + vec2(0., e), vec2(4.)) - h) / e / 12., vec2(fbm(vUv + vec2(f, 0.), vec2(37.)) - j, fbm(vUv + vec2(0., f), vec2(37.)) - j) / f / 110.) + .5;
+  }`;
 
-// Returns the function that paints them and gives { stone: the patterns, stain: slow noise for dirt, wear and puddles, years: that same noise, cracks and spots, and which way the ground leans }. fine: whether there is time for every single stone.
-export function paving(renderer, size = 1024, fine = true) {
+// Returns the function that paints them and gives { stone: the patterns, stain: slow noise for dirt, wear and puddles, years: that same noise, cracks and spots, which way the ground leans, and which way it is to a crack }. fine: whether there is time for every single stone, relief: for cracks, tracks and repairs that have height.
+export function paving(renderer, size = 1024, fine = true, relief = true) {
   const o = { minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, generateMipmaps: true, depthBuffer: false, anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()) };
   const stone = new THREE.WebGLArrayRenderTarget(size, size, LAYERS, o); const stain = new THREE.WebGLRenderTarget(512, 512, { ...o, anisotropy: 1 });
-  const years = new THREE.WebGLArrayRenderTarget(size, size, 3, { ...o, anisotropy: Math.min(4, o.anisotropy) }); // together, because a shader can look at sixteen pictures and no more
+  const years = new THREE.WebGLArrayRenderTarget(size, size, 4, { ...o, anisotropy: Math.min(4, o.anisotropy) }); // together, because a shader can look at sixteen pictures and no more
   const own = (k) => ({ uOne: { value: 1 }, uSize: { value: k === LID || k === GRATE ? 0.8 : 2.4 } }); // one small shader per pattern
-  const work = painter(renderer, [...Array.from({ length: LAYERS }, (_, k) => [paint(stoneShader(k), own(k)), stone, k]), [paint(STAIN, own()), stain], ...[STAIN, SCARS, SLOPE].map((p, k) => [paint(p, own()), years, k])]);
-  return () => { work(); return { stone: stone.texture, stain: stain.texture, years: years.texture, fine }; };
+  const work = painter(renderer, [...Array.from({ length: LAYERS }, (_, k) => [paint(stoneShader(k), own(k)), stone, k]), [paint(STAIN, own()), stain], ...[STAIN, SCARS, SLOPE, EDGES].map((p, k) => [paint(p, own()), years, k])]);
+  return () => { work(); return { stone: stone.texture, stain: stain.texture, years: years.texture, fine, relief }; };
 }

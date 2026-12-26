@@ -14,6 +14,12 @@ import { dist } from '../core/util.js';
 const UP = [0, 1, 0];
 const DRY = 64; // added to a kind that lies too high for the mirror of the wet streets
 
+// Which way the corners of a piece of a band face if it is round over its narrow side, or over its length.
+const leaning = (x, z) => { const l = Math.hypot(x, 1, z); return [x / l, 1 / l, z / l]; };
+function round(e, f, lean, bead, along) {
+  return [[e, -1, -1], [f, 1, -1], [f, 1, 1], [e, -1, 1]].map(([{ p: { dx, dz } }, i, j]) => { const k = lean + bead * (along ? i : j); return along ? leaning(dx * k, dz * k) : leaning(-dz * k, dx * k); });
+}
+
 // Triangles that carry their own kind of paving. at: metres along and across, T: the direction in which the courses run, n: the way they face, for all corners or for each.
 class Patches {
   constructor() { this.p = []; this.n = []; this.k = []; this.at = []; this.t = []; this.i = []; }
@@ -27,12 +33,13 @@ class Patches {
     this.poly(pts, at, kind, [ux, 0, uz], UP, faces(poly));
   }
   // A band along a path from s0 to s1, between a and b metres right of it, over bridges if need be.
-  // across: what the pattern counts as metres across, if not the distance from the path.
-  band(path, s0, s1, a, b, kind, y, { step = 3, high = null, down = 0, across = (d) => d } = {}) {
+  // across: what the pattern counts as metres across, if not the distance from the path. bead: how far its long edges lean outwards, for light that falls on it as on something round; lean: how far all of it does, to the right or to the far end.
+  band(path, s0, s1, a, b, kind, y, { step = 3, high = null, down = 0, across = (d) => d, bead = 0, lean = 0 } = {}) {
+    const way = across(b) < across(a) ? -1 : 1; // left of the middle the pattern turns round, so that across still grows to the right of along
     const n = Math.max(1, Math.ceil((s1 - s0) / step)); const row = Array.from({ length: n + 1 }, (_, i) => { const s = s0 + ((s1 - s0) * i) / n; const p = path.at(s, a); const q = path.at(s, b); return { s, p, q, h: y + (high ? high(p.z) : 0) }; });
     for (let i = 0; i < n; i++) {
-      const [e, f] = [row[i], row[i + 1]]; const T = [e.p.dx, 0, e.p.dz]; let N = UP; if (high && Math.abs(f.h - e.h) > 1e-4) { const l = Math.hypot(f.s - e.s, f.h - e.h); N = [(-e.p.dx * (f.h - e.h)) / l, (f.s - e.s) / l, (-e.p.dz * (f.h - e.h)) / l]; }
-      this.poly([[e.p.x, e.h, e.p.z], [f.p.x, f.h, f.p.z], [f.q.x, f.h - down, f.q.z], [e.q.x, e.h - down, e.q.z]], [[e.s, across(a)], [f.s, across(a)], [f.s, across(b)], [e.s, across(b)]], kind, T, N, [[0, 2, 1], [0, 3, 2]]);
+      const [e, f] = [row[i], row[i + 1]]; const T = [e.p.dx * way, 0, e.p.dz * way]; let N = UP; if (high && Math.abs(f.h - e.h) > 1e-4) { const l = Math.hypot(f.s - e.s, f.h - e.h); N = [(-e.p.dx * (f.h - e.h)) / l, (f.s - e.s) / l, (-e.p.dz * (f.h - e.h)) / l]; }
+      this.poly([[e.p.x, e.h, e.p.z], [f.p.x, f.h, f.p.z], [f.q.x, f.h - down, f.q.z], [e.q.x, e.h - down, e.q.z]], [[e.s * way, across(a)], [f.s * way, across(a)], [f.s * way, across(b)], [e.s * way, across(b)]], kind, T, bead ? round(e, f, lean, bead, s1 - s0 < b - a) : N, [[0, 2, 1], [0, 3, 2]]);
     }
   }
   // Upright, from the ground line up: the front looks to the left of the way from p to q.
@@ -125,10 +132,21 @@ const clip = (a, b, p, q) => [[a, Math.min(b, p)], [Math.max(a, q), b]].filter((
 
 // Repairs, tar and ironwork, under the painted lines.
 const OUTLINE = { lid: Array.from({ length: 20 }, (_, i) => [Math.cos(i * 0.1 * Math.PI) * LID, Math.sin(i * 0.1 * Math.PI) * LID]), grate: [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [a * GRATE.long, b * GRATE.wide]) };
+const BEAD = 0.45; const COLLAR = 0.1; const DISH = 0.14; // slope at the edges of a bead of tar, width and slope of what lies round a lid
+// Round a lid the road slopes down to it: a ring of older asphalt, or in a brick street twelve bricks that run round it.
+function collar(g, { x, z, u, v, s, o, half, paved }) {
+  const ring = OUTLINE.lid; const n = ring.length; const wide = 1 + COLLAR / LID; const way = Math.sign(o);
+  for (let i = 0; i < n; i++) {
+    const [p, q] = [ring[i], ring[(i + 1) % n]]; const line = [p, q, q.map((c) => c * wide), p.map((c) => c * wide)]; const flat = line.map(([a, b]) => [x + a * u - b * v, z + a * v + b * u]); const turn = ((i + 0.5) / n) * 2 * Math.PI; const c = Math.cos(turn); const d = Math.sin(turn);
+    const lean = line.map(([a, b]) => { const k = -DISH / Math.hypot(a, b); return leaning((a * u - b * v) * k, (a * v + b * u) * k); });
+    const at = paved ? line.map(([a, b]) => [(s + a) * way, Math.abs(o + b) - half]) : [[i, COLLAR], [i + 1, COLLAR], [i + 1, 0], [i, 0]].map(([k, r]) => [(k * 2.4) / n, r]);
+    g.poly(flat.map(([a, b]) => [a, 0.006, b]), at, paved ? KIND.aged : KIND.gutter, paved ? [u * way, 0, v * way] : [-d * u - c * v, 0, -d * v + c * u], lean, faces(flat));
+  }
+}
 function worn(g, city) {
-  const { bands, irons } = wear(city); for (const b of bands) g.band(b.path, b.from, b.to, b.a, b.b, KIND[b.kind], 0.004, { across: (d) => Math.abs(d) - b.half });
-  for (const { x, z, yaw, kind } of irons) { // the middle of the pattern is at 0.4, 0.4
-    const u = Math.sin(yaw); const v = Math.cos(yaw); const line = OUTLINE[kind]; const flat = line.map(([a, b]) => [x + a * u - b * v, z + a * v + b * u]);
+  const { bands, irons } = wear(city); for (const b of bands) g.band(b.path, b.from, b.to, b.a, b.b, KIND[b.kind], 0.004, { across: (d) => Math.abs(d) - b.half, bead: b.kind === 'tar' ? BEAD : 0, lean: b.lean });
+  for (const { x, z, yaw, kind, s, o, half, paved } of irons) { // the middle of the pattern is at 0.4, 0.4
+    const u = Math.sin(yaw); const v = Math.cos(yaw); const line = OUTLINE[kind]; const flat = line.map(([a, b]) => [x + a * u - b * v, z + a * v + b * u]); if (kind === 'lid') collar(g, { x, z, u, v, s, o, half, paved });
     g.poly(flat.map(([p, q]) => [p, 0.006, q]), line.map(([a, b]) => [a + 0.4, b + 0.4]), KIND[kind], [u, 0, v], UP, faces(flat));
   }
 }
