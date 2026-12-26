@@ -64,12 +64,13 @@ export function spriet(yard, l) {
       const k = 6;
       for (let i = 0; i < k; i++) {
         const [u, v] = [i / k, (i + 1) / k]; const P = (t) => { const a = ((t - 0.5) * w) / 7.72; return [sin(a) * 7.72, cos(a) * 7.72]; }; const [a, b] = [P(u), P(v)];
-        const U = (t) => mix(uv[0][0], uv[1][0], t);
+        const U = (t) => mix(uv[0][0], uv[1][0], t); big.flat([[b[0], y0, b[1]], [a[0], y0, a[1]], [a[0], y1, a[1]], [b[0], y1, b[1]]], DARK);
         big.flat([[a[0], y0, a[1]], [b[0], y0, b[1]], [b[0], y1, b[1]], [a[0], y1, a[1]]], s, 1, [[U(u), uv[0][1]], [U(v), uv[0][1]], [U(v), uv[2][1]], [U(u), uv[2][1]]]);
       }
     };
     bend(n, 5.15, 6.45, 5.2, print(-1)); bend(m, 3.75, 4.55, 3.2, print(-1.2));
     for (const s of [-0.3, 0, 0.3]) big.beam([sin(s) * 7.5, 4.9, cos(s) * 7.5], [sin(s) * 7.65, 6.3, cos(s) * 7.65], 0.1, 0.1, DARK);
+    for (const s of [-0.18, 0, 0.18]) big.beam([sin(s) * 7.66, 3.85, cos(s) * 7.66], [sin(s) * 7.5, 4.78, cos(s) * 7.5], 0.07, 0.07, DARK);
   }
 
   // Crow's nest: ribs under it, a restaurant behind slanted sills, an open gallery, a red roof.

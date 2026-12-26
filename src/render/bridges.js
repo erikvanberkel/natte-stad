@@ -99,7 +99,7 @@ export function reiger(yard, l) {
   }
   // The bill, a rod against lightning and the lamps for aircraft; the ladders the painters use.
   big.loft([[0, 75.4, -29.4], [0, 77.4, -28], [0, 83, -21.4]], (t) => [mix(1.7, 0.12, t), mix(1.5, 0.12, t), mix(0.3, 0.02, t)], PAINT, { cap: false });
-  big.box(-1.45, 74.2, -31.3, 1.45, 75.9, -28.3, PAINT, '');
+  big.box(-1.45, 74.2, -31.3, 1.45, 75.9, -28.3, PAINT, ''); fine.pipe([0, 76.4, -29.4], [0, 77.95, -29.4], 0.05, STEEL, 6); fine.pipe([0, 75.8, -30.9], [0, 80.2, -30.9], 0.03, STEEL, 5);
   for (const [y, a, k] of [[77.6, 0, 1.1], [40, 5.6, 1.6], [40, -5.6, 1.6]]) {
     const e = y > 50 ? -29.4 : -51; fine.ball(a, y + 0.5, e, 0.24, skin(0xff3a22, CLOTH.PLAIN, 0.3, 0, 1.4), 8); yard.lamp([x + a, y + 0.55, z + e], y > 50 ? 5 : 3.2, 0xff2a16, k, 2.4);
   }

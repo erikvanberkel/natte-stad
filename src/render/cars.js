@@ -217,7 +217,7 @@ export function car(type, lod) {
     solid.quad([I - 2 * e, 0.2, b], [I - 2 * e, 0.2, a], [I - 2 * e, top, a], [I - 2 * e, top, b], UNDER); solid.quad([q, top + e, b], [I, top + e, b], [I, top + e, a], [p, top + e, a], UNDER); })); // the last two are what one sees from the seats
   const belt = s.at(1.44, 6)[1]; if (lod < 2) { cabin(solid, { S, W, belt, ...t.cabin }, lod); doors(solid, t, s, belt, lod); }
   if (t.cabin.wall) { const z = t.cabin.wall; const half = (y) => s.spot(s.uz(z), y).elements[12] - 0.03; solid.sheet((u, y) => [u * half(y), y, z], [-1, 0, 1], steps(0.35, 2.03, 7), { color: 0x74787b, rough: 0.8, ao: 0.6, kind: K.INSIDE }); } // between cab and load
-  const [mx, my, mz] = f.mirror; mirrors(solid, mx, my, mz, lod, 1, f.mirrors ?? PAINT, f.tall);
+  const [mx, my, mz] = f.mirror; const door = s.spot(s.uz(mz), my - 0.035).elements[12]; mirrors(solid, Math.min(mx, door + 0.035), my, mz, lod, 1, f.mirrors ?? PAINT, f.tall, door);
   plate(solid, s.spot(0, f.plates[0], 0.014), type === 'taxi', lod); plate(solid, s.spot(3, f.plates[1], lod < 2 && t.parts.face.recess ? -0.013 : 0.014), type === 'taxi', lod);
   if (f.flaps) pair(() => solid.box(W - 0.12, 0.3, zR - s.arches[0][2] - 0.05, 0.22, 0.34, 0.012, 0.005, UNDER));
   if (f.rail) { const [y, a, b] = f.rail; strip(line(s.uz(a), y, s.uz(b), y, lod > 1 ? 4 : 10), 0.004, 0.014, { ...PLASTIC, ao: 0.6 }, lod > 1 ? 4 : 6); }

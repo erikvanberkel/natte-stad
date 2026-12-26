@@ -52,9 +52,9 @@ export function truck(type, lod) {
   if (lod > 2) { hint(out, s, t, W, back, spuit); return out; }
   axles.forEach((z, i) => { wheel(solid, { x: W - 0.14, z, r: 0.495, steer: !i, ...t.wheels }, lod); if (i && lod < 2) wheel(solid, { x: W - 0.44, z, r: 0.495, ...t.wheels, look: 'fan' }, 2); });
   // Ladder frame, axles, tanks and mudguards.
-  pair(() => { box(0.42, 0.8, (nose - 0.4 + back) / 2, 0.09, 0.24, t.l - 0.7, FRAME); if (near) box(0.5, 0.52, axles[1] + 0.75, 0.05, 0.05, 1.1, FRAME); });
+  pair(() => { box(0.42, 0.8, (nose - 0.4 + back) / 2, 0.09, 0.24, t.l - 0.7, FRAME); box(0.42, 0.957, (nose - 1.95 + back) / 2, 0.07, 0.096, t.l - 2.25, FRAME); if (near) { box(0.5, 0.52, axles[1] + 0.75, 0.05, 0.05, 1.1, FRAME); for (const e of [-0.45, 0.45]) box(0.47, 0.61, axles[1] + 0.75 + e, 0.11, 0.18, 0.05, FRAME); } });
   for (const z of axles) solid.tube([[-W + 0.2, 0.495, z], [W - 0.2, 0.495, z]], 0.075, FRAME, lod ? 5 : 10); box(0, 0.62, nose - 1.2, W * 1.4, 0.5, 1.9, { ...FRAME, ao: 0.3 });
-  pair(() => { solid.place(M(W - 0.14, 0.495, axles[1]), () => solid.turn([[0.15, 0.56], [0.15, 0.6], [-0.44, 0.6], [-0.44, 0.56]], { ...PLASTIC, ao: 0.7 }, lod ? 8 : 18, 0.75, 1.25)); box(W - 0.28, 0.36, axles[1] - 0.66, 0.5, 0.46, 0.016, FRAME, 0.004); });
+  pair(() => { solid.place(M(W - 0.14, 0.495, axles[1]), () => solid.turn([[0.15, 0.56], [0.15, 0.6], [-0.44, 0.6], [-0.44, 0.56]], { ...PLASTIC, ao: 0.7 }, lod ? 8 : 18, 0.75, 1.25)); box(W - 0.28, 0.36, axles[1] - 0.6, 0.5, 0.46, 0.016, FRAME, 0.004); });
   // The cab: floor, seats, sun visor, mirrors on arms, steps, grab rails, lamps.
   if (lod < 2) cabin(solid, { S, W: W - 0.08, belt: 1.7, floor: 0.98, dash: { y: 1.72, z: nose - 0.22 }, rows: [] }, lod); box(0, 1.02, nose - 1.1, W * 1.7, 0.05, 1.7, FRAME); box(0, 1.75, nose - 1.99, W * 1.8, 1.4, 0.03, { ...FRAME, color: 0x3a3c3e });
   mirrors(solid, W + 0.02, 2.02, nose - 0.5, lod, 1.15, PLASTIC, 2.5); if (lod < 2) { mirrors(solid, W + 0.02, 1.62, nose - 0.5, lod, 0.9, PLASTIC, 1.2); pair(() => solid.tube([[W - 0.14, 2.42, nose - 0.62], [W + 0.12, 2.36, nose - 0.5], [W + 0.13, 1.56, nose - 0.49], [W - 0.03, 1.5, nose - 0.55]], 0.014, PLASTIC, 6)); }
@@ -69,7 +69,7 @@ export function truck(type, lod) {
   if (near) solid.place(s.spot(0, 1.5, 0.004), () => badge(solid, spuit ? 'crest' : 'sjouwer', 0.2, near));
   plate(solid, s.spot(0, 0.59, 0.02), false, lod); plate(solid, new THREE.Matrix4().makeRotationY(Math.PI).setPosition(0, 0.68, back + 0.05), false, lod);
   // Lamps at the back, in a bar that keeps cars from sliding underneath.
-  box(0, 0.5, back + 0.12, W * 1.8, 0.12, 0.08, FRAME); pair(() => { box(W * 0.66, 0.72, back + 0.08, 0.46, 0.16, 0.07, PLASTIC); box(W * 0.66 + 0.06, 0.72, back + 0.05, 0.28, 0.11, 0.03, TAIL, 0.008); box(W * 0.66 - 0.13, 0.72, back + 0.05, 0.08, 0.11, 0.03, { color: 0xf2f2ea, rough: 0.2, kind: K.BACK }, 0.008); box(W * 0.66, 0.6, back + 0.1, 0.05, 0.16, 0.05, FRAME); });
+  box(0, 0.5, back + 0.12, W * 1.8, 0.12, 0.08, FRAME); box(0, 0.64, back + 0.085, 0.34, 0.2, 0.06, FRAME); pair(() => { box(0.42, 0.62, back + 0.17, 0.07, 0.32, 0.1, FRAME); box(W * 0.66, 0.72, back + 0.08, 0.46, 0.16, 0.07, PLASTIC); box(W * 0.66 + 0.06, 0.72, back + 0.05, 0.28, 0.11, 0.03, TAIL, 0.008); box(W * 0.66 - 0.13, 0.72, back + 0.05, 0.08, 0.11, 0.03, { color: 0xf2f2ea, rough: 0.2, kind: K.BACK }, 0.008); box(W * 0.66, 0.6, back + 0.1, 0.05, 0.16, 0.05, FRAME); });
   if (!spuit) pair(() => { for (const y of [0.56, 0.86]) box(W - 0.05, y, 0.05, 0.03, 0.11, 2.9, ALU, lod > 1 ? 0 : 0.012); if (lod < 2) for (const z of [1.2, 0, -1.2]) box(W - 0.1, 0.78, z, 0.05, 0.5, 0.06, FRAME); });
   if (spuit) tank(out, s, W, back, lod, pair, box); else crate(solid, s, W, back, lod, pair, box);
   return out;

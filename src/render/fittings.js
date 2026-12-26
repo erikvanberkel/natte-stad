@@ -61,7 +61,7 @@ export function facing(p, n, up = [0, 1, 0]) { const z = unit(n); const x = unit
 
 // A mirror from the front to its glass: how far back, and how wide.
 const CAP = [[-0.068, 0], [-0.063, 0.42], [-0.046, 0.76], [-0.016, 0.97], [0.016, 1], [0.038, 0.97], [0.042, 0.9], [0.032, 0.86]];
-export function mirrors(skin, x, y, z, lod, k = 1, o = PAINT, tall = 1) {
+export function mirrors(skin, x, y, z, lod, k = 1, o = PAINT, tall = 1, side = x) {
   const from = skin.size; const start = skin.i.length; const X = x + 0.115 * k; const f = (c, r) => Math.sign(c) * Math.abs(c) ** (1 - 0.45 * r) * r;
   const at = (a, r, d) => [f(Math.sin(a * 2 * Math.PI), r) * 0.1 * k, -f(Math.cos(a * 2 * Math.PI), r) * 0.068 * k * tall, d * k]; // round in front, squarer towards the glass
   if (lod > 1) skin.box(X, y, z, 0.19 * k, 0.13 * k * tall, 0.09 * k, 0.03, o);
@@ -69,7 +69,7 @@ export function mirrors(skin, x, y, z, lod, k = 1, o = PAINT, tall = 1) {
     const us = steps(0, 1, lod ? 10 : 24); skin.sheet((u, v) => { const i = Math.min(CAP.length - 2, Math.floor(v)); const [d, r] = [0, 1].map((j) => CAP[i][j] + (CAP[i + 1][j] - CAP[i][j]) * (v - i)); return at(u, r, d); }, us, lod ? [0, 1, 3, 4, 7] : steps(0, CAP.length - 1, CAP.length - 1), o);
     skin.sheet((u, v) => at(u, v * 0.88, 0.032 + 0.009 * (1 - v * v)), us.reverse(), lod ? [0, 1] : [0, 0.5, 1], { color: 0xc8d2d6, rough: 0.02, metal: 1 }); // bulging, so that it shows the road as well as the houses
   });
-  if (lod < 2) skin.pillow(x + 0.02, y - 0.035 * k, z + 0.01, 0.1 * k, 0.05 * k, 0.07 * k, PLASTIC, { e: 0.7, fine: 0.5 });
+  if (lod < 2) { const a = Math.min(x - 0.03 * k, side - 0.04); const b = x + 0.07 * k; skin.pillow((a + b) / 2, y - 0.035 * k, z + 0.01, b - a, 0.05 * k, 0.07 * k, PLASTIC, { e: 0.7, fine: 0.5 }); } // its foot
   skin.mirror(from, start);
 }
 
@@ -128,5 +128,5 @@ export function cabin(skin, { S, W, floor = 0.24, belt, dash, rows = [], cloth =
   // The dashboard runs from the windscreen to in front of the knees, with a hood over the dials.
   const top = dash?.y ?? belt - 0.03; const deep = dash?.z ?? wz + 0.52; skin.pillow(0, top - 0.13, (wz + 0.16 + deep) / 2, W * 1.72, 0.26, deep - wz - 0.16, T, { e: 0.35, fine }); skin.pillow(wx, top + 0.005, wz + 0.24, 0.36, 0.09, 0.24, T, { e: 0.6, fine });
   if (!lod) { skin.place(facing([wx, top + 0.002, wz + 0.118], [0, 0.18, -1]), () => sticker(skin, 'dials', 0.27, 0.075, { kind: K.SIGN, paint: 0 }, 0.004)); skin.box(0, top - 0.12, wz + 0.17, 0.24, 0.16, 0.05, 0.012, { color: 0x0a0b0c, rough: 0.12, ao: 0.6 }, 0, 0.25); }
-  skin.pillow(0, floor + 0.17, wz - 0.18, 0.2, 0.3, 1.0, T, { e: 0.3, fine }); steering(skin, S.wheel, S.rim, S.tilt, lod); if (!lod) skin.pillow(0, floor + 0.4, wz - 0.12, 0.045, 0.06, 0.045, T, { e: 0.8, fine: 0.5 });
+  skin.pillow(0, floor + 0.17, wz - 0.18, 0.2, 0.3, 1.0, T, { e: 0.3, fine }); steering(skin, S.wheel, S.rim, S.tilt, lod); if (!lod) { skin.pillow(0, floor + 0.4, wz - 0.12, 0.045, 0.06, 0.045, T, { e: 0.8, fine: 0.5 }); skin.tube([[0, floor + 0.28, wz - 0.1], [0, floor + 0.39, wz - 0.12]], 0.008, T, 5); }
 }

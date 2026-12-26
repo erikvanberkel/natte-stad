@@ -49,7 +49,7 @@ export function tram(part, lod) {
   box(0, 0.3, end ? -0.3 : 0, W * 2 - 0.12, 0.05, 9.2, DARK, lod > 2 ? 0 : 0.01);
   const arms = (n) => { // the pantograph
     const o = { color: 0x24272a, rough: 0.5, metal: 0.5 }; const bow = (z) => solid.tube([[0, 5.38, z], [0.62, 5.38, z], [0.86, 5.3, z], [0.98, 5.15, z]], 0.02, o, n); const bar = (w, y, z, r) => solid.tube([[-w, y, z], [w, y, z]], r, o, n);
-    pair(() => { if (n > 3) box(0.45, 3.2, 0.2, 0.06, 0.16, 1.5, o); solid.tube([[0.4, 3.3, -0.35], [0.12, 4.42, 0.75]], 0.03, o, n); solid.tube([[0.12, 4.42, 0.75], [0.3, 5.3, -0.5]], 0.018, o, n); bow(-0.62); if (n > 3) bow(-0.38); }); if (n > 3) { bar(0.42, 3.3, -0.35, 0.035); bar(0.14, 4.42, 0.75, 0.03); bar(0.32, 5.3, -0.5, 0.02); }
+    pair(() => { if (n > 3) box(0.45, 3.2, 0.2, 0.06, 0.16, 1.5, o); solid.tube([[0.4, 3.3, -0.35], [0.12, 4.42, 0.75]], 0.03, o, n); solid.tube([[0.12, 4.42, 0.75], [0.3, 5.3, -0.5]], 0.018, o, n); bow(-0.62); if (n > 3) bow(-0.38); }); if (n > 3) { bar(0.42, 3.3, -0.35, 0.035); bar(0.14, 4.42, 0.75, 0.03); bar(0.32, 5.3, -0.5, 0.02); pair(() => { solid.tube([[0.3, 5.37, -0.62], [0.3, 5.31, -0.5], [0.3, 5.37, -0.38]], 0.014, o, n); for (const z of [-0.45, 0.85]) box(0.45, 3.08, z, 0.09, 0.14, 0.09, o); }); }
   };
   if (end) { // the sign with line and destination, mirrors, and whoever drives it
     solid.place(s.spot(0, 2.5, lod > 1 ? 0.02 : -0.08), () => { if (lod < 2) box(0, 0, 0, 1.36, 0.2, 0.02, { color: 0x060708, rough: 0.15 }); sticker(solid, 'tram', 1.28, 0.13, { kind: K.SIGN, paint: 0, rough: 0.2 }, 0.0115); });
