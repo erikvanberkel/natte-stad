@@ -22,8 +22,8 @@ export function waves(renderer, size = 512) {
       precision highp float; varying vec2 vUv; float h(float n) { return fract(sin(n * 91.7 + 3.1) * 43758.547); }
       void main() {
         vec2 s = vec2(0.); float high = 0.;
-        for (int i = 0; i < 72; i++) { float n = float(i), k = 3. * pow(22., h(n)), a = .5 + (h(n + .3) + h(n + .7) - 1.) * 2.; vec2 d = floor(vec2(cos(a), sin(a)) * k + .5); if (dot(d, d) < 1.) d.x = 3.; float l = length(d), p = 6.2831853 * (dot(d, vUv) + h(n + .5)), c = cos(p); s += d / l * c * (c > 0. ? 1.25 : .8) * pow(l, -.18); high += sin(p) / l; }
-        gl_FragColor = vec4(s * .17, high, 1.);
+        for (int i = 0; i < 72; i++) { float n = float(i), k = 3. * pow(22., h(n)), a = .5 + (h(n + .3) + h(n + .7) - 1.) * 2.; vec2 d = floor(vec2(cos(a), sin(a)) * k + .5); if (dot(d, d) < 1.) d.x = 3.; float l = length(d), p = 6.2831853 * (dot(d, vUv) + h(n + .5)), c = cos(p); s += d / l * c * (c > 0. ? 1.25 : .8) * pow(l, -.5); high += sin(p) / l; }
+        gl_FragColor = vec4(s * .335, high, 1.);
       }`);
   const t = new THREE.WebGLRenderTarget(size, size, { type: THREE.HalfFloatType, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, generateMipmaps: true, depthBuffer: false, anisotropy: 4 });
   const work = painter(renderer, [[m, t]]); return () => { work(); return t.texture; };
@@ -72,7 +72,7 @@ const LOOK = /* glsl */`
     rough = .4 + .6 * smoothstep(0., 26., gWide);
   #endif
   vec2 s1 = texture2D(uWaves, P / 31. + uTime * vec2(.010, .004)).xy, s2 = texture2D(uWaves, mat2(.8, .6, -.6, .8) * P / 9.7 - uTime * vec2(.017, -.011)).xy, s3 = texture2D(uWaves, mat2(.3, -.95, .95, .3) * P / 3.1 + uTime * vec2(.031, .022)).xy;
-  gSlope = s1 * mix(.012, .13, rough) + s2 * mix(.045, .1, rough) + s3 * mix(.05, .07, rough) * (.6 + .8 * vnoise(P * .07 + uTime * .05));
+  gSlope = s1 * mix(.012, .13, rough) + s2 * mix(.045, .1, rough) + s3 * mix(.03, .044, rough) * (.6 + .8 * vnoise(P * .07 + uTime * .05));
   if (uRain > .02 && gFar < 60.) gSlope += rings(P) * uRain * .16 / (1. + gFar * .06);
   vec2 ax = dFdx(gSlope), ay = dFdy(gSlope); gFine = min(dot(ax, ax) + dot(ay, ay), .1); // waves too small for a pixel do not sparkle: they widen the shine and smear what is mirrored
   vec3 body = mix(vec3(.036, .046, .026), vec3(.022, .036, .038), rough); gWeed = 0.;
@@ -109,7 +109,7 @@ export function waterMaterial(wave, map, kind, pond, city) {
       .replace('#include <opaque_fragment>', `
         if (uMirrorOn > .5) {
           // Follow the reflected ray: it ends on the wall of the quay, or on whatever the street mirror saw above it.
-          vec3 to = (vW - cameraPosition) / gFar, n = normalize(vec3(-gSlope.x, 1., -gSlope.y)), r = reflect(to, n); r.y = max(abs(r.y), .008); // of the waves you see from afar the near side counts, which mirrors what is higher up
+          vec3 to = (vW - cameraPosition) / gFar, n = normalize(vec3(-gSlope.x, 1., -gSlope.y)), r = reflect(to, n); float low = min(mix(.04, .1, rough), -.9 * to.y); r.y = max(sqrt(r.y * r.y + low * low), .008); // a wave that would mirror the horizon or less mostly shows the wave behind it, which mirrors what is higher up
           float run = max(clamp(gWide * 2. + 14., 14., 80.), min((${TOP} + 1.5) / r.y, 600.));
           #ifdef RIVER
             vec3 paint; vec2 out_; float hull = hullAt(P, r, paint, out_); if (hull < 1e3) run = hull;
