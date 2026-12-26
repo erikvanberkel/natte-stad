@@ -10,8 +10,9 @@ const TOP = (CURB - WATER_Y).toFixed(2); // from the water to the top of the qua
 // What lies or stands in the river, as boxes: the middle, the way it lies, half its length and width, the height of its top and of the edge between
 // the colours of its foot and its side, and how round its ends are (1.45: not at all). The street mirror shows nothing below the street, so the water paints that part of them itself.
 const PIER = { yaw: 0, foot: 0x3c4234, side: 0x9a978c, edge: 0.5, round: 1.2 };
+const SHIP = { z: 50, yaw: 0, wide: 9, top: 22, edge: 1.12, foot: 0x7c2a22, side: 0x1c3148 };
 const hulls = (city) => [
-  ...city.landmarks.filter((l) => l.kind === 'houseboat').map(hullOf), { x: -365, z: 50, yaw: 0, long: 49, wide: 8.9, top: 22, edge: 1, round: 1.2, foot: 0x7c2a22, side: 0x1c3148 }, // the ship
+  ...city.landmarks.filter((l) => l.kind === 'houseboat').map(hullOf), { ...SHIP, x: -374, long: 39, round: 1.25 }, { ...SHIP, x: -337, long: 24.6, round: 1 }, // the stern and the bow
   { ...PIER, x: 40, z: -38, long: 19, wide: 3.2, top: 2.35 }, { ...PIER, x: -430, z: -77, long: 15, wide: 2.7, top: 1.2 }, { ...PIER, x: -430, z: 55, long: 15, wide: 2.7, top: 1.2 }, // under the bridges
 ];
 
@@ -30,6 +31,7 @@ export function waves(renderer, size = 512) {
 
 const HEAD = /* glsl */`
   varying vec3 vW; uniform float uTime, uRain, uMirrorOn; uniform sampler2D uMirror, uWaves, uField; uniform mat4 uMM; uniform vec4 uMapAt; ${NOISE}
+  vec2 gSlope; float gWide, gWeed, gFar, gFine;
   #ifdef POND
     uniform vec4 uPond;
   #endif
@@ -43,15 +45,15 @@ const HEAD = /* glsl */`
         vec4 a = uHullAt[i], b = uHull[i]; vec2 d = p - a.xy; if (dot(d, d) > (b.x + 70.) * (b.x + 70.)) continue;
         vec2 o = vec2(d.x * a.z - d.y * a.w, d.x * a.w + d.y * a.z), v = vec2(r.x * a.z - r.z * a.w, r.x * a.w + r.z * a.z); v += step(abs(v), vec2(1e-4)) * 1e-4;
         vec2 t1 = (-b.xy - o) / v, t2 = (b.xy - o) / v, n = min(t1, t2), f = max(t1, t2), k = b.xy * uFoot[i].a, q = o / k, w = v / k; // a box, cut off by an ellipse
-        float A = dot(w, w), B = dot(q, w), D = B * B - A * (dot(q, q) - 1.); if (D < 0.) continue; D = sqrt(D); float e = (-B - D) / A, t = max(max(n.x, n.y), e), up = t * r.y;
-        if (t > 0. && t < min(min(f.x, f.y), (D - B) / A) && t < hit && up < b.z) {
-          hit = t; paint = mix(uFoot[i].rgb, uSide[i], smoothstep(b.w - .06, b.w + .06, up)); vec2 m = e >= t ? normalize((o + v * t) / (k * k)) : n.x > n.y ? vec2(-sign(v.x), 0.) : vec2(0., -sign(v.y)); out_ = vec2(m.x * a.z + m.y * a.w, m.y * a.z - m.x * a.w);
+        float A = dot(w, w), B = dot(q, w), D = B * B - A * (dot(q, q) - 1.); if (D < 0.) continue; D = sqrt(D); float e = (-B - D) / A, near = max(max(n.x, n.y), e), t = max(near, 0.), up = t * r.y; // where the real hull is narrower than this shape, a ray may start inside it
+        if (t < min(min(f.x, f.y), (D - B) / A) && t < hit && up < b.z) {
+          hit = t; float soft = .06 + 1.6 * t * sqrt(gFine); paint = mix(uFoot[i].rgb, uSide[i], clamp((up - b.w) / soft * .5 + .5, 0., 1.)); // waves too small for a pixel blend the two
+          vec2 m = e >= near ? normalize((o + v * t) / (k * k)) : n.x > n.y ? vec2(-sign(v.x), 0.) : vec2(0., -sign(v.y)); out_ = vec2(m.x * a.z + m.y * a.w, m.y * a.z - m.x * a.w);
         }
       }
       return hit;
     }
   #endif
-  vec2 gSlope; float gWide, gWeed, gFar, gFine;
   // Rings where drops fall.
   vec2 rings(vec2 p) {
     vec2 sum = vec2(0.);
