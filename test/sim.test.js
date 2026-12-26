@@ -12,13 +12,13 @@ const DT = 1 / 60;
 const idle = () => ({ mx: 0, my: 0, yaw: 0 });
 const free = (o = {}) => { const g = new Game(o); g.story.intro = false; g.story.chapter = o.chapter ?? 99; return g; };
 
-test('traffic keeps flowing and stays out of buildings for five minutes', () => {
+test('traffic still flows after eight minutes, and stays out of buildings', () => {
   const g = free();
   const c = corner(g.city); g.player.safe = 1e9; g.teleport(c.x, c.z); // a busy junction downtown
   let moving = 0, samples = 0, off = 0, wrecks = 0;
-  for (let i = 0; i < 60 * 300; i++) {
+  for (let i = 0; i < 60 * 480; i++) {
     g.step(DT, idle());
-    if (i % 30) continue;
+    if (i % 30) continue; if (i === 60 * 360) moving = samples = 0; // jams take a while to grow
     for (const v of g.vehicles) {
       if (!(v.ai instanceof LaneDriver)) continue;
       samples++;
@@ -29,7 +29,7 @@ test('traffic keeps flowing and stays out of buildings for five minutes', () => 
   }
   const share = moving / samples;
   console.log(`moving ${(share * 100).toFixed(0)}% of ${samples} samples, in buildings ${off}, wrecks ${wrecks}, heat ${g.heat.level}`);
-  assert.ok(share > 0.45, 'gridlock');
+  assert.ok(share > 0.65, 'gridlock');
   assert.equal(off, 0);
   assert.equal(g.heat.level, 0, 'heat without a crime');
 });
@@ -281,4 +281,15 @@ test('people of the story keep their nerve, and let themselves finish', () => {
   for (const o of [boss, other]) scare(o, at.x, at.z, 6, g); assert.equal(boss.state, 'idle'); assert.equal(other.state, 'flee'); said.length = 0;
   for (const o of [boss, other]) o.sayCool = 0; g.story.line = { who: 'Van Weelde', text: 'My car!', t: 3 }; say(boss, 'bump', g); assert.equal(said.length, 0, 'talks through himself'); say(other, 'bump', g); assert.equal(said.length, 1, 'everybody else falls silent too');
   g.story.line = null; say(boss, 'bump', g); assert.equal(said.length, 2);
+});
+
+test('a car that turns right lets a cyclist go first', () => {
+  const g = free(); g.population.update = () => {}; g.police.update = () => {}; g.player.safe = 1e9; g.trams = []; let turns = 0; const hit = [];
+  const along = (type, e, from, back, fits) => { let v; do { const l = g.city.lane(e, from, type === 'fiets' ? e.bike : e.lane); if (l.len < back + 6) return null; v = g.addVehicle(type, 0, 0, 0); const ai = new LaneDriver(g.city, v, e, from, l.len - back + 2); const [a, b] = ai.pts; v.ai = ai; spot(a.x, a.z, Math.atan2(b.x - a.x, b.z - a.z)).go(Object.assign(v, { x: a.x, z: a.z }), type === 'fiets' ? 4.5 : 6); if (!fits(ai.next.turn)) { g.vehicles.pop(); v = null; } } while (!v); v.driver = g.makeDriver(v); v.keep = true; return v; };
+  for (const e of g.city.edges) for (const from of e.oneway ? [e.a] : [e.a, e.b]) {
+    const outs = g.city.exits(g.city.other(e, from), e); if (!outs.some((o) => o.turn > 0.9 && o.w > 0) || !outs.some((o) => Math.abs(o.turn) < 0.4 && o.w > 0)) continue;
+    g.vehicles = []; g.peds = []; const car = along('sedan', e, from, 24, (a) => a > 0.9); const bike = car && along('fiets', e, from, 25, (a) => Math.abs(a) < 0.4); if (!bike) continue; g.teleport(car.x + 60, car.z + 60); g.vehicles = [car, bike]; turns++;
+    for (let i = 0; i < 60 * 40 && bike.driver && dist(car.x, car.z, bike.x, bike.z) < 40; i++) { g.peds = []; g.step(DT, idle()); } if (!bike.driver) hit.push(`${car.x.toFixed(0)},${car.z.toFixed(0)}`);
+  }
+  console.log(`${turns} turns, cut off at ${hit.join(' ') || 'none'}`); assert.ok(turns > 20); assert.ok(hit.length <= turns * 0.05, `${hit.length} of ${turns} cyclists cut off`);
 });

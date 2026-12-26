@@ -30,7 +30,7 @@ const fx = {
 function* boot() {
   const v = new View($('view'), opts.quality); // its first shaders are translated while the city is drawn up
   // A graphics card that drops out for a moment forgets everything that was painted on it: wait, and begin again where the story was, but not over and over.
-  $('view').addEventListener('webglcontextlost', () => { if (state === 'play') pause(); });
+  $('view').addEventListener('webglcontextlost', () => { if (state === 'play') pause(); ui?.toast('The graphics card has dropped out. If the picture stays away, load this page again.', 'long'); });
   $('view').addEventListener('webglcontextrestored', () => { if (state !== 'title') fx.save(); if (Date.now() - store.get('nattestad.again', 0) > 60000) { store.set('nattestad.again', Date.now()); location.reload(); } });
   yield [0.02, 'Filling the river']; game = new Game({ fx, save: store.get('nattestad.save', null) });
   game.story.intro = false;
@@ -43,10 +43,10 @@ function* boot() {
 // A fresh story reuses the same city, so there is nothing to reload.
 function reset(save) { game.restart(save); fx.moved(); view.props.flying.length = 0; view.lights.city = view.markers.city = game.city; }
 function play() { state = 'play'; view.mode = 'play'; input.active = true; input.hits.clear(); ui.section(null); audio.start(); input.lock(); last = performance.now(); }
-function pause(id = 'pause') { state = 'pause'; input.active = false; input.keys.clear(); input.buttons = 0; ui.drawMap(); ui.section(id); document.exitPointerLock?.(); audio.play('ui'); }
+function pause(id = 'pause') { state = 'pause'; input.active = false; input.keys.clear(); input.hits.clear(); input.buttons = 0; ui.drawMap(); ui.section(id); document.exitPointerLock?.(); audio.play('ui'); }
 
 function act(what) {
-  if (!view) return; // the keyboard finds the buttons behind the loading screen too
+  if (!input) return; // the keyboard finds the buttons behind the loading screen too
   audio.start(); audio.play('ui');
   if (what === 'new') { store.set('nattestad.save', null); reset(null); play(); } else if (what === 'continue') { reset(store.get('nattestad.save', null)); play(); } else if (what === 'resume') play();
   else if (what === 'retry') { const ch = game.story.failed?.ch ?? game.story.active; if (ch) { game.story.abort('Taking it from the top.'); $('big').hidden = true; game.heat.clear(); game.police.heli = null; const p = game.player; p.out = null; p.down = 0; p.hp = 100; const at = game.city.poi[ch.at ?? 'snackbar']; game.teleport(at.x + 0.5, at.z, at.yaw); if (ch === CHAPTERS[0]) game.ownCar(); game.story.start(ch); } play(); } else if (what === 'quit') { fx.save(); location.reload(); } else if (what === 'controls' || what === 'settings') { from = document.querySelector('#menu section:not([hidden])')?.id ?? 'title'; ui.section(what); } else if (what === 'back') ui.section(from);
@@ -77,9 +77,10 @@ function frame(now) {
     blend.apply(game, acc / STEP); view.update(dt, i);
     // Offer a lighter picture instead of stuttering on quietly.
     slow = dt > 0.034 ? slow + dt : Math.max(0, slow - dt * 2); if (slow > 6 && !warned && opts.quality !== 'low') { warned = true; ui.toast('Running slowly? Settings has a lighter picture option.', 'long'); }
-  } else if (state === 'title') { game.time += dt; for (const t of game.trams) t.update(dt, game); view.update(dt, {}); }
+  } else if (state === 'pause' && input.read(dt).pause) play(); // Start on the gamepad; the keyboard is not listened to now
+  else if (state === 'title') { game.time += dt; for (const t of game.trams) t.update(dt, game); view.update(dt, {}); }
   audio.update(game, view, state === 'play', dt); ui.update(dt, view, audio, state === 'play'); blend.restore();
-  if (state !== 'pause') view.render(); else if (input.start() && !$('pause').hidden) play();
+  if (state !== 'pause') view.render();
 }
 settings();
 const shown = () => new Promise((ok) => { requestAnimationFrame(() => setTimeout(ok)); setTimeout(ok, 150); }); // on the screen, that is; a tab in the background never gets there

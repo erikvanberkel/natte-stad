@@ -48,7 +48,7 @@ export class LaneDriver {
     this.edge = edge; this.from = from; this.lane = l; this.to = l.to;
     let run = 0; l.pts.forEach((p, k) => { if (k) run += dist(p.x, p.z, l.pts[k - 1].x, l.pts[k - 1].z); if (run >= at || k > l.pts.length - 3) this.pts.push({ x: p.x, z: p.z }); });
     const outs = this.city.exits(l.to, edge); let r = Math.random() * outs.reduce((s, o) => s + o.w, 0); this.next = outs[outs.length - 1]; for (const o of outs) { r -= o.w; if (r <= 0) { this.next = o; break; } }
-    this.pts[this.pts.length - 1].stop = { n: l.to, e: edge, free: this.bike && this.next.turn > 0.6 }; // cyclists may turn right on red
+    this.pts[this.pts.length - 1].stop = { n: l.to, e: edge, right: this.next.turn > 0.6 };
     this.pts.push(...bend(l, this.city.lane(this.next.e, l.to, this.next.e[off])));
     const P = this.pts; for (let k = Math.max(0, first - 1); k < P.length; k++) { P[k].max = k && k < P.length - 1 ? calm(P[k - 1], P[k], P[k + 1], this.bike) : 99; P[k].s = k ? P[k - 1].s + dist(P[k].x, P[k].z, P[k - 1].x, P[k - 1].z) : 0; }
   }
@@ -86,6 +86,7 @@ export class LaneDriver {
     v.brake = dv < -0.6 ? clamp(-dv * 0.22, 0.1, 1) : want < 0.2 ? 0.6 : 0;
     v.hand = false;
 
+    if (v.speed > 3) this.wait = 0;
     if (v.speed < 0.5 && !this.atLight) this.stuck += dt; else this.stuck = Math.max(0, this.stuck - dt * 3);
     // Nudge round a blockage: back up for a moment, then try again.
     if (this.stuck > 6) { this.back = 1.1; this.stuck = 2.5; }
@@ -99,6 +100,13 @@ export class LaneDriver {
       const speed = Math.hypot(o.vx, o.vz); return speed > 1.5 && (o.vx * x + o.vz * z > 0 ? d / speed < 3.4 : d < n.r + 1);
     };
     return game.vehicles.some((o) => o.driver && coming(o)) || game.trams.some((q) => q.cars.some((c) => !c.hidden && coming(c)));
+  }
+  // Is there a cyclist on my right, next to me or coming up from behind, whom I would cut off?
+  beside(game) {
+    const v = this.v; return game.vehicles.some((o) => {
+      if (!o.spec.bike || !o.driver || o.sin * v.sin + o.cos * v.cos < 0.5) return false; const x = o.x - v.x; const z = o.z - v.z; const f = x * v.sin + z * v.cos; const r = z * v.sin - x * v.cos;
+      return r > 0.5 && r < 6 && f < v.hz + 5 && f > -v.hz - 2 - o.speed * 1.8;
+    });
   }
   // Highest sensible speed right now.
   assess(game) {
@@ -115,11 +123,13 @@ export class LaneDriver {
       prev = p;
       if (p.max < 20) limit = Math.min(limit, Math.sqrt(p.max * p.max + 4.4 * run));
       if (p.stop) {
-        const { n, e, free } = p.stop; const gap = run - v.hz - 5.2; const calmly = gap < 0.6 ? 0 : Math.sqrt(2 * 3.2 * gap); const l = this.city.light(n, e, game.time);
-        if (!free && gap > -1.5 && (l === 'r' || (l === 'y' && gap > (v.vf * v.vf) / 11)) && this.panic <= 0) { limit = Math.min(limit, calmly); if (gap < 3) this.atLight = true; }
+        const { n, e, right } = p.stop; const gap = run - v.hz - 5.2; const calmly = gap < 0.6 ? 0 : Math.sqrt(2 * 3.2 * gap); const l = this.city.light(n, e, game.time);
+        // Cyclists may turn right on red; a car that turns right lets the cyclists beside it go first.
+        if (!(right && this.bike) && gap > -1.5 && (l === 'r' || (l === 'y' && gap > (v.vf * v.vf) / 11)) && this.panic <= 0) { limit = Math.min(limit, calmly); if (gap < 3) this.atLight = true; }
+        if (right && !this.bike && gap > -3.5 && gap < 12 && this.panic <= 0 && this.wait < 6 && this.beside(game)) { limit = Math.min(limit, calmly); if (gap < 3) { this.atLight = true; this.wait += 0.1; } }
         if (this.city.gives(n, e) && gap > -1.5 && this.panic <= 0) {
           limit = Math.min(limit, Math.sqrt(30 + 5 * Math.max(0, gap)));
-          if (gap < 26 && this.wait < 6 && this.crossing(n, e, game)) { limit = Math.min(limit, calmly); if (gap < 3) { this.atLight = true; this.wait += 0.1; } } else if (gap > 8) this.wait = 0;
+          if (gap < 26 && this.wait < 6 && this.crossing(n, e, game)) { limit = Math.min(limit, calmly); if (gap < 3) { this.atLight = true; this.wait += 0.1; } }
         }
       }
       if (run < stopDist + 12) probes.push(p, run);
@@ -132,30 +142,31 @@ export class LaneDriver {
       const f = rx * v.sin + rz * v.cos;
       if (f < 0.2 || f > stopDist + 14) return;
       let side = Math.abs(-rx * v.cos + rz * v.sin);
-      if (f > 7) for (let q = 0; q < probes.length; q += 2) side = Math.min(side, Math.max(0, dist(o.x, o.z, probes[q].x, probes[q].z) - 3));
+      for (let q = 0; q < probes.length; q += 2) side = Math.min(side, Math.max(0, dist(o.x, o.z, probes[q].x, probes[q].z) - (f > 7 ? 3 : 0)));
       if (side > v.hx + r + 0.25) return;
       const gap = f - v.hz - r - (this.bike ? 0.6 : 1.7);
       const lead = Math.max(0, vel);
       const s = gap < 0.3 ? Math.min(lead, 0) : Math.sqrt(lead * lead + 2 * 3.4 * gap);
       if (s < limit) { limit = s; this.blocked = o; }
     };
-    for (const o of game.vehicles) {
-      if (o === v || Math.abs(o.x - v.x) > 45 || Math.abs(o.z - v.z) > 45) continue;
+    const look = (o) => {
+      if (o === v || o.hidden || (o.spec.bike && !o.driver) || Math.abs(o.x - v.x) > 45 || Math.abs(o.z - v.z) > 45) return;
       const along = Math.abs(o.sin * v.sin + o.cos * v.cos);
       const r = along * o.hz + (1 - along) * o.hx;
       const lat = along * o.hx + (1 - along) * o.hz;
       const rx = o.x - v.x;
       const rz = o.z - v.z;
       const f = rx * v.sin + rz * v.cos;
-      if (f < 0.2 || f > stopDist + 14) continue;
+      if (f < 0.2 || f > stopDist + 14) return;
       const side = Math.abs(-rx * v.cos + rz * v.sin);
-      if (side > v.hx + lat + 0.3) continue;
+      if (side > v.hx + lat + 0.3) return;
       const lead = o.vx * v.sin + o.vz * v.cos;
       const gap = f - v.hz - r - (this.bike ? 0.7 : 1.8);
       const s = gap < 0.3 ? 0 : Math.sqrt(Math.max(0, lead) ** 2 + 2 * 3.4 * gap);
       if (s < limit) { limit = s; this.blocked = o; }
-    }
-    for (const p of game.peds) if (!p.inVehicle && Math.abs(p.x - v.x) < 26 && Math.abs(p.z - v.z) < 26) check(p, 0.5, 0);
+    };
+    for (const o of game.vehicles) look(o); for (const t of game.trams) t.cars.forEach(look);
+    for (const p of game.peds) if (this.stuck < 4 && Math.abs(p.x - v.x) < 26 && Math.abs(p.z - v.z) < 26) check(p, 0.5, 0);
     const pl = game.player;
     if (!pl.vehicle && Math.abs(pl.x - v.x) < 30 && Math.abs(pl.z - v.z) < 30) check(pl, 0.6, 0);
     if (this.panic > 0) limit = Math.max(limit, 7);
@@ -213,7 +224,7 @@ export class Tram {
         if (this.bell <= 0) { this.bell = 1.6; game.fx.sound('tram', front.x, front.z); }
       }
     };
-    for (const o of game.vehicles) block(o, o.hx + 0.2);
+    for (const o of game.vehicles) if (!o.spec.bike || o.driver) block(o, o.hx + 0.2);
     if (!game.player.vehicle) block(game.player, 0.5);
     // And for the tram in front, which is 31 metres long.
     for (const q of game.trams) if (q !== this && q.dir === dir && ahead(q.s) > 0) { const d = ahead(q.s) - 31; if (d < 26) want = Math.min(want, Math.sqrt(Math.max(0, 2 * 2.4 * (d - 4.5)))); }

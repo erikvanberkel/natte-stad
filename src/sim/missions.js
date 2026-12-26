@@ -340,17 +340,17 @@ export const CHAPTERS = [
       p.ammo.pijl += 12; p.ammo.knaller += 8; p.item = 3;
       g.fx.toast('Drainpipe rockets ×12 · Bangers ×8');
       g.guardsActive = false;
-      const later = []; let c2 = chat(s, [['S', 'There is a drainpipe in here with a trigger on it.'], ['F', 'Hold the right mouse button to aim, left to celebrate. Four masts, they are on your map.']]);
+      const c2 = chat(s, [['S', 'There is a drainpipe in here with a trigger on it.'], ['F', 'Hold the right mouse button to aim, left to celebrate. Four masts, they are on your map.']]);
       g.targets = MASTS.map(([x, z], k) => ({ id: k, x, z, h: 9, hp: 1 }));
       let left = 4;
       while (left > 0) {
-        c2.tick(); if (c2.done && later.length) c2 = chat(s, later.splice(0));
+        c2.tick();
         const now = g.targets.filter((m) => m.hp > 0);
         if (now.length < left) {
           left = now.length;
           g.fx.toast(left ? `${left} mast${left > 1 ? 's' : ''} to go` : 'Kees is blind');
-          if (left === 3) later.push(['K', 'I appear to have something in my eye.']);
-          if (left === 1) later.push(['K', 'Sjaan. This is not in your job description. You do not have a job description.']);
+          if (left === 3 && c2.done) s.line = spoken('K', 'I appear to have something in my eye.');
+          if (left === 1) s.line = spoken('K', 'Sjaan. This is not in your job description. You do not have a job description.');
         }
         g.objective = 'Take out the four HavenBrein sensor masts';
         g.markers = now.map((m) => ({ x: m.x, z: m.z, kind: 'foe', high: m.h }));
