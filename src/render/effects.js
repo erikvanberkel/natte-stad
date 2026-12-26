@@ -13,8 +13,8 @@ const LIGHT = /* glsl */`
   uniform vec4 uTown; uniform highp sampler2D uTownLampMap, uTownLamps; uniform sampler2D uTownShops; uniform float uTownLit; uniform vec3 uHorizon, uTop, uLit;${FALLOFF}
   vec3 lightAt(vec3 p, vec3 eye) {
     vec3 l = uHorizon * .7 + uTop * .3; l = mix(vec3(dot(l, vec3(.3333))), l, .25) + uLit * .15; if (uTownLit < .01) return l; vec3 d = normalize(p - eye);
-    vec4 near = texelFetch(uTownLampMap, ivec2(clamp(p.xz - uTown.xy + .5, vec2(0.), 1. / uTown.zw)), 0);
-    for (int i = 0; i < 2; i++) { int k = int(near[i] + .5); if (k == 0) break; vec4 head = texelFetch(uTownLamps, ivec2(k - 1, 0), 0), tint = texelFetch(uTownLamps, ivec2(k - 1, 1), 0); vec3 to = head.xyz - p; float d2 = dot(to, to), s = max(dot(d, to) / sqrt(d2), 0.); l += tint.rgb * (uTownLit * head.w * lampFall(d2) * (.05 + .25 * s * s * s)); }
+    ivec4 near = lampsAt(uTownLampMap, uTown, p.xz);
+    for (int i = 0; i < 2; i++) { int k = lampNo(near, i); if (k == 0) break; vec4 head = texelFetch(uTownLamps, ivec2(k - 1, 0), 0), tint = texelFetch(uTownLamps, ivec2(k - 1, 1), 0); vec3 to = head.xyz - p; float d2 = dot(to, to), s = max(dot(d, to) / sqrt(d2), 0.); l += tint.rgb * (uTownLit * head.w * lampFall(d2) * (.05 + .25 * s * s * s)); }
     return l + shineAt(textureLod(uTownShops, (p.xz - uTown.xy) * uTown.zw, 0.), p.y) * (uTownLit * .16);
   }`;
 const wet = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor };

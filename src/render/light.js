@@ -16,14 +16,20 @@ const TOWN = {
   uTownOpen: { value: null }, // how much sky a spot on the ground sees, and how high whatever hides the rest is
   uTownShade: { value: null }, uTownShadeAt: { value: 0 }, // how high the shadow of the town reaches: before and now, and how far on the way
   uTownLampMap: { value: null }, uTownLamps: { value: null }, // which lamps are near, and what they are like
-  uTownMost: { value: 4 }, // how many of the four are worked out
+  uTownMost: { value: 6 }, // how many of them are worked out, seven at the most
   uTownShops: { value: null }, uTownLit: { value: 0 }, // light from shop windows, and how far all lights are on
   uTownPatches: { value: 0 }, // how dark the shadow of a cloud is
 };
 const REACH = 24; // metres a street lamp shines
 // For shaders that do their own light as well. lampFall: how much of a lamp is left at that distance, squared; a lantern is no point, so what
 // stands right beside it does not burn out. shineAt: what the map of shop windows and headlamps gives at a height of y.
+// lampsAt: the eight nearest lamps, of which lampNo gives one. If more are about than are worked out, the last of those fade before others take their
+// place: lampRoom is how far off the first one is that is left out, lampShare what that leaves of a lamp.
 export const FALLOFF = /* glsl */`
+  ivec4 lampsAt(highp sampler2D map, vec4 town, vec2 p) { return ivec4(texelFetch(map, ivec2(clamp(p - town.xy + .5, vec2(0.), 1. / town.zw)), 0) + .5); }
+  int lampNo(ivec4 near, int q) { return q < 4 ? near[q] & 4095 : near[q - 4] >> 12; }
+  float lampRoom(highp sampler2D lamps, ivec4 near, int most, vec2 p) { int k = lampNo(near, most); return k == 0 ? 1e3 : distance(texelFetch(lamps, ivec2(k - 1, 0), 0).xz, p); }
+  float lampShare(float room, vec2 to) { return 1. - smoothstep(room - 4., room - .8, length(to)); }
   float lampFall(float d2) { float fade = max(1. - d2 / ${REACH * REACH}., 0.); return fade * fade / (d2 + 12.); }
   vec3 shineAt(vec4 s, float y) { return s.rgb * (5. * exp(-.4 * max(abs(y - .3 - s.a / max(dot(s.rgb, vec3(.3333)), 1e-3)) - .9, 0.))); }`;
 
@@ -41,10 +47,10 @@ const PLACE = /* glsl */`
 const LAMPS = /* glsl */`
   #ifdef RE_Direct
     if (uTownLit > .01) {
-      vec4 near = texelFetch(uTownLampMap, ivec2(clamp(tAt.xz - uTown.xy + .5, vec2(0.), 1. / uTown.zw)), 0);
+      ivec4 near = lampsAt(uTownLampMap, uTown, tAt.xz); float room = lampRoom(uTownLamps, near, uTownMost, tAt.xz);
       for (int q = 0; q < uTownMost; q++) {
-        int k = int(near[q] + .5); if (k == 0) break; vec4 head = texelFetch(uTownLamps, ivec2(k - 1, 0), 0), tint = texelFetch(uTownLamps, ivec2(k - 1, 1), 0);
-        vec3 to = head.xyz - tAt; float d2 = dot(to, to), power = head.w * lampFall(d2); to /= sqrt(d2);
+        int k = lampNo(near, q); if (k == 0) break; vec4 head = texelFetch(uTownLamps, ivec2(k - 1, 0), 0), tint = texelFetch(uTownLamps, ivec2(k - 1, 1), 0);
+        vec3 to = head.xyz - tAt; float d2 = dot(to, to), power = head.w * lampFall(d2) * lampShare(room, to.xz); to /= sqrt(d2);
         directLight.direction = (viewMatrix * vec4(to, 0.)).xyz; directLight.visible = true;
         directLight.color = tint.rgb * (uTownLit * power * mix(tint.w, 1., smoothstep(.05, .45, to.y)));
         RE_Direct(directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
@@ -144,18 +150,19 @@ const OPEN = () => pass(/* glsl */`
 
 // ---- maps worked out here ----
 const CLOSED = new Set(['oud', 'zuid', 'gracht']); // kinds of block with courtyards that no street lamp reaches
-// The four nearest lamps of every spot, by number, counted from one.
+// The eight nearest lamps of every spot, by number, counted from one. The last four are in the upper bits of the first four.
 function lampMap(city, heads) {
-  const { front, plot, W, H } = city; const { w, h, x0, z0 } = city.kerb; const near = new Float32Array(w * h * 4); const far = new Float32Array(w * h * 4).fill(REACH);
+  const { front, plot, W, H } = city; const { w, h, x0, z0 } = city.kerb; const near = new Uint16Array(w * h * 8); const far = new Float32Array(w * h * 8).fill(REACH);
   const yard = (i, j) => { if (i >= W || j >= H || front.v[j * w + i] < 5) return false; const id = plot[j * W + i]; return id > 0 && CLOSED.has(city.blocks[id - 1].kind); };
   heads.forEach((l, n) => {
     const cx = l.x - x0; const cz = l.z - z0;
     for (let j = Math.max(0, Math.ceil(cz - REACH)); j <= Math.min(h - 1, cz + REACH); j++) for (let i = Math.max(0, Math.ceil(cx - REACH)); i <= Math.min(w - 1, cx + REACH); i++) {
-      const o = (j * w + i) * 4; const d = Math.hypot(i - cx, j - cz); if (d >= far[o + 3] || yard(i, j)) continue;
-      let q = 3; while (q > 0 && far[o + q - 1] > d) { far[o + q] = far[o + q - 1]; near[o + q] = near[o + q - 1]; q--; } far[o + q] = d; near[o + q] = n + 1;
+      const o = (j * w + i) * 8; const d = Math.hypot(i - cx, j - cz); if (d >= far[o + 7] || yard(i, j)) continue;
+      let q = 7; while (q > 0 && far[o + q - 1] > d) { far[o + q] = far[o + q - 1]; near[o + q] = near[o + q - 1]; q--; } far[o + q] = d; near[o + q] = n + 1;
     }
   });
-  return dataTexture(near, w, h, THREE.NearestFilter);
+  const out = new Float32Array(w * h * 4); for (let k = 0; k < out.length; k++) { const o = (k >> 2) * 8 + (k & 3); out[k] = near[o] + near[o + 4] * 4096; }
+  const t = new THREE.DataTexture(out, w, h, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; return t; // half precision would not do for these
 }
 // What falls out of shop windows onto the pavement and whoever passes by.
 function shopLight(city) {

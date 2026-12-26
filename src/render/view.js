@@ -41,9 +41,9 @@ const NEAR = 116; // metres around you with exact shadows; beyond that light.js 
 // samples: per pixel, for smooth edges. mirror: size of the picture that wet streets and water reflect. glow: how far bright light spills.
 // detail: how far away small things stay visible, and how fine models are. lamps: how many light one spot.
 export const QUALITY = {
-  high: { ratio: 1.5, samples: 4, shadow: 2048, mirror: 0.5, glow: 6, rain: 7000, lamps: 4, detail: 1 },
-  medium: { ratio: 1, samples: 4, shadow: 1536, mirror: 0.36, glow: 5, rain: 3200, lamps: 3, detail: 0.6 },
-  low: { ratio: 0.8, samples: 2, shadow: 1024, mirror: 0, glow: 0, rain: 1600, lamps: 2, detail: 0.3 },
+  high: { ratio: 1.5, samples: 4, shadow: 2048, mirror: 0.5, glow: 6, rain: 7000, lamps: 6, detail: 1 },
+  medium: { ratio: 1, samples: 4, shadow: 1536, mirror: 0.36, glow: 5, rain: 3200, lamps: 4, detail: 0.6 },
+  low: { ratio: 0.8, samples: 2, shadow: 1024, mirror: 0, glow: 0, rain: 1600, lamps: 3, detail: 0.3 },
 };
 
 const PLANE = new THREE.Plane(); const CUT = new THREE.Vector4(); const CORNER = new THREE.Vector4();

@@ -18,8 +18,8 @@ export const CORNER_LIGHT = /* glsl */`
   vec3 softAt(vec3 p, vec3 n, float open, out float sky) {
     vec2 uv = (p.xz - uTown.xy) * uTown.zw, o = textureLod(uTownOpen, uv, 0.).rg; vec3 sum = (mix(hemisphereLights[0].groundColor, hemisphereLights[0].skyColor, .5 * n.y + .5) + PI * textureLod(envMap, envMapRotation * n, 20.).rgb * envMapIntensity) * open * mix(mix(o.x, 1., .4 * uTownLit), 1., smoothstep(0., 1., p.y / max(o.y, 1.))); sky = 1.;
     if (uTownLit > .01) { sky = sum.g;
-      sum += uTownLit * shineAt(textureLod(uTownShops, uv, 0.), p.y); vec4 near = texelFetch(uTownLampMap, ivec2(clamp(p.xz - uTown.xy + .5, vec2(0.), 1. / uTown.zw)), 0);
-      for (int q = 0; q < uTownMost; q++) { int k = int(near[q] + .5); if (k == 0) break; vec4 head = texelFetch(uTownLamps, ivec2(k - 1, 0), 0), tint = texelFetch(uTownLamps, ivec2(k - 1, 1), 0); vec3 to = head.xyz - p; float d = dot(to, to), l; to *= inversesqrt(d); l = head.w * lampFall(d) * mix(tint.w, 1., smoothstep(.05, .45, to.y)) * clamp(dot(n, to) * .6 + .4, 0., 1.); sum += tint.rgb * (uTownLit * l / (1. + l * .05)); } // leaves may touch a lantern, and should not burn out
+      sum += uTownLit * shineAt(textureLod(uTownShops, uv, 0.), p.y); ivec4 near = lampsAt(uTownLampMap, uTown, p.xz); float room = lampRoom(uTownLamps, near, uTownMost, p.xz);
+      for (int q = 0; q < uTownMost; q++) { int k = lampNo(near, q); if (k == 0) break; vec4 head = texelFetch(uTownLamps, ivec2(k - 1, 0), 0), tint = texelFetch(uTownLamps, ivec2(k - 1, 1), 0); vec3 to = head.xyz - p; float d = dot(to, to), l = lampShare(room, to.xz); to *= inversesqrt(d); l *= head.w * lampFall(d) * mix(tint.w, 1., smoothstep(.05, .45, to.y)) * clamp(dot(n, to) * .6 + .4, 0., 1.); sum += tint.rgb * (uTownLit * l / (1. + l * .05)); } // leaves may touch a lantern, and should not burn out
       sky /= max(sum.g, 1e-5);
     } return sum * RECIPROCAL_PI;
   }
