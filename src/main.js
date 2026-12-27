@@ -5,6 +5,7 @@ import { UI } from './ui.js';
 import { Input } from './input.js';
 import { Audio, STATIONS } from './audio/index.js';
 import { CHAPTERS } from './sim/missions.js';
+import { DUO } from './sim/duo.js';
 import { Blend } from './core/blend.js';
 import { elapsed } from './core/util.js';
 import { deviceOf, facts, firstQuality } from './device.js';
@@ -31,7 +32,7 @@ const fx = {
   sound: (n, x, z, v, y) => audio.play(n, x === undefined ? null : { x, y, z }, v), bang: (hit) => audio.bang(hit), burst: (...a) => view?.particles.burst(...a), shake: (n) => { if (view) view.shake = Math.min(1, view.shake + n); }, hurt: (n) => { if (view) view.hurt = Math.min(1, view.hurt + n / 30); if (n > 0.5) audio.play('hit'); }, // a jet of water wears you down without blows
   say: (p, t) => { ui?.say(p, t); audio.mumble(p, t); }, toast: (t, k) => ui?.toast(t, k), title: (t, s) => ui?.chapter(t, s), moved: () => { audio.moved(); if (view) view.cut = true; },
   done: (t, pay) => { ui.banner('Job done', `${t} · €${pay}`, true); audio.play('win'); }, failed: (why) => { if (!game.player.out) ui.banner('Botched', why); audio.play('lose'); setTimeout(() => { if (state === 'play' && game.story.failed) ui.toast('Pause (P) to retry the chapter', 'long'); }, 3000); },
-  out: (k) => { ui.banner(k === 'ko' ? 'Soaked' : 'Nicked', k === 'ko' ? 'Sjaan is taking a short lie-down' : 'You will need to fill in form 27b'); }, save: () => store.set('nattestad.save', game.save()), credits: () => setTimeout(() => { ui.section('credits'); state = 'pause'; input.active = false; document.exitPointerLock?.(); }, 3500),
+  out: (k) => { ui.banner(k === 'ko' ? 'Soaked' : 'Nicked', k === 'ko' ? `${DUO[game.who].name} is taking a short lie-down` : 'You will need to fill in form 27b'); }, save: () => store.set('nattestad.save', game.save()), credits: () => setTimeout(() => { ui.section('credits'); state = 'pause'; input.active = false; document.exitPointerLock?.(); }, 3500),
 };
 
 // The start, in steps: each yields how far it is, what comes next, and sometimes what to wait for.

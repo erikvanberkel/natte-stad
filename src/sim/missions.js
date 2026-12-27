@@ -10,16 +10,17 @@ class Failed extends Error {}
 const NAMES = { S: 'Sjaan', R: 'Rinus', F: 'Fenna', K: 'Kees', W: 'Van Weelde' };
 
 export class Story {
-  constructor(game, chapter = 0) {
+  // met: whether Barend is known by now; tour: how many of his chapters are done.
+  constructor(game, { chapter = 0, met = false, tour = 0 }) {
     this.game = game;
-    this.chapter = chapter;
+    this.chapter = chapter; this.met = met; this.tour = tour;
     this.run = null; this.active = null; this.line = null; this.failed = null;
     this.spill = 0; this.props = [];
     this.cool = 1;
     this.intro = chapter === 0;
   }
   get endless() { return this.game.found.size >= this.game.city.umbrellas.length; }
-  get next() { return CHAPTERS[this.chapter] ?? null; }
+  get next() { return this.game.who === 'S' ? CHAPTERS[this.chapter] ?? null : null; }
   bump(power) { if (this.onBump) this.onBump(power); }
 
   start(ch) {

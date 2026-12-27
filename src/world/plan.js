@@ -96,6 +96,8 @@ export const POI = {
   police: { x: -142, z: -194, yaw: 0, name: 'Stadswacht station' },
   dropEast: { x: 332, z: -122.5, yaw: 0, name: 'Old East' },
   station: { x: -22, z: -379, yaw: 0, name: 'Natte Stad Centraal' },
+  theatre: { x: -40, z: -193.8, yaw: 0, name: 'Theater De Goot' },
+  market: { x: 92, z: -287.5, yaw: 0, name: 'the market' },
 };
 // HavenBrein's four sensor masts, on corners south of the river.
 export const MASTS = [[258, 66], [-46, 79], [-138, 306], [34, 284]];

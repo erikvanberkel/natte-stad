@@ -9,6 +9,7 @@ import { Heat, Police } from './police.js';
 import { Story } from './missions.js';
 import { atDoor, atGlass, enter, railAhead, ride } from './lookout.js';
 import { shutIn } from './landing.js';
+import { DUO, swap, whyNot } from './duo.js';
 import { apart, clamp, damp, dampAngle, dist } from '../core/util.js';
 
 export const NO_FX = new Proxy({}, { get: () => () => {} });
@@ -20,12 +21,11 @@ export const ITEMS = [
 ];
 
 const RUN = 7; // metres a second
-const LOOK = { coat: 0xf2b632, pants: 0x22303c, skin: 0xe8bd98, hair: 0x8f9296, hat: 'hood', brolly: 0xe5532d };
 
 class Player extends Person {
-  constructor(x, z) {
+  constructor(x, z, look) {
     super(x, z, 'player');
-    this.look = LOOK;
+    this.look = look;
     this.hp = 100; this.maxHp = 100;
     this.state = 'foot';
     this.vehicle = null; this.lastVehicle = null;
@@ -58,7 +58,8 @@ export class Game {
     this.clock = save?.clock ?? 17.2;
     this.vehicles = []; this.peds = []; this.shots = []; this.cash = []; this.targets = [];
     this.view = { x: 0, z: 1 };
-    this.player = new Player(POI.home.x + 3, POI.home.z + 1);
+    this.who = save?.who === 'B' ? 'B' : 'S'; // who you are at the moment, see duo.js
+    const [at] = DUO[this.who].places; this.player = new Player(at.x, at.z, DUO[this.who].look);
     this.player.y = 0.12;
     this.heat = new Heat();
     this.population = new Population(this);
@@ -73,7 +74,7 @@ export class Game {
     this.stats = { crashes: 0, jump: 0, distance: 0 };
     this.guardsActive = false; this.peace = false;
     if (save) Object.assign(this.player, { money: save.money, ammo: { ...save.ammo } });
-    this.story = new Story(this, save?.chapter ?? 0);
+    this.story = new Story(this, save ?? {});
     this.ownCar();
     this.warm = true;
     for (let k = 0; k < 60; k++) populatePeds(this, 44);
@@ -87,7 +88,7 @@ export class Game {
   }
   save() {
     const p = this.player;
-    return { v: 1, chapter: this.story.chapter, money: p.money, ammo: p.ammo, found: [...this.found], clock: this.clock };
+    return { v: 1, chapter: this.story.chapter, money: p.money, ammo: p.ammo, found: [...this.found], clock: this.clock, who: this.who, met: this.story.met, tour: this.story.tour };
   }
   // Sjaan's yellow Tuffer, whole and where it belongs, in place of the one there was.
   ownCar() {
@@ -110,6 +111,7 @@ export class Game {
     if (!this.cutscene) this.clock = (this.clock + dt / 55) % 24;
     this.view = { x: Math.sin(inp.yaw), z: Math.cos(inp.yaw) };
     this.prompt = this.ride = null;
+    if (inp.swap) { const no = whyNot(this); if (no) this.fx.toast(no); else swap(this); }
     this.story.update(dt, inp);
     const p = this.player;
 
@@ -601,7 +603,7 @@ export class Game {
     p.hp = Math.max(0, p.hp);
     if (kind === 'ko') knock(p, p.vx, p.vz, 1, 99, this);
     this.fx.out(kind);
-    this.story.abort(kind === 'ko' ? 'Sjaan needs a lie-down.' : 'Sjaan is filling in forms.');
+    this.story.abort(`${DUO[this.who].name} ${kind === 'ko' ? 'needs a lie-down.' : 'is filling in forms.'}`);
   }
   updateOut(dt) {
     const p = this.player;
