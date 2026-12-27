@@ -59,7 +59,7 @@ export class Sheets {
   // steps: how many lines to skip close by, a little further on and in the simplest figure, as one number or as two, for round and along; 0 leaves the sheet out. rough: the same for the level before that last one, which does without the last `hem` lines.
   // mirror: also the other way round, for the right-hand side.
   // uneven: its lines lie at very different distances from each other; the slope then follows the nearest ones.
-  add(nu, nv, at, weigh, tag, { closed = true, steps = [1, 2, 4], rough = steps[1] * 2, hem = 0, mirror = false, flip = false, uneven = false } = {}) {
+  add(nu, nv, at, weigh, tag, { closed = true, steps = [1, 2, 4], rough = steps[1] * 2, hem = 0, mirror = false, flip = false, uneven = false, against = false } = {}) {
     const row = nu + 1; const n = row * (nv + 1); const P = new Float32Array(n * 3); const N = new Float32Array(n * 3); const F = new Float32Array(n * 3); const T = new Float32Array(n * 6); const lean = new Map(); const seam = new Uint8Array(n);
     for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
       const k = j * row + i; out.u = i / nu; out.v = j / nv; out.ao = out.own = 1; out.lean = 0; out.seam = false; out.slot = tag.slot; out.layer = tag.layer;
@@ -81,7 +81,7 @@ export class Sheets {
       }
       const k = (j * row + i) * 3; let l = (flip ? -1 : 1) * (Math.hypot(nx, ny, nz) || 1); nx /= l; ny /= l; nz /= l; const to = lean.get(j * row + i); if (to) { nx += (to[1] - nx) * to[0]; ny += (to[2] - ny) * to[0]; nz += (to[3] - nz) * to[0]; l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l; } N[k] = nx; N[k + 1] = ny; N[k + 2] = nz;
       // The way the strands of hair run: along the line on which u stays the same, towards a higher v.
-      const q = j * row; const a = q + Math.max(0, i - 1); const b = q + Math.min(nu, i + 1); const c = Math.max(0, j - 1) * row + i; const e = Math.min(nv, j + 1) * row + i; const g = T[b * 6] - T[a * 6]; const h = T[c * 6] - T[e * 6]; const way = g * (T[e * 6 + 1] - T[c * 6 + 1]) + h * (T[b * 6 + 1] - T[a * 6 + 1]) < 0 ? -1 : 1;
+      const q = j * row; const a = q + Math.max(0, i - 1); const b = q + Math.min(nu, i + 1); const c = Math.max(0, j - 1) * row + i; const e = Math.min(nv, j + 1) * row + i; const g = T[b * 6] - T[a * 6]; const h = T[c * 6] - T[e * 6]; const way = g * (T[e * 6 + 1] - T[c * 6 + 1]) + h * (T[b * 6 + 1] - T[a * 6 + 1]) < 0 !== against ? -1 : 1;
       const fx = d(c, e, 0) * g + d(a, b, 0) * h; const fy = d(c, e, 1) * g + d(a, b, 1) * h; const fz = d(c, e, 2) * g + d(a, b, 2) * h; const f = (127 * way) / (Math.hypot(fx, fy, fz) || 1); F[k] = fx * f; F[k + 1] = fy * f; F[k + 2] = fz * f;
     }
     for (const s of mirror ? [1, -1] : [1]) {

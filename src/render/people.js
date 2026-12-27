@@ -28,7 +28,7 @@ export class PeopleView {
   // The player has a finer figure and a raincoat of her own.
   sjaan(scene, face) {
     const L = { plain: PLAIN, coat: FIRST, sleeve: FIRST + 1, hair: HAIR, boots: RUBBER, trousers: FIRST + 2, nylon: FIRST + 3, wood: FIRST + 4, metal: METAL, shell: FIRST + 5 }; const part = (slot, layer) => ({ group: 0, option: 0, slot, layer });
-    const s = new Sheets(); raincoat(s, L, G); const f = headField({ old: 0.85, full: 1.3, wide: 1.03, jaw: 0.98, chin: 0.92, cheeks: 1.16, nose: 0.94, broad: 1.06 }); head(s, f, { ...part(0, SKIN), option: FACE[1] }); ear(s, part(0, SKIN)); const skin = skull(f); combedHair(s, skin, part(1, HAIR), { thick: 0.008, full: 0.01 }); strays(s, skin, part(1, HAIR), 22); hands(s, part(0, SKIN), 12, 18); gear(s, L, G);
+    const s = new Sheets(); raincoat(s, L, G); const f = headField({ old: 0.85, full: 1.3, wide: 1.03, jaw: 0.98, chin: 0.92, cheeks: 1.16, nose: 0.94, broad: 1.06 }); head(s, f, { ...part(0, SKIN), option: FACE[1] }); ear(s, part(0, SKIN)); const skin = skull(f); combedHair(s, skin, part(1, HAIR), { thick: 0.008, full: 0.01, loose: 40 }); strays(s, skin, part(1, HAIR), 22); hands(s, part(0, SKIN), 12, 18); gear(s, L, G);
     const geo = s.build([{ level: 0 }, { level: 3 }, { level: 0, parts: [FACE] }, { level: 3, parts: [FACE] }]); const cloth = reliefTexture(coatMaps());
     const stuff = [[0.78, 0.25, 0.6, -1], [0.5, 0, 0, -1], [0.45, 0.3, 0.5, -1], [0.42, 0, 0, -1], [0.3, 0, 0, -1], [0.5, 0.05, 0, 0], [0.5, 0.05, 0, 1], [0.86, 0.5, 0.7, -1], [0.4, 0.1, 0.1, -1], [0.45, 0, 0.1, -1], [0.45, 0, 0, -1]];
     const size = stuff.map(() => [1, 1]); size[RUBBER] = [0.35, 0.6]; size[FIRST] = [1.3, 1.06]; size[FIRST + 1] = [0.84, 0.594];

@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { BONES } from './bones.js';
 import { NOISE, U } from './materials.js';
 import { OPEN, TOP } from './gear.js';
-import { hairline, HAIR_CAP, HAIR_TAIL, SHORT } from './head.js';
+import { hairline, HAIR_CAP, HAIR_TAIL, LOCK, SHORT } from './head.js';
 import { G, HAT } from './wardrobe.js';
 
 // ---- the row of one person ----
@@ -30,10 +30,11 @@ const VERTEX_HEAD = /* glsl */`
 // Points of the head move to make this person's own face: faces is { map, from, n }.
 const MORPH = (f) => /* glsl */`
   int face = gl_VertexID - ${f.from}; if (face >= 0 && face < ${f.n}) for (int k = 0; k < 8; k++) { float by = look(${SHAPE} + (k >> 2))[k & 3]; if (by != 0.) { spot += by * texelFetch(uFaces, ivec2(face, k * 2), 0).xyz; turn += by * texelFetch(uFaces, ivec2(face, k * 2 + 1), 0).xyz; } }`;
-// A hood that is up presses the hair flat, except along its edge above the forehead.
-const PRESS = `if (int(aTag.z + .5) == ${HAIR}) spot = mix(spot, vec3(0., 1.6, -.02), .1 * look(${STATE}).y * smoothstep(1.6, 1.68, spot.y) * smoothstep(.04, .22, aUv.y));`;
+// A hood that is up presses the hair flat, except along its edge above the forehead. Loose locks, whose aUv.x is high, sink into the head: they would come through the hood.
+const PRESS = `if (int(aTag.z + .5) == ${HAIR}) { if (aUv.x > 6.) spot = mix(spot, vec3(0., 1.6, -.02), look(${STATE}).y); else spot = mix(spot, vec3(0., 1.6, -.02), .1 * look(${STATE}).y * smoothstep(1.6, 1.68, spot.y) * smoothstep(.04, .22, aUv.y)); }`;
 // A hat goes over hair that hangs down: it comes out from under the rim, a pony tail at the nape. Ears lie flat under such hair.
 const TUCK = /* glsl */`
+  if (aUv.x > 6. && int(aTag.z + .5) == ${HAIR} && abs(look(${PICK + (G.hat >> 2)})[${G.hat & 3}] - ${HAT.hoodUp}.) < .5) spot = vec3(0., 1.6, -.02);
   if (part == 0 && aTag.z == ${SKIN}. && position.y > 1.55) { if (abs(look(${PICK + (G.tail >> 2)})[${G.tail & 3}] - 1.5) < .6) spot = mix(spot, vec3(0., 1.62, -.02), .2); }
   else if (part == ${G.tail} && look(${PICK + (G.hat >> 2)})[${G.hat & 3}] > ${HAT.hoodDown}.5) { if (choice == ${HAIR_TAIL.pony}.) spot.y -= .105 * smoothstep(1.47, 1.66, spot.y); spot = mix(spot, vec3(0., 1.6, -.02), .08 * smoothstep(1.575, 1.612, spot.y)); }`;
 // Optional parts that this person does not wear shrink to nothing.
@@ -105,23 +106,27 @@ export function peopleMaterial(rows, { cloth, stuff = [], size = [], fine = fals
         varying vec2 vCloth; varying vec4 vSpot; flat varying vec3 vPaint, vPaint2; flat varying vec2 vKind; uniform highp sampler2D uPeople;
         ${faces ? '' : `uniform mediump sampler2DArray uCloth; uniform vec4 uStuff[${stuff.length}]; uniform vec2 uSize[${stuff.length}];`} uniform float uTime, uWet, uRain, uNight; ${NOISE}
         vec4 look(int i) { return texelFetch(uPeople, ivec2(i, int(vKind.y + .5)), 0); }
-        vec3 gN; float gAo, gRough; ${faces ? 'const bool gSkin = true;' : 'varying vec3 vFlow; vec3 gStrand; float gInk, gGloss, gGlow, gMetal; vec2 gDrop; int gLayer; bool gSkin;'}
+        vec3 gN; float gAo, gRough; ${faces ? 'const bool gSkin = true;' : 'varying vec3 vFlow; vec3 gStrand; float gInk, gGloss, gGlow, gMetal, gShift; vec2 gDrop; int gLayer; bool gSkin;'}
         float line(float d, float w) { float a = fwidth(d) + 1e-5; return 1. - smoothstep(w - a, w + a, abs(d)); }
         ${faces ? FACES : HANDS + DROPS}`)
       .replace('#include <color_fragment>', faces ? 'vec3 paint = vPaint; gN = vec3(0., 0., 1.); gAo = clamp(vSpot.w, 0., 1.); face(paint); diffuseColor.rgb = paint;' : /* glsl */`
         gLayer = int(vKind.x + .5); vec4 stuff = uStuff[gLayer]; vec3 paint = vPaint; vec2 metres = vCloth * uSize[gLayer];${fine ? ` metres *= gLayer == ${FIRST + 1} && vCloth.x > .5 ? vec2(1.9, .77) : gLayer == ${FIRST} && vCloth.y < .048 ? vec2(.45, 1.) : vec2(1.); // hood and collar` : ''}
-        gN = vec3(0., 0., 1.); gAo = clamp(vSpot.w, 0., 1.); gRough = stuff.x; gInk = 0.; gGloss = 0.; gGlow = 0.; gMetal = 0.; gDrop = vec2(0.); gSkin = gLayer == ${SKIN};
+        gN = vec3(0., 0., 1.); gAo = clamp(vSpot.w, 0., 1.); gRough = stuff.x; gInk = 0.; gGloss = 0.; gGlow = 0.; gMetal = 0.; gShift = 0.; gDrop = vec2(0.); gSkin = gLayer == ${SKIN};
         vec3 up = (viewMatrix * vec4(0., 1., 0., 0.)).xyz; float top = dot(normalize(vNormal), up);
         if (stuff.w >= 0.) {
           vec4 t = texture(uCloth, vec3(vCloth, stuff.w)); gN.xy = (t.xy * 255. - 128.) / 127.; gN.z = sqrt(max(.04, 1. - dot(gN.xy, gN.xy)));
           gInk = t.w; gAo *= mix(.55, 1., t.z); paint = mix(paint, vPaint2, gInk) * mix(.75, 1., t.z);
         } else if (gLayer == ${HAIR}) {
-          float a = vCloth.x * 260.; float strand = vnoise(vec2(a, vCloth.y * 5.)) * .6 + vnoise(vec2(a * 2.3 + 9., vCloth.y * 9.)) * .4; float far = clamp(fwidth(a) * .7, 0., 1.);
+          bool loose = vCloth.x > ${LOCK - 2}.; /* at the edge of a triangle the number of a lock can come out a little lower */ float own = floor(vCloth.x), edge = vCloth.x - own, a = loose ? (edge * .03 + own * .37) * 260. : vCloth.x * 260.; float strand = vnoise(vec2(a, vCloth.y * 5.)) * .6 + vnoise(vec2(a * 2.3 + 9., vCloth.y * 9.)) * .4; float far = clamp(fwidth(a) * .7, 0., 1.);
           float lock = vnoise(vec2(a * .16, vCloth.y * 2.3)) * .6 + vnoise(vec2(a * .37 + 5., vCloth.y * 3.1)) * .4; // whole locks stay visible from further away
           // Towards its ends, and at the edge of a parting, hair thins out strand by strand.
           strand = mix(strand, .5, far); vec2 thin = mix(vec2(vnoise(vec2(a * 2.1 + 3., vCloth.y * 16.)), vnoise(vec2(a * 2.1, vCloth.y * 4.))) * .75 + vnoise(vec2(a * .8, vCloth.y * 7.)) * .45 - .6, vec2(0.), clamp(fwidth(a) * 1.4, 0., 1.));
-          diffuseColor.a = smoothstep(0., 1., min((vCloth.y - .01) * 11. + thin.x, vCloth.x > 1.5 ? 1. : min(vCloth.x, 1.4 - vCloth.x) * 40. + thin.y)); if (diffuseColor.a < .15) discard;
-          strand = strand * .5 + lock * .5; paint *= .3 + 1.38 * strand; gN = normalize(vec3((strand - .5) * -1.7, 0., 1.)); gRough = mix(.4, .56, strand);
+          float dot_ = length(fwidth(vSpot.xyz)); // metres that a dot of the picture covers
+          diffuseColor.a = smoothstep(0., 1., min((vCloth.y - .01) * (loose ? 9. : 7.) + thin.x, loose ? min(edge, 1. - edge) * 4. + thin.y : vCloth.x > 1.5 ? 1. : min(vCloth.x, 1.4 - vCloth.x) * 40. + thin.y)); if (loose) diffuseColor.a *= clamp(1.45 - dot_ * 460., 0., 1.); /* smaller in the picture, their edges would glitter */ if (diffuseColor.a < .15) discard;
+          if (loose) { strand = mix(strand, vnoise(vec2(edge * 5. + own * 5.3, vCloth.y * 6.)), .4); lock = mix(.5, lock, .4); } // a lock of one even colour would look like a feather
+          strand = strand * .5 + lock * .5; gShift = (strand - .5) * .3;
+          // Near its edge hair is short, and skin shows between it. No two locks have quite the same colour.
+          if (loose) paint *= .88 + .2 * h12(vec2(own, 3.)); else paint = mix(paint, look(${PAINT}).rgb * .5 + paint * .3, .55 * smoothstep(.13, .02, vCloth.y + strand * .06) * (vCloth.x > 1.5 ? smoothstep(1.5, 1.54, vSpot.y) : smoothstep(1.665, 1.69, vSpot.y) * smoothstep(.02, .05, vSpot.z))); /* long hair ends in the air: there only along the forehead */ paint *= .3 + 1.38 * strand; gN = normalize(vec3((strand - .5) * -1.7, 0., 1.)); gRough = mix(.4, .56, strand);
         } else if (gSkin) { float n = vnoise(vSpot.zy * 160.) * .5 + vnoise(vSpot.xy * 90.) * .5; paint *= .9 + .2 * n; gRough = .5; if (vCloth.x > .9999) hand(paint); } else if (gLayer == ${METAL}) gMetal = 1.;
         // Threads close by, and from further off a colour that is not quite the same all over.
         if (!gSkin && gLayer != ${HAIR} && stuff.y > .12) {
@@ -148,8 +153,8 @@ export function peopleMaterial(rows, { cloth, stuff = [], size = [], fine = fals
       .replace('#include <lights_physical_pars_fragment>', /* glsl */`#include <lights_physical_pars_fragment>
         void RE_Direct_People(const in IncidentLight light, const in vec3 at, const in vec3 n, const in vec3 eye, const in vec3 coat, const in PhysicalMaterial material, inout ReflectedLight reflectedLight) {
           RE_Direct_Physical(light, at, n, eye, coat, material, reflectedLight); float nl = dot(n, light.direction);
-          if (gSkin) reflectedLight.directDiffuse += (max(0., (nl + .35) / 1.35) - max(0., nl)) * light.color * material.diffuseColor * vec3(.14, .065, .04); // light that went into the skin comes out red, a little past the edge of the shade
-          ${faces ? '' : `else if (gLayer == ${HAIR}) { float s = dot(gStrand, normalize(light.direction + eye)); reflectedLight.directSpecular += pow(max(0., 1. - s * s), 48.) * max(0., nl * .7 + .3) * light.color * (material.diffuseColor * .2 + .004); } // a band across the strands
+          if (gSkin) reflectedLight.directDiffuse += (max(0., (nl + .35) / 1.35) - max(0., nl)) * light.color * material.diffuseColor * mix(vec3(.14, .072, .046), vec3(.085, .056, .042), uNight); // light that went into the skin comes out red, a little past the edge of the shade; under lamps, which are orange as it is, a face would turn copper
+          ${faces ? '' : `else if (gLayer == ${HAIR}) { vec3 half_ = normalize(light.direction + eye); float s = dot(normalize(gStrand + n * (gShift + .06)), half_), t = dot(normalize(gStrand + n * (gShift - .14)), half_); reflectedLight.directSpecular += max(0., nl * .7 + .3) * light.color * (pow(max(0., 1. - s * s), 120.) * .012 + pow(max(0., 1. - t * t), 26.) * (material.diffuseColor * .24 + .002)); } // two bands across the strands: light off their outside, and next to it, wider, light that went through them and took on their colour
           else { float slant = 1. - clamp(dot(n, eye), 0., 1.); reflectedLight.directSpecular += slant * slant * slant * clamp(.5 - .6 * dot(light.direction, eye), 0., 1.) * clamp(nl + .4, 0., 1.) * light.color * (.05 + .17 * uWet); } // a light behind somebody draws their outline`}
         }
         #undef RE_Direct
@@ -166,10 +171,10 @@ export function peopleMaterial(rows, { cloth, stuff = [], size = [], fine = fals
         }
         float rim = pow(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 3.);
         vec3 deep = mix(vec3(gAo), max(vec3(gAo), ((gAo * (2.04 * paint - .332) + (.642 - 4.795 * paint)) * gAo + 2.755 * paint + .69) * gAo), gSkin ? .3 : .7); // light that comes back out of a fold carries the colour of the cloth
-        reflectedLight.indirectDiffuse *= deep${faces ? '' : ' * (1. + stuff.y * rim * 1.6)'}; reflectedLight.indirectSpecular *= gAo * gAo * (1. - .7 * rim); reflectedLight.directDiffuse *= mix(1., gAo, .6); reflectedLight.directSpecular *= gAo * smoothstep(0., .3, dot(nonPerturbedNormal, geometryViewDir)); // on the outline itself a pixel can lie just beside the cloth, and would glitter
+        reflectedLight.indirectDiffuse *= deep${faces ? '' : ' * (1. + stuff.y * rim * 1.6)'}; reflectedLight.indirectSpecular *= gAo * gAo * (1. - .7 * rim); reflectedLight.directDiffuse *= mix(1., gAo, gSkin ? .4 : .6); reflectedLight.directSpecular *= gAo * smoothstep(0., .3, dot(nonPerturbedNormal, geometryViewDir)); // on the outline itself a pixel can lie just beside the cloth, and would glitter
         ${faces ? '' : `vec3 aloft = (viewMatrix * vec4(0., 1., 0., 0.)).xyz; reflectedLight.indirectSpecular *= mix(.3, 1.4, smoothstep(-.1, .6, dot(reflect(-geometryViewDir, normal), aloft))); // the sky shines, streets and houses do not
         `}${fine ? 'clearcoatSpecularIndirect *= gAo * gAo * (1. - .7 * rim) * mix(.12, 1.8, smoothstep(-.1, .6, dot(reflect(-geometryViewDir, clearcoatNormal), aloft))); clearcoatSpecularDirect *= gAo;' : ''}
-        reflectedLight.indirectDiffuse += uNight * vec3(.05, .04, .029) * diffuseColor.rgb * gAo; reflectedLight.indirectSpecular += uNight * rim * gAo * vec3(.016, .021, .03); // what a lit town throws back into the dark, and a cool edge against it
+        reflectedLight.indirectDiffuse += uNight * (gSkin ? vec3(.1, .092, .082) : vec3(.05, .04, .029)) * diffuseColor.rgb * gAo; reflectedLight.indirectSpecular += uNight * rim * gAo * vec3(.016, .021, .03); // what a lit town throws back into the dark, and a cool edge against it
         float seat = look(${PICK}).x; if (seat > 0.) { float out0 = floor(seat * .25); seat -= out0 * 4.; float in0 = mix(mix(.16, .55, smoothstep(.02, .55, tAt.y - look(${STATE + 4}).w - seat)), 1., out0 / 16.); reflectedLight.directDiffuse *= in0; reflectedLight.directSpecular *= in0; reflectedLight.indirectDiffuse *= in0; reflectedLight.indirectSpecular *= in0; ${fine ? 'clearcoatSpecularDirect *= in0; clearcoatSpecularIndirect *= in0;' : ''} } // in a car light only comes in through the windows, and the lap lies in the dark
         if (gSkin) reflectedLight.indirectDiffuse *= mix(vec3(1.), vec3(1.04, .99, .95), mix(.3, 1., smoothstep(.08, .45, diffuseColor.r))) * (1. + .8 * (1. - uNight) * smoothstep(.45, .1, look(${PAINT}).r)); // light shines red through skin, less so through dark skin; that gets some more of it in the shade by day, or the picture would make a black spot of a face
         ${faces ? '' : `else if (gLayer == ${HAIR}) { reflectedLight.indirectSpecular *= .35; reflectedLight.indirectDiffuse *= vec3(1.1, .98, .88); float s = dot(gStrand, normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz + normalize(vViewPosition))); reflectedLight.indirectSpecular += pow(max(0., 1. - s * s), 48.) * gAo * irradiance * (diffuseColor.rgb * .26 + .005); }`}`)
@@ -193,14 +198,15 @@ const FACES = /* glsl */`
     float m = p.x < 0. ? -1. : 1.; vec2 q = vec2(abs(p.x), p.y); float front = smoothstep(.02, .05, p.z);
     vec2 s = vec2(atan(p.x, max(p.z, .001)) * .085, p.y); float blur = clamp(length(fwidth(s)) * 900., 0., 1.); // s: the skin laid flat
     float pore = mix(vnoise(s * 900.) * .6 + vnoise(s * 480. + 7.) * .4, .5, blur), blot = vnoise(s * 110. + 3.) * .6 + vnoise(s * 260. + 1.) * .4, broad = vnoise(s * 42. + 5.);
-    vec3 base = c; c *= .88 + .1 * blot + .08 * broad + .07 * pore; gRough = .54 - .12 * smoothstep(.03, 0., q.x) * smoothstep(-.06, -.02, p.y) + .1 * pore; float h = pore * .00002;
+    vec3 base = c; c *= .88 + .1 * blot + .08 * broad + .07 * pore; gRough = .47 - .1 * smoothstep(.03, 0., q.x) * smoothstep(-.06, -.02, p.y) + .1 * pore; float h = pore * .00003;
     // Blood shows in cheeks, nose and chin, more of it in somebody who is out in all weathers; round the eyes the skin is thin and dark.
-    float red = .6 * blob(q, vec2(.043, -.028), vec2(.021, .016)) + .75 * blob(p.xy, vec2(0., -.04), vec2(.013, .011)) * smoothstep(.085, .1, p.z) + .2 * blob(p.xy, vec2(0., -.1), vec2(.02, .012));
-    c = mix(c, base * vec3(1.05, .72, .68), clamp(red * (.35 + .45 * skin.x) * (.7 + .6 * blot) + .1 * skin.z * (broad - .3), 0., 1.) * front); c *= mix(vec3(1.), vec3(.86, .78, .8), (.55 * blob(q, vec2(.029, -.0095), vec2(.014, .0055)) + .35 * blob(q, vec2(.0165, .002), vec2(.006, .009))) * front * (.7 + .5 * skin.z));
+    // Each of these runs over a good part of the face and into the next: a small one shows as a painted patch. The forehead is yellower, and along the jaw and in the neck skin is cooler.
+    float red = .4 * blob(q, vec2(.044, -.03), vec2(.036, .028)) + .5 * blob(p.xy, vec2(0., -.036), vec2(.02, .021)) * smoothstep(.07, .1, p.z) + .16 * blob(p.xy, vec2(0., -.1), vec2(.026, .018)), low = smoothstep(-.06, -.115, p.y + .35 * max(0., .03 - q.x));
+    c *= mix(vec3(1.), vec3(1.02, 1., .94), smoothstep(.02, .06, p.y) * front) * mix(vec3(1.), vec3(.93, .97, 1.01), low); c = mix(c, base * vec3(1.03, .76, .72), clamp(red * (.35 + .45 * skin.x) * (.7 + .6 * blot) + .1 * skin.z * (broad - .3), 0., 1.) * front); c *= mix(vec3(1.), vec3(.86, .78, .8), (.55 * blob(q, vec2(.029, -.0095), vec2(.014, .0055)) + .35 * blob(q, vec2(.0165, .002), vec2(.006, .009))) * front * (.7 + .5 * skin.z));
     // Years: lines from the corners of the eyes, on the forehead, from the nose past the mouth and at its corners, and spots.
     if (skin.z > .02 && front > 0.) {
       vec2 w = q - vec2(.0465, -.001); float fan = atan(w.y, w.x) + .5 * vnoise(w * 260.); float feet = pow(.5 + .5 * cos(fan * 8.), 4.) * smoothstep(.002, .007, length(w)) * smoothstep(.0175, .008, length(w)) * step(0., w.x);
-      float at = (p.y + .0028 * vnoise(p.xx * 55.)) * 121.; float rows = pow(.5 + .5 * cos(at * 6.283), 6.) * smoothstep(.034, .042, p.y) * smoothstep(.066, .058, p.y) * smoothstep(.046, .02, q.x + .02 * vnoise(vec2(floor(at + .5) * 3.7, p.x * 40.)));
+      float at = (p.y + .0028 * vnoise(p.xx * 55.)) * 121.; float rows = .7 * pow(.5 + .5 * cos(at * 6.283), 3.5) * smoothstep(.034, .042, p.y) * smoothstep(.066, .058, p.y) * smoothstep(.046, .02, q.x + .02 * vnoise(vec2(floor(at + .5) * 3.7, p.x * 40.)));
       float under = line(p.y + .0145 + (q.x - .031) * (q.x - .031) * -14., .0006) * smoothstep(.0125, .004, abs(q.x - .03)); float frown = line(q.x - .0065 - (p.y - .015) * .12, .0005) * smoothstep(.012, .017, p.y) * smoothstep(.028, .02, p.y);
       float down = clamp((-.0405 - p.y) / .036, 0., 1.), fold = smoothstep(.0045, 0., abs(q.x - .0178 - .0127 * down * (2. - down))) * smoothstep(-.037, -.043, p.y) * smoothstep(-.08, -.066, p.y); float droop = smoothstep(.0018, .0003, abs(q.x - .0268 + (p.y + .074) * .12)) * smoothstep(-.072, -.076, p.y) * smoothstep(-.092, -.08, p.y);
       float f = (feet * .55 + rows * .5 + under * .5 + frown * .45 + fold * .32 + droop * .3) * skin.z; c *= 1. - .3 * f; h -= f * .0003; c = mix(c, base * vec3(.72, .58, .5), smoothstep(.8, .95, vnoise(s * 230. + 21.)) * smoothstep(.1, .4, base.g) * smoothstep(-.03, .01, p.z) * skin.z * .2);
