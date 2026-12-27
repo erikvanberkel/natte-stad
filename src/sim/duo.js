@@ -1,7 +1,7 @@
 // The two people you can be: who they are, where they turn up, and going from one to the other.
 import { CRANE, POI } from '../world/layout.js';
 import { dist } from '../core/util.js';
-import { TAKES } from './takes.js';
+import { spoken } from './scenes.js';
 
 const FAR = 60; // metres: the other one is always somewhere else in town
 
@@ -40,11 +40,9 @@ export function whyNot(game) {
 export function become(game, who) {
   const p = game.player; game.who = who; p.look = DUO[who].look; Object.assign(p, { item: 0, brolly: false, aiming: false, act: 0 });
 }
-// A line in the picture, for as long as it takes to say it, or to read it if nobody has recorded it yet.
-export const saying = (who, text) => ({ who: DUO[who].name, text, t: TAKES[who]?.[text] + 0.4 || 1.3 + text.length * 0.052 });
 // To the other one, who turns out to be busy with something.
 export function swap(game) {
   const p = game.player; const who = other(game.who); const { places } = DUO[who]; const free = places.filter((q) => dist(q.x, q.z, p.x, p.z) >= FAR); const at = free[Math.floor(Math.random() * free.length)];
   become(game, who); game.teleport(at.x, at.z, at.yaw); p.y = game.city.footHeight(at.x, at.z);
-  game.story.line = saying(who, at.line);
+  game.story.line = spoken(who, at.line);
 }

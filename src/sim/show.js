@@ -1,7 +1,7 @@
 // Barend performs in the street: who comes to listen and where they stand, what goes into the hat, and how it ends.
 import { circleVs } from './collide.js';
 import { ACT, turns } from './barend.js';
-import { saying } from './duo.js';
+import { spoken } from './scenes.js';
 import { S } from '../world/layout.js';
 import { dampAngle, dist, wrapAngle } from '../core/util.js';
 
@@ -65,7 +65,7 @@ export function perform(game, dice = Math.random) {
     const come = gather(game, next); if (come < 0) return no('They can hear you, but they cannot get to you'); if (!come) return no(game.peds.some((o) => o.bored > game.time && dist(o.x, o.z, p.x, p.z) < HEARD[0]) ? 'They have heard you here. Try another street' : 'Nobody within earshot. Try a busier street');
     if (s) close(game); s = game.show = next; if (game.story.tour) s.speaker = beside(game, s);
   }
-  game.acts ??= ACT.map(turns); s.dice = dice; s.saying = story.line = saying('B', game.acts[s.line]()); s.line++; s.t = 0; return true;
+  game.acts ??= ACT.map(turns); s.dice = dice; s.saying = story.line = spoken('B', game.acts[s.line]()); s.line++; s.t = 0; return true;
 }
 // What they made of the line that was just said.
 function heard(game, s) {
