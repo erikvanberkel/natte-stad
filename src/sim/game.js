@@ -459,7 +459,7 @@ export class Game {
     for (const m of this.targets) if (m.hp > 0 && dist(m.x, m.z, x, z) < R * 0.7) this.breakTarget(m);
     if (mine) this.heat.crime(0.7, x, z, this);
   }
-  breakTarget(m) { m.hp = 0; m.fall = 0; this.fx.sound('crash', m.x, m.z); this.fx.burst('spark', m.x, m.h * 0.8, m.z, 2); }
+  breakTarget(m, v = null) { m.hp = 0; m.fall = 0; this.fx.bang({ v, c: { of: { kind: 'mast', tall: true } }, power: v ? v.speed : 14, x: m.x, y: 1, z: m.z }); this.fx.burst('spark', m.x, m.h * 0.8, m.z, 2); }
   blowUp(v) {
     if (v.wreck) return;
     v.wreck = true; v.hp = 0; v.burn = 20; v.color = 0x1a1918; hush(v);
@@ -494,9 +494,8 @@ export class Game {
     const p = this.player;
     const me = p.vehicle;
     const mine = !!me && (a === me || b === me);
+    if (power > 1.2) this.fx.bang({ v: a, o: b, c, power, x: hit.px, y: a.y + 0.6, z: hit.pz });
     if (power > 2) {
-      const vol = clamp(power / 14, 0.1, 1);
-      this.fx.sound(power > 8 ? 'crash' : 'dent', hit.px, hit.pz, vol);
       if (power > 4) this.fx.burst('spark', hit.px, a.y + 0.6, hit.pz, clamp(power / 12, 0.3, 1.5));
       if (mine && power > 4) { this.fx.shake(clamp(power / 30, 0, 0.6)); this.stats.crashes++; this.story.bump(power); }
     }
@@ -542,14 +541,14 @@ export class Game {
         const heavy = v.spec.bike ? 0.5 : 1;
         o.hp -= hit * 4 * heavy;
         knock(o, vx * 0.75 + h.nx * 3, vz * 0.75 + h.nz * 3, 2 + hit * 0.22, o === p ? 1.3 : 3 + hit * 0.3, this);
-        this.fx.burst('stars', o.x, o.y + 1.4, o.z, 1);
+        this.fx.bang({ v, who: o, power: hit, x: o.x, y: o.y + 1, z: o.z }); this.fx.burst('stars', o.x, o.y + 1.4, o.z, 1);
         if (o === p) { p.hp += hit * 4 * heavy; p.hurt(hit * 2.4 * heavy, this); } else {
           say(o, 'hit', this, 0.4);
           if (v === p.vehicle) { this.heat.crime(o.role === 'officer' ? 1 : v.spec.bike ? 0.12 : 0.5, o.x, o.z, this, o.role === 'officer'); this.alarm(o.x, o.z, 20); if (o.role === 'ped' && Math.random() < 0.3) this.dropCash(o.x, o.z); }
         }
       }
     }
-    if (p.vehicle && p.vehicle.speed > 6) for (const m of this.targets) if (m.hp > 0 && circleVs(m.x, m.z, 0.6, { ...p.vehicle, r: undefined })) { this.breakTarget(m); this.damage(p.vehicle, 12); }
+    if (p.vehicle && p.vehicle.speed > 6) for (const m of this.targets) if (m.hp > 0 && circleVs(m.x, m.z, 0.6, { ...p.vehicle, r: undefined })) { this.breakTarget(m, p.vehicle); this.damage(p.vehicle, 12); }
   }
 
   dropCash(x, z) { this.cash.push({ x: x + Math.random() - 0.5, z: z + Math.random() - 0.5, n: 5 + Math.floor(Math.random() * 30), t: 40 }); }

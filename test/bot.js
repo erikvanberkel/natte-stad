@@ -93,15 +93,16 @@ function craneBot(g, inp) {
   if (!c.load) { if (near) inp.run = true; if (g.prompt?.key === 'E') inp.use = true; } else { if (c.hook < 10 && !near) inp.hand = true; if (dist(tx, tz, hx, hz) < 6) inp.use = true; }
 }
 
-export function playChapter(i) {
+// after: for what else should have happened; gets every collision that was reported.
+export function playChapter(i, after) {
   const ch = CHAPTERS[i];
   test(`chapter ${i + 1}, "${ch.title}", can be finished`, () => {
-    let result = null;
+    let result = null; const bangs = [];
     let why = '';
     const silent = new Set(); const all = Object.values(TAKES); const check = (text) => { if (!all.some((v) => text in v)) silent.add(text); }; // what nobody ever recorded
     for (let attempt = 0; attempt < 5 && result !== 'done'; attempt++) {
       result = null;
-      const fx = new Proxy({}, { get: (_, k) => (k === 'done' ? () => { result = 'done'; } : k === 'failed' ? (r) => { result = 'failed'; why = r; } : k === 'say' ? (p, text) => { if (!TAKES[p.look.voice]?.[text]) silent.add(`${p.look.voice}: ${text}`); } : () => {}) });
+      const fx = new Proxy({}, { get: (_, k) => (k === 'done' ? () => { result = 'done'; } : k === 'bang' ? (h) => { bangs.push(h); } : k === 'failed' ? (r) => { result = 'failed'; why = r; } : k === 'say' ? (p, text) => { if (!TAKES[p.look.voice]?.[text]) silent.add(`${p.look.voice}: ${text}`); } : () => {}) });
       const g = new Game({ fx, save: i ? { chapter: i, money: 0, ammo: { knaller: 0, pijl: 0 }, found: [], clock: 18 } : null });
       if (i) g.teleport(POI[ch.at].x + 1, POI[ch.at].z);
       const play = bot(g);
@@ -121,6 +122,6 @@ export function playChapter(i) {
       }
       console.log(`  ${ch.title}, try ${attempt + 1}: ${result ?? 'timeout'} after ${t.toFixed(0)} s ${result === 'done' ? '' : `${why} | ${g.objective} | at ${g.player.x.toFixed(0)},${g.player.z.toFixed(0)}`}`);
     }
-    assert.equal(result, 'done'); assert.deepEqual([...silent], []);
+    assert.equal(result, 'done'); assert.deepEqual([...silent], []); after?.(bangs);
   });
 }

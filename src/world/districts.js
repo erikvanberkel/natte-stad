@@ -140,7 +140,7 @@ export const DISTRICT = {
     for (let k = 0; k < 12; k++) { const a = (k / 12) * 2 * Math.PI + 0.13; const at = (r) => [x + Math.cos(a) * r, z + Math.sin(a) * r]; c.tree(...at(34), 1); if (k % 2) c.prop('bench', ...at(14), Math.atan2(-Math.cos(a), -Math.sin(a))); else for (const r of [22, 26]) c.prop('table', ...at(r), a); }
   },
   rondeel(c, b) {
-    const { x, z } = b; const { rng } = c; c.city.landmarks.push({ kind: 'muziektent', x, z }); for (let k = 0; k < 8; k++) { const a = (k / 8) * 2 * Math.PI; c.post(x + Math.cos(a) * 4.2, z + Math.sin(a) * 4.2, 0.2, 5, { kind: 'tree' }); }
+    const { x, z } = b; const { rng } = c; c.city.landmarks.push({ kind: 'muziektent', x, z }); for (let k = 0; k < 8; k++) { const a = (k / 8) * 2 * Math.PI; c.post(x + Math.cos(a) * 4.2, z + Math.sin(a) * 4.2, 0.2, 5, { kind: 'tree', stuff: 'steel' }); }
     c.city.yards.push({ poly: c.round(x, z, 8), kind: 'plaza' }); c.paint(c.round(x, z, 8), S.PLAZA); c.claim(c.round(x, z, 9)); for (let k = 0; k < 4; k++) { const a = k * (Math.PI / 2) + 0.4; c.path([[x + Math.cos(a) * 7, z + Math.sin(a) * 7], [x + Math.cos(a) * 45, z + Math.sin(a) * 45]], 2.6); }
     for (let k = 0; k < 44; k++) { const p = c.spot(b, 4, 99, 2.2); if (p && c.city.surface(p.x, p.z) === S.GRASS && dist(p.x, p.z, x, z) > 13) c.tree(p.x, p.z, rng.range(0.8, 1.5)); }
     for (let k = 0; k < 8; k++) { const a = (k / 8) * 2 * Math.PI; c.prop('bench', x + Math.cos(a) * 11, z + Math.sin(a) * 11, Math.atan2(-Math.cos(a), -Math.sin(a))); }

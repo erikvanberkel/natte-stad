@@ -18,21 +18,24 @@ export const brass = (t, at, n, secs, gain, o = {}) => {
 const one = (secs, vol, n, record, after) => ({ n, vol, make(rate, rng) { const t = new Tape(rate, rng, secs); record(t); const x = after ? after(t.x, rate) : t.x; return finish(x, rate, vol); } });
 const drive = (by) => (x) => { let p = 1e-9; for (const v of x) p = Math.max(p, Math.abs(v)); for (let i = 0; i < x.length; i++) x[i] = Math.tanh((x[i] / p) * by); return x; };
 
+// Sheet metal that gives way: a swarm of small snaps, each heard through the panels around it. Struck only once it would ring like a bell. tones as in Tape.ring; gain: its loudest moment.
+const crumple = (t, at, secs, many, tones, gain = 1) => {
+  const { rate, x, n } = t; const snaps = new Float32Array(Math.round((secs + Math.max(...tones.map(([, s]) => s))) * rate) + 8); const all = new Float32Array(snaps.length);
+  for (let k = 0; k < many; k++) { const u = k ? t.r(0, 1) ** 1.8 : 0; const wide = t.rng.int(1, 5); const a = ((k ? -Math.log(1 - t.r(0, 0.98)) * (1 - 0.75 * u) : 2) * (t.rng.chance(0.5) ? 1 : -1)) / Math.sqrt(wide); const from = Math.round(u * secs * rate); for (let i = 0; i < wide; i++) snaps[from + i] += a; }
+  for (const [f, s, a] of tones) { const q = Math.max(0.5, 0.455 * f * s); const y = filter(snaps.slice(), rate, 'band', f, q); const g = (a * q) / Math.sin((TAU * f) / rate); for (let i = 0; i < y.length; i++) all[i] += y[i] * g; }
+  let top = 1e-9; for (const v of all) top = Math.max(top, Math.abs(v)); const from = Math.round(at * rate); for (let i = 0; i < all.length && from + i < n; i++) x[from + i] += (all[i] / top) * gain;
+};
+const DOOR = [[165, 0.09, 0.6], [258, 0.085, 0.8], [402, 0.08, 1], [640, 0.07, 1], [970, 0.06, 0.9], [1480, 0.05, 0.75], [2350, 0.035, 0.55], [3600, 0.022, 0.35]]; const HULK = [[104, 0.1, 0.5], [163, 0.1, 0.7], [246, 0.1, 0.9], [371, 0.09, 1], [552, 0.08, 1], [815, 0.07, 1], [1210, 0.06, 0.95], [1790, 0.05, 0.85], [2660, 0.04, 0.7], [4000, 0.03, 0.55], [5900, 0.02, 0.35]];
+const DRUM = [[61, 0.9, 0.5], [94, 0.85, 0.7], [139, 0.8, 0.9], [201, 0.7, 1], [284, 0.6, 0.95], [409, 0.5, 0.8], [593, 0.4, 0.65], [871, 0.3, 0.5], [1390, 0.2, 0.35], [2200, 0.12, 0.22]];
+// Many small things one after another, most of them at once and the last ones later: fn(when, how much is left of it, 1 to 0).
+const shower = (t, many, from, secs, fn) => { for (let k = 0; k < many; k++) { const u = t.r(0, 1) ** 1.6; fn(from + u * secs, 1 - u); } };
+
 export const SOUNDS = {
   // Bodies and fists
   thud: one(0.45, 0.17, 3, (t) => { t.thump(0, t.r(110, 135), 48, 0.2); t.puff(0, 0.09, 1, 700, 300, 0.7, 'low'); const b = t.r(0.12, 0.17); t.thump(b, 95, 46, 0.12, 0.4); t.puff(b, 0.07, 0.45, 900, 400, 0.7, 'low'); }),
   hit: one(0.22, 0.24, 3, (t) => { t.puff(0, 0.055, 1.6, t.r(1300, 1900), 850, 0.9); t.puff(0, 0.014, 1, 4400, 3000, 0.7); t.thump(0.002, t.r(190, 230), 74, 0.15); }),
   whoosh: one(0.32, 0.11, 2, (t) => t.puff(0, 0.32, 1, 520, t.r(2000, 2600), 1.5, 'band', 0.1)),
   // Cars
-  dent: one(0.35, 0.2, 4, (t) => { t.puff(0, 0.02, 1, 2300, 1200, 0.7); t.ring(0, bent(t, PANEL, 0.2), 0.8); t.thump(0, 150, 80, 0.09, 0.5); }),
-  crash: one(1.5, 0.42, 3, (t) => {
-    t.thump(0, 105, 34, 0.35, 1.5); t.puff(0, 0.3, 1.6, 1500, 300, 0.6, 'low');
-    for (let k = 0; k < 24; k++) { const f = t.r(500, 2700); t.puff(t.r(0, 1) ** 1.6 * 0.32, t.r(0.012, 0.055), t.r(0.3, 1), f, f * 0.7, 1.5); }
-    for (const at of [0, 0.05, 0.12]) t.ring(at + t.r(0, 0.02), bent(t, PANEL, 0.25), 0.7);
-    t.scatter(60, (at, e) => { const u = (at / 1.1) ** 1.7 * 1.1; t.ring(0.03 + u, [[t.r(3000, 9000), t.r(0.02, 0.08), 1], [t.r(4500, 12000), t.r(0.01, 0.04), 0.6]], (0.05 + e * 0.5) * (1.1 - u)); }, 0, 1.1);
-    // Once in a while a hubcap goes for a spin of its own.
-    if (t.rng.chance(0.4)) for (let at = 0.45, gap = 0.13, a = 0.5; gap > 0.018; at += gap, gap *= 0.84, a *= 0.88) t.ring(at, [[740, 0.09, 1], [1130, 0.07, 0.7], [1910, 0.05, 0.5]], a);
-  }),
   kerb: one(0.28, 0.18, 4, (t) => { t.thump(0, t.r(108, 165), t.r(52, 70), t.r(0.1, 0.15), 1.2); t.puff(0, t.r(0.035, 0.07), 1, t.r(700, 1300), 400, 0.7, 'low'); t.ring(0.008, [[t.r(470, 640), 0.07, 0.6], [t.r(900, 1350), 0.05, 0.35]], 0.35); }),
   land: one(0.6, 0.32, 2, (t) => { t.thump(0, 98, 35, 0.32, 1.5); t.puff(0, 0.13, 1, 550, 200, 0.7, 'low'); t.ring(0, bent(t, PANEL), 0.4); for (let k = 0; k < 8; k++) t.ring(t.r(0.03, 0.3), [[t.r(700, 2500), 0.05, 1]], t.r(0.08, 0.25)); }),
   latch: one(0.25, 0.08, 2, (t) => { t.ring(0, [[2350, 0.02, 1], [3600, 0.013, 0.6]], 0.5); t.puff(0.004, 0.012, 0.7, 2600, 1700, 0.8); t.thump(0.03, 180, 95, 0.05, 0.6); t.ring(0.034, [[640, 0.035, 0.6], [1480, 0.02, 0.5]], 0.45); t.puff(0.05, 0.16, 0.22, 900, 1500, 1.2, 'band', 0.05); }), // the lock lets go, and the rubber
@@ -43,6 +46,30 @@ export const SOUNDS = {
   bell: one(0.95, 0.13, 2, (t) => { for (const g of [0, 0.23]) for (let k = 0; k < 5; k++) t.ring(g + k * 0.027, [[2390, 0.55, 1], [2417, 0.5, 0.6], [4180, 0.3, 0.45], [6690, 0.16, 0.3], [8900, 0.08, 0.15]], t.r(0.18, 0.3)); }),
   tram: one(1.3, 0.24, 2, (t) => { for (const k of [0, 1, 2]) { t.ring(k * 0.2, [[1046, 0.95, 1], [1053, 0.85, 0.5], [2104, 0.6, 0.5], [2830, 0.5, 0.6], [4210, 0.3, 0.35], [5610, 0.2, 0.2]], 0.5); t.puff(k * 0.2, 0.008, 0.6, 4000, 2500, 0.7); } }),
   clunk: one(0.8, 0.26, 2, (t) => { t.thump(0, 180, 70, 0.17, 0.9); t.ring(0, bent(t, [[212, 0.6, 1], [337, 0.5, 0.8], [541, 0.55, 0.7], [883, 0.45, 0.5], [1397, 0.35, 0.35], [2210, 0.22, 0.2]], 0.05), 0.8); t.puff(0, 0.015, 1, 3000, 1500, 0.7); }),
+  // Collisions. impact.js puts these together: bodywork by how hard it was, and what was hit.
+  tap: one(0.16, 0.1, 4, (t) => { t.thump(0, t.r(190, 240), 95, 0.06, 0.45); crumple(t, 0, 0.012, 8, bent(t, [[330, 0.05, 1], [610, 0.04, 0.7], [1080, 0.03, 0.45], [1900, 0.018, 0.25]]), 0.7); t.puff(0, 0.012, 0.6, 2600, 1400, 0.8); }),
+  dent: one(0.42, 0.2, 4, (t) => { t.thump(0, t.r(135, 165), 62, 0.12, 0.55); crumple(t, 0, 0.05, 60, bent(t, DOOR, 0.2), 1.2); t.puff(0, 0.03, 0.8, 2400, 900, 0.7); crumple(t, t.r(0.06, 0.1), 0.05, 14, bent(t, DOOR, 0.25), 0.3); }),
+  // One dull blow, everything that folds, and a groan of metal that slips and catches again.
+  crash: one(1.1, 0.42, 4, (t) => {
+    t.thump(0, 104, 34, 0.32, 0.75); t.puff(0, 0.14, 1.1, 2600, 420, 0.6, 'low'); t.puff(0, 0.05, 0.8, 3800, 1800, 0.7); crumple(t, 0, 0.17, 420, bent(t, HULK, 0.2), 1.6); crumple(t, t.r(0.04, 0.08), 0.22, 240, bent(t, HULK, 0.25), 0.8);
+    for (let k = 0, at = t.r(0.12, 0.17), gap = t.r(0.006, 0.009); k < 26; k++, at += gap * t.r(0.6, 1.5), gap *= 1.035) crumple(t, at, 0.002, 2, bent(t, HULK.slice(1, 7), 0.06), 0.2 * Math.sin((Math.PI * (k + 1)) / 28));  crumple(t, 0.3, 0.45, 16, bent(t, DOOR, 0.3), 0.2);
+  }, drive(2)),
+  glass: one(1.1, 0.19, 3, (t) => { t.puff(0, 0.03, 1.5, 5200, 3800, 0.7); shower(t, 26, 0, 0.07, (at, e) => t.ring(at, [[t.r(2400, 5200), t.r(0.01, 0.05), 1], [t.r(5200, 11000), t.r(0.008, 0.03), 0.7]], 0.3 + e * 0.4)); shower(t, 46, 0.06, 0.95, (at, e) => t.ring(at, [[t.r(2900, 7500), t.r(0.012, 0.07), 1], [t.r(7500, 12500), t.r(0.008, 0.03), 0.5]], t.r(0.1, 0.5) * e)); }),
+  // What comes off and lands further on. Once in a while a hubcap goes for a spin of its own.
+  bits: one(1.7, 0.15, 4, (t) => {
+    for (let k = t.rng.int(5, 8), at = t.r(0.1, 0.2), a = 1; k > 0 && at < 1.4; k--, at += t.r(0.05, 0.22), a *= 0.8) { crumple(t, at, 0.008, 5, bent(t, [[t.r(420, 900), 0.04, 1], [t.r(1200, 2300), 0.025, 0.6]]), a); t.puff(at, 0.008, a * 0.4, 2600, 1500, 0.8); }
+    if (t.rng.chance(0.45)) for (let at = 0.4, gap = 0.13, a = 0.45; gap > 0.018; at += gap, gap *= 0.84, a *= 0.88) t.ring(at, [[740, 0.07, 1], [1130, 0.06, 0.7], [1910, 0.04, 0.5]], a);
+  }),
+  stone: one(0.75, 0.22, 3, (t) => { t.thump(0, t.r(100, 150), t.r(38, 55), 0.15, 0.7); t.puff(0, 0.05, 1.5, 1300, 420, 0.6, 'low'); t.puff(0, 0.022, 1.1, 2900, 1300, 0.7); shower(t, 42, 0.015, 0.6, (at, e) => t.puff(at, t.r(0.003, 0.012), t.r(0.2, 0.7) * e, t.r(900, 4200), 900, 1.2)); }),
+  wood: one(0.5, 0.2, 3, (t) => { t.thump(0, t.r(150, 180), 88, 0.09, 0.4); crumple(t, 0, 0.006, 6, bent(t, [[168, 0.09, 0.6], [274, 0.085, 1], [447, 0.065, 0.9], [770, 0.045, 0.7], [1330, 0.028, 0.45]]), 1.3); for (let k = t.rng.int(2, 4); k > 0; k--) t.puff(t.r(0, 0.08), t.r(0.004, 0.01), t.r(0.4, 0.9), t.r(1400, 2800), 1100, 1); }),
+  hedge: one(0.8, 0.1, 3, (t) => { t.thump(0, 120, 70, 0.09, 0.3); shower(t, 150, 0, 0.6, (at, e) => t.puff(at, t.r(0.004, 0.022), t.r(0.15, 0.7) * e, t.r(2200, 7500), 2200, 0.9)); shower(t, 12, 0, 0.3, (at, e) => t.puff(at, 0.005, t.r(0.4, 1) * e, t.r(900, 2200), 800, 1.4)); }),
+  // It swings to and fro on its posts.
+  mesh: one(1.2, 0.16, 3, (t) => { t.thump(0, 120, 60, 0.1, 0.2); crumple(t, 0, 0.02, 10, bent(t, [[118, 0.3, 0.3], [193, 0.28, 0.6], [331, 0.2, 0.5], [612, 0.16, 0.4]]), 0.8); const beat = t.r(10, 14); shower(t, 170, 0, 1, (at, e) => t.ring(at, [[t.r(1500, 5200), t.r(0.012, 0.06), 1], [t.r(5200, 9000), t.r(0.01, 0.03), 0.4]], t.r(0.1, 0.5) * e * (0.55 + 0.45 * Math.cos(TAU * beat * at)))); }),
+  hollow: one(1.5, 0.24, 3, (t) => { t.thump(0, 88, 40, 0.25, 0.5); crumple(t, 0, 0.03, 24, bent(t, DRUM, 0.08), 1.4); crumple(t, t.r(0.07, 0.11), 0.04, 12, bent(t, DRUM, 0.08), 0.45); t.puff(0, 0.02, 0.6, 1900, 700, 0.7); }),
+  steel: one(0.9, 0.18, 3, (t) => { t.thump(0, 165, 85, 0.07, 0.7); crumple(t, 0, 0.01, 7, bent(t, [[176, 0.5, 0.7], [485, 0.5, 1], [952, 0.4, 0.7], [1570, 0.28, 0.45], [2340, 0.18, 0.28], [3270, 0.1, 0.16]], 0.15), 1.1); t.puff(0, 0.01, 0.8, 3200, 1800, 0.8); }),
+  plastic: one(0.45, 0.12, 3, (t) => { for (const [at, a] of [[0, 1], [t.r(0.09, 0.13), 0.5], [t.r(0.2, 0.27), 0.25]]) crumple(t, at, 0.006, 4, bent(t, [[252, 0.05, 1], [468, 0.045, 0.8], [905, 0.03, 0.5], [1720, 0.018, 0.25]]), a); }),
+  bike: one(0.8, 0.17, 4, (t) => { t.thump(0, 150, 80, 0.06, 0.5); crumple(t, 0, 0.02, 10, bent(t, [[410, 0.07, 1], [930, 0.07, 0.8], [1480, 0.05, 0.6], [2350, 0.04, 0.4]]), 0.9); crumple(t, t.r(0.14, 0.22), 0.02, 7, bent(t, [[380, 0.06, 1], [870, 0.06, 0.8], [1590, 0.05, 0.5]]), 0.45); shower(t, 40, 0, 0.5, (at, e) => t.ring(at, [[t.r(1500, 4800), t.r(0.015, 0.05), 1]], t.r(0.08, 0.35) * e)); if (t.rng.chance(0.6)) t.ring(t.r(0.02, 0.06), [[2390, 0.35, 1], [4180, 0.2, 0.4]], 0.16); }),
+  bonnet: one(0.4, 0.22, 3, (t) => { t.thump(0, t.r(118, 138), 50, 0.17, 0.9); crumple(t, 0, 0.03, 16, bent(t, [[112, 0.11, 0.7], [176, 0.1, 1], [251, 0.085, 0.9], [384, 0.065, 0.7], [600, 0.05, 0.4], [930, 0.03, 0.2]]), 1.2); t.puff(0, 0.05, 0.9, 900, 320, 0.7, 'low'); }),
   // Things that go off
   boom: one(2.6, 0.55, 2, (t) => { t.puff(0, 0.035, 2, 6000, 2500, 0.5, 'low', 0.0004); t.puff(0, 1.2, 3.2, 2300, 85, 0.6, 'low', 0.004); t.thump(0, 125, 27, 0.95, 1.7); t.puff(0.12, 2.3, 1.5, 420, 55, 0.7, 'low', 0.2); t.scatter(22, (at, e) => t.puff(at, t.r(0.01, 0.05), 0.08 + e * 0.5, t.r(1200, 5200), 900, 2), 0.25, 1.7); }, drive(2.6)),
   rocket: one(1, 0.26, 2, (t) => { t.puff(0, 0.95, 1.6, 700, 3600, 1.1, 'band', 0.03); t.note(0.02, 0.8, [1, 0.3], (s) => 1100 + 2100 * s + 60 * Math.sin(s * 150), (s) => 0.16 * Math.min(1, s / 0.05) * Math.exp(-s * 3)); t.thump(0, 200, 70, 0.1, 0.8); }),

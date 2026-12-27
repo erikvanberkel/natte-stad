@@ -317,7 +317,7 @@ const STEP = 1 / 60;
 const kit = new Audio(); while (kit.prepare(1e9)); // made once, shared by the tests below
 function city(setup) {
   const ctx = new DeafContext(); const audio = new Audio(kit.kit); audio.start(ctx);
-  const game = new Game({ fx: new Proxy({}, { get: (_, k) => (k === 'sound' ? (n, x, z, v) => audio.play(n, x === undefined ? null : { x, z }, v) : k === 'say' ? (p, t) => audio.mumble(p, t) : k === 'moved' ? () => audio.moved() : () => {}) }) });
+  const game = new Game({ fx: new Proxy({}, { get: (_, k) => (k === 'sound' ? (n, x, z, v) => audio.play(n, x === undefined ? null : { x, z }, v) : k === 'bang' ? (hit) => audio.bang(hit) : k === 'say' ? (p, t) => audio.mumble(p, t) : k === 'moved' ? () => audio.moved() : () => {}) }) });
   game.story.intro = false; game.story.chapter = 99; game.peace = true;
   const view = { yaw: 0, rainNow: 0.8, cam: { position: { x: 0, y: 2, z: 0 } } };
   const follow = () => { const p = game.player; Object.assign(view.cam.position, { x: p.x - Math.sin(view.yaw) * 5, y: p.y + 2, z: p.z - Math.cos(view.yaw) * 5 }); };

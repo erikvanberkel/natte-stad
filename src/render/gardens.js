@@ -23,7 +23,8 @@ export class Yard {
   cell(x, z, fine) { const size = fine ? 32 : 64; const key = (Math.floor(x / size) * 64 + Math.floor(z / size)) * 2 + (fine ? 1 : 0); let c = this.cells.get(key); if (!c) this.cells.set(key, (c = { fine, p: [], n: [], uv: [], a: [], b: [], s: [], i: [] })); return c; }
   // core: the middle of a picket, towards which it gets thinner in the distance.
   corner(c, p, nx, ny, nz, uv, { a, b, skin, rough }, shade, core) { c.p.push(p[0], p[1], p[2]); c.n.push(Math.round(nx * 127), Math.round(ny * 127), Math.round(nz * 127), 0); c.uv.push(uv[0], uv[1]); c.a.push(a >> 16, (a >> 8) & 255, a & 255, skin); c.b.push(b >> 16, (b >> 8) & 255, b & 255, Math.round(rough * 255)); c.s.push(Math.round(shade * 255), core ? off(core[0] - p[0]) : 127, core ? off(core[1] - p[2]) : 127, 0); }
-  block(pts, thick, y0, y1) { for (let i = 1; i < pts.length; i++) { const b = bulky(pts[i - 1], pts[i], thick, y0, y1, CURB); if (b) this.solid.push(b); } }
+  // stuff: what it is made of, for what it sounds like when a car drives into it, see impact.js.
+  block(pts, thick, y0, y1, stuff) { for (let i = 1; i < pts.length; i++) { const b = bulky(pts[i - 1], pts[i], thick, y0, y1, CURB); if (b) this.solid.push({ ...b, stuff }); } }
   // A face, anticlockwise from outside; with a normal n given it turns itself the right way. uv: metres across and up for every corner; shade: how much of the sky each corner sees.
   face(P, uv, how, { fine = false, shade = LIT, n, core } = {}) {
     const c = this.cell(P[0][0], P[0][2], fine); const m = P.length; let back = false; let nx; let ny; let nz;
@@ -34,8 +35,8 @@ export class Yard {
     for (let i = 2; i < m; i++) c.i.push(o, o + i - 1, o + i);
   }
   // A wall, hedge or rail along points ([x, z]), `thick` wide, from y0 to y1, with its corners joined, its top and, if asked, its ends.
-  band(pts, thick, y0, y1, how, { fine = false, ends = true, foot = 0.55, top = true, along = 0 } = {}) {
-    if (!fine) this.block(pts, thick, y0, y1); const h = thick / 2; const side = []; let run = along; let ax = 0; let az = 0; const last = pts.length - 1; const o = { fine, shade: [foot, foot, 1, 1], core: fine && [(pts[0][0] + pts[last][0]) / 2, (pts[0][1] + pts[last][1]) / 2] };
+  band(pts, thick, y0, y1, how, { fine = false, ends = true, foot = 0.55, top = true, along = 0, stuff = how.skin === SKIN.BOARDS ? 'wood' : 'stone' } = {}) {
+    if (!fine) this.block(pts, thick, y0, y1, stuff); const h = thick / 2; const side = []; let run = along; let ax = 0; let az = 0; const last = pts.length - 1; const o = { fine, shade: [foot, foot, 1, 1], core: fine && [(pts[0][0] + pts[last][0]) / 2, (pts[0][1] + pts[last][1]) / 2] };
     for (let i = 0; i <= last; i++) {
       const p = pts[i]; let bx = ax; let bz = az; let l = 0; if (i < last) { bx = pts[i + 1][0] - p[0]; bz = pts[i + 1][1] - p[1]; l = Math.hypot(bx, bz) || 1e-3; bx /= l; bz /= l; } if (i === 0) { ax = bx; az = bz; }
       let mx = -(az + bz); let mz = ax + bx; const q = Math.hypot(mx, mz) || 1; mx /= q; mz /= q; const wide = h / Math.max(0.45, mx * -bz + mz * bx); side.push([p[0] + mx * wide, p[1] + mz * wide, p[0] - mx * wide, p[1] - mz * wide, run]); run += l; ax = bx; az = bz;
@@ -49,7 +50,7 @@ export class Yard {
   bar(a, b, thick, y0, y1, how, o) { this.band([a, b], thick, y0, y1, how, o); }
   // A clipped hedge along points: round at the shoulders and the ends, and never quite straight.
   clipped(pts, thick, y0, y1, how) {
-    this.block(pts, thick, y0, y1); const c = this.cell(...pts[0], false); const at = []; const last = pts.length - 1; let run = 0;
+    this.block(pts, thick, y0, y1, 'hedge'); const c = this.cell(...pts[0], false); const at = []; const last = pts.length - 1; let run = 0;
     for (let i = 0; i < last; i++) { const [a, b] = [pts[i], pts[i + 1]]; const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1e-3; const d = [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; const n = Math.max(1, Math.round(l / 0.9)); for (let k = i ? 1 : 0; k <= n; k++) at.push({ x: lerp(a[0], b[0], k / n), z: lerp(a[1], b[1], k / n), d, e: d, run: run + (l * k) / n }); run += l; if (i < last - 1) { const q = pts[i + 2]; const m = Math.hypot(q[0] - b[0], q[1] - b[1]) || 1e-3; at.at(-1).e = [(q[0] - b[0]) / m, (q[1] - b[1]) / m]; } }
     // The ends are round: in the last hand's breadth the hedge gets narrower and lower. The picture is laid along the curve.
     const round = Math.min(0.17, thick * 0.42, run / 4); const bend = (p, s) => [1, 0.64, 0.3].map((k) => { const a = (k * Math.PI) / 2; const b = round * (1 - Math.sin(a)); return { ...p, x: p.x + p.d[0] * b * s, z: p.z + p.d[1] * b * s, run: p.run + s * round * (1 - a), cut: round * (1 - Math.cos(a)), side: Math.cos(a), out: -s * Math.sin(a) }; });
@@ -150,9 +151,9 @@ export function hedge(t, line, high, thick, kind, rng) {
 }
 // Upright pales or thin bars between two rails.
 function palings(t, from, to, high, how, iron) { for (const pts of round(t, [from, to], 0.45)) pales(t, pts[0], pts.at(-1), high, how, iron); }
-function pales({ yard }, a, b, high, how, iron) {
+export function pales({ yard }, a, b, high, how, iron) {
   const l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 0.5) return; const at = (s) => [lerp(a[0], b[0], s / l), lerp(a[1], b[1], s / l)]; const thin = iron ? 0.014 : 0.022; const wide = iron ? 0.014 : 0.068; const step = iron ? 0.13 : 0.112;
-  for (const y of iron ? [0.1, high - 0.03] : [high * 0.24, high * 0.72]) yard.bar(a, b, iron ? 0.03 : 0.035, G + y, G + y + (iron ? 0.03 : 0.07), how, { ends: false }); const n = Math.max(1, Math.round(l / 1.7)); for (let k = 0; k <= n; k++) { const s = (l * k) / n; yard.bar(at(Math.max(0, s - 0.035)), at(Math.min(l, s + 0.035)), 0.075, G - 0.05, G + high + 0.06, how, { foot: 0.6 }); }
+  for (const y of iron ? [0.1, high - 0.03] : [high * 0.24, high * 0.72]) yard.bar(a, b, iron ? 0.03 : 0.035, G + y, G + y + (iron ? 0.03 : 0.07), how, { ends: false, stuff: iron ? 'steel' : 'wood' }); const n = Math.max(1, Math.round(l / 1.7)); for (let k = 0; k <= n; k++) { const s = (l * k) / n; yard.bar(at(Math.max(0, s - 0.035)), at(Math.min(l, s + 0.035)), 0.075, G - 0.05, G + high + 0.06, how, { foot: 0.6, stuff: iron ? 'steel' : 'wood' }); }
   const m = Math.floor(l / step); for (let k = 0; k < m; k++) { const s = (l * (k + 0.5)) / m; yard.bar(at(s - wide / 2), at(s + wide / 2), thin, G + 0.06, G + high - (iron ? 0.01 : 0.03 * (k % 2)), how, { fine: true, foot: 0.7 }); }
 }
 // Flat work between two lines across the garden, following a street front that may be curved.

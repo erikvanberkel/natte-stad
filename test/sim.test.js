@@ -71,7 +71,7 @@ test('heat fades when nobody can see you, faster under an umbrella', () => {
 
 test('you get no blame for a wall that somebody else drives into', () => {
   const seen = { crash: 0, shake: 0 };
-  const g = free({ fx: new Proxy({}, { get: (_, k) => (n) => { if (k === 'shake') seen.shake++; if (k === 'sound' && n === 'crash') seen.crash++; } }) });
+  const g = free({ fx: new Proxy({}, { get: (_, k) => (n) => { if (k === 'shake') seen.shake++; if (k === 'bang' && n.power > 8) seen.crash++; } }) });
   g.vehicles = []; g.peds = []; g.trams = []; g.population.update = () => {}; const p = walls(g.city, 14)[0]; const me = p.at(-3, 4); g.teleport(me.x, me.z);
   const v = p.go(g.addVehicle('wacht', p.x, p.z, p.yaw), 17); v.driver = g.makeDriver(v);
   for (let i = 0; i < 90; i++) g.step(DT, idle());

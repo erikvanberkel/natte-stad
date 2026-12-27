@@ -264,7 +264,7 @@ export const CHAPTERS = [
         lost = d > 170 ? lost + s.dt : 0;
         if (lost > 6) throw new Failed('The courier got away, ringing his bell.');
         if (thief.sunk) break;
-        if (d < 2.3 && p.vehicle && p.free) { g.unseat(thief, thief.vx * 1.2 + thief.cos * 3, thief.vz * 1.2 - thief.sin * 3); g.fx.sound('crash', thief.x, thief.z); }
+        if (d < 2.3 && p.vehicle && p.free) { g.unseat(thief, thief.vx * 1.2 + thief.cos * 3, thief.vz * 1.2 - thief.sin * 3); g.fx.bang({ v: thief, power: 9, x: thief.x, y: thief.y + 0.5, z: thief.z }); }
         yield;
       }
       const key = { x: thief.x + 1.2, z: thief.z + 1.2 };

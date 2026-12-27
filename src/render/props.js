@@ -55,7 +55,7 @@ export class PropsView {
         if (l > v.hx + r || f > v.hz + r) continue;
         o.hit = true; o.v = [v.vx * 0.75, o.tall ? 1.5 : 3 + v.speed * 0.12, v.vz * 0.75]; const spin = o.tall ? 0.16 : 0.25; o.w = [v.vz * spin, (Math.random() - 0.5) * 5, -v.vx * spin]; o.t = 5; this.wires.userData.drop(o, this.city.footHeight(o.x, o.z));
         for (const q of [o, ...o.parts]) this.stock.state(q, 10); // its lamps go out
-        this.flying.push(o); fx.sound(o.tall ? 'clunk' : 'dent', o.x, o.z, 0.6); fx.burst('spark', o.x, 0.7, o.z, 0.4);
+        this.flying.push(o); fx.bang({ v, c: { of: o }, power: 2 + v.speed * 0.6, x: o.x, y: o.y + 0.5, z: o.z }); fx.burst('spark', o.x, 0.7, o.z, 0.4);
         const k = o.tall ? 0.94 : 0.985; v.vx *= k; v.vz *= k; if (v === game.player.vehicle) fx.shake(0.12);
       }
     }
@@ -65,7 +65,7 @@ export class PropsView {
         if (o.y >= c.top || c.kind === 'ramp' || c.of?.hit || c.of?.loose) continue; const h = circleVs(o.x, o.z, 0.35, c); if (!h) continue;
         o.x += h.nx * h.depth; o.z += h.nz * h.depth; const into = o.v[0] * h.nx + o.v[2] * h.nz; if (into < 0) { o.v[0] -= 1.4 * into * h.nx; o.v[2] -= 1.4 * into * h.nz; }
       }
-      const low = this.stock.lowest(o); const floor = this.city.footHeight(o.x, o.z); if (o.y + low < floor) { o.y = floor - low; o.v[1] *= -0.3; o.v[0] *= 0.8; o.v[2] *= 0.8; for (let k = 0; k < 3; k++) o.w[k] *= 0.72; settle(o); }
+      const low = this.stock.lowest(o); const floor = this.city.footHeight(o.x, o.z); if (o.y + low < floor) { if (o.t < 4.7 && !o.down) { o.down = true; fx.bang({ c: { of: o }, power: o.tall ? 7 : 3.5, x: o.x, y: o.y, z: o.z }); } o.y = floor - low; o.v[1] *= -0.3; o.v[0] *= 0.8; o.v[2] *= 0.8; for (let k = 0; k < 3; k++) o.w[k] *= 0.72; settle(o); }
       this.stock.place(o);
     }
     this.flying = this.flying.filter((o) => o.t > 0);

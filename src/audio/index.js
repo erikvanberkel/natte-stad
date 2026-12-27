@@ -6,6 +6,7 @@ import { BAND } from './band.js';
 import { filter } from './dsp.js';
 import { ENGINES, REVS, engineBody, engineLoop, engineMix, engineRate, engineSpeed, rpmAt } from './engines.js';
 import { Radio, STATIONS } from './radio.js';
+import { impact } from './impact.js';
 import { LOOPS, SOUNDS } from './samples.js';
 import { enclosure, hear, waterside } from './space.js';
 import { FRAMES, lips, unpack } from './voice.js';
@@ -15,7 +16,7 @@ const RATE = 32000;
 const WHO = { Sjaan: 'S', Rinus: 'R', Fenna: 'F', Kees: 'K', 'Van Weelde': 'W' };
 const FRONT = new Set(['ui', 'coin', 'collect', 'clear', 'heat', 'win', 'lose']); // for you, not from the street
 // How far things carry: metres at half strength, metres until gone.
-const CARRY = { boom: [45, 500], crash: [20, 200], tram: [20, 160], splash: [16, 140], rocket: [22, 220], pop: [18, 130], gull: [30, 300], ship: [260, 2500], bell: [14, 90], kerb: [9, 60], step: [5, 24], grass: [5, 20], gravel: [5, 24], deck: [5, 24], clunk: [60, 300] };
+const CARRY = { boom: [45, 500], crash: [20, 200], tram: [20, 160], splash: [16, 140], rocket: [22, 220], pop: [18, 130], gull: [30, 300], ship: [260, 2500], bell: [14, 90], kerb: [9, 60], step: [5, 24], grass: [5, 20], gravel: [5, 24], deck: [5, 24], clunk: [60, 300], glass: [14, 110], bits: [14, 110], stone: [17, 150], wood: [15, 130], mesh: [15, 120], hollow: [24, 230], steel: [18, 160] };
 const OPEN = 17000; const SHUT = 2400; // Hz: how much gets past an open and a closed window
 const HERE = { pan: 0, cut: OPEN };
 const CROWD = { siren: 1.1 }; // how loud several of a kind get together, compared with one right beside you; 1.4 for the rest
@@ -25,7 +26,7 @@ const DESK = {
   own: 1.15, spray: 0.44, road: 0.41, skid: 0.59, dirt: 0.49, scrape: 0.6, gears: 0.66, ticks: 0.38, winch: 0.6, // your own vehicle, and your own crane
   engine: 1.35, tyres: 0.94, siren: 0.56, horn: 0.8, tram: 0.75, heli: 0.8, jet: 0.75, fire: 0.77, line: 1, call: 0.62, // everybody else
   step: 0.62, grass: 0.62, gravel: 0.62, deck: 0.62, ui: 1.2, coin: 0.77, collect: 0.65, clear: 0.76, heat: 0.79, win: 0.79, lose: 0.79, start: 0.53, wiper: 0.78, door: 0.9, // one at a time; 1 if not here
-  hit: 1.3, dent: 1.3, kerb: 1.2, crash: 1.55, boom: 2.4, rocket: 1.3, splash: 0.9, bell: 0.79, gull: 3, ship: 0.8,
+  hit: 1.3, kerb: 1.2, tap: 1.2, dent: 1.3, crash: 1.35, glass: 1.4, bits: 1.1, stone: 1.3, wood: 1.35, hedge: 1.1, mesh: 1.2, hollow: 1.35, steel: 1.2, plastic: 1.1, bike: 1.2, bonnet: 1.35, boom: 2.4, rocket: 1.3, splash: 0.9, bell: 0.79, gull: 3, ship: 0.8,
 };
 // Loud moments are held back a little. Browsers then turn everything up to make up for it, by BOOST; that is undone, or the rain would be as loud as the cars.
 const PRESS = { threshold: -9, knee: 8, ratio: 3, attack: 0.015, release: 0.25 }; const BOOST = 1.277;
@@ -107,7 +108,7 @@ class Voice {
 export class Audio {
   constructor(kit = makeKit()) {
     this.kit = kit; this.Context = globalThis.AudioContext ?? globalThis.webkitAudioContext; this.c = null; this.station = 0; this.vol = { master: 0.8, music: 0.6 };
-    this.ear = { x: 0, y: 1.6, z: 0, yaw: 0, vx: 0, vz: 0 }; this.last = {}; this.bufs = new Map(); this.beds = {}; this.pools = {}; this.walls = new WeakMap(); this.feet = new WeakMap(); this.wait = {}; this.line = null; this.voice = null; this.own = null; this.crank = 0; this.soot = 0; this.around = 0; this.water = 0; this.voices = [];
+    this.ear = { x: 0, y: 1.6, z: 0, yaw: 0, vx: 0, vz: 0 }; this.last = {}; this.bufs = new Map(); this.beds = {}; this.pools = {}; this.walls = new WeakMap(); this.feet = new WeakMap(); this.wait = {}; this.bangs = new WeakMap(); this.line = null; this.voice = null; this.own = null; this.crank = 0; this.soot = 0; this.around = 0; this.water = 0; this.voices = [];
   }
   // Works out more sounds for so many milliseconds. True while there is more to do.
   prepare(ms) { const { raw, todo } = this.kit; const end = performance.now() + ms; while (todo.length && performance.now() < end) { const [key, make] = todo.shift(); raw.set(key, make()); } return todo.length > 0; }
@@ -164,12 +165,24 @@ export class Audio {
 
   // One sound, now. at: { x, z } in the world, or null for right here.
   play(name, at = null, vol = 1, rate = 1) {
-    const s = SOUNDS[name]; if (!s || !this.live) return; const now = this.c.currentTime; if (now - (this.last[name] ?? -1) < 0.045) return;
+    const s = SOUNDS[name]; if (!s || !this.live) return; const now = this.c.currentTime; const was = this.last[name];
     const b = this.buf(`${name} ${Math.floor(Math.random() * s.n)}`); if (!b) return; const [near, far] = CARRY[name] ?? [13, 110];
-    const h = at ? hear(this.ear, { ...at, y: this.ear.y < 20 ? this.ear.y : at.y ?? (Math.hypot(at.x - this.ear.x, at.z - this.ear.z) > 3 ? 1 : this.ear.y), near, far, hidden: this.shut(at.x, at.z) ? 1 : 0 }) : { ...HERE, gain: 1, rate: 1 }; const loud = vol * h.gain * (DESK[name] ?? 1); if (loud < 0.008) return;
-    this.last[name] = now; if (name === 'start') this.crank = now + 0.55;
+    const h = at ? hear(this.ear, { ...at, y: this.ear.y < 20 ? this.ear.y : at.y ?? (Math.hypot(at.x - this.ear.x, at.z - this.ear.z) > 3 ? 1 : this.ear.y), near, far, hidden: this.shut(at.x, at.z) ? 1 : 0 }) : { ...HERE, gain: 1, rate: 1 }; const loud = vol * h.gain * (DESK[name] ?? 1); if (loud < 0.008 || (was && now - was.at < 0.045 && loud < was.loud * 1.5)) return; // the same twice at once is one, unless the second is clearly louder
+    this.last[name] = { at: now, loud }; if (name === 'start') this.crank = now + 0.55;
     const d = at ? Math.hypot(at.x - this.ear.x, at.z - this.ear.z) : 0; // a far bang arrives after its flash
     this.once(b, loud, h, FRONT.has(name) ? this.front : this.world, now + (d > 25 ? Math.min(1.5, d / 340) : 0), rate * h.rate * (FRONT.has(name) ? 1 : 0.95 + Math.random() * 0.1)).name = name;
+  }
+  // Something hits something, see impact.js. What stays pressed against a wall hits it many times a second: between the same two, only what is clearly harder than the echo of the last blow counts, and a push keeps that echo alive.
+  // Between one of them and something else the echo masks far less. What falls over by itself always sounds.
+  bang(hit) {
+    if (!this.live) return; const { v, o, c, power } = hit;
+    if (v) {
+      const now = this.c.currentTime; const of = (q) => { let m = this.bangs.get(q); if (!m) this.bangs.set(q, m = { at: 0, power: 0, met: new WeakMap() }); return m; }; const left = (b) => b.power * Math.exp((b.at - now) / 0.3);
+      const it = hit.who ?? o ?? (c?.of?.kind ? c.of : c) ?? v; let pair = of(v).met.get(it); if (!pair) { pair = { at: 0, power: 0, heard: 0 }; of(v).met.set(it, pair); if (o) of(o).met.set(v, pair); }
+      const echo = left(pair); const heard = power > echo * 1.25 && (o ? [v, o] : [v]).some((q) => power > left(of(q)) * 0.3); if (heard) pair.heard = power; pair.power = Math.max(echo, Math.min(power, pair.heard)); pair.at = now;
+      if (!heard) return; for (const q of o ? [v, o] : [v]) { const m = of(q); m.power = Math.max(power, left(m)); m.at = now; }
+    }
+    for (const [name, vol, rate] of impact(hit)) this.play(name, hit, vol, rate);
   }
   once(buffer, gain, h, out, at, rate = 1, skip = 0) {
     const { c } = this; const s = c.createBufferSource(); s.buffer = buffer; s.playbackRate.value = rate; const g = c.createGain(); g.gain.value = gain; s.connect(g); s.gain = g;
