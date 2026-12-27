@@ -15,6 +15,11 @@ export const U = {
   lift: { value: -1 }, // how high the lift of the lookout tower is while Sjaan rides in it, or -1
 };
 
+// Adds light to what is behind it, and leaves alone what that noted in alpha about its own light, see light.js.
+// Paint, or the dark under something, that lies on what is behind it: that goes on being as deep in a corner as it was.
+export const OVER = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor };
+export const GLOW = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor };
+
 export const NOISE = /* glsl */`
   float h12(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
   float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);

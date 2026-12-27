@@ -1,6 +1,6 @@
 // Camera, daylight, the wet-street mirror and post-processing.
 import * as THREE from 'three';
-import { TownLight } from './light.js';
+import { TownLight, corners } from './light.js';
 import { SKYLIGHT, U, solidMaterial } from './materials.js';
 import { Post } from './post.js';
 import { AIR, cloudTexture, skyMaterial } from './sky.js';
@@ -45,11 +45,11 @@ const DAY = [
 const MOON = new THREE.Vector3(-0.45, 0.8, 0.42).normalize();
 const NEAR = 116; // metres around you with exact shadows; beyond that light.js knows where the town casts its own
 // samples: per pixel, for smooth edges. mirror: size of the picture that wet streets and water reflect. glow: how far bright light spills.
-// detail: how far away small things stay visible, and how fine models are. lamps: how many light one spot.
+// detail: how far away small things stay visible, and how fine models are. lamps: how many light one spot. corners: how closely the soft dark in corners is looked at.
 export const QUALITY = {
-  high: { ratio: 1.5, samples: 4, shadow: 2048, mirror: 0.5, glow: 6, rain: 7000, lamps: 6, detail: 1 },
-  medium: { ratio: 1, samples: 4, shadow: 1536, mirror: 0.36, glow: 5, rain: 3200, lamps: 4, detail: 0.6 },
-  low: { ratio: 0.8, samples: 2, shadow: 1024, mirror: 0, glow: 0, rain: 1600, lamps: 3, detail: 0.3 },
+  high: { ratio: 1.5, samples: 4, shadow: 2048, mirror: 0.5, glow: 6, rain: 7000, lamps: 6, detail: 1, corners: 16 },
+  medium: { ratio: 1, samples: 4, shadow: 1536, mirror: 0.36, glow: 5, rain: 3200, lamps: 4, detail: 0.6, corners: 10 },
+  low: { ratio: 0.8, samples: 2, shadow: 1024, mirror: 0, glow: 0, rain: 1600, lamps: 3, detail: 0.3, corners: 0 },
 };
 
 const PLANE = new THREE.Plane(); const CUT = new THREE.Vector4(); const CORNER = new THREE.Vector4();
@@ -77,7 +77,7 @@ export class View {
     this.cam = new THREE.PerspectiveCamera(62, 1, 0.12, 2200); this.cam.layers.enable(1);
     this.mirrorCam = new THREE.PerspectiveCamera(); this.mirrorCam.layers.set(0);
 
-    this.post = new Post(r, this.q.samples, this.q.glow);
+    const taps = small ? 0 : this.q.corners; corners(taps > 0); this.post = new Post(r, this.q.samples, this.q.glow, taps); // before the first shader is made
     this.art = { clouds: cloudTexture(r), paving: paving(r, rich(this.q) && this.q.detail > 0.8 ? 1024 : 512, this.q.detail > 0.8, this.q.detail > 0.5), waves: waves(r), houses: houses(r, this.q), green: greenery(this.q, r) }; // painted later
   }
   // Everything there is to see, in steps: each yields how far the start is, what comes next, and sometimes what to wait for.

@@ -174,7 +174,10 @@ export function peopleMaterial(rows, { cloth, stuff = [], size = [], fine = fals
         if (gSkin) reflectedLight.indirectDiffuse *= mix(vec3(1.), vec3(1.04, .99, .95), mix(.3, 1., smoothstep(.08, .45, diffuseColor.r))) * (1. + .8 * (1. - uNight) * smoothstep(.45, .1, look(${PAINT}).r)); // light shines red through skin, less so through dark skin; that gets some more of it in the shade by day, or the picture would make a black spot of a face
         ${faces ? '' : `else if (gLayer == ${HAIR}) { reflectedLight.indirectSpecular *= .35; reflectedLight.indirectDiffuse *= vec3(1.1, .98, .88); float s = dot(gStrand, normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz + normalize(vViewPosition))); reflectedLight.indirectSpecular += pow(max(0., 1. - s * s), 48.) * gAo * irradiance * (diffuseColor.rgb * .26 + .005); }`}`)
       // Right under a lamp or in front of a shop a yellow coat would burn out: the brightest light is held back.
-      .replace('#include <opaque_fragment>', `float knee = .75 - .2 * uNight, peak = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b)) - knee; if (peak > 0.) outgoingLight *= (knee + peak / (1. + 2.4 * peak)) / (peak + knee);
+      .replace('#include <opaque_fragment>', `float knee = .75 - .2 * uNight, peak = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b)) - knee, held = peak > 0. ? (knee + peak / (1. + 2.4 * peak)) / (peak + knee) : 1.; outgoingLight *= held;
+        #ifdef CORNERS
+          tKept *= held;
+        #endif
         #include <opaque_fragment>`);
   };
   m.customProgramCacheKey = () => `people-${faces ? 'face' : fine}-${stuff.length}`;

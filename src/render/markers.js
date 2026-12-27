@@ -1,7 +1,7 @@
 // What shows the way and what there is to find: markers for jobs and goals, lost umbrellas, sensor masts, cash.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { U } from './materials.js';
+import { GLOW, OVER, U } from './materials.js';
 import { POOL } from './shine.js';
 import { CURB, WATER_Y } from '../world/surface.js';
 
@@ -49,7 +49,7 @@ function umbrella() {
 }
 
 // The dark under it, seen from above: below the cloth, and where its rim and its handle rest.
-const under = () => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, vertexShader: 'varying vec2 vAt; void main() { vAt = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: /* glsl */`
+const under = () => new THREE.ShaderMaterial({ ...OVER, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, vertexShader: 'varying vec2 vAt; void main() { vAt = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: /* glsl */`
   varying vec2 vAt; float spot(vec2 c, vec2 r, float dark) { return 1. - dark * smoothstep(1., 0., length((vAt - c) / r)); }
   void main() { gl_FragColor = vec4(.004, .006, .01, 1. - spot(vec2(.46, 0.), vec2(.66, .78), .62) * spot(vec2(.76, 0.), vec2(.16, .3), .6) * spot(vec2(-.06, 0.), vec2(.1, .07), .7)); }` });
 
@@ -92,7 +92,7 @@ const mark = () => new THREE.ShaderMaterial({
 });
 // A curtain of light that stands on it.
 const curtain = () => new THREE.ShaderMaterial({
-  transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { tint: { value: new THREE.Color() }, uTime: U.time },
+  ...GLOW, side: THREE.DoubleSide, uniforms: { tint: { value: new THREE.Color() }, uTime: U.time },
   vertexShader: 'varying vec2 q; void main() { q = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
   fragmentShader: `varying vec2 q; uniform vec3 tint; uniform float uTime; void main() { float s = .72 + .28 * sin(q.x * 75.4 + uTime * .9) * sin(q.x * 31.4 - uTime * .6); gl_FragColor = vec4(tint * (pow(max(1. - q.y, 0.), 2.6) * s * .42), 1.); }`,
 });

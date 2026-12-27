@@ -1,7 +1,7 @@
 // The materials buildings are drawn with. Walls draw their own windows: frame, reveal, curtains and the room behind the glass are found
 // by following the line of sight a little way into the wall, so a flat patch of wall has depth.
 import * as THREE from 'three';
-import { NOISE, U } from './materials.js';
+import { GLOW, NOISE, OVER, U } from './materials.js';
 import { BOND, CLOTH, GRID, SPAN, TONES } from './fabrics.js';
 import { NEAR, SHOW } from './interiors.js';
 import { SHEET } from './adverts.js';
@@ -60,7 +60,7 @@ function hook(s, fine, uniforms, vertexHead, vertexBody, fragmentHead, look) {
     .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor = mix(material.specularColor, vec3(gF0), gPane); material.specularColorBlended = mix(material.specularColorBlended, vec3(gF0), gPane); material.roughness = mix(material.roughness, .018, gPane);') // glass is smoother than three.js allows for: a street lamp would show in it as a big soft blot
     .replace('#include <shadowmap_pars_fragment>', `#include <shadowmap_pars_fragment>\n#ifdef USE_SHADOWMAP\n${SUN}\n#endif`)
     .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\nradiance *= gSky;')
-    .replace('#include <aomap_fragment>', '#if NUM_DIR_LIGHTS > 0\nvec3 up = viewMatrix[1].xyz, sun = directionalLights[0].direction; reflectedLight.indirectDiffuse += material.diffuseColor * RECIPROCAL_PI * directionalLights[0].color * (.07 * max(dot(sun, up), 0.) * (1. - dot(normal, up)) * (1. - .7 * max(dot(normal, sun), 0.)));\n#endif\nreflectedLight.indirectDiffuse *= gShade; reflectedLight.indirectSpecular *= gShade; reflectedLight.directSpecular *= gGloss;'); // a street in the sun lights the walls in the shade
+    .replace('#include <aomap_fragment>', '#if NUM_DIR_LIGHTS > 0\n#ifdef CORNERS\nconst float back = .04;\n#else\nconst float back = .07;\n#endif\nvec3 up = viewMatrix[1].xyz, sun = directionalLights[0].direction; reflectedLight.indirectDiffuse += material.diffuseColor * RECIPROCAL_PI * directionalLights[0].color * (back * max(dot(sun, up), 0.) * (1. - dot(normal, up)) * (1. - .7 * max(dot(normal, sun), 0.)));\n#endif\nreflectedLight.indirectDiffuse *= gShade; reflectedLight.indirectSpecular *= gShade; reflectedLight.directSpecular *= gGloss;'); // a street in the sun lights the walls in the shade; where there are CORNERS, most of that comes from light.js, which knows which streets do
 }
 
 const WALL_VERTEX = `attribute vec2 cell; attribute vec4 size, form, bars, kind, wall, frame, trim; varying vec2 vCell;
@@ -308,12 +308,12 @@ export function materials({ cloth, rooms, shops, paint, fine = true }) {
     // Drawn first, without colour: what a wall hides need not be worked out at all.
     depth: new THREE.ShaderMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, vertexShader: 'void main() { vec4 p = modelViewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * p; }', fragmentShader: 'void main() { gl_FragColor = vec4(0.); }' }),
     glow: new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8, uniforms: { uNight: U.night },
+      ...GLOW, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8, uniforms: { uNight: U.night },
       vertexShader: 'attribute vec2 run; attribute vec4 tint; varying vec2 r; varying vec3 c; void main() { r = run; c = tint.rgb * tint.rgb; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }',
       fragmentShader: 'uniform float uNight; varying vec2 r; varying vec3 c; void main() { gl_FragColor = vec4(c * pow(max(1. - length(r), 0.), 2.2) * uNight * .45, 1.); }',
     }),
     iron: make({ side: THREE.DoubleSide, alphaToCoverage: true }, `${sheet[0]} uniform float uTime;`, `${sheet[1]} if (skin.x > 11.5) transformed += normal * (.17 * run.x * sin(run.x * 5. - uTime * 4. + position.x));`, IRON_HEAD, IRON_LOOK),
     // Far away the paint would lie as deep as its wall, so it is pulled forward.
-    paint: make({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }, sheet[0], sheet[1] + PLUME, DAUB, PAINT_LOOK),
+    paint: make({ ...OVER, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }, sheet[0], sheet[1] + PLUME, DAUB, PAINT_LOOK),
   };
 }

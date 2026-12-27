@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { Smith } from './smith.js';
 import { DISSOLVE } from './finish.js';
 import { bulk } from './bulk.js';
+import { OVER } from './materials.js';
 import { WATER_Y } from '../world/surface.js';
 
 const M = new THREE.Matrix4(); const L = new THREE.Matrix4(); const Q = new THREE.Quaternion(); const E = new THREE.Euler(); const V = new THREE.Vector3(); const S = new THREE.Vector3();
@@ -17,7 +18,7 @@ class Shade {
     const g = this.g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, 0, -1, -1, 0, 1, 1, 0, 1, 1, 0, -1]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
     [this.spot, this.form] = ['spot', 'form'].map((name) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage); g.setAttribute(name, a); return a; });
     const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+      ...OVER, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
       // spot: where, and how dark; form: half its width and depth, which way it faces, and from how far it is seen.
       vertexShader: /* glsl */`attribute vec4 spot, form; varying vec2 vAt; flat varying vec4 vForm;
         void main() {

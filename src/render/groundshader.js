@@ -276,7 +276,10 @@ export function groundMaterial({ map, city = null, pave, over = false }) {
           vec2 uvm = vMir.xy / vMir.w, wob = -vec2(dot(off, side_) * ndv * .6, dot(off, vec2(-side_.y, side_.x))) + (st2.zw - .5) * vec2(.003, .012) * d; float sm = mix(.004, .05, d); vec3 r = vec3(0.);
           // Rough wet paving smears lights downwards, puddles stay sharp.
           float blur = log2(max(.25 * sm * float(textureSize(uMirror, 0).y), 1.)); for (int q = -4; q < 5; q++) r += min(textureLod(uMirror, uvm + wob + vec2(0., float(q) * .25 * sm), blur).rgb, vec3(1.6));
-          outgoingLight = mix(outgoingLight, r / 9. * mix(1., gShade, .5), clamp(mix(fres * .72 + .035, fres * 1.1 + .13, gPud), 0., .9) * gSoak);
+          float much = clamp(mix(fres * .72 + .035, fres * 1.1 + .13, gPud), 0., .9) * gSoak; outgoingLight = mix(outgoingLight, r / 9. * mix(1., gShade, .5), much);
+          #ifdef CORNERS
+            tKept *= 1. - much;
+          #endif
         }
         #include <opaque_fragment>`);
   };

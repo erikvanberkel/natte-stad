@@ -1,6 +1,7 @@
 // The dark that gathers on the ground where somebody stands or lies. The shadow map is far too coarse for it.
 import * as THREE from 'three';
 import { CHEST, FOOT, HEAD, HIPS, LEGS, rest, SHIN } from './bones.js';
+import { OVER } from './materials.js';
 import { ROW } from './skin.js';
 
 const at = (bone, [x, y, z]) => `place(${bone}, vec3(${x.toFixed(4)}, ${y.toFixed(4)}, ${z.toFixed(4)}))`; const beside = ([x, y, z], dx, dy, dz) => [x + dx, y + dy, z + dz];
@@ -14,7 +15,7 @@ export class Shade {
   constructor(scene, rows, room) {
     const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, 0, -1, -1, 0, 1, 1, 0, 1, 1, 0, -1]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.setAttribute('aRow', this.list = new THREE.InstancedBufferAttribute(new Float32Array(room), 1)); this.list.setUsage(THREE.DynamicDrawUsage); this.g = g;
     const material = new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, uniforms: { uPeople: { value: rows.map } },
+      ...OVER, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, uniforms: { uPeople: { value: rows.map } },
       vertexShader: /* glsl */`
         attribute float aRow; uniform highp sampler2D uPeople; varying vec3 vSpot; flat varying vec4 vFrom[${N}]; flat varying vec3 vAlong[${N}]; flat varying vec4 vBall[${M}];
         vec4 look(int i) { return texelFetch(uPeople, ivec2(i, int(aRow + .5)), 0); }

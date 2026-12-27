@@ -1,7 +1,7 @@
 // What vehicles are made of: one opaque material and one for glass. Vertices say what they are, instances say which vehicle they belong to
 // and how it moves, so that a whole car is one draw call: the vertex shader spins its wheels, leans its body and dents its panels.
 import * as THREE from 'three';
-import { SKYLIGHT, U } from './materials.js';
+import { OVER, SKYLIGHT, U } from './materials.js';
 import { artTexture, grimeTexture } from './carart.js';
 import { GRID, dents } from './dents.js';
 import { BIKES, GEAR } from './seats.js';
@@ -269,7 +269,7 @@ export function slimMaterial() { const m = new THREE.MeshDepthMaterial(); m.onBe
 // The dark patch that a vehicle leaves on the ground under it. iSize: width, length, darkness.
 export function shadeMaterial() {
   return new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
+    ...OVER, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
     vertexShader: 'attribute vec3 iSize; varying vec2 p; flat varying vec3 s; void main() { s = iSize; p = position.xz * (iSize.xy + 1.); vec3 a = normalize(instanceMatrix[2].xyz); gl_Position = projectionMatrix * modelViewMatrix * vec4(instanceMatrix[3].xyz + vec3(0., .03, 0.) + normalize(vec3(a.z, 0., -a.x)) * p.x + a * p.y, 1.); }', // flat, however far a bicycle leans
     fragmentShader: 'varying vec2 p; flat varying vec3 s; void main() { float r = min(.45, s.x * .4); vec2 q = abs(p) - s.xy * .5 + r; float e = length(max(q, 0.)) + min(max(q.x, q.y), 0.) - r; gl_FragColor = vec4(0., 0., 0., s.z * smoothstep(.34, -.3, e)); }',
   });

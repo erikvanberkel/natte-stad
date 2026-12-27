@@ -1,7 +1,7 @@
 // The police helicopter. Built two metres higher than it hangs, because blocks of paint are measured up from zero (see LIVERY in paint.js).
 import * as THREE from 'three';
 import { Patch, Skin, curve, outline, steps } from './carskin.js';
-import { U } from './materials.js';
+import { GLOW, U } from './materials.js';
 import { K, carMaterial, glassMaterial, slimMaterial } from './paint.js';
 import { STEEL, crew } from './fittings.js';
 import { art } from './carart.js';
@@ -63,7 +63,7 @@ function rotor(near) {
 export const WIDE = 6.5; // how far that spot reaches
 export function beamMesh() {
   const o = new THREE.Mesh(new THREE.CylinderGeometry(WIDE, 0.16, 1, 40, 1, true).translate(0, 0.5, 0).rotateX(Math.PI / 2), new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, side: THREE.BackSide, blending: THREE.AdditiveBlending, uniforms: { uNight: U.night, uRain: U.rain, uTime: U.time },
+    ...GLOW, side: THREE.BackSide, uniforms: { uNight: U.night, uRain: U.rain, uTime: U.time },
     vertexShader: 'varying vec3 at, eye; void main() { float l = length(modelMatrix[2].xyz); at = vec3(position.xy, position.z * l); eye = (inverse(modelMatrix) * vec4(cameraPosition, 1.)).xyz * vec3(1., 1., l); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
     // Brightest where one looks through the middle of the cone, thinner the wider it gets, and in veils because rain and haze drift through it.
     fragmentShader: 'varying vec3 at, eye; uniform float uNight, uRain, uTime; void main() { vec3 v = at - eye; float d = length(v), s = max(length(v.xy) / d, .2), r = length(at.xy), c = max(0., dot(at.xy, v.xy)) / (r * length(v.xy)); float veil = .8 + .2 * sin(at.z * .7 - uTime * 2.6 + 2. * sin(at.z * .31 + atan(at.y, at.x) * 2. + uTime)); gl_FragColor = vec4(vec3(.8, .9, 1.) * min(.5, uNight * (.06 + .1 * uRain) * c * c * veil / (r * s)) * smoothstep(6.5, 5.5, r) * exp(-d * .008), 1.); }',

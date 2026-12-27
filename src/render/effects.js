@@ -1,7 +1,7 @@
 // Rain, smoke and fire, the glow of lamps, skid marks and the odd firework.
 import * as THREE from 'three';
 import { FALLOFF } from './light.js';
-import { U } from './materials.js';
+import { GLOW, OVER, U } from './materials.js';
 import { lampHead } from './props.js';
 import { BEAM, POOL, RIM, SPOT } from './shine.js';
 import { WIDE } from './heli.js';
@@ -129,7 +129,7 @@ export class Lights {
   constructor(scene, city, shine) {
     this.max = 1500; this.gp = new Float32Array(this.max * 3); this.gc = new Float32Array(this.max * 3); this.gs = new Float32Array(this.max);
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(this.gp, 3)); g.setAttribute('col', new THREE.BufferAttribute(this.gc, 3)); g.setAttribute('size', new THREE.BufferAttribute(this.gs, 1));
-    this.gm = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { h: { value: 900 }, fog: { value: 0.004 }, uRain: U.rain },
+    this.gm = new THREE.ShaderMaterial({ ...GLOW, uniforms: { h: { value: 900 }, fog: { value: 0.004 }, uRain: U.rain },
       // Close by one sees the lamp itself, with only a haze around it. Far off the spot of light is all there is. It counts as ninety centimetres nearer, or the front of a car would stick out of it.
       vertexShader: 'attribute vec3 col; attribute float size; varying vec3 c; varying float far; uniform float h, fog; void main() { vec4 v = modelViewMatrix * vec4(position, 1.); float d = -v.z; far = smoothstep(10., 70., d); c = col * exp(-d * fog); v.xyz *= 1. - min(.3, .9 / d); gl_Position = projectionMatrix * v; gl_PointSize = clamp(size * h / d, 2., h * .2); }',
       fragmentShader: `varying vec3 c; varying float far; uniform float uRain; void main() { float r = length(gl_PointCoord * 2. - 1.); if (r > 1.) discard; float s = 1. - r; gl_FragColor = vec4(c * (far * exp(-r * r * 34.) + s * s * s * mix(s * s, 1., far) * (.05 + .05 * uRain + .1 * far)), 1.); }` });
@@ -186,7 +186,7 @@ const SK = 6000;
 export class Skids {
   constructor(scene) {
     const g = new THREE.BufferGeometry(); this.p = new Float32Array(SK * 18); this.a = new Float32Array(SK * 6); g.setAttribute('position', new THREE.BufferAttribute(this.p, 3)); g.setAttribute('al', new THREE.BufferAttribute(this.a, 1)); g.setDrawRange(0, 0);
-    this.o = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, vertexShader: 'attribute float al; varying float a; void main(){ a = al; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'varying float a; void main(){ gl_FragColor = vec4(.01, .01, .012, a); }' }));
+    this.o = new THREE.Mesh(g, new THREE.ShaderMaterial({ ...OVER, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, vertexShader: 'attribute float al; varying float a; void main(){ a = al; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'varying float a; void main(){ gl_FragColor = vec4(.01, .01, .012, a); }' }));
     this.o.layers.set(1); this.o.frustumCulled = false; scene.add(this.o); this.i = 0; this.n = 0; this.last = new WeakMap(); // of every car: where its tyres were, and the pieces that end there
   }
   // Only what changed goes to the graphics card.

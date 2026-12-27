@@ -15,13 +15,14 @@ import { rich, spend } from './thrift.js';
 const TOWN = {
   uTown: { value: new THREE.Vector4() }, // west and north edge, 1 / width, 1 / height
   uTownOpen: { value: null }, // how much sky a spot on the ground sees, and how high whatever hides the rest is
-  uTownShade: { value: null }, uTownShadeAt: { value: 0 }, // how high the shadow of the town reaches: before and now, and how far on the way
+  uTownShade: { value: null }, uTownShadeAt: { value: 0 }, // how high the shadow of the town reaches: before and now, how much sun its surroundings throw back: before and now, and how far on the way
   uTownLampMap: { value: null }, uTownLamps: { value: null }, // which lamps are near, and what they are like
   uTownMost: { value: 6 }, // how many of them are worked out, seven at the most
   uTownShops: { value: null }, uTownLit: { value: 0 }, // light from shop windows, and how far all lights are on
   uTownPatches: { value: 0 }, // how dark the shadow of a cloud is
 };
 const REACH = 24; // metres a street lamp shines
+const BACK = 0.26; // how much of the sun that falls on streets and walls comes back from them; more shows better on walls, but flattens faces
 // For shaders that do their own light as well. lampFall: how much of a lamp is left at that distance, squared; a lantern is no point, so what
 // stands right beside it does not burn out. shineAt: what the map of shop windows and headlamps gives at a height of y.
 // lampsAt: the eight nearest lamps, of which lampNo gives one. If more are about than are worked out, the last of those fade before others take their
@@ -47,6 +48,9 @@ const PLACE = /* glsl */`
   vec2 tOpen = texture2D(uTownOpen, tUv + tN.xz * 1.6 * uTown.zw).rg; float tSky = mix(mix(tOpen.x, 1., .4 * uTownLit), 1., smoothstep(0., 1., tAt.y / max(tOpen.y, 1.)));`; // after dark a bit of everything reaches the alleys
 const LAMPS = /* glsl */`
   #ifdef RE_Direct
+    #ifdef CORNERS
+      tLamps = reflectedLight.directDiffuse;
+    #endif
     if (uTownLit > .01) {
       ivec4 near = lampsAt(uTownLampMap, uTown, tAt.xz); float room = lampRoom(uTownLamps, near, uTownMost, tAt.xz);
       for (int q = 0; q < uTownMost; q++) {
@@ -57,20 +61,38 @@ const LAMPS = /* glsl */`
         RE_Direct(directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
       }
     }
+    #ifdef CORNERS
+      tLamps = reflectedLight.directDiffuse - tLamps;
+    #endif
   #endif`;
 const AMBIENT = /* glsl */`
   reflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(4.)); // a glint, not a second sun
   #ifdef RE_IndirectDiffuse
-    irradiance *= tSky; if (uTownLit > .01) irradiance += uTownLit * shineAt(texture2D(uTownShops, tUv + tN.xz * .9 * uTown.zw), tAt.y);
+    irradiance *= tSky;
+    #if defined(CORNERS) && NUM_DIR_LIGHTS > 0
+      // Streets and walls in the sun light up whatever faces them, the more so the lower it is. Stone and brick keep some of the blue.
+      { vec2 back = texture2D(uTownShade, tUv + tN.xz * 3.5 * uTown.zw).ba; irradiance += directionalLights[0].color * vec3(1., .94, .86) * (mix(back.x, back.y, uTownShadeAt) * (.6 - .2 * tN.y) * exp(-max(tAt.y, 0.) / 14.) * ${BACK}); }
+    #endif
+    if (uTownLit > .01) irradiance += uTownLit * shineAt(texture2D(uTownShops, tUv + tN.xz * .9 * uTown.zw), tAt.y);
   #endif
   #ifdef RE_IndirectSpecular
     radiance *= .35 + .65 * tSky;
+  #endif`;
+// Solid things note in alpha how much of their light comes from all round: 1 for nothing, 2 for all of it. corners.js takes from that alone. Lamps
+// cast no shadows and count for most of what they give. A material that mixes something else into its light afterwards, such as what a puddle mirrors, says in tKept how much of its own it kept. Whatever is in front, such as smoke, glass or haze, brings it back towards 1 by itself. Alpha below 1 is a soft edge.
+const NOTE = /* glsl */`
+  #if defined(CORNERS) && defined(RE_IndirectDiffuse) && (defined(OPAQUE) || defined(ALPHA_TO_COVERAGE))
+    vec3 aSoft = reflectedLight.indirectDiffuse + reflectedLight.indirectSpecular * .6 + tLamps * .8;
+    if (gl_FragColor.a > .99) gl_FragColor.a = 1. + clamp(tKept * dot(aSoft, vec3(.3, .59, .11)) / max(dot(outgoingLight, vec3(.3, .59, .11)), 1e-4), 0., 1.);
   #endif`;
 // Haze lies low: from a tower you look over it. Things that only add light fade to nothing instead (uSolid 0).
 const AIRY = /* glsl */`
   #ifdef USE_FOG
     float aFar = length(vAway), aRise = vAway.y / uThick.y, aColumn = exp(-max(cameraPosition.y, 0.) / uThick.y) * (abs(aRise) > 1e-3 ? (1. - exp(-aRise)) / aRise : 1.);
-    gl_FragColor.rgb = mix(gl_FragColor.rgb, dim(vAway) * uSolid, max(1. - exp(-uThick.x * max(aFar - 20., 0.) * aColumn), smoothstep(700., 1500., aFar)));
+    float aHaze = max(1. - exp(-uThick.x * max(aFar - 20., 0.) * aColumn), smoothstep(700., 1500., aFar)); gl_FragColor.rgb = mix(gl_FragColor.rgb, dim(vAway) * uSolid, aHaze);
+    #ifdef CORNERS
+      if (gl_FragColor.a > 1.) gl_FragColor.a = mix(gl_FragColor.a, 1., aHaze);
+    #endif
   #endif`;
 
 // All of this goes into the building blocks that three.js makes its shaders from, so every built-in material takes part by itself.
@@ -80,17 +102,31 @@ const lines = (...parts) => `${parts.join('\n')}\n`; const inHaze = (text) => li
 C.fog_pars_vertex = inHaze('varying vec3 vAway;'); C.fog_vertex = inHaze('vAway = (vec4(mvPosition.xyz, 0.) * viewMatrix).xyz;');
 C.fog_pars_fragment = inHaze(`varying vec3 vAway; uniform float uSolid;${HAZE}`); C.fog_fragment = '';
 // At the edge of a thin shape the graphics card also works out points that lie just outside it, and there a colour can run below zero.
-C.opaque_fragment = lines('outgoingLight = max(outgoingLight, vec3(0.));', C.opaque_fragment, AIRY);
+C.opaque_fragment = lines('outgoingLight = max(outgoingLight, vec3(0.));', C.opaque_fragment, NOTE, AIRY);
 C.lights_pars_begin = lines(C.lights_pars_begin, HEAD); C.lights_fragment_begin = lines(C.lights_fragment_begin.replace(first, lines(first, PLACE)).replace(sunny, lines(sunny, 'directLight.color *= tSun;')), LAMPS); C.lights_fragment_end = lines(AMBIENT, C.lights_fragment_end);
+// Whether solid things keep that note, for all shaders made from here on. (What lamps give and what is kept are declared up here, because landmarks work out their light in a block of its own.)
+const COMMON = C.common; export function corners(on) { C.common = on ? lines('#define CORNERS', 'vec3 tLamps = vec3(0.);', 'float tKept = 1.;', COMMON) : COMMON; }
 // The maps and colours must be the very same for all of them, and onBeforeCompile is where a material can be handed those. It is wrapped
 // here, whatever a material does with it, instead of asking each of them to join.
 const own = new WeakMap(); const proto = THREE.Material.prototype;
-Object.defineProperty(proto, 'onBeforeCompile', { configurable: true, set(f) { own.set(this, f); }, get() { return (s, r) => { Object.assign(s.uniforms, AIR, TOWN, { uSolid: { value: this.blending === THREE.AdditiveBlending ? 0 : 1 } }); own.get(this)?.call(this, s, r); }; } });
+Object.defineProperty(proto, 'onBeforeCompile', { configurable: true, set(f) { own.set(this, f); }, get() { return (s, r) => { Object.assign(s.uniforms, AIR, TOWN, { uSolid: { value: this.blendDst === THREE.OneFactor ? 0 : 1 } }); own.get(this)?.call(this, s, r); }; } });
 proto.customProgramCacheKey = function () { return String(own.get(this) ?? ''); };
 
 // ---- maps drawn by the graphics card ----
 const pass = (fragmentShader, uniforms, extra) => new THREE.ShaderMaterial({ uniforms, fragmentShader: `precision highp float; varying vec2 vUv; ${fragmentShader}`, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }', depthTest: false, depthWrite: false, toneMapped: false, ...extra });
-const target = (w, h) => new THREE.WebGLRenderTarget(w, h, { format: THREE.RGFormat, type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false, depthBuffer: false });
+const target = (w, h, format = THREE.RGFormat) => new THREE.WebGLRenderTarget(w, h, { format, type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false, depthBuffer: false });
+
+// How much sun lands on the street here, and on a wall that rises behind it. Both count for the spot in front of the wall, and nothing does inside a house: the shaded side
+// of a house has no part in what its sunny side gets. g: whether this is out of doors.
+const LIT = /* glsl */`
+  uniform sampler2D uH, uS; uniform vec2 uPx; uniform vec3 uSun;
+  void main() {
+    if (texture2D(uH, vUv).r > 2.) { gl_FragColor = vec4(0.); return; }
+    float shade = texture2D(uS, vUv).r, light = smoothstep(.7, -1.1, shade) * uSun.y; vec2 on = uSun.xz / max(length(uSun.xz), 1e-3) * uPx;
+    for (int i = 1; i < 5; i++) { float wall = texture2D(uH, vUv - on * float(i) * 1.5).r; if (wall > 2.) { light += clamp((wall - max(shade, 0.)) / 8., 0., 1.) * length(uSun.xz) * 1.4; break; } }
+    gl_FragColor = vec4(light, 1., 0., 1.);
+  }`;
+const SPREAD = 'uniform sampler2D uS; uniform vec2 uStep; void main() { vec2 sum = vec2(0.); for (int i = -5; i < 6; i++) sum += texture2D(uS, vUv + uStep * float(i)).rg * exp(-float(i * i) / 9.); gl_FragColor = vec4(sum / 5.3, 0., 1.); }';
 
 export class TownLight {
   constructor(city, renderer, q, posts) {
@@ -99,10 +135,11 @@ export class TownLight {
     this.heights = this.survey(city, W * fine, H * fine); this.open = target(W, H); this.draw(this.open, OPEN(), { uH: { value: this.heights.texture }, uPx: { value: new THREE.Vector2(1 / W, 1 / H) } });
     TOWN.uTownOpen.value = this.open.texture; this.shine = new Shine(renderer, shopLight(city)); TOWN.uTownShops.value = this.shine.map.texture;
     // Shadows of the town: two maps to work with, and two to show, one of them being made.
-    this.work = [target(W * fine, H * fine), target(W * fine, H * fine)]; this.shown = [target(W * fine, H * fine), target(W * fine, H * fine)]; this.from = new THREE.Vector3(); TOWN.uTownShade.value = this.shown[0].texture; TOWN.uTownShadeAt.value = 1;
+    this.work = [target(W * fine, H * fine), target(W * fine, H * fine)]; this.shown = [0, 1].map(() => target(W * fine, H * fine, rich(q) ? THREE.RGBAFormat : THREE.RGFormat)); this.from = new THREE.Vector3(); TOWN.uTownShade.value = this.shown[0].texture; TOWN.uTownShadeAt.value = 1;
     this.reach = pass('uniform sampler2D uS; uniform vec3 uStep; void main(){ gl_FragColor = vec4(max(texture2D(uS, vUv).r, texture2D(uS, vUv + uStep.xy).r - uStep.z), 0., 0., 1.); }', { uS: { value: null }, uStep: { value: new THREE.Vector3() } });
     this.first = pass('uniform sampler2D uS; uniform vec3 uStep; void main(){ gl_FragColor = vec4(texture2D(uS, vUv + uStep.xy).g - uStep.z, 0., 0., 1.); }', { uS: { value: this.heights.texture }, uStep: { value: new THREE.Vector3() } });
-    this.last = pass('uniform sampler2D uS, uWas; uniform float uAt; void main(){ vec2 w = texture2D(uWas, vUv).rg; gl_FragColor = vec4(mix(w.x, w.y, uAt), texture2D(uS, vUv).r, 0., 1.); }', { uS: { value: null }, uWas: { value: null }, uAt: { value: 1 } });
+    this.last = pass('uniform sampler2D uS, uWas, uBack; uniform float uAt; void main(){ vec4 w = texture2D(uWas, vUv); vec2 b = texture2D(uBack, vUv).rg; gl_FragColor = vec4(mix(w.x, w.y, uAt), texture2D(uS, vUv).r, mix(w.z, w.w, uAt), b.x / max(b.y, .05)); }', { uS: { value: null }, uWas: { value: null }, uAt: { value: 1 }, uBack: { value: null } });
+    if (rich(q)) { this.back = [0, 1].map(() => target(W / 2, H / 2)); this.lit = pass(LIT, { uH: { value: this.heights.texture }, uS: { value: null }, uPx: { value: new THREE.Vector2(1 / W, 1 / H) }, uSun: { value: new THREE.Vector3() } }); this.spread = pass(SPREAD, { uS: { value: null }, uStep: { value: new THREE.Vector2() } }); }
     // Street lamps: place and power, then colour and how much light goes sideways.
     this.data = new Float32Array(posts.length * 8); posts.forEach((l, i) => { const h = lampHead(l); this.data.set([h.x, h.y, h.z, 460 * (h.power ?? 1)], i * 4); this.data.set([...(h.color ?? [1, 0.64, 0.33]), h.spill ?? 0.22], (posts.length + i) * 4); });
     const t = TOWN.uTownLamps.value = new THREE.DataTexture(this.data, posts.length, 2, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; TOWN.uTownLampMap.value = lampMap(city, posts.map((l) => lampHead(l)));
@@ -128,6 +165,10 @@ export class TownLight {
     const l = Math.hypot(d.x, d.z) || 1e-3; const slope = Math.max(d.y, 0.03) / l; const { z: kx, w: kz } = TOWN.uTown.value; const step = (m, far) => m.uniforms.uStep.value.set((d.x / l) * far * kx, (d.z / l) * far * kz, far * slope);
     let [a, b] = this.work; step(this.first, 1.5); this.draw(a, this.first);
     for (let far = 1.5; far < 260; far *= 2) { this.reach.uniforms.uS.value = a.texture; step(this.reach, far); this.draw(b, this.reach); [a, b] = [b, a]; }
+    if (this.back) {
+      const [p, q] = this.back; const { uStep, uS } = this.spread.uniforms; this.lit.uniforms.uS.value = a.texture; this.lit.uniforms.uSun.value.copy(d).normalize(); this.draw(p, this.lit);
+      uS.value = p.texture; uStep.value.set(2 * kx, 0); this.draw(q, this.spread); uS.value = q.texture; uStep.value.set(0, 2 * kz); this.draw(p, this.spread); this.last.uniforms.uBack.value = p.texture;
+    }
     this.last.uniforms.uS.value = a.texture; this.last.uniforms.uWas.value = this.shown[0].texture; this.last.uniforms.uAt.value = TOWN.uTownShadeAt.value; this.draw(this.shown[1], this.last); this.shown.reverse(); TOWN.uTownShade.value = this.shown[0].texture;
   }
   // sun: direction to the light that casts shadows. on: how far the lamps are on.

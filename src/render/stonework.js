@@ -2,7 +2,7 @@
 // concrete come from the same painted cloths as those of the houses, and so do the windows with rooms behind them.
 import * as THREE from 'three';
 import { Glow } from './buildings.js';
-import { NOISE, U } from './materials.js';
+import { GLOW, NOISE, U } from './materials.js';
 import { CLOTH, SPANS } from './fabrics.js';
 import { Iron, Solid, Walls, skin } from './mason.js';
 import { Craft, Heap, Twin, circle } from './craft.js';
@@ -190,7 +190,7 @@ export function finishes(root, { prints, mural }) {
     }),
     // By day the light fans and the pools of light fold up into one point, so that they cost nothing.
     light: new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6, uniforms: { uNight: U.night },
+      ...GLOW, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6, uniforms: { uNight: U.night },
       vertexShader: 'attribute vec4 tint, skin; uniform float uNight; varying vec2 r; varying vec3 c; void main() { r = uv; c = tint.rgb * tint.rgb * skin.w * 3.984; gl_Position = uNight < .02 ? vec4(2.) : projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
       fragmentShader: 'uniform float uNight; varying vec2 r; varying vec3 c; void main() { float k = abs(r.x) / (.16 + .84 * sqrt(max(r.y, 0.))), a = smoothstep(1., 0., k) * (1. - r.y) * (1. - r.y) / (.5 + r.y * 2.) * smoothstep(0., .05, r.y); gl_FragColor = vec4(c * a * uNight * .32, 1.); }',
     }),
@@ -210,7 +210,7 @@ function lampPoints(list) {
   const g = new THREE.BufferGeometry(); const set = (k, n, f) => g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(list.flatMap(f)), n)); const c = new THREE.Color();
   set('position', 3, (l) => l.at); set('tone', 4, (l) => { c.setHex(l.color); return [c.r * l.power, c.g * l.power, c.b * l.power, l.kind]; }); set('size', 1, (l) => [l.size]);
   const m = new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uNight: U.night, uTime: U.time, uHigh: { value: 900 } },
+    ...GLOW, uniforms: { uNight: U.night, uTime: U.time, uHigh: { value: 900 } },
     vertexShader: `attribute vec4 tone; attribute float size; varying vec3 c; uniform float uNight, uTime, uHigh; void main() { vec4 p = modelViewMatrix * vec4(position, 1.); float d = max(-p.z, .1), on = tone.a < .5 ? smoothstep(.15, .7, uNight) : tone.a < 2.5 ? smoothstep(.0, .12, fract(uTime / 2.6 + tone.a)) * smoothstep(.55, .4, fract(uTime / 2.6 + tone.a)) * (.35 + .65 * uNight) : 1.;
       c = tone.rgb * on * exp(-d * .0016); p.xyz *= 1. - min(.5, .45 / d); gl_Position = projectionMatrix * p; float s = size * uHigh * projectionMatrix[1][1] * .5 / d; c *= min(1., s / 3.); gl_PointSize = on < .004 ? 0. : clamp(s, 3., 90.); }`,
     fragmentShader: 'varying vec3 c; void main() { float r = length(gl_PointCoord - .5) * 2., a = max(0., 1. - r); gl_FragColor = vec4(c * (a * a * .3 + smoothstep(.3, .1, r)), 1.); }',
