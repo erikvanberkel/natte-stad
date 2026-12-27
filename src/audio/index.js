@@ -3,7 +3,7 @@ import { clamp, damp, makeRng, smooth } from '../core/util.js';
 import { IDLE } from '../sim/engine.js';
 import { S } from '../world/layout.js';
 import { BAND } from './band.js';
-import { filter } from './dsp.js';
+import { filter, sweep } from './dsp.js';
 import { ENGINES, REVS, engineBody, engineLoop, engineMix, engineRate, engineSpeed, rpmAt } from './engines.js';
 import { Radio, STATIONS } from './radio.js';
 import { impact } from './impact.js';
@@ -42,7 +42,7 @@ function makeKit() {
   const engine = (kind) => { for (const load of [0, 1]) REVS.forEach((_, i) => want(`engine ${kind} ${load} ${i}`, () => engineLoop(kind, i, load, RATE))); };
   const player = (n) => { if (BAND[n].make) for (const k of BAND[n].notes ?? [null]) want(k === null ? n : `${n} ${k}`, (r) => BAND[n].make(RATE, r, k)); };
   const rest = (all, first) => [...first, ...all.filter((n) => !first.includes(n))];
-  const [first, ...bands] = [['rhodes', 'upright', 'vibes', 'kick', 'brush', 'hat', 'dust', 'rim'], ...rest(Object.keys(BAND), [])]; const [own, ...engines] = rest(Object.keys(ENGINES), ['three']);
+  const [first, ...bands] = [['sax', 'tines', 'deep', 'kick', 'snare', 'hat', 'pad', 'tom'], ...rest(Object.keys(BAND), [])]; const [own, ...engines] = rest(Object.keys(ENGINES), ['three']);
   const loop = (n) => want(n, (r) => LOOPS[n].make(RATE, r));
   SLOW.forEach(loop); effect('ui'); first.forEach(player); engine(own); rest(Object.keys(SOUNDS), ['ui', 'step', 'door', 'start']).slice(1).forEach(effect);
   Object.keys(LOOPS).filter((n) => !SLOW.includes(n)).forEach(loop); engines.forEach(engine); bands.filter((n) => !first.includes(n)).forEach(player);
@@ -130,7 +130,7 @@ export class Audio {
     this.front = bus(1, this.mix); this.talk = bus(1, this.mix); this.music = bus(1, this.mix);
     const echo = c.createConvolver(); echo.buffer = this.street(); this.send = c.createGain(); this.send.gain.value = 0; this.world.connect(this.send).connect(echo).connect(this.mix);
     this.knobs = { master: new Knob(c, this.master.gain), world: new Knob(c, this.world.gain), air: new Knob(c, this.air.gain), pane: new Knob(c, this.pane.frequency), send: new Knob(c, this.send.gain), talk: new Knob(c, this.talk.gain) };
-    this.radio = new Radio(c, this.music, (key) => (key === 'shout' ? this.shout() : this.buf(key))); this.shout();
+    this.radio = new Radio(c, this.music, (key) => (key === 'shout' ? this.shout() : key === 'hall' ? this.hall() : this.buf(key))); this.shout(); this.hall();
     for (const kind of Object.keys(ENGINES)) this.body(kind); this.drift(); // now, and not while you drive
   }
   // The answer of a street to a clap: first the houses across the road, then all the others at once.
@@ -143,6 +143,15 @@ export class Audio {
       filter(x, rate, 'low', 3400, 0.6); filter(x, rate, 'high', 130, 0.7); b.copyToChannel(x, side);
     }
     return b;
+  }
+  // The hall every song on the radio was recorded in: bright at first, then darker.
+  hall() {
+    let b = this.bufs.get('hall'); if (b) return b; const { c } = this; const rate = c.sampleRate; const n = Math.round(rate * 1.7); b = c.createBuffer(2, n, rate);
+    for (const side of [0, 1]) {
+      const r = makeRng(85 + side); const x = new Float32Array(n); const from = Math.round(rate * 0.022); for (let i = from; i < n; i++) x[i] = (r.next() * 2 - 1) * Math.exp((from - i) / (rate * 0.3)) * Math.min(1, (n - i) / (rate * 0.1));
+      sweep(x, rate, (t) => 900 + 7500 * Math.exp(-t * 2.2), 0.6); filter(x, rate, 'high', 220, 0.7); b.copyToChannel(x, side);
+    }
+    this.bufs.set('hall', b); return b;
   }
   // The car around an engine, as its answer to a single tick.
   body(kind) {

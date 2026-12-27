@@ -287,22 +287,58 @@ test('the chase music grows with the heat and goes quiet when nobody sees you', 
 
 test('every note of the band is clean and in tune', () => {
   for (const [name, i] of Object.entries(BAND)) if (i.make) for (const n of i.notes ?? [null]) {
-    const x = i.make(RATE, makeRng(3), n); const what = `${name} ${n ?? ''}`;
-    assert.ok(x.every(Number.isFinite) && peak(x) <= 1 && peak(x) > 0.02 && Math.abs(x[0]) < 0.02 && rms(x.subarray(-32)) < 0.01, what);
-    if (n === null || i.loose) continue;
-    const want = 440 * 2 ** ((n - 69) / 12); const got = pitch(part(x, 0.02, 0.5), RATE, want * 0.7, want * 1.45);
-    assert.ok(Math.abs(12 * Math.log2(got / want)) < 0.35, `${what}: ${got.toFixed(1)} Hz instead of ${want.toFixed(1)}`);
+    for (const x of channels(i.make(RATE, makeRng(3), n))) {
+      const what = `${name} ${n ?? ''}`;
+      assert.ok(x.every(Number.isFinite) && peak(x) <= 1 && peak(x) > 0.02 && Math.abs(x[0]) < 0.02 && rms(x.subarray(-32)) < 0.01, what);
+      if (n === null || i.loose) continue;
+      const want = 440 * 2 ** ((n - 69) / 12); const got = pitch(part(x, 0.02, 0.5), RATE, want * 0.7, want * 1.45);
+      assert.ok(Math.abs(12 * Math.log2(got / want)) < 0.35, `${what}: ${got.toFixed(1)} Hz instead of ${want.toFixed(1)}`);
+    }
   }
   // No note is stretched so far from its recording that it sounds like a toy.
   for (const st of ON) for (let i = 0; i < 1024; i++) for (const e of notes(st, i)) if (e.n) assert.ok(Math.abs(reach(e.play, e.n).shift) <= 7, `${e.play} ${e.n}`);
 });
 
+// What makes it the eighties.
+const tape = (name, n = BAND[name].notes?.[1] ?? null) => channels(BAND[name].make(RATE, makeRng(3), n));
+test('big drums fill a hall that shuts at once', () => {
+  for (const name of ['snare', 'tom']) {
+    const [x] = tape(name); const at = (s) => rms(part(x, s, s + 0.03)); let shut = 0; for (let s = 0.12; s < x.length / RATE - 0.06; s += 0.005) if (at(s) > 0.22 * at(0)) shut = s;
+    assert.ok(shut > 0.18, `${name}: the hall is gone after ${shut.toFixed(2)} s`); assert.ok(at(shut + 0.05) < 0.12 * at(shut - 0.03), `${name}: the hall fades instead of shutting`);
+  }
+});
+test('keys, pads, brass and big drums are wide; the bass and the kick stay in the middle', () => {
+  const same = ([l, r]) => { let a = 0; let b = 0; let c = 0; for (let i = 0; i < l.length; i++) { a += l[i] * r[i]; b += l[i] ** 2; c += r[i] ** 2; } return a / Math.sqrt(b * c); };
+  for (const name of ['tines', 'pad', 'horns', 'chime', 'snare', 'clap']) { const x = tape(name); assert.equal(x.length, 2, name); assert.ok(same(x) < 0.97 && same(x) > -0.3, `${name}: left and right are ${same(x).toFixed(2)} alike`); }
+  for (const name of ['bass', 'deep', 'kick']) assert.equal(tape(name).length, 1, name);
+});
+test('a synth bass opens bright and closes at once', () => {
+  const [x] = tape('bass'); const early = bright(part(x, 0.005, 0.07), RATE, 2048); const late = bright(part(x, 0.25, 0.32), RATE, 2048);
+  assert.ok(early > late * 1.6, `${early.toFixed(0)} Hz, then ${late.toFixed(0)}`);
+});
+const TUNES = [...ON.map((st) => [STATIONS[st].name, (i) => notes(st, i), STATIONS[st].bpm]), ...[1, 2, 3, 4, 5].map((l) => [`chase at ${l}`, (i) => score(l, true, i), 138])];
+test('no recording runs out before its note does', () => {
+  for (const [name, f, bpm] of TUNES) for (let i = 0; i < 1024; i++) for (const e of f(i)) if (e.part === 'chord') {
+    const { key, shift } = reach(e.play, e.n); const secs = kit.kit.raw.get(key); const long = channels(secs)[0].length / RATE / 2 ** (shift / 12); assert.ok(long >= (e.len * 15) / bpm, `${name}: ${e.play} ${e.n} lasts ${long.toFixed(1)} s of ${((e.len * 15) / bpm).toFixed(1)}`);
+  }
+});
+test('a song takes its time: it does not start over within a minute and a half', () => {
+  for (const st of ON) {
+    const bars = Math.floor((90 * STATIONS[st].bpm) / 240); const as = (b) => JSON.stringify(bar((i) => notes(st, i), b).map((e) => [e.play, e.n, e.step % 16])); const start = [0, 1, 2, 3].map(as).join();
+    for (let b = 4; b < bars; b++) assert.notEqual([0, 1, 2, 3].map((k) => as(b + k)).join(), start, `${STATIONS[st].name} starts over at bar ${b}`);
+  }
+});
+test('the band has nobody who never plays', () => {
+  const heard = new Set(TUNES.flatMap(([, f]) => Array.from({ length: 1024 }, (_, i) => f(i).map((e) => e.play)).flat()));
+  assert.deepEqual(Object.keys(BAND).filter((n) => !heard.has(n)), []);
+});
+
 const listen = () => { const ctx = new DeafContext(); const out = ctx.createGain(); out.connect(ctx.destination); const radio = new Radio(ctx, out, (key) => { const b = ctx.createBuffer(1, 16000, 32000); b.key = key; return b; }); return { ctx, radio, playing: () => [...ctx.sources] }; };
 test('the radio keeps time', () => {
-  const { ctx, radio, playing } = listen(); const at = new Set(); const st = STATIONS.findIndex((s) => s.bpm === 170);
-  for (let k = 0; k < 600; k++) { radio.update(st, 0.5); for (const s of playing()) if (s.buffer.key === 'gabber') at.add(s.started.toFixed(4)); ctx.tick(STEP * (k % 9 === 0 ? 2 : 0.9)); }
+  const { ctx, radio, playing } = listen(); const at = new Set(); const st = STATIONS.findIndex((s) => /^Havenbonk/.test(s.name)); const { bpm } = STATIONS[st];
+  for (let k = 0; k < 600; k++) { radio.update(st, 0.5); for (const s of playing()) if (s.buffer.key === 'kick') at.add(s.started.toFixed(4)); ctx.tick(STEP * (k % 9 === 0 ? 2 : 0.9)); }
   const t = [...at].map(Number).sort((a, b) => a - b); assert.ok(t.length > 20, `${t.length} beats`);
-  for (let i = 1; i < t.length; i++) assert.ok(Math.abs(t[i] - t[i - 1] - 60 / 170) < 0.001, `beat ${i} comes after ${(t[i] - t[i - 1]).toFixed(3)} s`);
+  for (let i = 1; i < t.length; i++) assert.ok(Math.abs(t[i] - t[i - 1] - 60 / bpm) < 0.001, `beat ${i} comes after ${(t[i] - t[i - 1]).toFixed(3)} s`);
 });
 
 test('switching stations or turning it off cuts the old song', () => {
@@ -310,6 +346,17 @@ test('switching stations or turning it off cuts the old song', () => {
   run(0, 4); const old = playing(); assert.ok(old.length > 0);
   run(2, 0.5); assert.ok(old.every((s) => ctx.level(s) < 1e-3), 'the old song plays on'); assert.ok(playing().some((s) => ctx.level(s) > 0.01));
   run(null, 0.5); assert.ok(playing().every((s) => ctx.level(s) < 1e-3)); run(null, 5); assert.equal(playing().length, 0);
+});
+
+test('echoes fall on the beat, in a hall, and go when the song goes', () => {
+  const { ctx, radio } = listen(); const made = { createDelay: [], createConvolver: [] }; for (const k of Object.keys(made)) { const make = ctx[k].bind(ctx); ctx[k] = (...a) => { const n = make(...a); made[k].push(n); return n; }; }
+  const run = (what, secs) => { for (let t = 0; t < secs; t += STEP) { radio.update(what, 0.5); ctx.tick(STEP); } };
+  for (const st of ON) {
+    made.createDelay.length = made.createConvolver.length = 0; run(st, 2); const { delayTime } = made.createDelay[0]; const step = 15 / STATIONS[st].bpm;
+    assert.ok(Math.abs(delayTime.value / step - 3) < 1e-6, `${STATIONS[st].name}: an echo after ${(delayTime.value / step).toFixed(2)} steps`); assert.ok(made.createConvolver[0].buffer, 'no hall');
+  }
+  run(null, 1); const out = [...made.createDelay, ...made.createConvolver]; const reaches = (n, seen = new Set()) => { if (n === ctx.destination) return true; if (!n.out || seen.has(n)) return false; seen.add(n); return [...n.out].some((o) => reaches(o, seen)); };
+  assert.ok(out.length && out.every((n) => !reaches(n)), 'the hall of the old song still hangs on the speakers');
 });
 
 // ---------------------------------------------------------------- the mixer, driven by the real game

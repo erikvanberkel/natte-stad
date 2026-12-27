@@ -3,9 +3,9 @@ import { filter } from './dsp.js';
 
 const TAU = Math.PI * 2;
 // One turn of a wave with these harmonics, looked up instead of worked out again for every sample.
-const TURN = 2048;
-const known = new WeakMap();
-export const wave = (tones) => { if (known.has(tones)) return known.get(tones); const w = new Float32Array(TURN + 1); known.set(tones, w); tones.forEach((a, k) => { if (a) for (let i = 0; i <= TURN; i++) w[i] += a * Math.sin((TAU * (k + 1) * i) / TURN); }); return w; };
+const TURN = 2048; const SINE = [1];
+const known = new WeakMap(); const ROUND = Float64Array.from({ length: TURN }, (_, i) => Math.sin((TAU * i) / TURN));
+export const wave = (tones) => { if (known.has(tones)) return known.get(tones); const w = new Float32Array(TURN + 1); known.set(tones, w); tones.forEach((a, k) => { if (a) for (let i = 0, j = 0; i <= TURN; i++, j = (j + k + 1) % TURN) w[i] += a * ROUND[j]; }); return w; };
 export const read = (w, turn) => { const p = (turn - Math.floor(turn)) * TURN; const i = p | 0; return w[i] + (w[i + 1] - w[i]) * (p - i); };
 
 // A strip of tape to record on. Times in seconds. On a loop, whatever runs off the end comes in at the start.
@@ -42,6 +42,11 @@ export class Tape {
     const { x, n, rate } = this; const s = Math.round(at * rate); const len = Math.round(secs * rate); const w = wave(tones); let p = 0;
     let a = loud(0); let da = 0; let step = 0;
     for (let i = 0; i < len && s + i < n; i++) { if (i % 32 === 0) { step = pitch(i / rate) / rate; da = (loud(Math.min(i + 32, len) / rate) - a) / 32; } p += step; a += da; x[s + i] += read(w, p) * a; }
+  }
+  // One sine shaking the pitch of another, as in the digital keyboards of 1983. ratio: how many times faster the second one is; deep(t): how hard it shakes, in turns.
+  fm(at, secs, f, ratio, deep, loud) {
+    const { x, n, rate } = this; const s = Math.round(at * rate); const len = Math.round(secs * rate); const w = wave(SINE); const step = f / rate; let p = 0; let a = loud(0); let da = 0; let d = deep(0); let dd = 0;
+    for (let i = 0; i < len && s + i < n; i++) { if (i % 32 === 0) { const t = Math.min(i + 32, len) / rate; da = (loud(t) - a) / 32; dd = (deep(t) - d) / 32; } p += step; a += da; d += dd; x[s + i] += read(w, p + d * read(w, p * ratio)) * a; }
   }
   // Something happening at random moments, so many times a second. e runs 0 to 1, mostly small.
   scatter(perSec, fn, from = 0, to = this.n / this.rate) { const k = Math.round(perSec * (to - from)); for (let i = 0; i < k; i++) { const e = -Math.log(1 - this.r(0, 0.98)) / 3.9; fn(this.r(from, to), e); } }

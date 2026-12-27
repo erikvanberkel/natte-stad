@@ -24,6 +24,16 @@ export function filter(x, rate, type, f, q = 0.71, loop = false, gain = 0) {
   return x;
 }
 
+// The filter of a synthesizer: takes away everything above cut(t) in Hz, t in seconds. The higher q, the more it whistles at its edge.
+export function sweep(x, rate, cut, q = 0.71) {
+  let a = 0; let b = 0; let g; let c1; let c2; let c3; const k = 1 / q;
+  for (let i = 0; i < x.length; i++) {
+    if (i % 24 === 0) { g = Math.tan((Math.PI * Math.min(rate * 0.45, cut(i / rate))) / rate); c1 = 1 / (1 + g * (g + k)); c2 = g * c1; c3 = g * c2; }
+    const d = x[i] - b; const band = c1 * a + c2 * d; const low = b + c2 * a + c3 * d; a = 2 * band - a; b = 2 * low - b; x[i] = low;
+  }
+  return x;
+}
+
 // An echo fed back on itself: a pipe, a barrel, a car body. Negative back is a pipe closed at one end.
 export function comb(x, rate, secs, back, dull, loop = false) {
   const d = Math.max(1, secs * rate); const n = Math.floor(d); const f = d - n;
