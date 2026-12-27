@@ -7,6 +7,7 @@ import { CHAPTERS } from './sim/missions.js';
 import { TOUR } from './sim/tour.js';
 import { DUO } from './sim/duo.js';
 import { mood } from './sim/show.js';
+import { onMap } from './sim/places.js';
 import { STATIONS } from './audio/index.js';
 import { RIM } from './touch.js';
 import { TAKES } from './sim/takes.js';
@@ -17,7 +18,7 @@ const $ = (id) => document.getElementById(id);
 export class UI {
   constructor(game) {
     this.keys = [...document.querySelectorAll('[data-in]')]; this.game = game; this.shown = {}; this.route = []; this.routeT = 0;
-    this.base = cityMap(game.city);
+    this.base = cityMap(game.town);
     this.mini = $('mini').getContext('2d'); this.big = $('map').getContext('2d'); this.bub = [0, 1, 2, 3].map(() => { const b = document.createElement('div'); b.hidden = true; $('bubbles').append(b); return { b, t: 0 }; }); this.v = new THREE.Vector3();
   }
   text(id, t) { if (this.shown[id] === t) return; this.shown[id] = t; $(id).textContent = t; }
@@ -46,7 +47,7 @@ export class UI {
     const q = g.prompt; this.show('prompt', !!q && !p.out); if (q) { $('prompt').firstChild.textContent = q.key; $('prompt').lastChild.textContent = q.text; $('prompt').dataset.touch = { F: 'enter', E: 'use' }[q.key] ?? ''; $('prompt').classList.toggle('idle', q.key === '!' || (q.key === 'F' && !g.ride)); }
     for (const b of this.bub) { b.t -= dt; const o = b.p; if (b.t <= 0 || !o || o.gone) { b.b.hidden = true; b.t = Math.min(b.t, 0); continue; } this.v.set(o.x, o.y + (o.down > 0 ? 0.8 : 2.05), o.z); const d = this.v.distanceTo(view.cam.position); this.v.project(view.cam); const off = this.v.z > 1 || d > 32; b.b.hidden = off; if (!off) b.b.style.transform = `translate(${((this.v.x * 0.5 + 0.5) * innerWidth).toFixed(1)}px, ${((-this.v.y * 0.5 + 0.5) * innerHeight).toFixed(1)}px) translate(-12px, -100%)`; }
     this.routeT -= dt; if (this.routeT < 0) { this.routeT = 0.6; const w = g.waypoint; this.route = w ? [{ x: p.x, z: p.z }, ...g.city.routePoints(p.x, p.z, w.x, w.z)] : []; }
-    this.drawMini(view);
+    this.show('mini', !g.inside); if (!g.inside) this.drawMini(view);
   }
   // The controls for fingers. pad: which there are, see touch.js. Only while playing: a menu that changed under a finger would miss its tap.
   fingers(input, pad) {
@@ -59,7 +60,7 @@ export class UI {
   // Which buttons a thumb at x, y covers, the nearest first: a thumb is wide, and between two of them it lies on both.
   pedals(x, y) { const all = []; for (const e of this.keys) { if (e.hidden) continue; const r = e.getBoundingClientRect(); const d = Math.max(r.left - x, x - r.right, r.top - y, y - r.bottom); if (r.width > 0 && d < 14) all.push([d, e.dataset.touch]); } return all.sort((a, b) => a[0] - b[0]).map((q) => q[1]); }
   marks(x, k) {
-    const g = this.game; const col = { story: '#f2b632', job: '#3ce0ff', goal: '#f2b632', car: '#7dff8a', foe: '#ff5a3c' };
+    const g = this.game; const col = { story: '#f2b632', job: '#3ce0ff', sale: '#ff7ac8', goal: '#f2b632', car: '#7dff8a', foe: '#ff5a3c' };
     if (this.route.length > 1) { x.beginPath(); this.route.forEach((q, i) => (i ? x.lineTo(q.x, q.z) : x.moveTo(q.x, q.z))); x.lineJoin = x.lineCap = 'round'; x.lineWidth = 7 * k; x.strokeStyle = '#10181d'; x.stroke(); x.lineWidth = 4.4 * k; x.strokeStyle = '#e2574a'; x.stroke(); }
     const h = g.heat; if (h.level && h.unseen > 1.5) { x.beginPath(); x.arc(h.last.x, h.last.z, 70, 0, 7); x.fillStyle = '#3b8cff44'; x.fill(); }
     const dot = (a, b, r, c) => { x.beginPath(); x.arc(a, b, r * k, 0, 7); x.fillStyle = c; x.fill(); x.lineWidth = 1.6 * k; x.strokeStyle = '#10181d'; x.stroke(); };
@@ -67,7 +68,7 @@ export class UI {
     if (h.level || g.guardsActive) for (const o of g.peds) if (o.role === 'officer' || o.role === 'guard') dot(o.x, o.z, 3, o.role === 'guard' ? '#ff5a3c' : '#3b8cff');
     for (const m of g.markers) dot(m.x, m.z, 7, col[m.kind] ?? '#fff');
   }
-  me(x, k) { const p = this.game.player; x.save(); x.translate(p.x, p.z); x.rotate(Math.PI - p.yaw); x.beginPath(); x.moveTo(0, -11 * k); x.lineTo(7.5 * k, 8 * k); x.lineTo(0, 4 * k); x.lineTo(-7.5 * k, 8 * k); x.closePath(); x.fillStyle = '#fff'; x.fill(); x.lineWidth = 2 * k; x.strokeStyle = '#10181d'; x.stroke(); x.restore(); }
+  me(x, k) { const p = onMap(this.game); x.save(); x.translate(p.x, p.z); x.rotate(Math.PI - p.yaw); x.beginPath(); x.moveTo(0, -11 * k); x.lineTo(7.5 * k, 8 * k); x.lineTo(0, 4 * k); x.lineTo(-7.5 * k, 8 * k); x.closePath(); x.fillStyle = '#fff'; x.fill(); x.lineWidth = 2 * k; x.strokeStyle = '#10181d'; x.stroke(); x.restore(); }
   drawMini(view) {
     const x = this.mini; const p = this.game.player; const v = p.vehicle; const s = this.zoom = (this.zoom ?? 2) + ((v ? 1.5 - Math.min(0.5, v.speed / 80) : 2.2) - (this.zoom ?? 2)) * 0.05; const Z = 440;
     x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = FIELD; x.fillRect(0, 0, Z, Z); x.translate(Z / 2, Z * 0.6); x.rotate(view.yaw - Math.PI); x.scale(s, s); x.translate(-p.x, -p.z); x.drawImage(this.base, WORLD.minX, WORLD.minZ, this.base.width / SCALE, this.base.height / SCALE); this.marks(x, 2 / s); this.me(x, 2 / s);
@@ -75,8 +76,8 @@ export class UI {
     const w = this.game.waypoint; if (w) { const a = Math.atan2(w.x - p.x, w.z - p.z) - view.yaw; const d = Math.hypot(w.x - p.x, w.z - p.z) * s; if (d > 190) { x.setTransform(1, 0, 0, 1, Z / 2 - Math.sin(a) * 192, Math.min(Z - 24, Z * 0.6 - Math.cos(a) * 230)); x.beginPath(); x.arc(0, 0, 13, 0, 7); x.fillStyle = '#f2b632'; x.fill(); x.lineWidth = 4; x.strokeStyle = '#10181d'; x.stroke(); } }
   }
   drawMap() {
-    const x = this.big; const g = this.game; x.setTransform(1, 0, 0, 1, 0, 0); x.drawImage(this.base, 0, 0); x.setTransform(SCALE, 0, 0, SCALE, -WORLD.minX * SCALE, -WORLD.minZ * SCALE); cityNames(g.city, x); this.marks(x, 1.5); this.me(x, 1.7);
-    for (const u of g.city.umbrellas) if (g.found.has(u.id)) { x.beginPath(); x.arc(u.x, u.z, 5, Math.PI, 0); x.fillStyle = '#e07aa0'; x.fill(); }
-    const s = g.story; $('stats').textContent = `Chapters finished: ${s.chapter} of ${CHAPTERS.length}\n${s.met ? `Barend's evenings: ${s.tour} of ${TOUR.length}\n` : ''}Lost umbrellas: ${g.found.size} of ${g.city.umbrellas.length}\nDistance driven: ${(g.stats.distance / 1000).toFixed(1)} km\nLongest jump: ${g.stats.jump} m`; $('bRetry').hidden = !s.failed && !s.active;
+    const x = this.big; const g = this.game; x.setTransform(1, 0, 0, 1, 0, 0); x.drawImage(this.base, 0, 0); x.setTransform(SCALE, 0, 0, SCALE, -WORLD.minX * SCALE, -WORLD.minZ * SCALE); cityNames(g.town, x); this.marks(x, 1.5); this.me(x, 1.7);
+    for (const u of g.town.umbrellas) if (g.found.has(u.id)) { x.beginPath(); x.arc(u.x, u.z, 5, Math.PI, 0); x.fillStyle = '#e07aa0'; x.fill(); }
+    const s = g.story; $('stats').textContent = `Chapters finished: ${s.chapter} of ${CHAPTERS.length}\n${s.met ? `Barend's evenings: ${s.tour} of ${TOUR.length}\n` : ''}Lost umbrellas: ${g.found.size} of ${g.town.umbrellas.length}\nDistance driven: ${(g.stats.distance / 1000).toFixed(1)} km\nLongest jump: ${g.stats.jump} m`; $('bRetry').hidden = !s.failed && !s.active;
   }
 }

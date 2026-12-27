@@ -50,7 +50,7 @@ export class PeopleView {
     const me = game.player; const { crowd, ask } = this; const story = game.story.line?.who; const far = (o) => Math.hypot(o.x - eye.x, o.y + 1 - eye.y, o.z - eye.z); this.shade.begin(); crowd.begin();
     ask.city = game.city; ask.time = time; ask.rain = rain; ask.vehicle = ask.frame = null;
     for (const p of game.peds) {
-      ask.umbrella = p.down <= 0 && p.state !== 'flee' && !p.swim && p.role === 'ped' && !p.name ? p.look.brolly : null; ask.talk = !!p.name && story === p.name; ask.open = open(p, ask.talk);
+      ask.umbrella = p.down <= 0 && p.state !== 'flee' && !p.swim && p.role === 'ped' ? p.look.brolly : null; ask.talk = !!p.name && story === p.name; ask.open = open(p, ask.talk);
       ask.glance = glance(p, me, p.name ? 14 : p.role === 'ped' ? 4 : 9); ask.held = p.act > 0 && p.actKind === 'shoot' ? GUN : 0; ask.clap = p.state === 'listen' && p.there && applauds(game.show); crowd.show(p, p, p.role, p.name, far(p), ask);
     }
     ask.talk = ask.clap = false; ask.open = null; ask.glance = ask.held = 0;

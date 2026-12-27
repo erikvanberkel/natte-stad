@@ -32,6 +32,7 @@ export function whyNot(game) {
   if (p.out) return 'Not from down here';
   if (story.active || game.cutscene || p.state === 'crane') return 'Finish the job first';
   if (p.state === 'lift') return 'Wait for the lift';
+  if (game.inside) return 'Go outside first';
   if (game.heat.level > 0) return 'Lose the Stadswacht first';
   if (p.vehicle || p.entering) return 'Get out first';
   if (p.swim) return 'Get out of the water first';

@@ -98,6 +98,7 @@ export const POI = {
   station: { x: -22, z: -379, yaw: 0, name: 'Natte Stad Centraal' },
   theatre: { x: -40, z: -193.8, yaw: 0, name: 'Theater De Goot' },
   market: { x: 92, z: -287.5, yaw: 0, name: 'the market' },
+  dweil: { x: 84.8, z: 178.6, yaw: 0, name: 'Disco De Dweil' },
 };
 // HavenBrein's four sensor masts, on corners south of the river.
 export const MASTS = [[258, 66], [-46, 79], [-138, 306], [34, 284]];
@@ -105,6 +106,8 @@ export const CRANE = { x: -270, z: 83, legs: 9, reach: -52, back: 104 };
 // What follows is drawn in one place and solid in another, and both go by these measures.
 // The front of the theatre, against the wall of a house: width, how far it stands out, height, and how far its awning reaches.
 export const THEATRE = { wide: 8.4, deep: 0.5, high: 4.9, awning: 2.2 };
+// The front of the disco, in the same way.
+export const DISCO = { wide: 8.4, deep: 0.5, high: 4.9 };
 // The boats: length and width, and where along the hull the gangway comes aboard. An ark is a house on a tray. The ship is measured from its middle: stern, foredeck and gangway.
 export const HULLS = { ark: { long: 17, wide: 5.4, gate: -1.28 }, barge: { long: 19.2, wide: 5, gate: -7.2 } };
 export const SHIP = { x: -361, z: 50, wide: 18, stern: -52, fore: 38.6, gate: -33 };

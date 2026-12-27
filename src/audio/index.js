@@ -13,7 +13,7 @@ import { FRAMES, lips, unpack } from './voice.js';
 
 export { STATIONS };
 const RATE = 32000;
-const WHO = { Sjaan: 'S', Barend: 'B', Rinus: 'R', Fenna: 'F', Kees: 'K', 'Van Weelde': 'W' };
+const WHO = { Sjaan: 'S', Barend: 'B', Rinus: 'R', Fenna: 'F', Kees: 'K', 'Van Weelde': 'W', Truus: 'granny', 'Estate agent': 'clerk' };
 const FRONT = new Set(['ui', 'coin', 'collect', 'clear', 'heat', 'win', 'lose']); // for you, not from the street
 // How far things carry: metres at half strength, metres until gone.
 const CARRY = { boom: [45, 500], crash: [20, 200], tram: [20, 160], splash: [16, 140], rocket: [22, 220], pop: [18, 130], gull: [30, 300], ship: [260, 2500], bell: [14, 90], kerb: [9, 60], step: [5, 24], grass: [5, 20], gravel: [5, 24], deck: [5, 24], clunk: [60, 300], glass: [14, 110], bits: [14, 110], stone: [17, 150], wood: [15, 130], mesh: [15, 120], hollow: [24, 230], steel: [18, 160] };

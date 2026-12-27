@@ -4,11 +4,12 @@ import { dist } from '../core/util.js';
 import { TAKES } from './takes.js';
 
 export class Failed extends Error {}
-const NAMES = { S: 'Sjaan', B: 'Barend', R: 'Rinus', F: 'Fenna', K: 'Kees', W: 'Van Weelde' };
+const NAMES = { S: 'Sjaan', B: 'Barend', R: 'Rinus', F: 'Fenna', K: 'Kees', W: 'Van Weelde', T: 'Truus', A: 'Estate agent' };
+export const VOICE = { T: 'granny', A: 'clerk' }; // who borrows a voice from the street; everybody else has one of their own
 
 export function* wait(s, secs) { let t = 0; while (t < secs) { t += s.dt; yield; } }
 // A line stays up until it has been said and has sunk in; one without a recording for as long as it takes to read.
-const lasts = (who, text) => TAKES[who]?.[text] + 0.4 || 1.3 + text.length * 0.052;
+const lasts = (who, text) => TAKES[VOICE[who] ?? who]?.[text] + 0.4 || 1.3 + text.length * 0.052;
 export const spoken = (who, text) => ({ who: NAMES[who], text, t: lasts(who, text) });
 export function* speak(s, who, text) {
   const line = spoken(who, text);

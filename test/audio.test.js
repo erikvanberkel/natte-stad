@@ -16,7 +16,8 @@ import { Audio } from '../src/audio/index.js';
 import { Game } from '../src/sim/game.js';
 import { DeafContext } from './deaf.js';
 import { SPECS } from '../src/sim/vehicle.js';
-import { buildCity } from '../src/world/layout.js';
+import { POI, buildCity } from '../src/world/layout.js';
+import { PLACES, enterPlace, leavePlace } from '../src/sim/places.js';
 import { corner, straight } from './places.js';
 import { makeRng } from '../src/core/util.js';
 import { rms, peak, mean, tone, bright, loud, seam, channels, pitch } from './listen.js';
@@ -510,6 +511,11 @@ test('a new game leaves nothing of the old one sounding', () => {
   c.game.restart(null); c.game.story.intro = false; c.game.peace = true; alone(c.game);
   c.run(1, {}); const after = c.ctx.loops().map((s) => s.name).filter((n) => /^(engine|siren|horn|skid|road|spray|roof)/.test(n) && c.ctx.loops().some((s) => s.name === n && c.ctx.level(s) > 0.001));
   assert.deepEqual([...new Set(after)], []); assert.ok(![...c.ctx.sources].some((s) => s.name === 'speech'), 'still talking');
+});
+
+test('inside the disco nothing of the traffic outside is heard, and back on the pavement it is', () => {
+  const D = POI.dweil; const c = city((g) => { g.own.dweil = PLACES.dweil.fresh(); g.teleport(D.x, D.z, Math.PI); alone(g); const cop = g.addVehicle('wacht', D.x - 8, D.z + 6, 1.5); cop.siren = true; cop.driver = g.makeDriver(cop); }); const sirens = () => c.heard('siren').length;
+  c.run(1); assert.ok(sirens(), 'not heard in the street'); enterPlace(c.game, 'dweil'); c.run(2, (t) => ({ my: 1, yaw: t * 3 })); assert.equal(sirens(), 0); assert.ok(c.engines().length === 0); assert.ok(c.game.inside); leavePlace(c.game); c.run(1); assert.ok(sirens(), 'gone for good');
 });
 
 test('the engine you hear is the one you drive, and follows its revs', () => {

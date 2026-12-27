@@ -4,6 +4,7 @@ import { LaneDriver, onLane } from './traffic.js';
 import { POI, CRANE, MASTS } from '../world/layout.js';
 import { dist } from '../core/util.js';
 import { MEETING, TOUR, home } from './tour.js';
+import { PLACES, euro } from './places.js';
 import { FENNA, Failed, RINUS, WEELDE, cast, chat, look, reach, scene, speak, spoken, wait } from './scenes.js';
 
 export class Story {
@@ -18,12 +19,12 @@ export class Story {
     this.cool = 1;
     this.intro = chapter === 0;
   }
-  get endless() { return this.game.found.size >= this.game.city.umbrellas.length; }
+  get endless() { return this.game.found.size >= this.game.town.umbrellas.length; }
   get next() { return (this.game.who === 'S' ? CHAPTERS[this.chapter] : TOUR[this.tour]) ?? null; }
   // What there is to do now, and where.
   offers() {
     const all = []; if (this.next) all.push([this.next, POI[this.next.at]]); if (this.chapter < 2) return all;
-    if (!this.met) all.push([MEETING, POI[MEETING.at]]); all.push([SNACK_RUN, { x: POI.snackbar.x + 9, z: POI.snackbar.z }]); return all;
+    if (!this.met) all.push([MEETING, POI[MEETING.at]]); all.push([SNACK_RUN, { x: POI.snackbar.x + 9, z: POI.snackbar.z }]); for (const [id, { sale }] of Object.entries(PLACES)) if (!this.game.own[id]) all.push([sale, POI[id]]); return all;
   }
   bump(power) { if (this.onBump) this.onBump(power); }
 
@@ -32,7 +33,7 @@ export class Story {
     this.failed = null;
     this.active = ch;
     this.run = ch.run(g, this);
-    g.fx.title(ch.title, ch.side ? 'Odd job' : ch === MEETING ? 'Somebody new' : ch.by === 'B' ? `Barend, part ${TOUR.indexOf(ch) + 1}` : `Chapter ${CHAPTERS.indexOf(ch) + 1}`);
+    g.fx.title(ch.title, ch.price ? 'For sale' : ch.side ? 'Odd job' : ch === MEETING ? 'Somebody new' : ch.by === 'B' ? `Barend, part ${TOUR.indexOf(ch) + 1}` : `Chapter ${CHAPTERS.indexOf(ch) + 1}`);
   }
   abort(reason) {
     if (!this.active) return;
@@ -81,12 +82,13 @@ export class Story {
     if (this.intro) { this.intro = false; this.start(CHAPTERS[0]); return; }
     // Between chapters: a hook hangs over whoever has work for you.
     const p = g.player;
-    g.markers = [];
+    g.markers = []; if (g.inside) { g.waypoint = g.objective = null; return; } // all of that is in the street
     for (const [ch, at] of this.offers()) {
-      g.markers.push({ x: at.x, z: at.z, kind: ch.side ? 'job' : 'story' });
+      g.markers.push({ x: at.x, z: at.z, kind: ch.kind ?? (ch.side ? 'job' : 'story') });
       if (p.free && !p.vehicle && this.cool <= 0 && dist(p.x, p.z, at.x, at.z) < 1.9) {
         if (g.heat.level > 0) g.prompt = { key: '!', text: 'Lose the Stadswacht first' };
-        else { g.prompt = { key: 'E', text: `${ch.side ? 'Odd job' : 'Start'}: ${ch.title}` }; if (inp.use) { this.start(ch); return; } }
+        else if (ch.price > p.money) g.prompt = { key: '!', text: `${at.name}, ${euro(ch.price)}: you are ${euro(ch.price - p.money)} short` };
+        else { g.prompt = { key: 'E', text: ch.price ? `Buy ${at.name}, ${euro(ch.price)}` : `${ch.side ? 'Odd job' : 'Start'}: ${ch.title}` }; if (inp.use) { this.start(ch); return; } }
       }
     }
     const to = this.next ?? (this.met || this.chapter < 2 ? null : MEETING);

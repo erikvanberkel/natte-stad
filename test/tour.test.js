@@ -18,9 +18,9 @@ const world = (save = {}, fx = {}) => { const g = new Game({ save: { v: 1, chapt
 const offered = (g) => { go(g, 2.2); return g.markers.map((m) => [m.kind, Object.keys(POI).find((k) => dist(POI[k].x, POI[k].z, m.x, m.z) < 1) ?? 'beside the snack bar']); };
 const walkUp = (g, at) => { g.teleport(at.x, at.z); g.vehicles = []; g.peds = []; go(g, 2.2); return g.prompt?.text ?? null; };
 
-test('each is offered their own chapters, and both the snack run', () => {
-  assert.deepEqual(offered(world({ chapter: 3 })), [['story', 'workshop'], ['job', 'beside the snack bar']]); assert.deepEqual(offered(world({ chapter: 3, who: 'B' })), [['story', 'theatre'], ['job', 'beside the snack bar']]);
-  for (let tour = 0; tour < 3; tour++) { const g = world({ who: 'B', tour, chapter: 6 }); assert.equal(g.story.next, TOUR[tour]); assert.match(walkUp(g, POI.theatre), new RegExp(TOUR[tour].title)); } const done = world({ who: 'B', tour: 3 }); assert.equal(done.story.next, null); assert.deepEqual(offered(done), [['job', 'beside the snack bar']]);
+test('each is offered their own chapters, and both the snack run and the disco', () => {
+  assert.deepEqual(offered(world({ chapter: 3 })), [['story', 'workshop'], ['job', 'beside the snack bar'], ['sale', 'dweil']]); assert.deepEqual(offered(world({ chapter: 3, who: 'B' })), [['story', 'theatre'], ['job', 'beside the snack bar'], ['sale', 'dweil']]);
+  for (let tour = 0; tour < 3; tour++) { const g = world({ who: 'B', tour, chapter: 6 }); assert.equal(g.story.next, TOUR[tour]); assert.match(walkUp(g, POI.theatre), new RegExp(TOUR[tour].title)); } const done = world({ who: 'B', tour: 3 }); assert.equal(done.story.next, null); assert.deepEqual(offered(done), [['job', 'beside the snack bar'], ['sale', 'dweil']]);
   assert.equal(world({ who: 'S', chapter: 6 }).story.next, null); assert.equal(world({ who: 'S', chapter: 4 }).story.next, CHAPTERS[4]); assert.deepEqual(TOUR.map((c) => c.pay), [300, 450, 650]); assert.ok(TOUR.every((c) => c.by === 'B' && c.at === 'theatre'));
 });
 test('Barend is met once, at De Vette Meeuw, from chapter 2 on, also when the story of Sjaan is over', () => {

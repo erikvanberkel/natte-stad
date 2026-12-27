@@ -12,6 +12,7 @@ import { shutIn } from './landing.js';
 import { DUO, become, swap, whyNot } from './duo.js';
 import { endShow, perform, updateShow } from './show.js';
 import { remark } from './barend.js';
+import { PLACES, earn, leavePlace, newDay, usePlace } from './places.js';
 import { apart, clamp, damp, dampAngle, dist } from '../core/util.js';
 
 export const NO_FX = new Proxy({}, { get: () => () => {} });
@@ -54,7 +55,7 @@ class Player extends Person {
 
 export class Game {
   constructor({ fx = NO_FX, save = null, seed } = {}) {
-    this.city = buildCity(seed);
+    this.town = this.city = buildCity(seed); // inside a place `city` is what stands in for the town there, see places.js
     this.world = new StaticWorld(this.city.colliders);
     this.fx = fx;
     this.time = 0;
@@ -78,6 +79,8 @@ export class Game {
     this.guardsActive = false; this.peace = false;
     this.show = null; // Barend performing, see show.js
     this.kees = null; // the copy of Kees in the theatre's service, as a screen on a stand: { x, y, z, yaw }
+    this.own = {}; for (const id of Object.keys(PLACES)) if (save?.own?.[id]) this.own[id] = { ...PLACES[id].fresh(), ...save.own[id] }; // the places that are yours
+    this.inside = null; // the place you are in, and the town that waits outside: { id, town }
     if (save) Object.assign(this.player, { money: save.money, ammo: { ...save.ammo } });
     this.story = new Story(this, save ?? {});
     this.ownCar();
@@ -88,12 +91,12 @@ export class Game {
   }
   // Begins again from a save in this same object, because the picture and the sound hold on to it. onHit goes on belonging to this one.
   restart(save) {
-    const next = new Game({ fx: this.fx, save }); const { onHit, clutter } = this; for (const k of Object.keys(this)) delete this[k];
+    leavePlace(this); const next = new Game({ fx: this.fx, save }); const { onHit, clutter } = this; for (const k of Object.keys(this)) delete this[k];
     Object.assign(this, next, { onHit, clutter }); for (const o of [this.population, this.police, this.story]) o.game = this;
   }
   save() {
     const p = this.player;
-    return { v: 1, chapter: this.story.chapter, money: p.money, ammo: p.ammo, found: [...this.found], clock: this.clock, who: this.who, met: this.story.met, tour: this.story.tour };
+    return { v: 1, chapter: this.story.chapter, money: p.money, ammo: p.ammo, found: [...this.found], clock: this.clock, who: this.who, met: this.story.met, tour: this.story.tour, own: this.own };
   }
   // Sjaan's yellow Tuffer, whole and where it belongs, in place of the one there was.
   ownCar() {
@@ -113,15 +116,16 @@ export class Game {
   // ---------------------------------------------------------------- step
   step(dt, inp) {
     this.time += dt;
-    if (!this.cutscene) this.clock = (this.clock + dt / 55) % 24;
+    if (!this.cutscene) { this.clock += dt / 55; if (this.clock >= 24) { this.clock %= 24; newDay(this); } earn(this, dt); }
     this.view = { x: Math.sin(inp.yaw), z: Math.cos(inp.yaw) };
     this.prompt = this.ride = null;
     if (inp.swap) { const no = whyNot(this); if (no) this.fx.toast(no); else { endShow(this, 'bow'); swap(this); } }
     this.story.update(dt, inp);
-    const p = this.player;
+    const p = this.player; const { inside } = this;
 
     if (this.cutscene) inp = { ...inp, mx: 0, my: 0, attack: false, aim: false, enter: false, use: false, jump: false, hand: true, run: false, brolly: false, frozen: true };
     if (p.out) this.updateOut(dt); else if (p.state === 'crane') this.updateCrane(dt, inp); else if (p.state === 'lift') ride(this, dt); else if (p.vehicle) this.drive(dt, inp); else this.walk(dt, inp);
+    if (this.inside !== inside) return; // through a door: what is on the other side goes on from the next step
     p.safe = Math.max(0, p.safe - dt);
     p.held = Math.max(0, p.held - dt);
     p.sinceHurt = (p.sinceHurt ?? 9) + dt;
@@ -200,7 +204,7 @@ export class Game {
     }
     const l = Math.min(1, Math.hypot(inp.mx, inp.my));
     const a = inp.yaw + Math.atan2(-inp.mx, inp.my);
-    p.aiming = inp.aim && !p.brolly;
+    p.aiming = inp.aim && !p.brolly && !this.inside;
     let speed = p.swim ? 2.4 : p.aiming ? 1.7 : inp.run ? RUN : 3.9;
     if (p.brolly) speed *= 0.86;
     if (p.held > 0) speed *= 0.62;
@@ -217,7 +221,7 @@ export class Game {
     p.aim = inp.aimDir ?? { x: Math.sin(inp.yaw), y: 0, z: Math.cos(inp.yaw) };
     if (p.swim) { p.brolly = false; }
 
-    if (inp.brolly && !p.swim) { p.brolly = !p.brolly; this.fx.sound('brolly'); if (p.brolly) remark(this, 'brolly', 0.35); }
+    if (inp.brolly && !p.swim && !this.inside) { p.brolly = !p.brolly; this.fx.sound('brolly'); if (p.brolly) remark(this, 'brolly', 0.35); }
     if (inp.item !== undefined && inp.item !== null) this.selectItem(inp.item);
     if (inp.attack && p.act <= 0 && !p.swim) this.attack();
     // Someone you walk into has something to say about it.
@@ -236,6 +240,7 @@ export class Game {
     const lift = this.prompt ? null : atDoor(p); // whoever has work for you goes first
     if (lift === 'up' && this.heat.level > 0) this.prompt = { key: '!', text: 'Lose the Stadswacht first' };
     else if (lift) { this.prompt = { key: 'E', text: `Take the lift ${lift}` }; if (inp.use) { this.prompt = null; enter(this, lift === 'up'); return; } }
+    if (!this.prompt && usePlace(this, inp.use)) return;
     const v = this.nearestVehicle();
     if (v && !p.airborne) {
       this.ride = v.locked ? null : v; // within reach, whatever the prompt is about
@@ -260,7 +265,7 @@ export class Game {
       p.item = k;
     } else if (this.has(i)) p.item = i;
   }
-  has(i) { const id = ITEMS[i]?.id; if (id === 'mic') return this.who === 'B'; return !!id && (!(id in this.player.ammo) || this.player.ammo[id] > 0 || this.story.endless); }
+  has(i) { const id = ITEMS[i]?.id; if (this.inside) return id === 'fists'; if (id === 'mic') return this.who === 'B'; return !!id && (!(id in this.player.ammo) || this.player.ammo[id] > 0 || this.story.endless); }
   nearestVehicle() {
     const p = this.player;
     let best = null;
@@ -359,7 +364,7 @@ export class Game {
 
   // ---------------------------------------------------------------- fighting, comically
   attack() {
-    const p = this.player;
+    const p = this.player; if (this.inside) return; // no fighting indoors
     const id = ITEMS[p.item].id;
     if (id === 'knaller') { if (!this.has(2)) { p.item = 0; return; } p.act = 0.5; p.actKind = 'throw'; this.throwBanger(); return; }
     if (id === 'pijl') { if (!this.has(3)) { p.item = 0; return; } p.act = 0.7; p.actKind = 'shoot'; this.fireRocket(); return; }
@@ -635,7 +640,7 @@ export class Game {
     this.teleport(at.x + 0.5, at.z, at.yaw); if (ch === CHAPTERS[0]) this.ownCar(); story.start(ch); return true;
   }
   teleport(x, z, yaw = 0) {
-    const p = this.player;
+    const p = this.player; leavePlace(this);
     if (p.vehicle) this.leave(); endShow(this, 'broken');
     Object.assign(p, { x, z, y: 0.12, vx: 0, vz: 0, vy: 0, yaw, swim: false, down: 0, entering: null, slide: null, high: 0 }); this.shut = null; if (p.state === 'lift') p.state = 'foot'; this.lift = null;
     for (const v of this.vehicles) if (!v.keep) v.gone = true;
