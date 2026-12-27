@@ -4,6 +4,7 @@ import { WORLD } from './world/layout.js';
 import { FIELD, SCALE, cityMap, cityNames } from './map.js';
 import { ITEMS } from './sim/game.js';
 import { CHAPTERS } from './sim/missions.js';
+import { TOUR } from './sim/tour.js';
 import { DUO } from './sim/duo.js';
 import { mood } from './sim/show.js';
 import { STATIONS } from './audio/index.js';
@@ -76,6 +77,6 @@ export class UI {
   drawMap() {
     const x = this.big; const g = this.game; x.setTransform(1, 0, 0, 1, 0, 0); x.drawImage(this.base, 0, 0); x.setTransform(SCALE, 0, 0, SCALE, -WORLD.minX * SCALE, -WORLD.minZ * SCALE); cityNames(g.city, x); this.marks(x, 1.5); this.me(x, 1.7);
     for (const u of g.city.umbrellas) if (g.found.has(u.id)) { x.beginPath(); x.arc(u.x, u.z, 5, Math.PI, 0); x.fillStyle = '#e07aa0'; x.fill(); }
-    const s = g.story; $('stats').textContent = `Chapters finished: ${s.chapter} of ${CHAPTERS.length}\nLost umbrellas: ${g.found.size} of ${g.city.umbrellas.length}\nDistance driven: ${(g.stats.distance / 1000).toFixed(1)} km\nLongest jump: ${g.stats.jump} m`; $('bRetry').hidden = !s.failed && !s.active;
+    const s = g.story; $('stats').textContent = `Chapters finished: ${s.chapter} of ${CHAPTERS.length}\n${s.met ? `Barend's evenings: ${s.tour} of ${TOUR.length}\n` : ''}Lost umbrellas: ${g.found.size} of ${g.city.umbrellas.length}\nDistance driven: ${(g.stats.distance / 1000).toFixed(1)} km\nLongest jump: ${g.stats.jump} m`; $('bRetry').hidden = !s.failed && !s.active;
   }
 }

@@ -4,7 +4,6 @@ import { View } from './render/view.js';
 import { UI } from './ui.js';
 import { Input, PRESSES } from './input.js';
 import { Audio, STATIONS } from './audio/index.js';
-import { CHAPTERS } from './sim/missions.js';
 import { DUO } from './sim/duo.js';
 import { Blend } from './core/blend.js';
 import { elapsed } from './core/util.js';
@@ -31,7 +30,7 @@ let state = 'title'; let from = 'title'; let last = 0; let acc = 0;
 const fx = {
   sound: (n, x, z, v, y) => audio.play(n, x === undefined ? null : { x, y, z }, v), bang: (hit) => audio.bang(hit), burst: (...a) => view?.particles.burst(...a), shake: (n) => { if (view) view.shake = Math.min(1, view.shake + n); }, hurt: (n) => { if (view) view.hurt = Math.min(1, view.hurt + n / 30); if (n > 0.5) audio.play('hit'); }, // a jet of water wears you down without blows
   say: (p, t) => { ui?.say(p, t); audio.mumble(p, t); }, toast: (t, k) => ui?.toast(t, k), title: (t, s) => ui?.chapter(t, s), moved: () => { audio.moved(); if (view) view.cut = true; },
-  done: (t, pay) => { ui.banner('Job done', `${t} · €${pay}`, true); audio.play('win'); }, failed: (why) => { if (!game.player.out) ui.banner('Botched', why); audio.play('lose'); setTimeout(() => { if (state === 'play' && game.story.failed) ui.toast('Pause (P) to retry the chapter', 'long'); }, 3000); },
+  done: (t, pay) => { ui.banner('Job done', pay ? `${t} · €${pay}` : t, true); audio.play('win'); }, failed: (why) => { if (!game.player.out) ui.banner('Botched', why); audio.play('lose'); setTimeout(() => { if (state === 'play' && game.story.failed) ui.toast('Pause (P) to retry the chapter', 'long'); }, 3000); },
   out: (k) => { ui.banner(k === 'ko' ? 'Soaked' : 'Nicked', k === 'ko' ? `${DUO[game.who].name} is taking a short lie-down` : 'You will need to fill in form 27b'); }, save: () => store.set('nattestad.save', game.save()), credits: () => setTimeout(() => { ui.section('credits'); state = 'pause'; input.active = false; document.exitPointerLock?.(); }, 3500),
 };
 
@@ -64,7 +63,7 @@ function act(what) {
   if (!input) return; // the keyboard finds the buttons behind the loading screen too
   audio.start(); audio.play('ui');
   if (what === 'new') { store.set('nattestad.save', null); reset(null); play(); } else if (what === 'continue') { reset(store.get('nattestad.save', null)); play(); } else if (what === 'resume') play();
-  else if (what === 'retry') { const ch = game.story.failed?.ch ?? game.story.active; if (ch) { game.story.abort('Taking it from the top.'); $('big').hidden = true; game.heat.clear(); game.police.heli = null; const p = game.player; p.out = null; p.down = 0; p.hp = 100; const at = game.city.poi[ch.at ?? 'snackbar']; game.teleport(at.x + 0.5, at.z, at.yaw); if (ch === CHAPTERS[0]) game.ownCar(); game.story.start(ch); } play(); } else if (what === 'quit') { fx.save(); location.reload(); } else if (what === 'controls' || what === 'settings') { from = document.querySelector('#menu section:not([hidden])')?.id ?? 'title'; ui.section(what); } else if (what === 'back') ui.section(from);
+  else if (what === 'retry') { if (game.retry()) $('big').hidden = true; play(); } else if (what === 'quit') { fx.save(); location.reload(); } else if (what === 'controls' || what === 'settings') { from = document.querySelector('#menu section:not([hidden])')?.id ?? 'title'; ui.section(what); } else if (what === 'back') ui.section(from);
 }
 document.addEventListener('click', (e) => { const b = e.target.closest('[data-do]'); if (b) act(b.dataset.do); });
 document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && state === 'play' && !query.has('debug')) pause(); });

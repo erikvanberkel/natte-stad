@@ -6,10 +6,10 @@ import { BOARDING, boardTime, holdDoor, makeRoom, spot, stepDoors } from './door
 import { LaneDriver, Tram, Population } from './traffic.js';
 import { Person, movePerson, knock, say, scare, updatePed, updateHunter, populatePeds } from './people.js';
 import { Heat, Police } from './police.js';
-import { Story } from './missions.js';
+import { CHAPTERS, Story } from './missions.js';
 import { atDoor, atGlass, enter, railAhead, ride } from './lookout.js';
 import { shutIn } from './landing.js';
-import { DUO, swap, whyNot } from './duo.js';
+import { DUO, become, swap, whyNot } from './duo.js';
 import { endShow, perform, updateShow } from './show.js';
 import { remark } from './barend.js';
 import { apart, clamp, damp, dampAngle, dist } from '../core/util.js';
@@ -627,6 +627,12 @@ export class Game {
     this.heat.clear(); this.police.heli = null;
     this.teleport(at.x, at.z, at.yaw);
     this.fx.toast(ko ? `Sint-Druppel patched you up. Own risk: €${fee}` : `Released with a stern leaflet. Fine: €${fee}`);
+  }
+  // The chapter that went wrong, from the top, as whoever it belongs to. Returns whether there was one.
+  retry() {
+    const { story, player: p } = this; const ch = story.failed?.ch ?? story.active; if (!ch) return false; story.abort('Taking it from the top.');
+    const who = ch.side ? this.who : ch.by ?? 'S'; if (who !== this.who) become(this, who); this.heat.clear(); this.police.heli = null; p.out = null; p.down = 0; p.hp = 100; const at = POI[ch.at ?? 'snackbar'];
+    this.teleport(at.x + 0.5, at.z, at.yaw); if (ch === CHAPTERS[0]) this.ownCar(); story.start(ch); return true;
   }
   teleport(x, z, yaw = 0) {
     const p = this.player;

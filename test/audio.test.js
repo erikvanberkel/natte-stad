@@ -595,6 +595,11 @@ test('who sits beside you is not on the phone', () => {
   assert.ok(!direct(null), 'nobody there, and yet no phone'); assert.ok(direct(RINUS.who), 'phones from the next seat');
 });
 
+test('as Barend his lines come from himself, Sjaan is on the phone, and Kees on his stand is not', () => {
+  const c = city((g) => alone(g)); const from = (who, kees = null) => { c.game.who = 'B'; c.game.kees = kees; c.game.story.line = { who, text: 'Hello.', t: 9 }; c.run(0.1); const { body, out } = c.audio.voice; return { body, near: out === c.audio.talk }; }; const me = c.game.player; const stand = { x: me.x + 2, y: 0, z: me.z, yaw: 0 };
+  assert.deepEqual(from('Barend'), { body: me, near: true }); assert.deepEqual(from('Sjaan'), { body: undefined, near: false }); assert.equal(from('Kees', stand).body, stand); c.game.who = 'S'; c.game.story.line = { who: 'Sjaan', text: 'Hi.', t: 9 }; c.run(0.1); assert.equal(c.audio.voice.body, me);
+});
+
 test('an iPhone that was called, or locked, gets its sound back when you play on', () => {
   let asked = 0; class Phone extends DeafContext { resume() { asked++; this.state = 'running'; return Promise.resolve(); } }
   const a = new Audio(kit.kit); a.Context = Phone; a.start(); assert.equal(asked, 0); a.c.state = 'interrupted'; a.start(); assert.equal(asked, 1); assert.equal(a.c.state, 'running');

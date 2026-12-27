@@ -18,12 +18,12 @@ const FLOOR = new Set([S.WALK, S.PLAZA, S.GRASS]);
 const things = [];
 const blocked = (game, x, z, r, y, solid = () => true) => [game.world, game.clutter].some((w) => w?.query(x, z, r + 0.6, things).some((c) => y < c.top - 0.2 && !c.of?.hit && solid(c) && circleVs(x, z, r, c)));
 // Can somebody stand here to listen? Not half on the road, and at his height: not at the foot of a wall he stands on.
-function room(game, x, z, y) {
+export function room(game, x, z, y) {
   const { city } = game; for (const [dx, dz] of [[0, 0], [0.45, 0], [-0.45, 0], [0, 0.45], [0, -0.45]]) if (!FLOOR.has(city.surface(x + dx, z + dz)) || city.isWater(x + dx, z + dz)) return false;
   return Math.abs(city.footHeight(x, z) - y) < 0.6 && !blocked(game, x, z, 0.45, y) && !game.vehicles.some((v) => Math.abs(v.x - x) < 9 && Math.abs(v.z - z) < 9 && circleVs(x, z, 0.4, { ...v, r: undefined }));
 }
 // Is the straight way there free of buildings, water and walls? Trees and lamp posts they walk round.
-function clear(game, a, b) {
+export function clear(game, a, b) {
   const { city } = game; const d = dist(a.x, a.z, b.x, b.z); const n = Math.ceil(d);
   for (let k = 0; k <= n; k++) { const x = a.x + ((b.x - a.x) * k) / (n || 1); const z = a.z + ((b.z - a.z) * k) / (n || 1); if (city.surface(x, z) === S.BUILDING || city.isWater(x, z) || blocked(game, x, z, 0.32, city.footHeight(x, z), (c) => c.r === undefined || c.r > 0.6)) return false; }
   return true;
@@ -36,7 +36,7 @@ function places(game, p) {
   return { yaw: wrapAngle(yaw), seats: all.sort((a, b) => a.rank - b.rank) };
 }
 
-const idles = (o) => o.role === 'ped' && !o.name && !o.keep && o.down <= 0 && !o.swim && (o.state === 'walk' || o.state === 'idle');
+const idles = (o) => o.role === 'ped' && !o.name && (!o.keep || o.fan) && o.down <= 0 && !o.swim && (o.state === 'walk' || o.state === 'idle');
 // Whoever hears him and can get to him comes along. Returns how many do, or minus one if there were people but none of them could.
 function gather(game, s) {
   const far = HEARD[Math.min(1, game.story.tour)]; let near = 0; let come = 0;
@@ -48,7 +48,7 @@ function gather(game, s) {
   return come || !near ? come : -1;
 }
 // Somebody goes on with their day.
-function dismiss(game, s, o) { o.seat.by = null; o.bored = game.time + BORED; if (o.show === s) { o.show = null; if (o.state === 'listen' || o.state === 'angry') { o.state = 'walk'; o.goal = null; } } }
+function dismiss(game, s, o) { o.seat.by = null; o.bored = o.fan ? 0 : game.time + BORED; if (o.show === s) { o.show = null; if (o.state === 'listen' || o.state === 'angry') { o.state = 'walk'; o.goal = null; } } }
 function close(game) { const s = game.show; game.show = null; for (const o of s.crowd) dismiss(game, s, o); }
 
 // Where his loudspeaker goes: at his side, or behind him, wherever there is room for it.
@@ -74,7 +74,7 @@ function heard(game, s) {
 }
 // how: 'bow', and the hat is his; 'tip', and they come after him; 'broken', and everybody goes their way.
 export function endShow(game, how) {
-  const s = game.show; if (!s) return; if (how === 'broken') { if (game.story.line === s.saying) game.story.line = null; close(game); return; } if (s.stage !== 'act') return; s.saying = null; s.edge = false;
+  const s = game.show; if (!s) return; s.how ??= how; if (how === 'broken') { if (game.story.line === s.saying) game.story.line = null; close(game); return; } if (s.stage !== 'act') return; s.saying = null; s.edge = false;
   if (how === 'bow') {
     if (s.hat) { game.player.money += s.hat; game.fx.sound('coin'); game.fx.toast(`In the hat: €${s.hat}`); game.fx.save(); }
     for (const o of s.crowd) if (!o.there) dismiss(game, s, o); s.crowd = s.crowd.filter((o) => o.show === s); s.stage = 'clap'; s.t = CLAP; if (!s.crowd.length) close(game); return;

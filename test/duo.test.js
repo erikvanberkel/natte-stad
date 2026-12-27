@@ -46,10 +46,6 @@ test('switching has to wait until you have met him, and for a quiet moment', () 
   no('not met', null, { met: false }); no('a chapter', (g) => g.story.start(CHAPTERS[3])); no('heat', (g) => g.heat.set(1, g)); no('a vehicle', (g) => g.board(g.addVehicle('hatch', g.player.x, g.player.z, 0, 0)));
   no('water', (g) => { g.player.swim = true; g.player.z = 0; g.player.x = -200; g.player.y = -1.5; }); no('air', (g) => { g.player.airborne = true; g.player.y = 9; }); no('lift', (g) => enter(g, true)); no('crane', (g) => g.enterCrane()); no('knocked out', (g) => g.knockOut()); no('on the ground', (g) => { g.player.down = 2; });
 });
-test('Barend is not offered the chapters of Sjaan, but both can do a snack run', () => {
-  const kinds = (g, at) => { g.teleport(at.x, at.z); g.vehicles = []; g.peds = []; go(g, 2.2); return g.markers.map((m) => m.kind).sort(); };
-  assert.deepEqual(kinds(world(), POI.home), ['job', 'story']); const b = world({ who: 'B' }); assert.deepEqual(kinds(b, POI.home), ['job']); assert.equal(b.story.chapter, 4);
-});
 test('whoever goes down is called by their own name', () => {
   for (const who of ['S', 'B']) { const g = world({ who }); g.story.start(CHAPTERS[3]); g.knockOut(); assert.match(g.story.failed.reason, new RegExp(DUO[who].name)); }
 });

@@ -15,6 +15,7 @@ import { craneRig } from './landmarks.js';
 import { PropsView } from './props.js';
 import { Rain, Particles, Lights, Skids, tyreAt } from './effects.js';
 import { Gig } from './gig.js';
+import { Theatre } from './theatre.js';
 import { Markers } from './markers.js';
 import { StaticWorld, circleVs } from '../sim/collide.js';
 import { aloft } from '../sim/lookout.js';
@@ -101,7 +102,7 @@ export class View {
     yield [0.65, 'Opening the sluices'];
     this.rain = new Rain(s, this.q.rain, game.city); this.particles = new Particles(s); this.lights = new Lights(s, game.city, this.town.shine); this.skids = new Skids(s); this.markers = new Markers(s, game.city, this.town.shine);
     this.heli = heliMesh(); this.heli.visible = false; s.add(this.heli);
-    this.cable = craneRig(); s.add(this.cable.g); this.gig = new Gig(s, this.town.shine);
+    this.cable = craneRig(); s.add(this.cable.g); this.gig = new Gig(s, this.town.shine); this.theatre = new Theatre(s, game.city, this.town.shine);
 
     if (this.q.mirror) { this.mirror = new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }); U.mirror.value = this.mirror.texture; }
     U.mirrorOn.value = this.q.mirror ? 1 : 0;
@@ -279,7 +280,7 @@ export class View {
     this.particles.update(dt, this.pxH); this.markers.update(g, T, c.position, this.night); this.lights.update(g, this.props, this.night, c.position, T, dt, this.pxH, this.particles.flashes, this.vehicles); this.skids.update(g, dt); this.rain.update(c, dt, this.rainNow, this.pxH);
     const v = p.vehicle; this.head.intensity = v?.alive ? (v.spec.bike ? 25 : 65 * [-1, 1].filter((k) => this.vehicles.lamp(v, 'front', k)).length) * Math.max(0, this.night - 0.15) : 0; if (v) { this.head.position.set(v.x + v.sin * v.spec.l * 0.4, v.y + 0.9, v.z + v.cos * v.spec.l * 0.4); this.head.target.position.set(v.x + v.sin * 20, v.y - 0.3, v.z + v.cos * 20); }
     const h = g.police.heli; this.heli.visible = !!h; if (h) { this.heli.position.set(h.x, h.y, h.z); this.heli.rotation.set(0.12, h.yaw, 0, 'YXZ'); this.heli.userData.rotor.rotation.y = T * 34; }
-    this.gig.update(g, T, g.kees ? this.mouth?.(g.kees) ?? (g.story.line?.who === 'Kees' ? 0.5 + 0.5 * Math.sin(T * 17) : 0) : 0);
+    this.theatre.update(g, c.position, this.night); this.gig.update(g, T, g.kees ? this.mouth?.(g.kees) ?? (g.story.line?.who === 'Kees' ? 0.5 + 0.5 * Math.sin(T * 17) : 0) : 0);
     this.cable.update(g.crane, p.state === 'crane' && !g.cutscene ? this.cam.position : null);
     this.city.ship.position.y = WATER_Y + Math.sin(T * 0.5) * 0.12;
     this.hurt = Math.max(0, this.hurt - dt * 1.4);

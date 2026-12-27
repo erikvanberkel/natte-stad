@@ -1,6 +1,6 @@
 // The city as plain data: streets, blocks, buildings, props, colliders and a raster of one metre with kinds of ground. Nothing here touches the DOM or Three.js.
 import { makeRng, clamp, dist, wrapAngle } from '../core/util.js';
-import { BANKS, BLOCKS, BRIDGES, CRANE, HULLS, MASTS, POI, SHIP, TRAM, TUNNEL } from './plan.js';
+import { BANKS, BLOCKS, BRIDGES, CRANE, HULLS, MASTS, POI, SHIP, THEATRE, TRAM, TUNNEL } from './plan.js';
 import { BRIDGE_H, CURB, S, WATER_Y, WORLD } from './surface.js';
 import { Grid, Path, contours, even, heightAt, streetFields } from './fields.js';
 import { area, centre, inside, toSegment } from './shape.js';
@@ -97,11 +97,17 @@ function make(seed) {
   city.floorUnder = (x, z, y) => (y > LOOKOUT.floor - 0.8 && dist(x, z, LOOKOUT.x, LOOKOUT.z) < LOOKOUT.edge ? LOOKOUT.floor : city.footHeight(x, z));
   // True if nothing tall stands between two points.
   city.lineOfSight = (ax, az, bx, bz) => { const n = Math.ceil(dist(ax, az, bx, bz) / 2); for (let k = 1; k < n; k++) { const t = k / n; if (city.surface(ax + (bx - ax) * t, az + (bz - az) * t) === S.BUILDING) return false; } return true; };
-  city.walkable = site.walkable;
+  city.walkable = site.walkable; theatre(city);
   navigation(city, net);
   return city;
 }
 
+// Theater De Goot takes the ground floor of the house behind its address. Last of all, so that everything else stays where it was.
+function theatre(city) {
+  const { x, z } = POI.theatre; let best = null; for (const { poly } of city.buildings) poly.forEach((a, i) => { const b = poly[(i + 1) % poly.length]; const l = dist(...a, ...b); const [ux, uz] = [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; const s = (x - a[0]) * ux + (z - a[1]) * uz; if (s < THEATRE.wide / 2 || s > l - THEATRE.wide / 2) return; const q = { x: a[0] + ux * s, z: a[1] + uz * s }; q.d = dist(q.x, q.z, x, z); if (!best || q.d < best.d) best = q; });
+  const yaw = Math.atan2(x - best.x, z - best.z); const { wide, deep, high } = THEATRE; city.theatre = { x: best.x, z: best.z, yaw, ...THEATRE };
+  city.colliders.push({ x: best.x + (Math.sin(yaw) * deep) / 2, z: best.z + (Math.cos(yaw) * deep) / 2, hx: wide / 2, hz: deep / 2, top: high, yaw, sin: Math.sin(yaw), cos: Math.cos(yaw), kind: 'building' });
+}
 // Drops the points of a line that lie less than `off` metres from the straight way past them.
 export function simple(pts, off) {
   const keep = [0]; const cut = (a, b) => { let m = 0; let at = -1; for (let i = a + 1; i < b; i++) { const { d } = toSegment(...pts[i], ...pts[a], ...pts[b]); if (d > m) { m = d; at = i; } } if (m > off) { cut(a, at); keep.push(at); cut(at, b); } };

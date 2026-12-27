@@ -13,7 +13,7 @@ import { FRAMES, lips, unpack } from './voice.js';
 
 export { STATIONS };
 const RATE = 32000;
-const WHO = { Sjaan: 'S', Rinus: 'R', Fenna: 'F', Kees: 'K', 'Van Weelde': 'W' };
+const WHO = { Sjaan: 'S', Barend: 'B', Rinus: 'R', Fenna: 'F', Kees: 'K', 'Van Weelde': 'W' };
 const FRONT = new Set(['ui', 'coin', 'collect', 'clear', 'heat', 'win', 'lose']); // for you, not from the street
 // How far things carry: metres at half strength, metres until gone.
 const CARRY = { boom: [45, 500], crash: [20, 200], tram: [20, 160], splash: [16, 140], rocket: [22, 220], pop: [18, 130], gull: [30, 300], ship: [260, 2500], bell: [14, 90], kerb: [9, 60], step: [5, 24], grass: [5, 20], gravel: [5, 24], deck: [5, 24], clunk: [60, 300], glass: [14, 110], bits: [14, 110], stone: [17, 150], wood: [15, 130], mesh: [15, 120], hollow: [24, 230], steel: [18, 160] };
@@ -221,7 +221,7 @@ export class Audio {
   read(line) {
     const { c } = this; if (this.voice) { this.voice.hush(); this.voices = this.voices.filter((v) => v !== this.voice); this.voice = null; }
     this.line = line; if (!line) return; const key = WHO[line.who]; if (!key) return;
-    const p = this.game.player; const body = key === 'S' ? p : this.game.peds.find((o) => o.name === line.who && Math.hypot(o.x - p.x, o.z - p.z) < 25);
+    const p = this.game.player; const body = key === this.game.who ? p : (key === 'K' && this.game.kees) || this.game.peds.find((o) => o.name === line.who && Math.hypot(o.x - p.x, o.z - p.z) < 25);
     const h = body ? { ...HERE, pan: hear(this.ear, { ...body, y: 1.6 }).pan * 0.5 } : HERE; let out = this.talk;
     if (!body && key !== 'K' && line.who !== this.game.passenger) { out = c.createBiquadFilter(); out.type = 'highpass'; out.frequency.value = 480; const top = c.createBiquadFilter(); top.type = 'lowpass'; top.frequency.value = 2900; out.connect(top).connect(this.talk); }
     this.voice = this.say(key, line.text, DESK.line, h, out, body);

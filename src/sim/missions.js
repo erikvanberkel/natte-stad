@@ -3,6 +3,7 @@ import { Person } from './people.js';
 import { LaneDriver, onLane } from './traffic.js';
 import { POI, CRANE, MASTS } from '../world/layout.js';
 import { dist } from '../core/util.js';
+import { MEETING, TOUR } from './tour.js';
 import { FENNA, Failed, RINUS, WEELDE, cast, chat, look, reach, scene, speak, spoken, wait } from './scenes.js';
 
 export class Story {
@@ -16,7 +17,12 @@ export class Story {
     this.intro = chapter === 0;
   }
   get endless() { return this.game.found.size >= this.game.city.umbrellas.length; }
-  get next() { return this.game.who === 'S' ? CHAPTERS[this.chapter] ?? null : null; }
+  get next() { return (this.game.who === 'S' ? CHAPTERS[this.chapter] : TOUR[this.tour]) ?? null; }
+  // What there is to do now, and where.
+  offers() {
+    const all = []; if (this.next) all.push([this.next, POI[this.next.at]]); if (this.chapter < 2) return all;
+    if (!this.met) all.push([MEETING, POI[MEETING.at]]); all.push([SNACK_RUN, { x: POI.snackbar.x + 9, z: POI.snackbar.z }]); return all;
+  }
   bump(power) { if (this.onBump) this.onBump(power); }
 
   start(ch) {
@@ -24,7 +30,7 @@ export class Story {
     this.failed = null;
     this.active = ch;
     this.run = ch.run(g, this);
-    g.fx.title(ch.title, ch.side ? 'Odd job' : `Chapter ${CHAPTERS.indexOf(ch) + 1}`);
+    g.fx.title(ch.title, ch.side ? 'Odd job' : ch === MEETING ? 'Somebody new' : ch.by === 'B' ? `Barend, part ${TOUR.indexOf(ch) + 1}` : `Chapter ${CHAPTERS.indexOf(ch) + 1}`);
   }
   abort(reason) {
     if (!this.active) return;
@@ -34,7 +40,7 @@ export class Story {
   }
   clean() {
     const g = this.game;
-    for (const q of this.props) { q.keep = false; if (q.role && q.role !== 'ped') q.gone = true; q.locked = false; q.immortal = false; }
+    for (const q of this.props) { if (q.fan) { q.fan = false; q.idle = 1 + Math.random() * 6; } q.keep = false; if (q.role && q.role !== 'ped') q.gone = true; q.locked = false; q.immortal = false; }
     this.props = [];
     this.run = null; this.active = null; this.line = null; this.onBump = null;
     g.cutscene = null; g.timer = null; g.meter = null; g.objective = null; g.waypoint = null; g.markers = [];
@@ -49,7 +55,7 @@ export class Story {
     this.clean();
     g.player.money += pay;
     this.pay = null;
-    if (!ch.side) this.chapter = CHAPTERS.indexOf(ch) + 1;
+    if (ch === MEETING) { this.met = true; g.fx.toast(ch.hint, 'long'); } else if (ch.by === 'B') this.tour = TOUR.indexOf(ch) + 1; else if (!ch.side) this.chapter = CHAPTERS.indexOf(ch) + 1;
     g.fx.done(ch.title, pay);
     g.fx.save();
   }
@@ -74,18 +80,16 @@ export class Story {
     // Between chapters: a hook hangs over whoever has work for you.
     const p = g.player;
     g.markers = [];
-    const offers = [];
-    if (this.next) offers.push([this.next, POI[this.next.at]]);
-    if (this.chapter >= 2) offers.push([SNACK_RUN, { x: POI.snackbar.x + 9, z: POI.snackbar.z }]);
-    for (const [ch, at] of offers) {
+    for (const [ch, at] of this.offers()) {
       g.markers.push({ x: at.x, z: at.z, kind: ch.side ? 'job' : 'story' });
       if (p.free && !p.vehicle && this.cool <= 0 && dist(p.x, p.z, at.x, at.z) < 1.9) {
         if (g.heat.level > 0) g.prompt = { key: '!', text: 'Lose the Stadswacht first' };
         else { g.prompt = { key: 'E', text: `${ch.side ? 'Odd job' : 'Start'}: ${ch.title}` }; if (inp.use) { this.start(ch); return; } }
       }
     }
-    g.waypoint = this.next ? { x: POI[this.next.at].x, z: POI[this.next.at].z } : null;
-    g.objective = this.next ? `See ${this.next.who} at ${POI[this.next.at].name}` : null;
+    const to = this.next ?? (this.met || this.chapter < 2 ? null : MEETING);
+    g.waypoint = to ? { x: POI[to.at].x, z: POI[to.at].z } : null;
+    g.objective = to ? `See ${to.who} at ${POI[to.at].name}` : null;
     if (!g.prompt && p.free && !p.vehicle && p.hp < 100 && dist(p.x, p.z, POI.snackbar.x - 4, 207.5) < 4) {
       g.prompt = { key: 'E', text: 'Kroket, €4' };
       if (inp.use && p.money >= 4) { p.money -= 4; p.hp = Math.min(100, p.hp + 50); g.fx.sound('eat'); g.fx.toast('Too hot. Eaten anyway.'); }

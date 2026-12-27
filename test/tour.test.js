@@ -1,0 +1,72 @@
+// Room for Barend's story: who is offered what, the evening he is met, an audience that is brought along, and lines that can be found.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { Game } from '../src/sim/game.js';
+import { CHAPTERS } from '../src/sim/missions.js';
+import { MEETING, TOUR, audience, gig } from '../src/sim/tour.js';
+import { ACT, REMARKS } from '../src/sim/barend.js';
+import { DUO } from '../src/sim/duo.js';
+import { POI, S } from '../src/world/layout.js';
+import { dist } from '../src/core/util.js';
+import { circleVs } from '../src/sim/collide.js';
+import { script } from '../voices/lines.mjs';
+
+const DT = 1 / 60; const go = (g, secs, inp = {}) => { for (let t = 0; t < secs - 1e-9; t += DT) g.step(DT, { mx: 0, my: 0, yaw: 0, ...(typeof inp === 'function' ? inp() : inp) }); };
+const world = (save = {}, fx = {}) => { const g = new Game({ save: { v: 1, chapter: 2, met: true, money: 0, ammo: { knaller: 0, pijl: 0 }, found: [], clock: 13, ...save }, fx: new Proxy(fx, { get: (o, k) => o[k] ?? (() => {}) }) }); g.population.update = () => {}; g.police.update = () => {}; g.vehicles = g.vehicles.filter((v) => v === g.car); g.peds = []; g.pedTick = 1e9; return g; };
+const offered = (g) => { go(g, 2.2); return g.markers.map((m) => [m.kind, Object.keys(POI).find((k) => dist(POI[k].x, POI[k].z, m.x, m.z) < 1) ?? 'beside the snack bar']); };
+const walkUp = (g, at) => { g.teleport(at.x, at.z); g.vehicles = []; g.peds = []; go(g, 2.2); return g.prompt?.text ?? null; };
+
+test('each is offered their own chapters, and both the snack run', () => {
+  assert.deepEqual(offered(world({ chapter: 3 })), [['story', 'workshop'], ['job', 'beside the snack bar']]); assert.deepEqual(offered(world({ chapter: 3, who: 'B' })), [['story', 'theatre'], ['job', 'beside the snack bar']]);
+  for (let tour = 0; tour < 3; tour++) { const g = world({ who: 'B', tour, chapter: 6 }); assert.equal(g.story.next, TOUR[tour]); assert.match(walkUp(g, POI.theatre), new RegExp(TOUR[tour].title)); } const done = world({ who: 'B', tour: 3 }); assert.equal(done.story.next, null); assert.deepEqual(offered(done), [['job', 'beside the snack bar']]);
+  assert.equal(world({ who: 'S', chapter: 6 }).story.next, null); assert.equal(world({ who: 'S', chapter: 4 }).story.next, CHAPTERS[4]); assert.deepEqual(TOUR.map((c) => c.pay), [300, 450, 650]); assert.ok(TOUR.every((c) => c.by === 'B' && c.at === 'theatre'));
+});
+test('Barend is met once, at De Vette Meeuw, from chapter 2 on, also when the story of Sjaan is over', () => {
+  for (const chapter of [0, 1]) { const g = world({ chapter, met: false }); g.story.intro = false; assert.ok(!offered(g).some(([, at]) => at === 'snackbar') || chapter === 1); assert.notEqual(g.story.offers().at(0)?.[0], MEETING); }
+  for (const chapter of [2, 4, 6]) {
+    const told = []; const g = world({ chapter, met: false }, { toast: (t) => told.push(t) }); assert.ok(offered(g).some(([kind, at]) => kind === 'story' && at === 'snackbar'), `chapter ${chapter}`); if (chapter === 6) assert.ok(g.waypoint && /Vette Meeuw/.test(g.objective)); const money = g.player.money;
+    assert.match(walkUp(g, POI.snackbar), /Meeuw|Anecdote/); go(g, DT, { use: true }); assert.equal(g.story.active, MEETING); assert.equal(g.story.met, false, 'not before it is over'); for (let k = 0; k < 60 && g.story.active; k++) go(g, 0.6, { skip: true });
+    assert.equal(g.story.active, null); assert.equal(g.story.met, true); assert.equal(g.story.chapter, chapter, 'counts as no chapter'); assert.equal(g.player.money, money); assert.ok(told.some((t) => /\(T\)/.test(t)), 'says how to be him'); assert.equal(g.save().met, true); assert.ok(!offered(g).some(([, at]) => at === 'snackbar'));
+  }
+});
+test('a chapter counts for whoever played it, and is announced as theirs', () => {
+  const titles = []; const g = world({ who: 'B', chapter: 4, tour: 1 }, { title: (...a) => titles.push(a) }); g.story.start(TOUR[1]); g.story.complete(); assert.equal(g.story.tour, 2); assert.equal(g.story.chapter, 4); assert.equal(g.player.money, 450); assert.deepEqual(titles, [['On Tour', 'Barend, part 2']]);
+  const h = world({ chapter: 4, tour: 1 }); h.story.start(CHAPTERS[4]); h.story.complete(); assert.equal(h.story.tour, 1); assert.equal(h.story.chapter, 5);
+});
+test('trying a chapter of the other one again makes you the other one first', () => {
+  const g = world(); g.story.start(CHAPTERS[2]); g.story.abort('No.'); go(g, 0.1, {}); g.who = 'S'; go(g, DT, { swap: true }); assert.equal(g.who, 'B'); g.heat.set(3, g); g.player.item = 4; g.retry(); assert.equal(g.who, 'S'); assert.equal(g.player.look, DUO.S.look); assert.equal(g.player.item, 0); assert.equal(g.story.active, CHAPTERS[2]); assert.equal(g.heat.level, 0); assert.ok(dist(g.player.x, g.player.z, POI.workshop.x, POI.workshop.z) < 2);
+  g.story.abort('No.'); g.retry(); assert.equal(g.who, 'S'); const h = world({ who: 'B' }); h.story.start(TOUR[0]); h.knockOut(); h.retry(); assert.equal(h.who, 'B'); assert.equal(h.story.active, TOUR[0]); assert.ok(h.player.free); assert.equal(h.player.hp, 100); const none = world(); none.retry(); assert.equal(none.story.active, null);
+});
+test('an audience that is brought along stands on the pavement, looks at him, listens as often as he likes and goes home afterwards', () => {
+  const g = world({ who: 'B' }); const at = POI.market; g.teleport(at.x, at.z, 0); g.peds = []; const s = g.story; s.active = TOUR[0]; const fans = audience(s, at, 14); assert.equal(fans.length, 14);
+  for (const o of fans) { assert.ok([S.WALK, S.PLAZA].includes(g.city.surface(o.x, o.z)), 'on the road'); const d = dist(o.x, o.z, at.x, at.z); assert.ok(d > 3 && d < 14, `${d.toFixed(1)} m`); }
+  for (let a = 0; a < 14; a++) for (let b = 0; b < a; b++) assert.ok(dist(fans[a].x, fans[a].z, fans[b].x, fans[b].z) > 0.6); assert.equal(audience(s, at, 14).length, 14); assert.equal(g.peds.filter((o) => o.fan).length, 14, 'the same people, not as many again'); s.clean(); assert.ok(g.peds.every((o) => !o.keep && !(o.idle > 60)));
+});
+const perform = (seats, o, play) => { const g = world({ who: 'B' }); const { story: s } = g; g.teleport(POI.market.x, POI.market.z, 0); g.peds = []; s.active = TOUR[0]; let out = null; s.run = (function* () { out = yield* gig(s, { at: POI.market, seats, text: 'Perform', ...o }); while (true) yield; })(); play(g, () => out); return out; };
+// He says a line, everybody arrives, and it sinks in. tip: it is the one line too many.
+const line = (g, tip = false) => { g.player.item = 4; go(g, DT, { attack: true }); g.story.line.t = 99; go(g, 4.5); if (!g.show) return; Object.assign(g.show, { edge: tip, dice: () => (tip ? 0 : 0.999) }); g.story.line = null; go(g, 0.1); };
+test('a gig brings an audience, waits for the bow and tells what was in the hat', () => {
+  const r = perform(14, {}, (g, out) => { go(g, 0.5); assert.equal(out(), null); line(g); line(g); assert.ok(g.show.crowd.length >= 12); assert.equal(out(), null); g.player.item = 0; go(g, 0.2); assert.ok(out()); }); assert.equal(r.how, 'bow'); assert.ok(r.hat >= 36 && r.hat <= 45, `${r.hat}`); assert.ok(r.most >= 12);
+});
+test('the people of a gig come back for another try, also when the last one went wrong', () => {
+  const g = world({ who: 'B' }); const { story: s } = g; g.teleport(POI.market.x, POI.market.z, 0); g.peds = []; s.active = TOUR[0]; const all = []; s.run = (function* () { for (let k = 0; k < 2; k++) all.push(yield* gig(s, { at: POI.market, seats: 12, text: 'Perform' })); while (true) yield; })(); g.player.hurt = () => {};
+  line(g); line(g, true); assert.equal(all[0]?.how, 'tip'); assert.equal(all[0].hat, 0); go(g, 12); g.player.x = POI.market.x; g.player.z = POI.market.z; go(g, 0.5); line(g); assert.ok(g.show?.crowd.length >= 10, `${g.show?.crowd.length}`); g.player.item = 0; go(g, 0.3); assert.equal(all[1]?.how, 'bow');
+});
+test('in silence only leaving counts: a line loses, walking away wins', () => {
+  const spoke = perform(12, { silent: true }, (g) => { go(g, 0.5); line(g); }); assert.equal(spoke.how, 'spoke'); const quiet = perform(12, { silent: true }, (g, out) => { go(g, 3); assert.equal(out(), null, 'standing there is not leaving'); go(g, 6, { my: 1, yaw: Math.PI }); }); assert.equal(quiet.how, 'quiet');
+});
+test('every line of Barend and his story can be found to be recorded, in the right voice', () => {
+  const all = script(); const has = (who, text) => all.some((l) => l.who === who && l.text === text); for (const text of [...ACT.flat(), ...Object.values(REMARKS).flat(), ...DUO.B.places.map((p) => p.line)]) assert.ok(has('B', text), text); for (const p of DUO.S.places) assert.ok(has('S', p.line), p.line);
+  const tour = readFileSync(new URL('../src/sim/tour.js', import.meta.url), 'utf8'); const lines = [...tour.matchAll(/\['([A-Z])', (['"`])((?:[^\\]|\\.)*?)\2[,\]]/g)]; assert.ok(lines.length > 12, `${lines.length} lines`); for (const [, who, , text] of lines) assert.ok(has(who, text.replace(/\\(.)/g, '$1')), text); assert.ok(lines.some(([, who]) => who === 'B'));
+  for (const { text } of all.filter((l) => l.who === 'B')) assert.ok(!/\b(damn|hell|sex|fuck|shit|god)\b/i.test(text), text);
+});
+test('the theatre has a front that is solid where it is drawn, leaves the pavement free, and hangs its awning over heads and not over the road', async () => {
+  const g = world(); const { theatre: t } = g.city; assert.ok(t, 'no theatre'); const out = (u, v) => [t.x + Math.cos(t.yaw) * u + Math.sin(t.yaw) * v, t.z - Math.sin(t.yaw) * u + Math.cos(t.yaw) * v]; const hits = (u, v, r = 0.32) => { const [x, z] = out(u, v); return g.world.query(x, z, 1, []).some((c) => circleVs(x, z, r, c)); };
+  for (const u of [-t.wide / 2 + 0.3, 0, t.wide / 2 - 0.3]) { assert.equal(g.city.surface(...out(u, -0.8)), S.BUILDING, 'no house behind it'); assert.ok(hits(u, t.deep), 'one walks into it'); assert.ok(!hits(u, t.deep + 0.4)); for (let v = t.deep + 0.5; v < t.deep + 2; v += 0.25) assert.equal(g.city.surface(...out(u, v)), S.WALK); }
+  assert.ok(dist(t.x, t.z, POI.theatre.x, POI.theatre.z) < 3.5); assert.equal(g.city.surface(...out(0, t.awning)), S.WALK, 'hangs over the road');
+  const pen = new Proxy({}, { get: (_, k) => (k === 'measureText' ? () => ({ width: 100 }) : k === 'createLinearGradient' ? () => ({ addColorStop() {} }) : () => {}), set: () => true }); globalThis.document ??= { createElement: () => ({ getContext: () => pen }) };
+  const THREE = await import('three'); const { Theatre } = await import('../src/render/theatre.js'); const scene = new THREE.Scene(); const lit = []; const front = new Theatre(scene, g.city, { add: (...a) => lit.push(a) }); const local = new THREE.Matrix4().copy(front.group.matrixWorld).invert(); front.group.updateMatrixWorld(true); local.copy(front.group.matrixWorld).invert(); const v = new THREE.Vector3();
+  front.group.traverse((o) => { const at = o.geometry?.attributes.position; if (!at) return; for (let i = 0; i < at.count; i++) { v.fromBufferAttribute(at, i).applyMatrix4(o.matrixWorld).applyMatrix4(local); assert.ok(Math.abs(v.x) < t.wide / 2 + 0.5 && v.z > -0.6 && v.z < t.awning + 0.1, `${v.x}, ${v.z}`); if (v.z > t.deep + 0.12) assert.ok(v.y > 2.7, `at head height: ${v.y.toFixed(2)}`); } });
+  front.update(g, POI.theatre, 0); const day = lit.length; front.update(g, POI.theatre, 1); assert.equal(day, 0); assert.ok(lit.length, 'no light on the street at night'); const bill = () => front.bills.map((b) => b.visible); assert.deepEqual(bill(), [true, false]); g.story.tour = 3; front.update(g, POI.theatre, 1); assert.deepEqual(bill(), [false, true], 'the theatre is his now'); front.update(g, { x: 400, z: 400 }, 1); assert.equal(front.group.visible, false);
+});
