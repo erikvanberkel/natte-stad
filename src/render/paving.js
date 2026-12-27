@@ -39,6 +39,8 @@ const KINDS = {
 export const KIND = Object.fromEntries(Object.keys(KINDS).map((k, i) => [k, i]));
 export const KIND_COUNT = Object.keys(KINDS).length;
 const tone = (hex, more = 0) => { const c = new THREE.Color(hex); return new THREE.Vector4(c.r, c.g, c.b, more); };
+// The colour of a kind of paving from far away.
+export const toneOf = (kind) => { const { lo, hi } = Object.values(KINDS)[kind]; const [a, b] = [tone(lo), tone(hi)]; return [(a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2]; };
 export function kindUniforms() {
   const v = Object.values(KINDS);
   return {

@@ -3,9 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import * as THREE from 'three';
-import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
-import { TownLight, corners } from '../src/render/light.js';
-import { buildCity } from '../src/world/layout.js';
+import { corners } from '../src/render/light.js';
 import { GLOW, OVER } from '../src/render/materials.js';
 import { BLUR, BOUNCE, bounce, Corners, LOOK, REACHED, RING, TURN, turn } from '../src/render/corners.js';
 import { Post } from '../src/render/post.js';
@@ -37,7 +35,7 @@ test('the switch is there before the first shader and can go off again', () => {
   const was = C.common; corners(true); assert.match(C.common, /#define CORNERS\n/); corners(true); assert.equal(C.common.match(/#define CORNERS/g).length, 1); 
   for (const [, name] of kept(C.opaque_fragment, new Set([...LIT, 'CORNERS', 'OPAQUE'])).matchAll(/\b(t[A-Z]\w*)\b/g)) assert.match(C.common, new RegExp(`^(vec3|float) ${name} =`, 'm'), `${name} is there even where the light is worked out in a block of its own`);
   corners(false); assert.equal(C.common, was);
-  const view = bare(readFileSync(new URL('../src/render/view.js', import.meta.url), 'utf8')); const on = view.indexOf('corners(taps > 0)'); assert.ok(on > 0 && on < view.indexOf('new Post(') && on < view.indexOf('paving('), 'the game puts it on before it makes a picture');
+  const view = bare(readFileSync(new URL('../src/render/view.js', import.meta.url), 'utf8')); const on = view.indexOf('corners(rich(this.q))'); assert.ok(on > 0 && on < view.indexOf('new Post(') && on < view.indexOf('paving('), 'the game puts it on before it makes a picture');
 });
 test('the note stays between nothing and all, and what is mirrored in a puddle, in water or on skin does not count as light from all round', () => {
   const note = kept(C.opaque_fragment, new Set([...LIT, 'CORNERS', 'OPAQUE'])); assert.match(note, /gl_FragColor\.a = 1\. \+ clamp\([^;]*, 0\., 1\.\);/); assert.match(note, /tKept \*/);
@@ -83,19 +81,6 @@ test('the blur goes round twice, the second time in wider steps, or narrow frame
   assert.deepEqual(steps, [[1, 0, 0, 1], [0, 1, 1, 0], [2, 0, 0, 1], [0, 2, 1, 0]]); assert.equal(c.texture, c.dark[0].texture);
 });
 
-// What streets and walls in the sun throw back.
-const calls = () => { const drawn = []; const r = { target: null, getRenderTarget() { return this.target; }, setRenderTarget(t) { this.target = t; }, render(o) { drawn.push([o.material, this.target]); }, getClearColor: (c) => c, getClearAlpha: () => 1, setClearColor() {}, clear() {}, autoClear: true }; return { r, drawn }; };
-test('light that comes back is worked out with the richer pictures only, and costs no material another picture', () => {
-  const city = buildCity(); const { r, drawn } = calls(); const was = FullScreenQuad.prototype.render; FullScreenQuad.prototype.render = function (q) { drawn.push([this.material, q.target]); };
-  try {
-    for (const [q, on] of [[{ ...QUALITY.high }, true], [{ ...QUALITY.medium }, true], [{ ...QUALITY.low }, false], [{ ...QUALITY.high, small: true }, false]]) {
-      const t = new TownLight(city, r, q, []); drawn.length = 0; t.update(0.1, new THREE.Vector3(0.5, 0.6, 0.62), 0, 0); assert.equal(t.shown[0].texture.format, on ? THREE.RGBAFormat : THREE.RGFormat);
-      assert.equal(drawn.some(([m]) => /uSun\b/.test(m.fragmentShader)), on, 'worked out'); assert.equal(drawn.filter(([m]) => m === t.last).length, 1);
-    }
-  } finally { FullScreenQuad.prototype.render = was; }
+test('light costs no material more pictures than it did', () => {
   const pictures = [...new Set([...kept(C.lights_pars_begin, new Set()).matchAll(/uniform[^;]*sampler2D([^;]*);/g)].flatMap((m) => m[1].split(',').map((s) => s.trim())))]; assert.deepEqual(pictures.filter((n) => /^uTown|^uClouds/.test(n)).sort(), ['uClouds', 'uTownLampMap', 'uTownLamps', 'uTownOpen', 'uTownShade', 'uTownShops']);
-  const end = (...names) => kept(C.lights_fragment_end.replace(/NUM_DIR_LIGHTS > 0/, 'defined(SUN)'), new Set([...LIT, 'SUN', ...names])); assert.match(end('CORNERS'), /directionalLights\[0\]\.color/); // as strong as the sun is now, so that next to nothing is left of it under the moon
-  const [, tint, side, down] = end('CORNERS').match(/color \* vec3\(([^)]*)\) \* \(mix\([^)]*\) \* \(([\d.]+) - ([\d.]+) \* tN\.y\)/); assert.ok(Math.min(...tint.split(',').map(Number)) > 0.8, 'streets are grey: with a colour of their own they turn faces orange'); assert.ok(+down < +side / 2, 'nor do they light up the underside of a chin');
-  const wall = readFileSync(new URL('../src/render/facade.js', import.meta.url), 'utf8').split('\n').find((l) => l.includes('a street in the sun lights the walls')); const [, less, all] = wall.match(/#ifdef CORNERS\\nconst float back = ([\d.]+);\\n#else\\nconst float back = ([\d.]+);/); assert.ok(+less < +all, 'walls do not get all of it twice');
-  assert.doesNotMatch(end(), /uTownShade/, 'Low has a map without it, where one would read light everywhere');
 });

@@ -49,7 +49,6 @@ function grassMaps(city, claims) {
 function gridTexture(data, w, h) { const t = new THREE.DataTexture(data, w, h, THREE.RedFormat); t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true; return t; }
 
 const FIELD = `uniform sampler2D uGrass, uThin, uStain; uniform vec4 uField; uniform vec3 uLo, uHi, uSun; uniform float uTime, uRain; varying vec3 vGlow, vHaze; ${NOISE} ${CORNER_LIGHT}
-  struct DirectionalLight { vec3 direction; vec3 color; }; uniform DirectionalLight directionalLights[1];
   vec4 chance(ivec4 at) { uvec4 v = uvec4(at) * 1664525u + 1013904223u; v.x += v.y * v.w; v.y += v.z * v.x; v.z += v.x * v.y; v.w += v.y * v.z; v ^= v >> 16u; v.x += v.y * v.w; v.y += v.z * v.x; v.z += v.x * v.y; v.w += v.y * v.z; return vec4(v >> 8u) / 16777216.; }
   // some: a number that is different for every plant.
   float lushAt(vec2 p, float some) { vec2 at = (p - uField.xy) * uField.zw; return some < textureLod(uThin, at, 0.).r ? textureLod(uGrass, at, 0.).r : 0.; }

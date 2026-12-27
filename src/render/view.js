@@ -77,7 +77,7 @@ export class View {
     this.cam = new THREE.PerspectiveCamera(62, 1, 0.12, 2200); this.cam.layers.enable(1);
     this.mirrorCam = new THREE.PerspectiveCamera(); this.mirrorCam.layers.set(0);
 
-    const taps = small ? 0 : this.q.corners; corners(taps > 0); this.post = new Post(r, this.q.samples, this.q.glow, taps); // before the first shader is made
+    const taps = small ? 0 : this.q.corners; corners(rich(this.q)); this.post = new Post(r, this.q.samples, this.q.glow, taps); // before the first shader is made
     this.art = { clouds: cloudTexture(r), paving: paving(r, rich(this.q) && this.q.detail > 0.8 ? 1024 : 512, this.q.detail > 0.8, this.q.detail > 0.5), waves: waves(r), houses: houses(r, this.q), green: greenery(this.q, r) }; // painted later
   }
   // Everything there is to see, in steps: each yields how far the start is, what comes next, and sometimes what to wait for.
@@ -108,9 +108,9 @@ export class View {
     this.yaw = Math.PI * 0.75; this.pitch = 0.16; this.idle = 9; this.shake = 0; this.fov = 62; this.t = 0; this.mode = 'title'; this.chase = new Chase();
     this.hurt = 0;
     this.resize(); this.update(0, {}); r.setRenderTarget(this.post.scene); const all = [...r.compile(s, this.cam)]; r.setRenderTarget(null);
-    // The driver is still translating shaders, and the bar follows it.
+    // The driver is still translating shaders, and the bar follows it. Meanwhile, or after that, the light from all round is worked out.
     const busy = () => all.filter((m) => r.properties.get(m).currentProgram?.isReady() === false).length; const most = busy();
-    for (let n = most; n; n = busy()) yield [0.95 - 0.28 * (n / most), 'Waiting for the rain', new Promise((ok) => setTimeout(ok, 40))];
+    for (let n = most; n || this.town.bounce?.cold; n = busy()) { this.town.bounce?.warm(12); yield [0.95 - 0.28 * (n / Math.max(most, 1)), 'Waiting for the rain', new Promise((ok) => setTimeout(ok, 40))]; }
     this.render();
   }
   // Hands over the shaders of o. The driver translates them side by side while we go on building; without this each has to wait until something

@@ -212,8 +212,8 @@ export function carMaterial() {
       .replace('#include <lights_fragment_end>', `
         // Drops scatter the picture of the street only a little, or it falls apart into specks.
         float open = .35 + .65 * tSky; vec3 mc = (vec4(reflect(-geometryViewDir, normalize(mix(geometryNormal, geometryClearcoatNormal, .3))), 0.) * viewMatrix).xyz, mb = (vec4(reflect(-geometryViewDir, geometryNormal), 0.) * viewMatrix).xyz; float sc = length(fwidth(mc)) * 163., sb = length(fwidth(mb)) * 163.;
-        if (gCoat > .02) { vec4 m = street(mc, sc, mix(.03, .2, uRain * max(0., gFace.y)), tSky, tAt.xz); clearcoatRadiance = clearcoatRadiance * open * (1. - m.a) + m.rgb * ${SKYLIGHT}; }
-        if (metalnessFactor > .3 && gCoat < .1) { vec4 m = street(mb, sb, material.roughness, tSky, tAt.xz); radiance = radiance * (1. - m.a) + m.rgb * ${SKYLIGHT} / open; } // light.js still multiplies this one by how open the street is
+        if (gCoat > .02) { vec4 m = street(mc, sc, mix(.03, .2, uRain * max(0., gFace.y)), tStreet, tAt.xz); clearcoatRadiance = clearcoatRadiance * open * (1. - m.a) + m.rgb * ${SKYLIGHT}; }
+        if (metalnessFactor > .3 && gCoat < .1) { vec4 m = street(mb, sb, material.roughness, tStreet, tAt.xz); radiance = radiance * (1. - m.a) + m.rgb * ${SKYLIGHT} / open; } // light.js still multiplies this one by how open the street is
         #include <lights_fragment_end>`)
       .replace('#include <aomap_fragment>', 'float veil = mix(1., .25, uRain * (1. - uNight)); clearcoatSpecularDirect = min(clearcoatSpecularDirect * veil, vec3(2.5)); reflectedLight.directSpecular = min(reflectedLight.directSpecular * veil, vec3(2.)); // behind rain clouds the sun has no sharp edge\nreflectedLight.indirectDiffuse *= gAo; reflectedLight.indirectSpecular *= gAo * gAo; clearcoatSpecularIndirect *= gAo; reflectedLight.directDiffuse *= gSun * (.4 + .6 * gAo); reflectedLight.directSpecular *= gSun * gAo;\n{ vec3 d = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + reflectedLight.directSpecular; float most = max(d.r, max(d.g, d.b)); if (most > .22 && metalnessFactor < .7) { float k = mix(1., (.22 + .36 * (1. - exp((.22 - most) * 1.8))) / most, uNight); reflectedLight.directDiffuse *= k; reflectedLight.indirectDiffuse *= k; reflectedLight.directSpecular *= k; } } // or white paint would burn out in front of one\'s own headlights');
   };
@@ -251,7 +251,7 @@ export function glassMaterial() {
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += gTint.rgb * gGlow;')
       .replace('#include <lights_fragment_end>', `
         vec3 mr = (vec4(reflect(-geometryViewDir, normalize(mix(pane, normal, .3))), 0.) * viewMatrix).xyz;
-        vec4 m = street(mr, length(fwidth(mr)) * 163., .03, tSky, tAt.xz); radiance = radiance * (1. - m.a) + m.rgb * ${SKYLIGHT} / (.35 + .65 * tSky);
+        vec4 m = street(mr, length(fwidth(mr)) * 163., .03, tStreet, tAt.xz); radiance = radiance * (1. - m.a) + m.rgb * ${SKYLIGHT} / (.35 + .65 * tSky);
         #include <lights_fragment_end>`)
       .replace('#include <opaque_fragment>', `
         float gloss = step(gFin.x, .8), fres = gloss * (.04 + .96 * pow(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 5.)); float a = min(1., diffuseColor.a + wet * .1);
