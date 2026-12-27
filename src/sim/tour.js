@@ -3,8 +3,13 @@ import { POI } from '../world/layout.js';
 import { dist } from '../core/util.js';
 import { Person } from './people.js';
 import { DUO } from './duo.js';
-import { clear, endShow, room } from './show.js';
-import { RINUS, cast, look, scene } from './scenes.js';
+import { clear, endShow, open, room } from './show.js';
+import { LaneDriver, onLane } from './traffic.js';
+import { Failed, RINUS, cast, chat, look, reach, scene, speak, spoken, wait } from './scenes.js';
+
+const CLOSING = 240; // seconds he has for three shows
+const LOADED = { x: 21, z: -190.9, yaw: 1.516 }; // where the van with the scenery stands: on the pavement, sixty metres from the door
+const BROKEN = 'The van is finished. So is the forest.';
 
 // ---- building blocks ----
 // People who have come to see him: they stand about near `at` until the job is over, and listen as often as he likes. Asked again, the same ones are called back.
@@ -17,19 +22,37 @@ export function audience(s, at, n) {
   }
   for (const o of fans) if (!o.show) Object.assign(o, { state: 'idle', idle: 1e9, bored: 0, lost: 0 }); return fans;
 }
-// He performs at `at`, before people who were brought along. Ends when the show does: { hat: euros, how: 'bow', 'tip' or 'broken', most: how many were watching }.
-// silent: now it is the other way round. A line ends it as 'spoke', and leaving without one as 'quiet'.
+// Somebody who came to see him goes their own way again.
+export function home(o) { o.fan = false; o.keep = false; o.idle = 1 + Math.random() * 6; }
+// He performs at `at`, before people who were brought along. Ends when the show does: { hat: euros, how: 'bow', 'tip' or 'broken', most: how many were watching }. text: what there is to do, or a function of the show and the most so far.
+// silent: now it is the other way round. They are all there, a line ends it as 'spoke', and leaving without one as 'quiet'.
 export function* gig(s, { at, seats = 12, text, silent = false, tick }) {
-  const g = s.game; const p = g.player; const fans = audience(s, at, seats); let show = null; let most = 0; let given = false; while (g.show) { tick?.(); yield; }
+  const g = s.game; const p = g.player; const fans = audience(s, at, seats); let show = null; let most = 0; let given = false;
   while (true) {
-    tick?.(); const d = dist(p.x, p.z, at.x, at.z); const here = d < 5 && !p.vehicle; if (here && !given && p.free) { given = true; p.item = 4; } // so nobody has to look for the microphone
-    if (!g.show) for (const o of fans) if (o.state === 'walk') Object.assign(o, { state: 'idle', idle: 1e9, bored: 0, lost: 0 });
+    tick?.(); const d = dist(p.x, p.z, at.x, at.z); const here = d < 5 && !p.vehicle; for (const o of fans) if (o.state === 'walk') Object.assign(o, { state: 'idle', idle: 1e9, bored: 0, lost: 0 });
+    if (!show && g.show?.stage === 'clap' && g.show.t < 7) endShow(g, 'broken'); // they have clapped enough for the last one
+    if (here && !given && p.free && !g.show) { given = true; p.item = 4; if (silent) open(g); } // so nobody has to look for the microphone
     if (!show && g.show?.stage === 'act' && dist(g.show.x, g.show.z, at.x, at.z) < 12) show = g.show;
-    if (show) most = Math.max(most, show.size); if (show && silent && !show.saying) { const { hat } = show; endShow(g, 'broken'); return { hat, how: 'spoke', most }; }
-    if (show?.how) return { hat: show.hat, how: show.how, most }; if (silent && given && !show && d > 9) return { hat: 0, how: 'quiet', most };
-    g.objective = p.vehicle && d < 16 ? 'Get out of the vehicle and walk to the marker (F)' : text; g.markers = here || show ? [] : [{ x: at.x, z: at.z, kind: 'goal', r: 2.5 }]; g.waypoint = here || show ? null : { x: at.x, z: at.z }; yield;
+    if (show) { most = Math.max(most, show.size); if (silent) { show.t = 0; if (show.saying) { endShow(g, 'broken'); return { hat: 0, how: 'spoke', most }; } } }
+    if (show?.how) return { hat: show.hat, how: silent && show.how === 'bow' ? 'quiet' : show.how, most }; if (silent && given && !show && d > 9) return { hat: 0, how: 'quiet', most };
+    g.objective = p.vehicle && d < 16 ? 'Get out of the vehicle and walk to the marker (F)' : typeof text === 'function' ? text(show, most) : text; g.markers = here || show ? [] : [{ x: at.x, z: at.z, kind: 'goal', r: 2.5 }]; g.waypoint = here || show ? null : { x: at.x, z: at.z }; yield;
   }
 }
+// The same again and again, until he bows with enough. enough: a function of the euros in the hat and the most who were watching; short: what is said when it was not.
+export function* until(s, { text, enough, short, ...o }) {
+  while (true) {
+    const r = yield* gig(s, { ...o, text: (show, most) => (show && enough(show.hat, most) ? 'That will do. Walk away, or put the microphone away' : text) });
+    if (r.how === 'bow') { if (enough(r.hat, r.most)) return; s.game.fx.toast(short); }
+  }
+}
+// A vehicle that is part of the job, in place of whatever stood there.
+function bring(s, type, at, color, more) {
+  const g = s.game; for (const v of g.vehicles) if (!v.keep && v !== g.player.vehicle && dist(v.x, v.z, at.x, at.z) < 6) v.gone = true;
+  const v = g.addVehicle(type, at.x, at.z, at.yaw, color); Object.assign(v, { keep: true, y: g.city.groundHeight(at.x, at.z) }, more); s.props.push(v); return v;
+}
+const taken = (g, at) => g.vehicles.some((v) => v.keep && dist(v.x, v.z, at.x, at.z) < 6);
+// Kees on his stand, beside whoever performs at `at` and just as solid.
+export function stand(g, at) { const x = at.x + 2.5; const z = at.z - 0.3; const y = g.city.footHeight(x, z); return { x, y, z, yaw: 0, r: 0.45, top: y + 2.1, kind: 'mast' }; }
 
 // ---- how you meet him ----
 export const MEETING = {
@@ -60,44 +83,140 @@ export const MEETING = {
 };
 
 // ---- his three chapters ----
+const T = POI.theatre; const M = POI.market;
+const DOOR = look(T.x - 5, 1.9, T.z + 5.5, T.x + 0.5, 1.9, T.z - 1.5, 0.15, 0, 0); const FACE = look(T.x + 1.5, 1.75, T.z - 0.8, T.x, 1.6, T.z + 0.4, -0.04, 0, 0);
+// He stands before the door, and looks at it.
+const knock = (g) => Object.assign(g.player, { x: T.x, z: T.z + 0.4, yaw: Math.PI, vx: 0, vz: 0 });
 export const TOUR = [
   {
     title: 'Open Mic', at: 'theatre', who: 'the door', by: 'B', pay: 300,
     * run(g, s) {
-      const t = POI.theatre;
-      yield* scene(s, look(t.x - 5, 1.9, t.z + 5.5, t.x + 0.5, 1.9, t.z - 1.5, 0.15, 0, 0), [
+      const p = knock(g); audience(s, M, 14);
+      // The van stands before the door and leaves past it. A little way back there is a car to go after it.
+      const { e, s: door } = g.city.nearestEdge(T.x, T.z + 8); let at = door - g.city.cut(e.a, e) + 16; const on = () => { const q = onLane(g.city.lane(e, e.a, e.lane), at); return { x: q.x, z: q.z, yaw: Math.atan2(q.dx, q.dz) }; }; while (taken(g, on())) at += 7;
+      const van = bring(s, 'van', on(), 0xd2498c, { locked: true, hp: 1e6 }); van.driver = g.makeDriver(van); van.brake = 1; const spare = { x: T.x + 14.5, z: T.z + 0.9, yaw: Math.PI / 2 }; if (!taken(g, spare)) bring(s, 'hatch', spare, 0x7a4a86, { gift: true, asleep: true });
+      yield* scene(s, DOOR, [
         ['K', 'Welcome to Theater De Goot, Barend. You are not on the list.'],
         ['B', 'I wrote the list.'],
         ['K', 'The list has been improved. My jokes are laughed at by 98.4 percent of the audience.'],
         ['B', 'And the rest?'],
         ['K', 'The rest has been replaced.'],
-        ['B', 'Where is my loudspeaker? It has my breath in it.', look(t.x + 1.6, 1.8, t.z + 2.6, t.x, 1.6, t.z, -0.05, 0, 0)],
-        ['K', 'It was sold this morning, to a karaoke van. The van is just leaving. That is called timing, Barend.'],
-        ['B', 'TIMING WAS MINE! I HAD IT BEFORE YOU WERE PLUGGED IN!'],
+        ['B', 'Where is my loudspeaker? It has my breath in it.', FACE],
+        ['K', 'It was sold this morning, to a karaoke van. The van is just leaving. That is called timing, Barend.', look(T.x + 1, 2.2, T.z + 0.6, van.x, 1.1, van.z, 0.05, 0, 0)],
+        ['B', 'TIMING WAS MINE! I HAD IT BEFORE YOU WERE PLUGGED IN!', FACE],
+      ]);
+      const ai = van.ai = new LaneDriver(g.city, van, e, e.a, at + 2);
+      // A quiet stretch: no lights, no bend and no bridge just ahead.
+      const quiet = () => { if (ai.atLight || ai.blocked || van.speed < 3 || Math.abs(van.z) < 95 || g.city.nodes.some((n) => dist(n.x, n.z, van.x, van.z) < n.r + 12)) return false; const P = ai.pts; for (let k = ai.i; k < P.length && P[k].s - P[ai.i].s < 34; k++) if (P[k].stop || P[k].max < 9) return false; return true; };
+      const c = chat(s, [
+        ['B', 'There goes my voice. At thirty kilometres an hour, without me in it.'],
+        ['S', 'Barend, why are you whispering?'],
+        ['B', 'I am following a van, Sjaan. Unseen. LIKE A GHOST IN A HURRY!'],
+        ['S', 'A karaoke van? It will stop as soon as somebody wants a chorus.'],
+        ['B', 'Somebody always wants a chorus. That is what is wrong with people.'],
+      ]);
+      let t = 0; let far = 0; let stop = false;
+      while (van.ai) {
+        c.tick(); t += s.dt; far = dist(p.x, p.z, van.x, van.z) > 150 ? far + s.dt : 0; if (far > 6) throw new Failed('The van is gone. Somewhere a man is singing into your breath.'); if (van.sunk || !van.alive) throw new Failed('The loudspeaker went down with the van.');
+        stop ||= (t > 38 && quiet()) || t > 90; ai.cruise = stop ? 0 : t < 8 ? 6 : 9.5; if (stop) { ai.panic = 0; if (van.speed < 0.3) Object.assign(van, { ai: null, throttle: 0, brake: 1 }); }
+        g.objective = 'Follow the karaoke van'; g.markers = [{ x: van.x, z: van.z, kind: 'foe' }]; g.waypoint = { x: van.x, z: van.z }; yield;
+      }
+      const c2 = chat(s, [['B', 'It has stopped. They have reached the chorus. Quietly now.']]); const tail = van.hz + 0.8;
+      yield* reach(s, { x: van.x - van.sin * tail, z: van.z - van.cos * tail }, { r: 2.4, onFoot: true, text: 'Walk up to the karaoke van and take the loudspeaker', tick: () => c2.tick() });
+      s.loud = true; g.fx.sound('collect'); g.fx.toast('The loudspeaker is yours again'); Object.assign(van, { ai, brake: 0 }); ai.cruise = 11;
+      const c3 = chat(s, [['B', 'There you are. You smell of other people.'], ['S', 'And now?'], ['B', 'Now I need ten people, and somewhere to put them.'], ['S', 'Try the market. Nobody there is in a hurry.']]);
+      yield* reach(s, M, { r: 12, text: 'Take the loudspeaker to the market', tick: () => c3.tick() });
+      g.fx.toast('Left mouse button: the next line. When they go quiet, stop.', 'long');
+      yield* until(s, { at: M, seats: 14, text: 'Perform until ten people are watching', enough: (hat, most) => most >= 10, short: 'Ten people, and not one fewer. Again!', tick: () => c3.tick() });
+      g.objective = null; yield* wait(s, 1.6);
+      yield* scene(s, look(p.x + 2.2, 1.8, p.z + 3, p.x, 1.55, p.z, -0.05, 0, 0), [
+        ['K', 'Ten people, Barend. That is almost none of the city.'],
+        ['B', 'Yes. But they came on FOOT!'],
+        ['S', 'They were on their way to buy fish.'],
+        ['B', 'And not one of them has fish, Sjaan. NOT ONE.'],
       ]);
     },
   },
   {
     title: 'On Tour', at: 'theatre', who: 'the door', by: 'B', pay: 450,
     * run(g, s) {
-      const t = POI.theatre;
-      yield* scene(s, look(t.x - 5, 1.9, t.z + 5.5, t.x + 0.5, 1.9, t.z - 1.5, 0.15, 0, 0), [
+      knock(g); audience(s, POI.station, 9); const at = { ...LOADED }; while (taken(g, at)) at.x -= 7; const van = bring(s, 'van', at, 0x2f6b45, { gift: true, asleep: true });
+      yield* scene(s, DOOR, [
         ['K', 'Barend. You are standing at my door again. The average visitor does that zero times.'],
         ['B', 'I have come for my scenery. There is a forest in that van, and I painted it.'],
         ['K', 'The forest is going to the tip. Nobody has ever laughed at it.'],
-        ['B', 'IT WAS A SERIOUS FOREST!', look(t.x + 1.6, 1.8, t.z + 2.6, t.x, 1.6, t.z, -0.05, 0, 0)],
+        ['B', 'IT WAS A SERIOUS FOREST!', FACE],
       ]);
+      yield* reach(s, van, { r: 99, need: van, lost: 'Steal the van with the forest, further down the street', text: '', broken: BROKEN });
+      const clock = g.timer = { label: 'Closing time', t: CLOSING, total: CLOSING, why: 'Closing time. The city has gone to bed, and the forest with it.' };
+      const stages = [
+        [POI.station, 20, 'Natte Stad Centraal', [['K', 'Barend. You are sitting in my forest.'], ['B', 'It is an evening forest, Kees. It has to go out in the evening.']]],
+        [POI.hospital, 30, 'the Sint-Druppel hospital', [['S', 'Barend, there was a forest at the station. It was on the radio.'], ['B', 'Did they say who painted it?'], ['S', 'They said it was a hazard.']]],
+        [POI.dropEast, 40, 'Old East', [['K', 'The hospital reports nine people laughing without a prescription.'], ['B', 'THEN WRITE ONE!']]],
+      ];
+      for (const [k, [at, want, name, lines]] of stages.entries()) {
+        if (k) { for (const o of s.props) if (o.fan) home(o); audience(s, at, 9); } const last = k === 2; let told = false; const c = chat(s, lines);
+        yield* reach(s, at, { r: 14, need: van, text: `Drive the forest to ${name}`, broken: BROKEN, tick: () => c.tick() });
+        yield* until(s, { at, seats: 9, text: `Perform until there is €${want} in the hat`, enough: (hat) => hat >= want, short: 'Not enough for a forest. Again!', tick: () => {
+          clock.t -= s.dt; if (clock.t <= 0) throw new Failed(clock.why);
+          if (last && !told && g.show?.stage === 'act' && g.show.line > 1 && !s.line) { told = true; g.heat.set(2, g); s.line = spoken('K', 'Somebody has complained about the noise, Barend. It was me. I complained in eleven languages.'); }
+        } });
+        g.fx.toast(last ? 'That was the last show' : `Show ${k + 1} of 3 done`);
+      }
+      g.timer = null; const c = chat(s, [['S', 'Barend, I can hear sirens.'], ['B', 'That is applause, Sjaan. On wheels.']]);
+      while (g.heat.level > 0) { c.tick(); g.objective = "Get out of the Stadswacht's sight"; g.markers = []; g.waypoint = null; yield; }
+      g.objective = null; yield* speak(s, 'K', 'The forest has been reported missing.'); yield* speak(s, 'B', 'It is not missing. IT IS ON TOUR!');
     },
   },
   {
     title: 'Opening Night', at: 'theatre', who: 'the door', by: 'B', pay: 650,
     * run(g, s) {
-      const t = POI.theatre;
-      yield* scene(s, look(t.x - 5, 1.9, t.z + 5.5, t.x + 0.5, 1.9, t.z - 1.5, 0.15, 0, 0), [
+      const p = knock(g);
+      yield* scene(s, DOOR, [
         ['K', 'Barend. Tonight I open on the market. You are invited, as a comparison.'],
         ['B', 'I accept. What do I win?'],
         ['K', 'If there is more in your hat than in mine, the theatre is yours. The chance of that is 0.4 percent.'],
-        ['B', 'I have been smaller than that.', look(t.x + 1.6, 1.8, t.z + 2.6, t.x, 1.6, t.z, -0.05, 0, 0)],
+        ['B', 'I have been smaller than that.', FACE],
+      ]);
+      const k = g.kees = stand(g, M); const r = cast(s, 'Rinus', M.x - 2.9, M.z + 3.4, Math.atan2(2.9, -3.4), RINUS); audience(s, M, 14);
+      yield* reach(s, M, { r: 14, text: 'Go to the market' });
+      const v = p.vehicle; if (v) { g.leave(); Object.assign(v, { x: M.x + 20, z: M.z + 8, yaw: 1.18, vx: 0, vz: 0, w: 0 }); } // out of the way of the audience
+      Object.assign(p, { x: M.x, z: M.z, y: g.city.footHeight(M.x, M.z), yaw: 0, vx: 0, vz: 0 });
+      const both = look(M.x - 1.5, 2.1, M.z + 6.4, M.x + 1.1, 1.4, M.z, 0.12, 0, 0); const screen = look(k.x - 0.9, 1.7, k.z + 2.6, k.x, 1.45, k.z, 0.04, 0, 0); const rinus = look(r.x + 1.3, 1.8, r.z - 2, r.x, 1.55, r.z, 0.03, 0, 0); const him = () => look(p.x + 0.9, 1.75, p.z + 2.1, p.x, 1.6, p.z, -0.03, 0, 0);
+      const round = (want) => until(s, { at: M, seats: 14, text: `Get more than €${want} in the hat`, enough: (hat) => hat > want, short: 'Kees is still ahead. Again!' });
+      yield* scene(s, both, [
+        ['K', 'Good evening. A man walks into a bar. The bar is fully automated. He is served within four seconds.', screen],
+        ['R', 'It is a correct joke, Barend. I have checked it.', rinus],
+        ['K', 'Forty euros. Thank you. Your turn.', screen],
+        ['B', 'I have never had a turn. I have always just started.', him()],
+      ]);
+      yield* round(40);
+      g.fx.toast('Round one to Barend'); yield* scene(s, both, [
+        ['K', 'Knock knock. Who is there? Nobody. I have a sensor.', screen],
+        ['K', 'One hundred and twenty euros. I have improved.'],
+        ['R', 'They pay more when they are frightened, Barend. But look at their faces before you go on.', rinus],
+        ['B', 'I always look at their faces. THAT IS WHERE THEY KEEP THEM!', him()],
+      ]);
+      yield* round(120);
+      g.fx.toast('Round two to Barend'); yield* scene(s, both, [
+        ['K', 'I have now told every joke there is, in order of length. Nine thousand nine hundred and ninety-nine euros. There is no room for more.', screen],
+        ['K', 'They are waiting for your last line, Barend.', both],
+        ['B', 'I have it here. It is the loudest one I own.', him()],
+        ['R', 'Barend. Forty years of frying, and I have learnt one thing. Sometimes you just put the lid back on.', rinus],
+      ]);
+      while ((yield* gig(s, { at: M, seats: 14, silent: true, text: 'One last line. All or nothing' })).how !== 'quiet') {
+        yield* scene(s, both, [
+          ['K', 'That was very loud. It is still nine thousand nine hundred and ninety-nine.', screen],
+          ['R', 'The lid, Barend. Put it ON.', rinus],
+        ]);
+      }
+      g.objective = null; yield* wait(s, 2.4);
+      yield* scene(s, both, [
+        ['R', 'Would you listen to that. He did not say a thing, and nobody wants to go home.', rinus],
+        ['K', 'He said nothing. I cannot find nothing in my files. And they are clapping for it.', screen],
+        ['K', 'The theatre is yours. The average is now unknown.'],
+        ['S', 'Barend? Rinus says you won. What on earth did you say?', him()],
+        ['B', 'I said nothing, Sjaan. NINETEEN YEARS, AND IT WAS ALL IN THE WAY!'],
       ]);
     },
   },

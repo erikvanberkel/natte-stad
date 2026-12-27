@@ -15,11 +15,13 @@ const CLAP = 10; const RAGE = 10; const BORED = 180; // seconds
 const HIDES = 5; const NEAR = 12; const DUTY = 6; // so many listeners within so many metres hide him; and how many seconds an officer forgets what he came for
 const FLOOR = new Set([S.WALK, S.PLAZA, S.GRASS]);
 
+const loud = ({ story }) => story.tour > 0 || story.loud; // whether he has his loudspeaker
 const things = [];
 const blocked = (game, x, z, r, y, solid = () => true) => [game.world, game.clutter].some((w) => w?.query(x, z, r + 0.6, things).some((c) => y < c.top - 0.2 && !c.of?.hit && solid(c) && circleVs(x, z, r, c)));
 // Can somebody stand here to listen? Not half on the road, and at his height: not at the foot of a wall he stands on.
 export function room(game, x, z, y) {
   const { city } = game; for (const [dx, dz] of [[0, 0], [0.45, 0], [-0.45, 0], [0, 0.45], [0, -0.45]]) if (!FLOOR.has(city.surface(x + dx, z + dz)) || city.isWater(x + dx, z + dz)) return false;
+  if ((game.kees && dist(x, z, game.kees.x, game.kees.z) < 1.1) || game.peds.some((o) => o.name && dist(x, z, o.x, o.z) < 0.9)) return false; // taken: by the screen of Kees, or by somebody with a name
   return Math.abs(city.footHeight(x, z) - y) < 0.6 && !blocked(game, x, z, 0.45, y) && !game.vehicles.some((v) => Math.abs(v.x - x) < 9 && Math.abs(v.z - z) < 9 && circleVs(x, z, 0.4, { ...v, r: undefined }));
 }
 // Is the straight way there free of buildings, water and walls? Trees and lamp posts they walk round.
@@ -39,7 +41,7 @@ function places(game, p) {
 const idles = (o) => o.role === 'ped' && !o.name && (!o.keep || o.fan) && o.down <= 0 && !o.swim && (o.state === 'walk' || o.state === 'idle');
 // Whoever hears him and can get to him comes along. Returns how many do, or minus one if there were people but none of them could.
 function gather(game, s) {
-  const far = HEARD[Math.min(1, game.story.tour)]; let near = 0; let come = 0;
+  const far = HEARD[loud(game) ? 1 : 0]; let near = 0; let come = 0;
   for (const o of game.peds) {
     if (s.crowd.length >= MOST) break; if (!idles(o) || dist(o.x, o.z, s.x, s.z) > far || Math.abs(o.y - s.y) > 3 || o.bored > game.time) continue; near++; if (o.lost > game.time) continue;
     const free = s.seats.filter((q) => !q.by).slice(0, 5).sort((a, b) => dist(a.x, a.z, o.x, o.z) - dist(b.x, b.z, o.x, o.z)); const seat = free.find((q, i) => i < 2 && clear(game, o, q)); if (!seat) { o.lost = game.time + 3; continue; }
@@ -54,17 +56,19 @@ function close(game) { const s = game.show; game.show = null; for (const o of s.
 // Where his loudspeaker goes: at his side, or behind him, wherever there is room for it.
 function beside(game, s) { for (const a of [1.8, -1.8, 2.4, -2.4, 3.14]) { const x = s.x + Math.sin(s.yaw + a) * 1.2; const z = s.z + Math.cos(s.yaw + a) * 1.2; if (room(game, x, z, s.y)) return { x, y: game.city.footHeight(x, z), z, yaw: s.yaw }; } return null; }
 
+// Takes his place and has everybody come who can hear him, without a word yet. Returns the show, or null after telling why there is none.
+export function open(game, dice = Math.random) {
+  const p = game.player; const { story } = game; const old = game.show; const no = (text) => { game.fx.toast(text); return null; };
+  if (old?.stage === 'angry') return no('They have stopped listening. Run!');
+  if (p.airborne || p.y > game.city.footHeight(p.x, p.z) + 0.6) return no('Up here only the gulls can hear you');
+  const { yaw, seats } = places(game, p); if (!seats.length) return no('No room for an audience here');
+  const s = { stage: 'act', crowd: [], seats, x: p.x, y: p.y, z: p.z, yaw, line: 0, hat: 0, edge: false, glad: 0, size: 0, speaker: null, saying: null, t: 0, look: 0, job: story.active, dice };
+  const come = gather(game, s); if (come < 0) return no('They can hear you, but they cannot get to you'); if (!come) return no(game.peds.some((o) => o.bored > game.time && dist(o.x, o.z, p.x, p.z) < HEARD[0]) ? 'They have heard you here. Try another street' : 'Nobody within earshot. Try a busier street');
+  if (old) close(game); game.show = s; if (loud(game)) s.speaker = beside(game, s); return s;
+}
 // Starts a show, or says the next line. Returns whether he opened his mouth.
 export function perform(game, dice = Math.random) {
-  const p = game.player; const { story } = game; if (story.line || game.show?.saying) return false; let s = game.show;
-  if (s?.stage !== 'act') {
-    const no = (text) => { game.fx.toast(text); return false; };
-    if (p.airborne || p.y > game.city.footHeight(p.x, p.z) + 0.6) return no('Up here only the gulls can hear you');
-    const { yaw, seats } = places(game, p); if (!seats.length) return no('No room for an audience here');
-    const next = { stage: 'act', crowd: [], seats, x: p.x, y: p.y, z: p.z, yaw, line: 0, hat: 0, edge: false, glad: 0, size: 0, speaker: null, saying: null, t: 0, look: 0, job: story.active, dice };
-    const come = gather(game, next); if (come < 0) return no('They can hear you, but they cannot get to you'); if (!come) return no(game.peds.some((o) => o.bored > game.time && dist(o.x, o.z, p.x, p.z) < HEARD[0]) ? 'They have heard you here. Try another street' : 'Nobody within earshot. Try a busier street');
-    if (s) close(game); s = game.show = next; if (game.story.tour) s.speaker = beside(game, s);
-  }
+  const { story } = game; if (story.line || game.show?.saying) return false; const s = game.show?.stage === 'act' ? game.show : open(game, dice); if (!s) return false;
   game.acts ??= ACT.map(turns); s.dice = dice; s.saying = story.line = spoken('B', game.acts[s.line]()); s.line++; s.t = 0; return true;
 }
 // What they made of the line that was just said.

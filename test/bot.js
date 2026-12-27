@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Game, POI, CRANE } from '../src/sim/game.js';
 import { CHAPTERS } from '../src/sim/missions.js';
+import { TOUR } from '../src/sim/tour.js';
 import { TAKES } from '../src/sim/takes.js';
 import { dist, wrapAngle, clamp } from '../src/core/util.js';
 
@@ -10,12 +11,13 @@ const DT = 1 / 60;
 const idle = () => ({ mx: 0, my: 0, yaw: 0 });
 
 // ---- a bot that plays the story ----
-function bot(g) {
-  let route = null, k = 0, timer = 0, back = 0, stuck = 0, way = 1;
+export function bot(g) {
+  let route = null, k = 0, timer = 0, back = 0, stuck = 0, way = 1, pick = null;
   return (inp) => {
     const p = g.player;
     if (g.cutscene) { inp.skip = true; return; }
     if (!p.free) return;
+    if (perform(g, inp)) return;
     const foe = g.markers.find((m) => m.kind === 'foe');
     const goal = g.waypoint ?? g.markers[0];
     if (!goal) { return; }
@@ -33,9 +35,11 @@ function bot(g) {
     if (!v) {
       const car = g.nearestVehicle();
       const want = g.markers.find((m) => m.kind === 'car');
-      if (d > 40 || want) {
+      if (d > 40 || want || /^Follow/.test(g.objective)) {
         if (car && !car.locked && (!want || dist(car.x, car.z, want.x, want.z) < 1)) { inp.enter = !p.entering; return; }
-        const c = want ?? g.vehicles.filter((q) => q.alive && !q.locked && !q.held && q.speed < 1).sort((a, b) => dist(a.x, a.z, p.x, p.z) - dist(b.x, b.z, p.x, p.z))[0];
+        const open = (q) => { let a = p; for (const b of [...g.city.routePoints(p.x, p.z, q.x, q.z), q]) { if (!g.city.lineOfSight(a.x, a.z, b.x, b.z)) return false; a = b; } return true; }; // not in a car park between the houses, where the line on the map goes straight through a wall
+        const free = (q) => q && q.alive && !q.gone && !q.locked && !q.held && q.speed < 1; if (!free(pick)) pick = null; // sticks to the car it has chosen, or it would turn round for every other one that is nearer
+        const c = want ?? (pick ??= g.vehicles.filter(free).sort((a, b) => dist(a.x, a.z, p.x, p.z) - dist(b.x, b.z, p.x, p.z)).find(open));
         if (c) { timer -= DT;
           if (timer <= 0 || !route) { timer = 2; route = g.city.routePoints(p.x, p.z, c.x, c.z); k = 0; }
           while (k < route.length - 1 && dist(p.x, p.z, route[k].x, route[k].z) < 5) k++;
@@ -67,7 +71,7 @@ function bot(g) {
     const nx = route[k + 1];
     const wd = dist(v.x, v.z, w.x, w.z);
     let want = w === goal ? Math.max(3, d * 0.8) : nx ? Math.min(20, 8 + wd * 0.4) : 18;
-    if (foe && !g.targets.length) want = 40;
+    if (/^Follow/.test(g.objective)) want = clamp((d - 14) * 0.6, 0, 24); else if (foe && !g.targets.length) want = 40;
     if (Math.abs(err) > 0.7) want = Math.min(want, 6);
     // With something fragile on board, slow down for whoever is in front, to no more than a nudge.
     if (g.meter) for (const o of g.vehicles) {
@@ -83,6 +87,12 @@ function bot(g) {
   };
 }
 
+// Barend before an audience: he goes on until the objective says that it is enough, and then leaves. When silence is asked for, he leaves at once.
+function perform(g, inp) {
+  const p = g.player; const text = g.objective ?? ''; if (g.who !== 'B' || p.vehicle || g.waypoint || g.markers.length) return false; if (/or nothing/i.test(text)) { inp.my = 1; inp.yaw = p.gait < 0.5 ? Math.random() * 6 : Math.PI; return true; }
+  if (!/hat|watching|walk away/i.test(text)) return false; if (/walk away/i.test(text)) { p.item = 0; return true; } if (g.show && g.show.stage !== 'act') return true; p.item = 4; if (!g.story.line) inp.attack = true; return true;
+}
+
 function craneBot(g, inp) {
   const c = g.crane, l = c.load ?? g.vehicles.find((v) => v.type === 'limo');
   const tx = c.load ? CRANE.x : l.x, tz = c.load ? 45 : l.z;
@@ -94,18 +104,20 @@ function craneBot(g, inp) {
 }
 
 // after: for what else should have happened; gets every collision that was reported.
-export function playChapter(i, after) {
-  const ch = CHAPTERS[i];
-  test(`chapter ${i + 1}, "${ch.title}", can be finished`, () => {
-    let result = null; const bangs = [];
+export const playChapter = (i, after) => play(CHAPTERS[i], `chapter ${i + 1}, "${CHAPTERS[i].title}", can be finished`, i ? { chapter: i } : null, after);
+// One of Barend's, in a save in which Sjaan has done so many of hers.
+export const playTour = (i, chapter, after) => play(TOUR[i], `Barend's chapter ${i + 1}, "${TOUR[i].title}", can be finished after chapter ${chapter}`, { chapter, met: true, who: 'B', tour: i }, after);
+function play(ch, name, save, after) {
+  test(name, () => {
+    let result = null; const bangs = []; let game = null; let seen = null; let heard = null; // every objective that was shown and every line that was said, in order
     let why = '';
     const silent = new Set(); const all = Object.values(TAKES); const check = (text) => { if (!all.some((v) => text in v)) silent.add(text); }; // what nobody ever recorded
     for (let attempt = 0; attempt < 5 && result !== 'done'; attempt++) {
       result = null;
       const fx = new Proxy({}, { get: (_, k) => (k === 'done' ? () => { result = 'done'; } : k === 'bang' ? (h) => { bangs.push(h); } : k === 'failed' ? (r) => { result = 'failed'; why = r; } : k === 'say' ? (p, text) => { if (!TAKES[p.look.voice]?.[text]) silent.add(`${p.look.voice}: ${text}`); } : () => {}) });
-      const g = new Game({ fx, save: i ? { chapter: i, money: 0, ammo: { knaller: 0, pijl: 0 }, found: [], clock: 18 } : null });
-      if (i) g.teleport(POI[ch.at].x + 1, POI[ch.at].z);
-      const play = bot(g);
+      const g = new Game({ fx, save: save && { money: 0, ammo: { knaller: 0, pijl: 0 }, found: [], clock: 18, ...save } }); game = g;
+      if (save) g.teleport(POI[ch.at].x + 1, POI[ch.at].z);
+      const drive = bot(g); seen = []; heard = [];
       // The bot drives like a tourist, so an arrest must not hide a broken script.
       g.player.hurt = () => {};
       g.arrested = () => { g.player.arrest = 0; g.heat.clear(); };
@@ -113,15 +125,15 @@ export function playChapter(i, after) {
       let mark = { x: 0, z: 0, t: 0 };
       for (; t < 600 && !result; t += DT) {
         const inp = idle();
-        if (g.player.state === 'crane' && !g.cutscene) craneBot(g, inp); else play(inp);
+        if (g.player.state === 'crane' && !g.cutscene) craneBot(g, inp); else drive(inp);
         if (g.heat.level > 0 && t % 45 < DT) g.heat.clear();
-        g.step(DT, inp); if (g.story.line) check(g.story.line.text);
+        g.step(DT, inp); if (g.objective && g.story.active && !seen.includes(g.objective)) seen.push(g.objective); if (g.story.line) { check(g.story.line.text); if (heard.at(-1) !== g.story.line.text) heard.push(g.story.line.text); }
         // Give up early when going nowhere, instead of idling to the time limit.
-        if (dist(g.player.x, g.player.z, mark.x, mark.z) > 6 || g.cutscene) mark = { x: g.player.x, z: g.player.z, t };
+        if (dist(g.player.x, g.player.z, mark.x, mark.z) > 6 || g.cutscene || g.show?.saying) mark = { x: g.player.x, z: g.player.z, t };
         else if (t - mark.t > 50) { result = 'stuck'; why = 'no progress'; }
       }
       console.log(`  ${ch.title}, try ${attempt + 1}: ${result ?? 'timeout'} after ${t.toFixed(0)} s ${result === 'done' ? '' : `${why} | ${g.objective} | at ${g.player.x.toFixed(0)},${g.player.z.toFixed(0)}`}`);
     }
-    assert.equal(result, 'done'); assert.deepEqual([...silent], []); after?.(bangs);
+    assert.equal(result, 'done'); if (ch.by !== 'B') assert.deepEqual([...silent], []); after?.(bangs, game, seen, heard);
   });
 }

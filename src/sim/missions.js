@@ -3,7 +3,7 @@ import { Person } from './people.js';
 import { LaneDriver, onLane } from './traffic.js';
 import { POI, CRANE, MASTS } from '../world/layout.js';
 import { dist } from '../core/util.js';
-import { MEETING, TOUR } from './tour.js';
+import { MEETING, TOUR, home } from './tour.js';
 import { FENNA, Failed, RINUS, WEELDE, cast, chat, look, reach, scene, speak, spoken, wait } from './scenes.js';
 
 export class Story {
@@ -13,6 +13,7 @@ export class Story {
     this.chapter = chapter; this.met = met; this.tour = tour;
     this.run = null; this.active = null; this.line = null; this.failed = null;
     this.spill = 0; this.props = [];
+    this.loud = false; // Barend has his loudspeaker for as long as this chapter lasts
     this.cool = 1;
     this.intro = chapter === 0;
   }
@@ -40,7 +41,7 @@ export class Story {
   }
   clean() {
     const g = this.game;
-    for (const q of this.props) { if (q.fan) { q.fan = false; q.idle = 1 + Math.random() * 6; } q.keep = false; if (q.role && q.role !== 'ped') q.gone = true; q.locked = false; q.immortal = false; }
+    this.loud = false; g.kees = null; for (const q of this.props) { if (q.fan) home(q); q.keep = false; if (q.role && q.role !== 'ped') q.gone = true; q.locked = false; q.immortal = false; }
     this.props = [];
     this.run = null; this.active = null; this.line = null; this.onBump = null;
     g.cutscene = null; g.timer = null; g.meter = null; g.objective = null; g.waypoint = null; g.markers = [];

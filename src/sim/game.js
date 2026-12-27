@@ -142,7 +142,7 @@ export class Game {
       stepVehicle(v, dt, this.city);
       v.asleep = !v.driver && atRest(v);
       if (v.sunk) { if (v.splash) this.splash(v); continue; }
-      collideStatic(v, this.world, this.onHit, v.ai instanceof LaneDriver ? null : this.clutter); // who keeps to a lane meets nothing there
+      collideStatic(v, this.world, this.onHit, v.ai instanceof LaneDriver ? null : this.clutter, this.kees); // who keeps to a lane meets nothing there
       if (v.landed) { if (v.landed > 9) this.damage(v, (v.landed - 8) * 2); this.fx.sound('land', v.x, v.z, clamp(v.landed / 12, 0.55, 1.1)); if (v === p.vehicle) this.fx.shake(0.25); v.landed = 0; }
       if (v.bump) { if (v.bump > 0.25) this.fx.sound('kerb', v.x, v.z, v.bump); if (v === p.vehicle) this.fx.shake(v.bump * 0.16); v.bump = 0; }
       if (v.wreck) v.burn = Math.max(0, v.burn - dt); else if (v.hp < v.spec.hp * 0.18 && !v.spec.bike) { v.burn += dt; if (v.burn > 5) this.blowUp(v); }

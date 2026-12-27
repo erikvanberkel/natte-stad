@@ -334,9 +334,9 @@ function impulse(a, b, hit, bounce, rub) {
 const grind = (v, vx, vz, hit) => { v.scrape = Math.max(v.scrape, Math.min(1, Math.max(0, Math.abs(vz * hit.nx - vx * hit.nz) - 1.5) / 15)); };
 
 const near = []; const things = [];
-// clutter: what stands about in the street. A bicycle minds all of it but the hoops of a rack, and a car whatever it cannot knock over, but not the sand round a hole in the pavement.
-export function collideStatic(v, world, onHit, clutter = null) {
-  world.query(v.x, v.z, v.hz + 1, near);
+// extra: one more solid thing, or null. clutter: what stands about in the street. A bicycle minds all of it but the hoops of a rack, and a car whatever it cannot knock over, but not the sand round a hole in the pavement.
+export function collideStatic(v, world, onHit, clutter = null, extra = null) {
+  world.query(v.x, v.z, v.hz + 1, near); if (extra) near.push(extra);
   if (clutter) for (const c of clutter.query(v.x, v.z, v.hz + 1, things)) if (!c.of.hit && (v.spec.bike ? c.of.kind !== 'hoops' : !c.of.loose && c.of.kind !== 'dig') && v.y + 1.5 > c.of.y) near.push(c);
   let over = false;
   for (const c of near) {

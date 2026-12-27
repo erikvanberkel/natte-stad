@@ -80,7 +80,7 @@ export function movePerson(p, mx, mz, dt, game, accel = 12) {
   p.z += p.vz * dt;
   world.query(p.x, p.z, 1.2, near);
   // Street furniture only exists where the city is drawn, and only the player minds it: the others keep to where nothing stands.
-  if (p === game.player && game.clutter) for (const c of game.clutter.query(p.x, p.z, 1.2, things)) if (!c.of.hit && p.y + 1.5 > c.of.y && !(p.airborne && c.top <= p.hop)) near.push(c);
+  if (p === game.player && game.clutter) for (const c of game.clutter.query(p.x, p.z, 1.2, things)) if (!c.of.hit && p.y + 1.5 > c.of.y && !(p.airborne && c.top <= p.hop)) near.push(c); if (game.kees) near.push(game.kees);
   let bumped = false; let room = 0.15; // whoever lands in a hedge or on a bench slides off it
   const flying = p === game.player && p.airborne; if (flying) offRoof(p, near, game);
   for (const c of near) {
