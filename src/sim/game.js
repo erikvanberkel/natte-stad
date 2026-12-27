@@ -77,6 +77,7 @@ export class Game {
     this.stats = { crashes: 0, jump: 0, distance: 0 };
     this.guardsActive = false; this.peace = false;
     this.show = null; // Barend performing, see show.js
+    this.kees = null; // the copy of Kees in the theatre's service, as a screen on a stand: { x, y, z, yaw }
     if (save) Object.assign(this.player, { money: save.money, ammo: { ...save.ammo } });
     this.story = new Story(this, save ?? {});
     this.ownCar();

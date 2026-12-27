@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { wrapAngle } from '../core/util.js';
 import { ITEMS } from '../sim/game.js';
+import { applauds } from '../sim/show.js';
 import { Actor } from './actor.js';
 import { Crowd, cut, HALF, paint } from './crowd.js';
 import { gear, GUN, MIC, OPEN, PIPE, ROLLED } from './gear.js';
@@ -50,9 +51,9 @@ export class PeopleView {
     ask.city = game.city; ask.time = time; ask.rain = rain; ask.vehicle = ask.frame = null;
     for (const p of game.peds) {
       ask.umbrella = p.down <= 0 && p.state !== 'flee' && !p.swim && p.role === 'ped' && !p.name ? p.look.brolly : null; ask.talk = !!p.name && story === p.name; ask.open = open(p, ask.talk);
-      ask.glance = glance(p, me, p.name ? 14 : p.role === 'ped' ? 4 : 9); ask.held = p.act > 0 && p.actKind === 'shoot' ? GUN : 0; crowd.show(p, p, p.role, p.name, far(p), ask);
+      ask.glance = glance(p, me, p.name ? 14 : p.role === 'ped' ? 4 : 9); ask.held = p.act > 0 && p.actKind === 'shoot' ? GUN : 0; ask.clap = p.state === 'listen' && p.there && applauds(game.show); crowd.show(p, p, p.role, p.name, far(p), ask);
     }
-    ask.talk = false; ask.open = null; ask.glance = ask.held = 0;
+    ask.talk = ask.clap = false; ask.open = null; ask.glance = ask.held = 0;
     for (const v of game.vehicles) {
       if (!v.driver || v.driver === me || !v.alive || !(v.spec.bike ? BIKES : SEATS)[v.type]) continue; const d = far(v); const frame = cars.frame(v); if (!frame) continue;
       ask.umbrella = null; ask.vehicle = v; ask.frame = frame; crowd.show(v.driver, this.seated(v), v.spec.police ? 'officer' : 'ped', null, d, ask);

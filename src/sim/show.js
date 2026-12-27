@@ -12,6 +12,7 @@ const PAY = [1, 2, 3, 5, 8]; // euros a listener for each line, and double for o
 const WARN = [0, 0, 0.5, 0.75, 0]; const TIP = 0.5; // the chance that a line puts them on edge, and that the one after that is too much
 const AWAY = 3; const PATIENCE = 20; // metres and seconds after which a show is over by itself
 const CLAP = 10; const RAGE = 10; const BORED = 180; // seconds
+const HIDES = 5; const NEAR = 12; const DUTY = 6; // so many listeners within so many metres hide him; and how many seconds an officer forgets what he came for
 const FLOOR = new Set([S.WALK, S.PLAZA, S.GRASS]);
 
 const things = [];
@@ -50,6 +51,9 @@ function gather(game, s) {
 function dismiss(game, s, o) { o.seat.by = null; o.bored = game.time + BORED; if (o.show === s) { o.show = null; if (o.state === 'listen' || o.state === 'angry') { o.state = 'walk'; o.goal = null; } } }
 function close(game) { const s = game.show; game.show = null; for (const o of s.crowd) dismiss(game, s, o); }
 
+// Where his loudspeaker goes: at his side, or behind him, wherever there is room for it.
+function beside(game, s) { for (const a of [1.8, -1.8, 2.4, -2.4, 3.14]) { const x = s.x + Math.sin(s.yaw + a) * 1.2; const z = s.z + Math.cos(s.yaw + a) * 1.2; if (room(game, x, z, s.y)) return { x, y: game.city.footHeight(x, z), z, yaw: s.yaw }; } return null; }
+
 // Starts a show, or says the next line. Returns whether he opened his mouth.
 export function perform(game, dice = Math.random) {
   const p = game.player; const { story } = game; if (story.line || game.show?.saying) return false; let s = game.show;
@@ -57,16 +61,16 @@ export function perform(game, dice = Math.random) {
     const no = (text) => { game.fx.toast(text); return false; };
     if (p.airborne || p.y > game.city.footHeight(p.x, p.z) + 0.6) return no('Up here only the gulls can hear you');
     const { yaw, seats } = places(game, p); if (!seats.length) return no('No room for an audience here');
-    const next = { stage: 'act', crowd: [], seats, x: p.x, y: p.y, z: p.z, yaw, line: 0, hat: 0, edge: false, saying: null, t: 0, look: 0, job: story.active, dice };
+    const next = { stage: 'act', crowd: [], seats, x: p.x, y: p.y, z: p.z, yaw, line: 0, hat: 0, edge: false, glad: 0, size: 0, speaker: null, saying: null, t: 0, look: 0, job: story.active, dice };
     const come = gather(game, next); if (come < 0) return no('They can hear you, but they cannot get to you'); if (!come) return no(game.peds.some((o) => o.bored > game.time && dist(o.x, o.z, p.x, p.z) < HEARD[0]) ? 'They have heard you here. Try another street' : 'Nobody within earshot. Try a busier street');
-    if (s) close(game); s = game.show = next;
+    if (s) close(game); s = game.show = next; if (game.story.tour) s.speaker = beside(game, s);
   }
   game.acts ??= ACT.map(turns); s.dice = dice; s.saying = story.line = saying('B', game.acts[s.line]()); s.line++; s.t = 0; return true;
 }
 // What they made of the line that was just said.
 function heard(game, s) {
   const risk = s.edge; s.saying = null; if (risk && s.dice() < TIP) { endShow(game, 'tip'); return; }
-  s.hat += s.crowd.filter((o) => o.there).length * PAY[s.line - 1] * (risk ? 2 : 1); s.edge = s.dice() < WARN[s.line - 1]; if (s.line === ACT.length) endShow(game, 'bow');
+  s.glad = 2; s.hat += s.crowd.filter((o) => o.there).length * PAY[s.line - 1] * (risk ? 2 : 1); s.edge = s.dice() < WARN[s.line - 1]; if (s.line === ACT.length) endShow(game, 'bow');
 }
 // how: 'bow', and the hat is his; 'tip', and they come after him; 'broken', and everybody goes their way.
 export function endShow(game, how) {
@@ -79,17 +83,30 @@ export function endShow(game, how) {
   for (const o of s.crowd) if (mad.has(o)) { o.state = 'angry'; o.cool = 0.4 + Math.random() * 0.6; } else dismiss(game, s, o); s.crowd = [...mad]; game.fx.toast('That was one line too many. Run!');
 }
 export function updateShow(game, dt) {
-  const s = game.show; if (!s) return; const p = game.player; const { story } = game;
+  const s = game.show; if (!s) return; const p = game.player; const { story } = game; s.glad = Math.max(0, s.glad - dt);
   s.crowd = s.crowd.filter((o) => { const stays = o.show === s && !o.gone && (o.state === 'listen' || o.state === 'angry') && (o.there || game.time < o.late); if (!stays) dismiss(game, s, o); return stays; });
   if (s.stage !== 'act') { s.t -= dt; if (s.t <= 0 || !s.crowd.length) close(game); return; }
   if (p.down > 0 || p.swim || p.out || story.active !== s.job) { endShow(game, s.job || !story.active ? 'broken' : 'bow'); return; } // a job of his own that begins is a way of leaving
   if (!s.crowd.length || p.vehicle || p.entering || game.who !== 'B' || p.item !== 4 || dist(p.x, p.z, s.x, s.z) > AWAY) { endShow(game, 'bow'); return; }
   if (s.saying && story.line !== s.saying) { heard(game, s); if (s.stage !== 'act') return; }
   if (!s.saying) { s.t += dt; if (s.t > PATIENCE) { endShow(game, 'bow'); return; } }
-  s.look -= dt; if (s.look <= 0) { s.look = 0.5; gather(game, s); } if (p.gait < 0.4) p.yaw = dampAngle(p.yaw, s.yaw, 6, dt);
+  s.size = s.crowd.filter((o) => o.there).length; s.look -= dt; if (s.look <= 0) { s.look = 0.5; gather(game, s); } if (p.gait < 0.4) p.yaw = dampAngle(p.yaw, s.yaw, 6, dt);
 }
 
+// Whether there are enough people round him to be one of them. Whoever claps counts too.
+export function covered(game) { const s = game.show; const p = game.player; return !!s && s.stage !== 'angry' && !p.vehicle && s.crowd.reduce((n, o) => n + (o.there && dist(o.x, o.z, p.x, p.z) < NEAR ? 1 : 0), 0) >= HIDES; }
+// What the two bars say, or null when he is not performing.
+export function mood(game) { const s = game.show; return s?.stage === 'act' ? { hat: `€${s.hat}`, full: Math.min(1, s.hat / 200), v: s.edge ? 0.12 : 1 - 0.15 * s.line, says: s.edge ? 'On edge' : ['Curious', 'Charmed', 'Amused', 'Puzzled', 'Uneasy'][s.line - (s.saying ? 1 : 0)] ?? 'Uneasy' } : null; }
+// Whether they clap: at the end, and for a moment after a line that went down well.
+export const applauds = (s) => s.stage === 'clap' || s.glad > 0;
+
 // ---- those who listen, and those who have heard enough ----
+// An officer with one or two stars to chase stops for a good show, once. Returns whether he is listening.
+export function listens(o, dt, game) {
+  const p = game.player; const { level } = game.heat; o.listening = level > 2 ? 0 : Math.max(0, (o.listening ?? 0) - dt);
+  if (!o.listening && !o.heard && (level === 1 || level === 2) && game.show?.stage === 'act' && !p.vehicle && dist(o.x, o.z, p.x, p.z) < NEAR) { o.heard = true; o.listening = DUTY; }
+  if (!o.listening) return false; o.yaw = dampAngle(o.yaw, Math.atan2(p.x - o.x, p.z - o.z), 7, dt); return true;
+}
 const STILL = [0, 0];
 const lose = (o) => { o.state = 'walk'; o.goal = null; return STILL; };
 // Where a listener wants to go now: to their place, round whoever performs, and a step back from it when it gets uncomfortable.

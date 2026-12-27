@@ -28,7 +28,7 @@ export class Actor {
     this.car = null; this.side = this.seat = this.lag = this.rolls = 0; // the car somebody sits in or gets into, through which front door (1 left, -1 right, 0 none), and whether they are now on their way in (1) or out (-1)
   }
   jump(p) { this.x = p.x; this.y = this.stood = this.ground = p.y; this.z = p.z; this.vx = this.vz = this.vy = 0; this.yaw = p.yaw; this.phase = p.phase; this.speed = p.gait ?? 0; this.ahead = this.turn = 0; this.mix = 1; this.spin = this.key = this.level = null; this.skirt?.reset(); this.braid?.reset(); }
-  // c: { time, umbrella, hood, item, talk, vehicle, frame, glance }: umbrella and hood are what somebody would like over their head, glance is how far to the left something is that catches the eye.
+  // c: { time, umbrella, hood, item, talk, clap, vehicle, frame, glance }: umbrella and hood are what somebody would like over their head, glance is how far to the left something is that catches the eye.
   update(p, c) {
     // Tall people are drawn a little smaller in a low car, or they would go through its roof.
     const dt = c.dt = clamp(c.time - this.last, 0, 0.1); const s = p.look.scale ?? 1; const low = c.vehicle && !c.vehicle.spec.bike; this.root.s = Math.min(s * this.style.tall, low ? 1.02 + (c.vehicle.spec.h - 1.2) * 0.4 : 9); const moved = this.car && !!c.vehicle !== (this.kind === 'drive') && (c.vehicle ? this.kind === 'board' : true); const cut = !(Math.abs(p.x - this.x) + Math.abs(p.z - this.z) < (moved ? 6 : 3) && Math.abs(wrapAngle(p.yaw - this.yaw)) < 1.5); if (c.time - this.last > 0.6 || cut) this.jump(p); else if (moved) { this.x = p.x; this.y = p.y; this.z = p.z; } this.last = c.time; this.since += dt;
@@ -84,7 +84,7 @@ export class Actor {
     if (p.down > 0) { this.kind = 'down'; return p.airborne ? 'flung' : 'down'; }
     // Small steps down a kerb are not a jump.
     this.fall = p.airborne ? this.fall + c.dt : 0; if (p.airborne && (p.vy > 1.5 || this.fall > 0.16)) { this.kind = 'air'; return (c.umbrella ? 'u' : '') + (p.act > 0 && p.actKind ? 'air' + p.actKind : 'air'); }
-    this.kind = 'foot'; if (p.act > 0 && p.actKind) return p.actKind; return `${c.umbrella ? 'u' : c.item ?? ''}${p.aiming && c.item === 'pijl' ? 'a' : ''}${c.talk ? 't' : ''}`;
+    this.kind = 'foot'; if (p.act > 0 && p.actKind) return p.actKind; return `${c.umbrella ? 'u' : c.item ?? ''}${p.aiming && c.item === 'pijl' ? 'a' : ''}${c.talk ? 't' : ''}${c.clap ? 'c' : ''}`;
   }
   change(key, p, c) {
     const first = this.key === null; const was = this.was; const flung = this.key === 'flung'; const saddle = (was === 'board' && this.kind === 'ride') || (was === 'ride' && this.kind === 'foot'); const climb = was === 'swim' && this.kind === 'foot'; const seat = first || !this.car ? 0 : was === 'board' && this.kind === 'drive' ? 1 : was === 'drive' && this.kind === 'foot' && (this.side = this.car.hold[0] > 0 ? 1 : this.car.hold[1] > 0 ? -1 : 0) ? -1 : 0; this.was = this.kind; this.key = key; this.since = 0; this.from.set(this.now);

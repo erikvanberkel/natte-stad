@@ -3,6 +3,7 @@ import { hush } from './vehicle.js';
 import { Person } from './people.js';
 import { LaneDriver, colorFor } from './traffic.js';
 import { aloft } from './lookout.js';
+import { covered } from './show.js';
 import { apart, clamp, damp, dist, wrapAngle } from '../core/util.js';
 import { S } from '../world/layout.js';
 
@@ -32,16 +33,16 @@ export class Heat {
     if (this.points < 0.5) { this.points = Math.max(0, this.points - dt * 0.03); }
     const p = game.player;
     const bike = p.vehicle?.spec.bike;
-    // Cyclists and people under umbrellas are practically invisible in this town.
-    const range = p.vehicle ? (bike ? 24 : 75) : p.brolly ? 17 : 48;
+    // Cyclists and people under umbrellas are practically invisible in this town, and so is whoever stands in a crowd.
+    const hidden = p.brolly || covered(game); const range = p.vehicle ? (bike ? 24 : 75) : hidden ? 17 : 48;
     this.seen = aloft(p); // there is one way down from the lookout tower, and they wait there
     const look = (o, r) => { if (!this.seen && apart(o, p) < r && game.city.lineOfSight(o.x, o.z, p.x, p.z)) this.seen = true; };
     for (const v of game.vehicles) if (v !== p.vehicle && v.spec.police && v.alive && v.driver) look(v, range);
-    for (const o of game.peds) if (o.role === 'officer' && o.down <= 0) look(o, range);
+    for (const o of game.peds) if (o.role === 'officer' && o.down <= 0 && !(o.listening > 0)) look(o, range);
     const h = game.police.heli;
-    if (h && h.time > 0 && dist(h.x, h.z, p.x, p.z) < (p.brolly || bike ? 12 : 45) && p.y > -0.5) this.seen = true;
+    if (h && h.time > 0 && dist(h.x, h.z, p.x, p.z) < (hidden || bike ? 12 : 45) && p.y > -0.5) this.seen = true;
     if (this.seen) { this.unseen = 0; this.last = { x: p.x, z: p.z }; } else {
-      this.unseen += dt * (bike ? 2.4 : 1) * (p.brolly ? 1.6 : 1);
+      this.unseen += dt * (bike ? 2.4 : 1) * (hidden ? 1.6 : 1);
       if (this.unseen > this.need) { this.clear(); game.fx.toast('Lost them. Just another wet face in the crowd.'); game.fx.sound('clear'); }
     }
   }

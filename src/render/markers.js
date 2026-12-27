@@ -17,12 +17,12 @@ function sheet(nu, nv, f) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(index); g.computeVertexNormals(); return g;
 }
 // A rod along at(t), t from 0 to 1, as thick as r(t) says. It lies in one plane, whose normal is `flat`.
-function rod(at, r, steps = 16, sides = 10, flat = [0, 0, 1]) {
+export function rod(at, r, steps = 16, sides = 10, flat = [0, 0, 1]) {
   const n = new THREE.Vector3(...flat); const a = new THREE.Vector3(); const b = new THREE.Vector3(); const side = new THREE.Vector3();
   return sheet(sides, steps, (u, v) => { a.set(...at(max(0, v - 1e-3))); b.set(...at(min(1, v + 1e-3))); side.subVectors(b, a).normalize().cross(n); const [x, y, z] = at(v); const k = r(v); const c = cos(u * TAU) * k; const s = sin(u * TAU) * k; return [x + side.x * c + n.x * s, y + side.y * c + n.y * s, z + side.z * c + n.z * s]; });
 }
-const round = (r0, r1, h, x, y, z, sides = 16) => new THREE.CylinderGeometry(r0, r1, h, sides).translate(x, y, z); const box = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
-const merged = (list) => mergeGeometries(list.map(([g, hex]) => tinted(g, hex)));
+export const round = (r0, r1, h, x, y, z, sides = 16) => new THREE.CylinderGeometry(r0, r1, h, sides).translate(x, y, z); export const box = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
+export const merged = (list) => mergeGeometries(list.map(([g, hex]) => tinted(g, hex)));
 const plate = (points, thick, bevel) => { const g = new THREE.ExtrudeGeometry(new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x, y))), { depth: thick, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 2, curveSegments: 6 }).translate(0, 0, -thick / 2); g.setIndex([...Array(g.attributes.position.count).keys()]); return g; };
 
 // The block and hook of a crane, a metre and a half high: Sjaan's idea of a signpost.

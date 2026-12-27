@@ -20,11 +20,12 @@ const CARRY = { boom: [45, 500], crash: [20, 200], tram: [20, 160], splash: [16,
 const OPEN = 17000; const SHUT = 2400; // Hz: how much gets past an open and a closed window
 const HERE = { pan: 0, cut: OPEN };
 const CROWD = { siren: 1.1 }; // how loud several of a kind get together, compared with one right beside you; 1.4 for the rest
+const AUDIENCE = { mutter: {}, applause: {}, boo: {} }; // each a sound of its own, see others()
 // The desk: how loud each thing may get. The recordings are all about equally loud, so this is the balance of the whole game.
 const DESK = {
   rain: 0.25, roof: 0.29, canopy: 0.41, city: 0.2, quay: 0.25, wind: 0.5, // the weather and the town
   own: 1.15, spray: 0.44, road: 0.41, skid: 0.59, dirt: 0.49, scrape: 0.6, gears: 0.66, ticks: 0.38, winch: 0.6, // your own vehicle, and your own crane
-  engine: 1.35, tyres: 0.94, siren: 0.56, horn: 0.8, tram: 0.75, heli: 0.8, jet: 0.75, fire: 0.77, line: 1, call: 0.62, // everybody else
+  engine: 1.35, tyres: 0.94, siren: 0.56, horn: 0.8, tram: 0.75, heli: 0.8, jet: 0.75, fire: 0.77, audience: 0.8, line: 1, call: 0.62, // everybody else
   step: 0.62, grass: 0.62, gravel: 0.62, deck: 0.62, ui: 1.2, coin: 0.77, collect: 0.65, clear: 0.76, heat: 0.79, win: 0.79, lose: 0.79, start: 0.53, wiper: 0.78, door: 0.9, // one at a time; 1 if not here
   hit: 1.3, kerb: 1.2, tap: 1.2, dent: 1.3, crash: 1.35, glass: 1.4, bits: 1.1, stone: 1.3, wood: 1.35, hedge: 1.1, mesh: 1.2, hollow: 1.35, steel: 1.2, plastic: 1.1, bike: 1.2, bonnet: 1.35, boom: 2.4, rocket: 1.3, splash: 0.9, bell: 0.79, gull: 3, ship: 0.8,
 };
@@ -315,6 +316,9 @@ export class Audio {
     }
     this.pool('engine', mine ? 4 : 5, engines, (w) => (this.ready(`engine ${w.who.spec.engine} 1 ${REVS.length - 1}`) ? new Engine(this, w.who.spec.engine, this.world) : null), (e, w, k) => e.set(w.who.rpm, w.who.load, w.amount * w.h.gain * DESK.engine * k, w.h));
     this.pool('tyres', 5, tyres); this.pool('siren', 4, sirens); this.pool('horn', 3, horns); this.pool('skid', 2, skids); this.pool('jet', 1, jets); this.pool('fire', 2, fires);
+    // The people round Barend: uneasy, pleased or furious, and the more of them the louder.
+    const s = game.show; const many = s ? clamp(s.size / 8, 0.35, 1.2) : 0; const at = () => ({ x: s.x, y: s.y + 1.5, z: s.z, near: 14, far: 90 }); const says = !s ? {} : { mutter: s.edge ? 0.8 : 0, applause: s.stage === 'clap' ? Math.min(1, s.t / 3) : 0.5 * Math.min(1, s.glad), boo: s.stage === 'angry' ? clamp((s.t - 3) / 2, 0, 1) : 0 };
+    this.pool('audience', 3, Object.keys(says).filter((k) => says[k] > 0).map((k) => ({ who: AUDIENCE[k], at: at(), amount: says[k] * many, loop: k })));
     // A tram is long: you hear whichever part is closest.
     const part = (c) => { const u = clamp((ear.x - c.x) * c.sin + (ear.z - c.z) * c.cos, -c.hz, c.hz); return { x: c.x + c.sin * u, y: c.y + 1, z: c.z + c.cos * u, vx: c.vx, vz: c.vz, near: 13, far: 130 }; }; const off = (q) => Math.hypot(q.x - ear.x, q.z - ear.z);
     this.pool('tram', 2, game.trams.map((t) => ({ who: t, at: t.cars.map(part).reduce((a, b) => (off(b) < off(a) ? b : a)), amount: 0.12 + 0.9 * clamp(t.v / 11, 0, 1), loop: 'tram', rate: 0.5 + t.v / 20 })));

@@ -5,6 +5,7 @@ import { FIELD, SCALE, cityMap, cityNames } from './map.js';
 import { ITEMS } from './sim/game.js';
 import { CHAPTERS } from './sim/missions.js';
 import { DUO } from './sim/duo.js';
+import { mood } from './sim/show.js';
 import { STATIONS } from './audio/index.js';
 import { RIM } from './touch.js';
 import { TAKES } from './sim/takes.js';
@@ -34,6 +35,7 @@ export class UI {
     this.text('taskText', this.word(g.objective ?? '')); this.text('money', `€${Math.round(p.money).toLocaleString('nl-NL')}`);
     const bar = (id, o, val, txt) => { this.show(id, !!o); if (!o) return; const e = $(id); e.children[0].textContent = o.label; e.children[1].textContent = txt; e.style.setProperty('--v', `${Math.max(0, val * 100).toFixed(1)}%`); e.classList.toggle('low', val < 0.25); };
     bar('clockbar', g.timer, g.timer && g.timer.t / g.timer.total, g.timer && `${Math.max(0, Math.ceil(g.timer.t))} s`); bar('meter', g.meter, g.meter?.v, g.meter && `${Math.round(g.meter.v * 100)}%`);
+    const m = mood(g); bar('hat', m && { label: 'In the hat' }, m && 0.25 + m.full * 0.75, m?.hat); bar('mood', m && { label: 'The crowd' }, m?.v, m?.says);
     const h = g.heat; const L = $('lamps'); if (this.shown.heat !== h.level) { this.shown.heat = h.level; [...L.children].forEach((e, i) => e.classList.toggle('lit', i < h.level)); L.classList.toggle('on', h.level > 0); }
     const hide = h.level > 0 && h.unseen > 1.5; L.classList.toggle('search', hide); this.show('search', hide); if (hide) this.text('search', `Out of sight: ${Math.max(0, Math.ceil(h.need - h.unseen))} s`);
     const it = ITEMS[p.item]; const n = it.id in p.ammo ? (g.story.endless ? '∞' : p.ammo[it.id]) : ''; const key = it.name + n; if (this.shown.item !== key) { this.shown.item = key; $('item').innerHTML = ''; $('item').append(it.name + ' '); const b = document.createElement('b'); b.textContent = n; $('item').append(b); }

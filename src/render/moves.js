@@ -36,7 +36,7 @@ export function onFoot(t, a, p, c) {
   const lean = clamp(a.ahead * 0.022, -0.13, 0.16); t[HP] += lean * 0.7; t[SP] += lean * 0.5; t[HZ] -= lean * 0.25; const roll = clamp(a.turn * a.speed * 0.02, -0.2, 0.2); t[HR] -= roll; t[HX] += roll * 0.55; t[NR] -= roll * 0.4; t[NW] += clamp(a.turn * 0.09, -0.35, 0.35);
   if (a.squash > 0.002) { const q = a.squash; t[HY] -= q; t[HP] += q * 1.6; t[SP] += q; t[HZ] -= q * 0.35; for (let i = 0; i < 2; i++) { t[arm(i, FLEX)] -= q; t[arm(i, WIDE)] += q * 1.3; t[arm(i, BEND)] += q * 2; } }
   if (s.bag) straps(t, a, c);
-  if (c.umbrella) umbrella(t, a, c); else if (c.item === 'pijl') launcher(t, a, p, c); else if (c.item === 'brolly' && p.actKind !== 'swing') rolled(t, a); else if (c.item === 'mic') microphone(t, a, c); else if (!c.talk) habit(t, a, k);
+  if (c.umbrella) umbrella(t, a, c); else if (c.item === 'pijl') launcher(t, a, p, c); else if (c.item === 'brolly' && p.actKind !== 'swing') rolled(t, a); else if (c.item === 'mic') microphone(t, a, c); else if (c.clap) applaud(t, a, c); else if (!c.talk) habit(t, a, k);
   if (c.talk) talk(t, a, c);
   if (p.act > 0 && p.actKind) fight(t, a, p, c);
   if (p.held > 0 && p.act <= 0) { t[HP] -= 0.08; for (let i = 0; i < 2; i++) { t[arm(i, WIDE)] += 0.1; t[arm(i, BEND)] += 0.5; } }
@@ -61,6 +61,11 @@ function rolled(t, a) { const r = arm(RIGHT, 0); t[r + CURL] = 0.95; t[r + PINCH
 function microphone(t, a, c) {
   const up = c.talk ? 1 : 0; const sway = 0.004 * sin(c.time * 1.7 + a.seed); hand(t, RIGHT, 1, lerp(0.13, 0.035, up) - t[HX], lerp(1.14, 1.452, up) + t[HY] * 0.7 + sway, lerp(0.27, 0.262, up) + t[HZ] * 0.5, [-0.6, 0.2, 0.75], [0, 0.9, -0.35], 0.95, 0.85, LOW);
   a.shaft[0] = lerp(0.12, 0.2, up); a.shaft[1] = 1; a.shaft[2] = lerp(0.35, -0.75, up);
+}
+// Everybody claps at a pace of their own, and lets the right hand do most of the work.
+function applaud(t, a, c) {
+  const beat = (c.time * (2.9 + 1.3 * a.seed) + a.seed * 7) % 1; const open = sin(Math.PI * beat) ** 0.8; const y = 1.17 + 0.09 * ((a.seed * 5) % 1) + t[HY] * 0.7; const z = 0.27 + t[HZ] * 0.5;
+  hand(t, LEFT, 1, 0.045 + 0.035 * open - t[HX], y - 0.01 * open, z, [-0.25, 0.62, 0.74], [-0.1, 0.77, -0.63], 0.16, 0.1, LOW); hand(t, RIGHT, 1, 0.045 + 0.11 * open + t[HX], y + 0.03 * open, z, [-0.25, 0.62, 0.74], [-0.1, 0.77, -0.63], 0.2, 0.1, LOW); t[NP] += 0.03 * sin(c.time * 2.1 + a.seed * 9);
 }
 // A drainpipe on the shoulder: at ease with one hand on its grip, or aimed with the other one under it.
 function launcher(t, a, p, c) {
