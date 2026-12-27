@@ -7,6 +7,8 @@ import { knock } from '../src/sim/people.js';
 import { angle, spot, stepDoors, WIDE } from '../src/sim/doors.js';
 import { SPECS } from '../src/sim/vehicle.js';
 import { straight } from './places.js';
+import { dress } from '../src/render/outfit.js';
+import { DUO } from '../src/sim/duo.js';
 import { Actor } from '../src/render/actor.js';
 import { ARMS, FOOT, GROIN, HAND, HEAD, HIPS, LEGS, rest } from '../src/render/bones.js';
 import { SEATS } from '../src/render/seats.js';
@@ -127,8 +129,10 @@ test('the lock can be heard, softer and shorter than the door that shuts', () =>
 
 // ---- how she goes through it ----
 // Sjaan as she is drawn, one picture for every step. at(): where a point of her standing body is, seen from the vehicle: x to its left, z ahead. side: 1 for her left half.
-function drawn(p, v) {
-  const a = new Actor({ seed: 0.31, calm: 1, stoop: 0.03, wide: 0.2, feet: 1.15, uneven: 0.6, sway: 1, arms: 0.9, curious: 0.7, habit: 0, lively: 0.6, tall: 0.975, head: 1, waist: 1 }, { skirt: true, room: 0.227 }); const data = new Float32Array(WIDTH * 4); let time = 5;
+// who: Sjaan or Barend, who is taller and a good deal wider.
+const BAREND = dress(DUO.B.look, 'ped', 'Barend', {});
+function drawn(p, v, who = 'S') {
+  if (who === 'B') p.look = DUO.B.look; const a = who === 'B' ? new Actor(BAREND.style, { build: BAREND.build, skirt: BAREND.cloth, room: BAREND.room }) : new Actor({ seed: 0.31, calm: 1, stoop: 0.03, wide: 0.2, feet: 1.15, uneven: 0.6, sway: 1, arms: 0.9, curious: 0.7, habit: 0, lively: 0.6, tall: 0.975, head: 1, waist: 1 }, { skirt: true, room: 0.227 }); const data = new Float32Array(WIDTH * 4); let time = 5;
   return {
     actor: a,
     step() { time += DT; const frame = p.vehicle ? { elements: [v.cos, 0, -v.sin, 0, 0, 1, 0, 0, v.sin, 0, v.cos, 0, v.x, v.y, v.z, 1] } : null; a.update(p, { time, umbrella: null, hood: false, item: null, talk: false, vehicle: p.vehicle, frame, glance: 0, rate: 240 }); a.write(data, 0); assert.ok(data.every(Number.isFinite), 'part of the body is nowhere'); },
@@ -137,15 +141,15 @@ function drawn(p, v) {
 }
 const CROWN = [0, 1.73, -0.02]; const PALM = [0.51, 0.9, 0.02]; const far = (a, b) => Math.hypot(...a.map((q, i) => q - b[i]));
 
-test('she goes in through the door and comes out of it in one movement, and does not hit her head', () => {
+for (const who of ['S', 'B']) test(`${DUO[who].name} goes in through the door and comes out of it in one movement, without a bump on the head`, () => {
   for (const type of CARS) for (const side of [1, -1]) {
-    const { g, p, v, run } = street(type, side); const [front, back] = v.spec.door; const f = drawn(p, v); const hips = () => f.at(HIPS, rest(HIPS)); run(0.5, () => f.step()); let last = hips(); let held = 9; let through = 0;
+    const { g, p, v, run } = street(type, side); const [front, back] = v.spec.door; const f = drawn(p, v, who); const hips = () => f.at(HIPS, rest(HIPS)); run(0.5, () => f.step()); let last = hips(); let held = 9; let through = 0;
     const watch = (what) => () => {
       f.step(); const h = hips(); const step = far(h, last); last = h; assert.ok(step < 0.15, `${type} ${side} ${what}: the hips move ${step.toFixed(2)} m in one picture`);
-      const out = h[0] * side - v.hx; if (Math.abs(out) < 0.12) { through++; assert.ok(h[2] > back - 0.02 && h[2] < front, `${type} ${side} ${what}: goes through the bodywork at z ${h[2].toFixed(2)}`); }
+      const out = h[0] * side - v.hx; if (Math.abs(out) < 0.12) { through++; assert.ok(h[2] > back - (who === 'B' ? 0.04 : 0.02) && h[2] < front, `${type} ${side} ${what}: goes through the bodywork at z ${h[2].toFixed(2)}`); }
       const [x, y] = f.at(HEAD, CROWN); if (Math.abs(x) < v.hx - 0.1) assert.ok(y < v.spec.h + 0.01, `${type} ${side} ${what}: her head is ${y.toFixed(2)} m up, the roof ${v.spec.h}`);
       for (const s of [1, -1]) { const sole = f.at(FOOT, [0.093, 0, -0.07], s)[1]; assert.ok(sole > -0.05, `${type} ${side} ${what}: a foot ${sole} deep`); }
-      if (p.entering?.t > 0.14 && p.entering.t < 0.25) { const [z, high] = SEATS[type].handle; const l = front - z; const a = angle(open(v, side)); held = Math.min(held, 9); const d = far(f.at(HAND, PALM, -side), [side * (v.hx + l * Math.sin(a)), high, front - l * Math.cos(a)]); assert.ok(d < 0.16, `${type} ${side}: her hand is ${d.toFixed(2)} m from the handle after ${p.entering.t.toFixed(2)} s`); held = d; }
+      if (p.entering?.t > 0.14 && p.entering.t < 0.25) { const [z, high] = SEATS[type].handle; const l = front - z; const a = angle(open(v, side)); held = Math.min(held, 9); const d = far(f.at(HAND, PALM, -side), [side * (v.hx + l * Math.sin(a)), high, front - l * Math.cos(a)]); assert.ok(d < (who === 'B' ? 0.18 : 0.16), `${type} ${side}: the hand is ${d.toFixed(2)} m from the handle after ${p.entering.t.toFixed(2)} s`); held = d; }
     };
     g.step(DT, F()); watch('in')(); run(1.6, watch('in')); assert.equal(p.vehicle, v); assert.ok(held < 1 && through > 0, `${type} ${side}: not in through the door`); assert.ok(far(last, [SEATS[type].x, SEATS[type].y, SEATS[type].z]) < 0.12, `${type}: does not sit in the driver's seat but at ${last.map((q) => q.toFixed(2))}`);
     // Out again on the same side: something stands against the other one.

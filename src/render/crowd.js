@@ -36,6 +36,9 @@ export const HALF = 0.35; // from there on a hood that goes up is drawn as one t
 const C = new THREE.Color();
 export function paint(data, row, slot, hex) { C.setHex(hex); const o = row * WIDTH * 4 + ROW.paint + slot * 4; data[o] = C.r; data[o + 1] = C.g; data[o + 2] = C.b; }
 
+// Below which height nothing is drawn of somebody in a car, and how much of that still counts for whoever is getting in or out.
+export function cut(a, v) { const car = v ?? (a.seat < 0 ? a.car : null); const outside = a.seat > 0 ? 1 - a.mix : a.seat < 0 ? a.mix : 0; return car ? SEATS[car.type].y + 4 * Math.round(16 * outside) : 0; }
+
 export class Crowd {
   // rows: where everybody's numbers go; rows from `first` on are free.
   constructor(scene, q, rows, shade, first, room) {
@@ -69,15 +72,15 @@ export class Crowd {
     return Math.abs(m[0] * x + m[4] * y + m[8] * z + m[12]) * s[0] + w < r * s[1] && Math.abs(m[1] * x + m[5] * y + m[9] * z + m[13]) * s[2] + w < r * s[3];
   }
   add(l, row) { if (l.a.array[l.n] !== row) { l.a.array[l.n] = row; l.changed = true; } l.n++; }
-  // p: a person, or what stands in for one behind a wheel. c: see Actor.update, with `held`, the number of what is in the hand, and an umbrella for whoever has one.
+  // p: a person, or what stands in for one behind a wheel. c: see Actor.update, with `held`, the number of what is in the hand, and an umbrella for whoever has one. own: this is the player, who decides for himself what he holds up.
   show(who, p, role, name, far, c) {
     const b = this.body(who, p.look, role, name); if (!b) return null; const inView = this.seen(p.x, p.y + 1, p.z, 1.6); const close = far < MIRRORED && (inView || this.seen(p.x, p.y + 1, p.z, 5)); if (!inView && !close) return b; const d = this.rows.data; const at = b.row * WIDTH * 4; const o = b.o; let level = 0; while (level < LEVELS.length && far > this.levels[level]) level++; const simple = level === LEVELS.length;
     // Not everybody minds the rain equally soon.
-    const minds = 0.18 + 0.2 * o.style.seed; b.wet = c.rain > (b.wet ? minds - 0.05 : minds); const inside = c.vehicle && !c.vehicle.spec.bike; if (!b.wet || inside) c.umbrella = null; c.hood = b.wet && !c.umbrella && !inside && o.hood; c.rate = level > 1 ? 60 : 120; // steps per second of coats and skirts
+    const minds = 0.18 + 0.2 * o.style.seed; b.wet = c.rain > (b.wet ? minds - 0.05 : minds); const inside = c.vehicle && !c.vehicle.spec.bike; if ((!b.wet && !c.own) || inside) c.umbrella = null; c.hood = b.wet && !c.umbrella && !inside && o.hood; c.rate = c.own ? 240 : level > 1 ? 60 : 120; // steps per second of coats and skirts
     // Somebody far away moves along every frame, but only takes a new pose every second or third.
     const rest = c.vehicle || !simple ? 1 : far < this.levels[level - 1] * 1.5 ? 2 : 3; const x = p.x; const y = p.y; const z = p.z;
     if (rest === 1 || !b.posed || (this.frame + b.row) % rest === 0) { b.actor.update(p, c); b.actor.write(d, b.row); } else { const dx = x - b.x; const dy = y - b.y; const dz = z - b.z; for (let i = at; i < at + BONES * 12; i += 12) { d[i + 3] += dx; d[i + 7] += dy; d[i + 11] += dz; } for (let i = at + ROW.joints; i < at + ROW.joints + 24; i += 4) { d[i] += dx; d[i + 1] += dy; d[i + 2] += dz; } }
-    b.x = x; b.y = y; b.z = z; b.posed = true; const a = b.actor; headwear(o, p.look, a.hood > HALF); o.pick[G.held] = a.brolly ? OPEN : c.held || (o.phone && a.kind === 'foot' && a.speed < 2.2 && !c.talk && !p.act ? PHONE : 0); d.set(o.pick, at + ROW.pick); if (inside) d[at + ROW.pick] = SEATS[c.vehicle.type].y; if (inside || (c.vehicle && o.style.bag === 1)) d[at + ROW.pick + G.bag] = 0; // nobody rides with a bag that swings from one shoulder
+    b.x = x; b.y = y; b.z = z; b.posed = true; const a = b.actor; headwear(o, p.look, a.hood > HALF); o.pick[G.held] = a.brolly ? OPEN : c.held || (o.phone && a.kind === 'foot' && a.speed < 2.2 && !c.talk && !p.act ? PHONE : 0); d.set(o.pick, at + ROW.pick); if (inside || (c.own && a.seat < 0)) d[at + ROW.pick] = cut(a, inside ? c.vehicle : null); if (inside || (c.vehicle && o.style.bag === 1)) d[at + ROW.pick + G.bag] = 0; // nobody rides with a bag that swings from one shoulder
     const s = at + ROW.state; for (let i = 0; i < 19; i++) d[s + i] = o.state[i]; d[s + 19] = a.ground; if (inView && far < SHADED && !c.vehicle && !p.swim && a.stood - a.root.y < 0.3) { this.shade.add(b.row); slope(d, at, p, a); } const blink = (c.time * b.pace + o.style.seed * 7) % 1; d[s] = inside ? 0 : 1 - a.open; d[s + 1] = a.hood; d[s + 3] = a.open;
     d[s + 2] = p.down > 1.2 ? 1 : Math.max(0, 1 - Math.abs(blink * 34 - 1)); d[s + 4] = a.eyes; d[s + 6] = c.open !== null ? c.open : p.act > 0 || p.airborne ? 0.7 : 0;
     if (inView && !simple) for (let k = 0; k < KITS.length; k++) if (wears(KITS[k], o.pick)) this.add(this.lists[k + level * KITS.length], b.row); if (inView && simple) this.add(this.far, b.row); else if (close) this.back.push(b.row); return b;

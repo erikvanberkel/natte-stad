@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { wrapAngle } from '../core/util.js';
 import { ITEMS } from '../sim/game.js';
 import { Actor } from './actor.js';
-import { Crowd, HALF, paint } from './crowd.js';
+import { Crowd, cut, HALF, paint } from './crowd.js';
 import { gear, GUN, OPEN, PIPE, ROLLED } from './gear.js';
 import { hands } from './hand.js';
 import { combedHair, ear, HAIR_CAP, head, headField, skull, strays } from './head.js';
@@ -60,14 +60,25 @@ export class PeopleView {
     // Whoever rides along sits beside Sjaan.
     const car = me.vehicle; const guest = game.passenger && car?.alive && !car.spec.bike ? game.beside : null; const seat = guest && cars.frame(car);
     if (seat) { ask.umbrella = null; ask.vehicle = car; ask.frame = seat; ask.beside = true; ask.talk = story === guest.name; ask.open = open(guest, ask.talk); crowd.show(guest, this.seated(car, guest.look), 'ped', guest.name, far(car), ask); ask.beside = false; }
+    if (game.who === 'B') this.barend(game, cars, story, open);
     crowd.end(); this.player(game, time, rain, cars, story, open); this.shade.end(); this.rows.sent(crowd.used);
   }
+  // What the player holds, who they look at and what they sit in, for either of the two.
+  doing(game, cars, story, name) {
+    const p = game.player; const v = p.vehicle; const frame = v ? cars.frame(v) : null; const inside = !!v && !v.spec.bike; const shown = p.state !== 'crane' && p.state !== 'lift' && (!v || (frame && !v.wreck && (inside ? SEATS : BIKES)[v.type]));
+    const thing = ITEMS[p.item].id; const item = !v && HELD[thing] ? thing : null; const talk = story === name && !!game.cutscene; const other = game.cutscene ? game.peds.find((q) => q.name && (q.name === story || talk)) : null;
+    return { frame, inside, shown, item, talk, umbrella: p.brolly && !inside && p.down <= 0 ? p.look.brolly : null, glance: other ? glance(p, other, 14) : 0 };
+  }
+  // Barend wears what everybody can buy, so he is one of the crowd, but always drawn as finely as it gets.
+  barend(game, cars, story, open) {
+    const p = game.player; const o = this.doing(game, cars, story, 'Barend'); if (!o.shown) return; const { ask } = this;
+    Object.assign(ask, { own: true, umbrella: o.umbrella, vehicle: p.vehicle, frame: o.frame, item: o.item, talk: o.talk, open: open(p, o.talk), glance: o.glance, held: HELD[o.item] ?? 0 }); this.crowd.show(p, p, 'ped', 'Barend', 0, ask); Object.assign(ask, { own: false, item: null, held: 0 });
+  }
   player(game, time, rain, cars, story, open) {
-    const p = game.player; const a = this.me; const v = p.vehicle; const L = p.look; const d = this.rows.data; const frame = v ? cars.frame(v) : null; const inside = v && !v.spec.bike; const shown = p.state !== 'crane' && p.state !== 'lift' && (!v || (frame && !v.wreck && (inside ? SEATS : BIKES)[v.type])); this.shown = shown ? 1 : 0; if (!shown) return;
-    const thing = ITEMS[p.item].id; const item = !v && HELD[thing] ? thing : null; const talk = story === 'Sjaan' && !!game.cutscene; const other = game.cutscene ? game.peds.find((q) => q.name && (q.name === story || talk)) : null;
-    const umbrella = p.brolly && !inside && p.down <= 0 ? L.brolly : null; const hood = L.hat === 'hood' && rain > 0 && !umbrella && !inside;
-    a.update(p, { city: game.city, time, umbrella, hood, item, talk, vehicle: v, frame, glance: other ? glance(p, other, 14) : 0, rate: 240 }); a.write(d, 0); const up = a.hood > HALF;
-    const car = inside ? v : a.seat < 0 ? a.car : null; const outside = a.seat > 0 ? 1 - a.mix : a.seat < 0 ? a.mix : 0; d[ROW.pick] = car ? SEATS[car.type].y + 4 * Math.round(16 * outside) : 0; d[ROW.pick + G.hat] = up ? HAT.hoodUp : HAT.hoodDown; d[ROW.pick + G.held] = a.brolly ? OPEN : HELD[item] ?? 0;
+    const p = game.player; const a = this.me; const v = p.vehicle; const L = p.look; const d = this.rows.data; const { frame, inside, shown, item, talk, umbrella, glance: look } = this.doing(game, cars, story, 'Sjaan'); this.shown = shown && game.who === 'S' ? 1 : 0; if (!this.shown) return;
+    const hood = L.hat === 'hood' && rain > 0 && !umbrella && !inside;
+    a.update(p, { city: game.city, time, umbrella, hood, item, talk, vehicle: v, frame, glance: look, rate: 240 }); a.write(d, 0); const up = a.hood > HALF;
+    d[ROW.pick] = cut(a, inside ? v : null); d[ROW.pick + G.hat] = up ? HAT.hoodUp : HAT.hoodDown; d[ROW.pick + G.held] = a.brolly ? OPEN : HELD[item] ?? 0;
     if (this.look !== L) { this.look = L; for (const [slot, hex] of [[0, flesh(L.skin)], [1, mix(L.hair, 0x85715c, 0.6)], [2, L.coat], [4, L.pants], [8, L.brolly]]) paint(d, 0, slot, hex); }
     // How much rain falls on her, the shade of the hood, blinking; gaze, mouth and smile; eyes, brows and skin.
     const blink = Math.max(0, 1 - Math.abs(((time * 0.27) % 1) * 40 - 1)); d.set([inside ? 0 : 1 - a.open, a.hood, p.down > 1.2 ? 1 : blink, a.open, a.eyes, 0, open(p, talk) ?? (p.act > 0 || p.airborne ? 0.5 : 0), 0.4, 0.15, 0.21, 0.25, 0, 0.0014, 0.85, 0.0006, 0.62, 0.62, 0, 0.9, a.ground], ROW.state); if (!v && !p.swim && a.stood - a.root.y < 0.3) { this.shade.add(0); slope(d, 0, p, a); }

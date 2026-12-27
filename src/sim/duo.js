@@ -15,7 +15,7 @@ export const DUO = {
     ],
   },
   B: {
-    name: 'Barend', look: { coat: 0x4b2a48, pants: 0x3f243d, skin: 0xf0c8a4, hair: 0xb0562c, hat: null, brolly: 0xc4962c, scale: 1.05, voice: 'B' },
+    name: 'Barend', look: { coat: 0x4b2a48, pants: 0x3f243d, skin: 0xf0c8a4, hair: 0xb0562c, hat: null, brolly: 0xc4962c, scale: 1, voice: 'B' },
     places: [
       { x: POI.theatre.x, z: POI.theatre.z + 1, yaw: 0, line: 'I was not shouting at the door. The door started it.' },
       { x: POI.market.x, z: POI.market.z, yaw: 0, line: 'I asked which of the fish was in charge. Nobody wanted to say.' },
