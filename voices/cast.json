@@ -50,6 +50,17 @@
    "This is outrageous! Do you have any idea who I am? I will have your badge, I will have your hat, and I will have a word with the mayor!"
   ]
  },
+ "B": {
+  "voice": "A big, broad man of about fifty. Deep, warm, full chest voice, a little husky. He comes from a small village in Brabant and speaks English with a very strong, thick southern Dutch accent: a soft g, a tapped r, th sounding like d, long lazy vowels, and a cosy sing-song melody.",
+  "calm": [
+   "Perfectly calm and reasonable, warm, far too sure of himself, telling something absurd as if it were quite ordinary. Unhurried, natural, close to the microphone.",
+   "Hello. You look wonderful, all of you. This song is about my father. He was a ferry. People walked over him, and he came back every twenty minutes. Houdoe!"
+  ],
+  "loud": [
+   "He begins calm and polite, and then suddenly he shouts at the top of his voice, alarmed and furious.",
+   "You all look very comfortable. Very comfortable. GET OFF MY STAGE! THIS IS NOT A WAITING ROOM! IT IS A SHIP, AND IT IS LEAVING!"
+  ]
+ },
  "student": {
   "voice": "A student of about twenty-two, a woman with a clear, relaxed, medium-pitched, sarcastic voice. Not high.",
   "calm": [

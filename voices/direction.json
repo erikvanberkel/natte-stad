@@ -15,7 +15,8 @@
   "cabin 12": "cabin twelve",
   "RADIO": "radio",
   "TOTE BAG": "tote bag",
-  "AND": "and"
+  "AND": "and",
+  "De Goot": "de Goat"
  },
  "street": {
   "bump": {
@@ -121,6 +122,72 @@
    },
    "Sjaan. This is not in your job description. You do not have a job description.": {
     "how": "Patient at first, then slightly hurt."
+   },
+   "Welcome to Theater De Goot, Barend. You are not on the list.": {
+    "how": "Courteous and even, a receptionist without feelings."
+   },
+   "The list has been improved. My jokes are laughed at by 98.4 percent of the audience.": {
+    "how": "Courteous, faintly pleased with itself."
+   },
+   "The rest has been replaced.": {
+    "how": "Perfectly calm and polite."
+   },
+   "It was sold this morning, to a karaoke van. The van is just leaving. That is called timing, Barend.": {
+    "how": "Helpful and even, slightly smug at the end."
+   },
+   "Ten people, Barend. That is almost none of the city.": {
+    "how": "Polite and matter-of-fact."
+   },
+   "Barend. You are standing at my door again. The average visitor does that zero times.": {
+    "how": "Patient and polite."
+   },
+   "The forest is going to the tip. Nobody has ever laughed at it.": {
+    "how": "Matter-of-fact."
+   },
+   "Barend. You are sitting in my forest.": {
+    "how": "Mild, polite reproach."
+   },
+   "The hospital reports nine people laughing without a prescription.": {
+    "how": "A calm public announcement."
+   },
+   "Barend. Tonight I open on the market. You are invited, as a comparison.": {
+    "how": "Courteous, faintly pleased with itself."
+   },
+   "If there is more in your hat than in mine, the theatre is yours. The chance of that is 0.4 percent.": {
+    "how": "Precise and even, reading out the rules."
+   },
+   "Good evening. A man walks into a bar. The bar is fully automated. He is served within four seconds.": {
+    "how": "Telling a joke without any feeling for it, every sentence the same."
+   },
+   "Forty euros. Thank you. Your turn.": {
+    "how": "Businesslike and polite."
+   },
+   "Knock knock. Who is there? Nobody. I have a sensor.": {
+    "how": "Telling a joke without any feeling for it."
+   },
+   "One hundred and twenty euros. I have improved.": {
+    "how": "Even, faintly pleased with itself."
+   },
+   "I have now told every joke there is, in order of length. Nine thousand nine hundred and ninety-nine euros. There is no room for more.": {
+    "how": "Even and thorough, reading out a report."
+   },
+   "They are waiting for your last line, Barend.": {
+    "how": "Polite and patient."
+   },
+   "That was very loud. It is still nine thousand nine hundred and ninety-nine.": {
+    "how": "Perfectly calm."
+   },
+   "He said nothing. I cannot find nothing in my files. And they are clapping for it.": {
+    "how": "Slowly, puzzled for the first time, still polite."
+   },
+   "The theatre is yours. The average is now unknown.": {
+    "how": "Quiet and even, a little lost."
+   },
+   "The forest has been reported missing.": {
+    "how": "A calm public announcement."
+   },
+   "Somebody has complained about the noise, Barend. It was me. I complained in eleven languages.": {
+    "how": "Helpful and polite, a little proud at the end."
    }
   },
   "S": {
@@ -209,6 +276,57 @@
    },
    "Chips.": {
     "how": "Content, final, as if there could be no other answer."
+   },
+   "And who are you?": {
+    "how": "Flat and suspicious."
+   },
+   "Let me guess. Kees.": {
+    "how": "Dry, already tired of it."
+   },
+   "He took my crane.": {
+    "how": "Short and dry."
+   },
+   "No.": {
+    "how": "One flat word."
+   },
+   "Put it on my bill, Rinus. I have paid more for worse company.": {
+    "how": "Sighing, giving in, dry."
+   },
+   "Barend, why are you whispering?": {
+    "how": "On the telephone, puzzled and dry."
+   },
+   "A karaoke van? It will stop as soon as somebody wants a chorus.": {
+    "how": "On the telephone, dry and practical."
+   },
+   "And now?": {
+    "how": "On the telephone, short."
+   },
+   "Try the market. Nobody there is in a hurry.": {
+    "how": "On the telephone, dry."
+   },
+   "They were on their way to buy fish.": {
+    "how": "On the telephone, dry and kind."
+   },
+   "Barend, there was a forest at the station. It was on the radio.": {
+    "how": "On the telephone, suspicious."
+   },
+   "They said it was a hazard.": {
+    "how": "On the telephone, bone dry."
+   },
+   "Barend, I can hear sirens.": {
+    "how": "On the telephone, worried and stern."
+   },
+   "Barend? Rinus says you won. What on earth did you say?": {
+    "how": "On the telephone, amazed."
+   },
+   "A whole river next to the bed, and it still comes in through the roof.": {
+    "how": "Grumbling dryly to herself about a leak."
+   },
+   "I was not looking at it. I was standing near it with my eyes open.": {
+    "how": "Dry, a little caught out."
+   },
+   "This is not dinner. Dinner has a fork.": {
+    "how": "Disappointed and dry."
    }
   },
   "R": {
@@ -249,6 +367,30 @@
    "Harder!": {
     "loud": true,
     "how": "One word, roared as loud as he can over thundering dance music."
+   },
+   "That is nine euros forty, sir. An anecdote is not money.": {
+    "how": "Tired but friendly, across the counter."
+   },
+   "Sjaan, help me. He has had three kroketten and he is still in the first sentence.": {
+    "how": "Low and desperate, amused in spite of himself."
+   },
+   "He can wash up. He has already apologised to the plates.": {
+    "how": "Giving in, amused."
+   },
+   "It is a correct joke, Barend. I have checked it.": {
+    "how": "Loyal and apologetic."
+   },
+   "They pay more when they are frightened, Barend. But look at their faces before you go on.": {
+    "how": "Low, friendly advice."
+   },
+   "Barend. Forty years of frying, and I have learnt one thing. Sometimes you just put the lid back on.": {
+    "how": "Quiet, wise and warm."
+   },
+   "The lid, Barend. Put it ON.": {
+    "how": "Urgent, under his breath, stressing the word on."
+   },
+   "Would you listen to that. He did not say a thing, and nobody wants to go home.": {
+    "how": "Moved, almost whispering."
    }
   },
   "F": {
@@ -328,6 +470,283 @@
    "My car! My company! My sandwiches were in there!": {
     "loud": true,
     "how": "Wailing, each loss worse than the last."
+   }
+  },
+  "B": {
+   "It is a very good one. It has a horse in it.": {
+    "how": "Proud and generous, recommending his own anecdote."
+   },
+   "Barend Kwast. Nineteen years in Theater De Goot. Then they replaced me with a screen. It tells jokes. Correct ones.": {
+    "how": "Introducing himself grandly, then wounded, and spitting out the last two words with contempt."
+   },
+   "That is what it says on the box. I sleep in the box.": {
+    "how": "Matter-of-fact, with quiet dignity."
+   },
+   "Then we are family. I will be at your house on Sunday.": {
+    "how": "Warm and certain, as if it is settled."
+   },
+   "Saturday.": {
+    "how": "One word, calmly improving his offer."
+   },
+   "I never forget a face, Sjaan. I have one of my own at home.": {
+    "how": "Warm and intimate, meant as a compliment."
+   },
+   "I wrote the list.": {
+    "how": "Quiet, offended pride."
+   },
+   "And the rest?": {
+    "how": "Short and suspicious."
+   },
+   "Where is my loudspeaker? It has my breath in it.": {
+    "how": "Worried and tender, as if asking after a child."
+   },
+   "TIMING WAS MINE! I HAD IT BEFORE YOU WERE PLUGGED IN!": {
+    "loud": true,
+    "how": "Exploding with rage at a machine, shouting every word."
+   },
+   "There goes my voice. At thirty kilometres an hour, without me in it.": {
+    "how": "Mournful, staring after it, quietly."
+   },
+   "I am following a van, Sjaan. Unseen. LIKE A GHOST IN A HURRY!": {
+    "loud": true,
+    "how": "Whispering secretively, then suddenly bellowing the last sentence."
+   },
+   "Somebody always wants a chorus. That is what is wrong with people.": {
+    "how": "A bitter truth about mankind, said softly."
+   },
+   "It has stopped. They have reached the chorus. Quietly now.": {
+    "how": "Whispering, like a hunter."
+   },
+   "There you are. You smell of other people.": {
+    "how": "Tender and a little jealous, to his loudspeaker."
+   },
+   "Now I need ten people, and somewhere to put them.": {
+    "how": "Practical, as if ordering ten chairs."
+   },
+   "Yes. But they came on FOOT!": {
+    "loud": true,
+    "how": "Calm yes, then triumphant, shouting the last word."
+   },
+   "And not one of them has fish, Sjaan. NOT ONE.": {
+    "loud": true,
+    "how": "Quiet triumph, then shouting the last two words."
+   },
+   "I have come for my scenery. There is a forest in that van, and I painted it.": {
+    "how": "Solemn and proud."
+   },
+   "IT WAS A SERIOUS FOREST!": {
+    "loud": true,
+    "how": "Roaring, deeply insulted."
+   },
+   "It is an evening forest, Kees. It has to go out in the evening.": {
+    "how": "Patient, explaining something obvious."
+   },
+   "Did they say who painted it?": {
+    "how": "Eager and vain, hoping for his name."
+   },
+   "THEN WRITE ONE!": {
+    "loud": true,
+    "how": "One furious shout."
+   },
+   "That is applause, Sjaan. On wheels.": {
+    "how": "Blissful, not worried at all."
+   },
+   "I accept. What do I win?": {
+    "how": "Quick and dignified, then curious."
+   },
+   "I have been smaller than that.": {
+    "how": "Quiet and mysterious."
+   },
+   "I have never had a turn. I have always just started.": {
+    "how": "Slightly puzzled, very reasonable."
+   },
+   "I always look at their faces. THAT IS WHERE THEY KEEP THEM!": {
+    "loud": true,
+    "how": "Gentle and reassuring, then suddenly shouting the second sentence."
+   },
+   "I have it here. It is the loudest one I own.": {
+    "how": "Low and ominous, patting his pocket."
+   },
+   "I said nothing, Sjaan. NINETEEN YEARS, AND IT WAS ALL IN THE WAY!": {
+    "loud": true,
+    "how": "Soft and amazed, then shouting it out with joy and despair."
+   },
+   "It is not missing. IT IS ON TOUR!": {
+    "loud": true,
+    "how": "Calm, then shouting proudly."
+   },
+   "I was not shouting at the door. The door started it.": {
+    "how": "Innocent and reasonable, a little out of breath."
+   },
+   "I asked which of the fish was in charge. Nobody wanted to say.": {
+    "how": "Serious, reporting a failed negotiation."
+   },
+   "Everybody here is leaving. I try not to take it personally.": {
+    "how": "Brave and slightly hurt."
+   },
+   "Hello. You look wonderful. All of you. I counted, and it is all of you.": {
+    "how": "Charming host, welcoming his guests, enjoying himself."
+   },
+   "What a beautiful city. Wet, yes. But so is a newborn, and we keep those.": {
+    "how": "Charming and sincere, then perfectly logical."
+   },
+   "Come closer. Closer. Good. That is exactly how close my mother stood.": {
+    "how": "Inviting, softer each time, then content."
+   },
+   "Thank you for coming. I know you were only walking past. That is how it starts.": {
+    "how": "Warm, then faintly threatening."
+   },
+   "I love people. I have a drawing of one at home.": {
+    "how": "Warm and proud."
+   },
+   "Do not be nervous. I was nervous once. It was a Tuesday, and that Tuesday is no longer with us.": {
+    "how": "Soothing, then darker and very quiet."
+   },
+   "This song is about my father. He was a ferry. People walked over him, and he came back every twenty minutes.": {
+    "how": "Tender, announcing a song."
+   },
+   "I went to the doctor. He said, breathe in. That was in April. Nobody has said anything since.": {
+    "how": "Telling it lightly, then pinched, as if still holding his breath."
+   },
+   "I share my house with a pigeon. He pays half the rent. I have never asked where he gets it.": {
+    "how": "Cosy gossip, then lowering his voice."
+   },
+   "I bought a chair last week. We do not speak. The chair started that.": {
+    "how": "Hurt and stubborn, about a quarrel."
+   },
+   "I once held a door open for a man. He is still coming. At night I can hear his shoes.": {
+    "how": "Friendly, then haunted and quiet."
+   },
+   "There is somebody who waves at me every morning. Today I went over to say hello. It was a curtain. We are engaged.": {
+    "how": "Cheerful, then sober, then very happy."
+   },
+   "Lovely umbrella. Did you choose it yourself? Lovely. GIVE IT BACK TO THE SEA.": {
+    "loud": true,
+    "how": "Charming and friendly, then suddenly shouting the last sentence, alarmed and furious."
+   },
+   "Somebody here smells of soup. Do not look round. The soup knows.": {
+    "how": "Low, urgent warning."
+   },
+   "You, in the coat. One step to the left. Good. Now the one behind you can stop pretending.": {
+    "how": "Precise and friendly instructions, then quietly knowing."
+   },
+   "I have written down all your names. Not because I know them. BECAUSE I CHOSE THEM.": {
+    "loud": true,
+    "how": "Calm and confidential, then shouting the last sentence."
+   },
+   "Look at my hands. They are very calm today. They have agreed on something without me.": {
+    "how": "Soft, uneasy wonder."
+   },
+   "At night I say the word spoon until it goes away. AND IT ALWAYS TAKES SOMETHING WITH IT.": {
+    "loud": true,
+    "how": "Quiet and confiding, then shouting the second sentence in fear."
+   },
+   "There is a horse in the canal. He is not drowning. HE IS WAITING FOR ME TO FINISH.": {
+    "loud": true,
+    "how": "Calm reporter, then shouting the last sentence, offended."
+   },
+   "I was in your house this morning. Lovely house. The stairs say you never listen.": {
+    "how": "Friendly and polite, with a small reproach at the end."
+   },
+   "Shall we all be quiet together for a moment? No. NOT YOU. You do it wrong.": {
+    "loud": true,
+    "how": "Gentle invitation, then snapping sharply at one person."
+   },
+   "In my pocket I have everything you were going to say tomorrow. It is mostly about cheese.": {
+    "how": "Secretive, then a little disappointed."
+   },
+   "When I clap, you will all wake up. That is not a trick. I AM JUST TIRED OF CARRYING YOU.": {
+    "loud": true,
+    "how": "Calm hypnotist, then shouting, exhausted and furious."
+   },
+   "They told me, Barend, the moon cannot hear you. THEN WHY DOES IT KEEP BACKING AWAY?": {
+    "loud": true,
+    "how": "Reasonable, then shouting the question at the sky."
+   },
+   "And now we eat the pavement! YOU START ON THAT SIDE! I HAVE BEEN EATING SINCE MONDAY!": {
+    "loud": true,
+    "how": "Shouting, wild and enthusiastic, organising a feast."
+   },
+   "I AM THE BRIDGE NOW! WALK OVER ME! WIPE YOUR FEET, AND WALK OVER ME!": {
+    "loud": true,
+    "how": "Bellowing ecstatically, a man who has become a bridge."
+   },
+   "LIE DOWN! ALL OF YOU! The geese are coming, and they have asked for somebody tall!": {
+    "loud": true,
+    "how": "Shouting orders in panic, a warning of great danger."
+   },
+   "I can see your future! It is small, and it is warm, and IT IS IN MY OTHER COAT!": {
+    "loud": true,
+    "how": "A shouting fortune teller, rising to despair at the end."
+   },
+   "You all have a button at the back of your head! SO WHO HAS BEEN PRESSING MINE?": {
+    "loud": true,
+    "how": "Shouting a great discovery, then outraged."
+   },
+   "Let go of my hand! NOBODY IS HOLDING MY HAND! THAT IS WHAT I AM SHOUTING ABOUT!": {
+    "loud": true,
+    "how": "Shouting in panic, louder with every sentence."
+   },
+   "I need this car. It has told me things about you.": {
+    "how": "Kind and urgent, leaning in at the window."
+   },
+   "Thank you. It can come home as soon as it asks for you.": {
+    "how": "Polite and generous, driving off."
+   },
+   "Do not worry. I can drive. I have seen the pictures.": {
+    "how": "Reassuring, much too confident."
+   },
+   "This is not stealing. This is adopting, at speed.": {
+    "how": "Hurried but dignified."
+   },
+   "Careful. I am full.": {
+    "how": "A calm warning."
+   },
+   "You just walked through my idea. It was nearly finished.": {
+    "how": "Truly sad about it."
+   },
+   "We have met now. That cannot be undone.": {
+    "how": "Friendly and slightly ominous."
+   },
+   "Sorry. I thought you were further away. Be further away.": {
+    "how": "Polite, then a firm request."
+   },
+   "Hello, officer. I have done nothing, and I can go on doing it for hours.": {
+    "how": "Sunny and innocent, suspiciously so."
+   },
+   "What a lovely hat. Does it know you are under it?": {
+    "how": "Sincere compliment, then a concerned question."
+   },
+   "I confess. Not to this. But it feels good to start.": {
+    "how": "Relieved, enjoying it."
+   },
+   "You have kind eyes, officer. Whose are they?": {
+    "how": "Warm, then suspicious."
+   },
+   "The ground was closer than it said.": {
+    "how": "Groaning, offended with the ground."
+   },
+   "Nobody saw that. You did not see that. THAT WAS A HOBBY.": {
+    "loud": true,
+    "how": "Winded and quick, then shouting the last sentence."
+   },
+   "My knees have left. They send their regards.": {
+    "how": "Groaning, with dignity."
+   },
+   "I meant to do that. The pavement did not.": {
+    "how": "Groaning, proud."
+   },
+   "Open up. He is shy, but he means well.": {
+    "how": "Encouraging, introducing his umbrella."
+   },
+   "This is my roof. The house was too heavy to carry.": {
+    "how": "Proud of his umbrella."
+   },
+   "There. Now the rain has to talk to my lawyer.": {
+    "how": "Satisfied, snug under his umbrella."
+   },
+   "Stay close, little one. The sky is looking at us again.": {
+    "how": "Tender whisper to his umbrella, one eye on the sky."
    }
   }
  }

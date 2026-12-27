@@ -1,26 +1,31 @@
-# Makes candidates for a new voice from its description in cast.json:    python voices/design.py B
-# Eight ordinary ones and four raised ones, in voices/candidates. Listen, and give the two you like best the part: python voices/design.py B 3 1
+# Makes a new voice from its description in cast.json. Listen to the candidates in voices/candidates after each step.
+#   python voices/design.py B        eight ordinary ones
+#   python voices/design.py B 3      number 3 is the voice; four raised ones, said by that same voice
+#   python voices/design.py B 3 1    and number 1 is how it sounds when raised
 # Needs the same as record.py.
 import shutil, sys
 import torch
 from record import CAST, HERE, Studio, level, trim, write
 
-COUNT = {'calm': 8, 'loud': 4}; AT_ONCE = 4
-place = lambda who, mood, n: HERE / f'candidates/{who}-{mood}-{n}.ogg'
+CALM, LOUD, AT_ONCE = 8, 4, 4
 
 
+def candidate(who, mood, n): return HERE / f'candidates/{who}-{mood}-{n}.ogg'
+def keep(who, mood, sounds):
+    for n, x in enumerate(sounds, 1): x = trim(x); f = candidate(who, mood, n); write(f, x * min(0.9 / abs(x).max(), 10 ** ((-19 - level(x)) / 20)), 48); print(f.relative_to(HERE.parent).as_posix(), flush=True)
+def choose(who, mood, n): shutil.copy(candidate(who, mood, n), HERE / f'refs/{who}-{mood}.ogg'); print(f'voices/refs/{who}-{mood}.ogg is number {n}')
 @torch.no_grad()
-def design(who):
-    m = Studio().m
-    for mood in (q for q in COUNT if q in CAST[who]):
-        how, text = CAST[who][mood]
-        for n in range(0, COUNT[mood], AT_ONCE):
-            k = min(AT_ONCE, COUNT[mood] - n); sounds, _ = m.generate_voice_design(text=[text] * k, language=['English'] * k, instruct=[f"{CAST[who]['voice']} {how}"] * k, max_new_tokens=int(40 + 1.4 * len(text)))
-            for i, x in enumerate(sounds): x = trim(x); f = place(who, mood, n + i + 1); write(f, x * min(0.9 / abs(x).max(), 10 ** ((-19 - level(x)) / 20)), 48); print(f.relative_to(HERE.parent).as_posix(), flush=True)
+def ordinary(who):
+    m = Studio().m; how, text = CAST[who]['calm']
+    for _ in range(0, CALM, AT_ONCE): yield from m.generate_voice_design(text=[text] * AT_ONCE, language=['English'] * AT_ONCE, instruct=[f"{CAST[who]['voice']} {how}"] * AT_ONCE, max_new_tokens=int(40 + 1.4 * len(text)))[0]
+def raised(who): s = Studio(); how, text = CAST[who]['loud']; return s.speak(text, f"{CAST[who]['voice']} {how}", s.voice(who, 'calm'), LOUD)
 
 
 if __name__ == '__main__':
     if len(sys.argv) < 2 or sys.argv[1] not in CAST: sys.exit('Which voice? Describe it in voices/cast.json first')
-    who, chosen = sys.argv[1], sys.argv[2:]
-    if not chosen: design(who)
-    for mood, n in zip(COUNT, chosen): shutil.copy(place(who, mood, n), HERE / f'refs/{who}-{mood}.ogg'); print(f'voices/refs/{who}-{mood}.ogg is number {n}')
+    who, *chosen = sys.argv[1:]
+    if not chosen: keep(who, 'calm', ordinary(who))
+    elif len(chosen) == 1:
+        choose(who, 'calm', chosen[0])
+        if 'loud' in CAST[who]: keep(who, 'loud', raised(who))
+    else: choose(who, 'loud', chosen[1])
