@@ -1,7 +1,8 @@
 // Keys, mouse, gamepad and fingers on a made-up page.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Input } from '../src/input.js';
+import { readFileSync } from 'node:fs';
+import { Input, PRESSES } from '../src/input.js';
 import { RIM } from '../src/touch.js';
 
 // A page with no more than Input asks of it. fire(type, event) does what a browser would do.
@@ -69,3 +70,12 @@ test('a pen on a computer is a mouse, on a tablet it is a finger', () => {
   const pen = (p, type, extra) => p.win.fire(type, { pointerId: 9, pointerType: 'pen', clientX: 500, clientY: 100, target: p.at(null), ...extra }); let p = page(); pen(p, 'pointerdown'); assert.equal(p.input.touching, false); assert.ok(!p.win.fire('touchstart', { cancelable: true }).stopped); p.canvas.fire('mousedown', { button: 0 }); assert.equal(p.asked, 1);
   p = page(); p.input.pens = true; pen(p, 'pointerdown'); assert.equal(p.input.touching, true); assert.ok(p.win.fire('touchstart', { cancelable: true }).stopped); pen(p, 'pointermove', { clientX: 540 }); assert.ok(p.input.read(DT).lx > 0);
 });
+test('T, up on the d-pad and the button on the glass each go to the other one, once per press', () => {
+  const p = page(); p.win.fire('keydown', { code: 'KeyT' }); assert.equal(p.input.read(DT).swap, true); assert.equal(p.input.read(DT).swap, false, 'while the key is still down');
+  const pad = { axes: [0, 0, 0, 0], buttons: Array.from({ length: 16 }, () => ({ pressed: false, value: 0 })) }; p.pads[0] = pad; assert.equal(p.input.read(DT).swap, false); pad.buttons[12] = { pressed: true, value: 1 }; assert.equal(p.input.read(DT).swap, true); assert.equal(p.input.read(DT).swap, false); p.pads[0] = null;
+  p.input.mode = 'foot'; p.finger('pointerdown', 1, 0, 0, 'swap'); assert.equal(p.input.read(DT).swap, true); assert.equal(p.input.read(DT).swap, false);
+});
+test('a press is kept for the next step of the game when a picture has none, and counts for one step only', () => {
+  const p = page(); const i = p.input.read(DT); for (const k of PRESSES) assert.equal(i[k], false, `${k} is no press`); assert.ok(PRESSES.includes('swap')); const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8'); assert.equal(main.split('PRESSES').length - 1, 3, 'once to import it, once to keep them and once to let go');
+});
+test('the fifth key takes the fifth thing', () => { const p = page(); p.win.fire('keydown', { code: 'Digit5' }); assert.equal(p.input.read(DT).item, 4); });

@@ -4,6 +4,7 @@ import { WORLD } from './world/layout.js';
 import { FIELD, SCALE, cityMap, cityNames } from './map.js';
 import { ITEMS } from './sim/game.js';
 import { CHAPTERS } from './sim/missions.js';
+import { DUO } from './sim/duo.js';
 import { STATIONS } from './audio/index.js';
 import { RIM } from './touch.js';
 import { TAKES } from './sim/takes.js';
@@ -47,7 +48,7 @@ export class UI {
   // The controls for fingers. pad: which there are, see touch.js. Only while playing: a menu that changed under a finger would miss its tap.
   fingers(input, pad) {
     const { touching, touch } = input; if (this.touching !== touching) { this.touching = touching; document.body.classList.toggle('touch', touching); this.shown.sub = null; } if (!touching) return;
-    const more = { siren: pad.siren, ride: pad.ride, hit: !!pad.hit }; if (pad.hit) this.text('hit', pad.hit); $('brolly').classList.toggle('on', this.game.player.brolly);
+    const more = { siren: pad.siren, ride: pad.ride, hit: !!pad.hit, swap: pad.swap }; if (pad.hit) this.text('hit', pad.hit); this.text('swap', DUO[this.game.who === 'S' ? 'B' : 'S'].name); $('brolly').classList.toggle('on', this.game.player.brolly);
     for (const e of this.keys) { const on = e.dataset.in.split(' ').includes(pad.mode) && (more[e.id] ?? true); if (e.hidden === on) e.hidden = !on; if (on) e.classList.toggle('down', touch.pressed(e.dataset.touch)); }
     const f = touch.stick; const s = $('stick'); s.classList.toggle('down', !!f); s.classList.toggle('fast', !!f && touch.fast); s.style.transform = f ? `translate(${f.x0 - this.rest.x}px, ${f.y0 - this.rest.y}px)` : '';
     if (!f) { const r = s.getBoundingClientRect(); this.rest = { x: r.left + r.width / 2, y: r.top + r.height / 2 }; } const k = f ? Math.min(1, RIM / Math.max(1, Math.hypot(f.x - f.x0, f.y - f.y0))) : 0; s.firstChild.style.transform = f ? `translate(${(f.x - f.x0) * k}px, ${(f.y - f.y0) * k}px)` : '';

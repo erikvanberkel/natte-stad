@@ -108,3 +108,6 @@ test('a thumb between two that work against each other presses the nearest', () 
   const t = new Touch(); t.down(1, 0, 0, 'gas'); t.over(1, ['brake', 'gas', 'hand']); let i = t.read('car'); assert.deepEqual([i.my, i.hand], [-1, true]); t.over(1, ['gas', 'brake']); i = t.read('car'); assert.deepEqual([i.my, i.hand], [1, false]);
   const u = new Touch(); u.down(1, 0, 0, 'up'); u.over(1, ['down', 'up']); i = u.read('crane'); assert.deepEqual([i.hand, i.run], [false, true]);
 });
+test('there is a button for the other one, but only when you can go there', () => {
+  const g = game(); assert.equal(pads(g).swap, false, 'before you have met him'); g.story.met = true; assert.equal(pads(g).swap, true); g.heat.set(1, g); assert.equal(pads(g).swap, false); g.heat.clear(); g.board(g.addVehicle('hatch', 0, 0, 0)); assert.equal(pads(g).swap, false);
+});

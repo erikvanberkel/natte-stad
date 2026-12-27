@@ -2,7 +2,7 @@
 import { Game } from './sim/game.js';
 import { View } from './render/view.js';
 import { UI } from './ui.js';
-import { Input } from './input.js';
+import { Input, PRESSES } from './input.js';
 import { Audio, STATIONS } from './audio/index.js';
 import { CHAPTERS } from './sim/missions.js';
 import { DUO } from './sim/duo.js';
@@ -77,7 +77,7 @@ function settings() {
 }
 
 const sharp = handheld ? new Sharpness() : null;
-const STEP = 1 / 60; const blend = new Blend(); let slow = 0; let warned = false;
+const STEP = 1 / 60; const LET_GO = { ...Object.fromEntries(PRESSES.map((k) => [k, false])), item: null }; const blend = new Blend(); let slow = 0; let warned = false;
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = elapsed(now, last); last = now;
@@ -89,8 +89,8 @@ function frame(now) {
     i.yaw = view.yaw; if (i.aim || i.attack || frame.held?.attack) i.aimDir = view.aimFor();
     acc = Math.min(acc + dt, 0.1); let first = true;
     // One-shot presses go to the first step only; steps may be zero on fast displays.
-    if (acc < STEP) { for (const k of ['jump', 'enter', 'use', 'attack', 'brolly', 'skip']) if (i[k]) (frame.held ??= {})[k] = true; if (i.item !== null) (frame.held ??= {}).item = i.item; } else if (frame.held) { Object.assign(i, frame.held); frame.held = null; }
-    while (acc >= STEP) { blend.capture(game); game.step(STEP, first ? i : { ...i, jump: false, enter: false, use: false, attack: false, brolly: false, skip: false, item: null }); first = false; acc -= STEP; }
+    if (acc < STEP) { for (const k of PRESSES) if (i[k]) (frame.held ??= {})[k] = true; if (i.item !== null) (frame.held ??= {}).item = i.item; } else if (frame.held) { Object.assign(i, frame.held); frame.held = null; }
+    while (acc >= STEP) { blend.capture(game); game.step(STEP, first ? i : { ...i, ...LET_GO }); first = false; acc -= STEP; }
     blend.apply(game, acc / STEP); view.update(dt, i);
     // Offer a lighter picture instead of stuttering on quietly.
     if (sharp?.see(dt)) view.sharpen(sharp.k);

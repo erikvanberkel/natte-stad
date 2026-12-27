@@ -5,6 +5,9 @@ import { Touch } from './touch.js';
 // A stick outside its dead zone, starting from zero there and reaching 1 just before the rim.
 export const stick = (v) => Math.sign(v) * clamp((Math.abs(v) - 0.16) / 0.8, 0, 1) || 0;
 
+// What counts once per press, and not for as long as something is held down.
+export const PRESSES = ['jump', 'enter', 'use', 'attack', 'brolly', 'skip', 'swap'];
+
 export class Input {
   constructor(canvas, opts) {
     this.canvas = canvas; this.opts = opts; this.keys = new Set(); this.hits = new Set(); this.dx = 0; this.dy = 0; this.buttons = 0; this.wheel = 0; this.pad = {}; this.active = false;
@@ -29,15 +32,15 @@ export class Input {
     const k = (c) => this.keys.has(c); const h = (c) => this.hits.has(c); const o = this.opts; const s = 0.0023 * o.sens;
     const i = {
       mx: (k('KeyD') || k('ArrowRight') ? 1 : 0) - (k('KeyA') || k('ArrowLeft') ? 1 : 0), my: (k('KeyW') || k('ArrowUp') ? 1 : 0) - (k('KeyS') || k('ArrowDown') ? 1 : 0),
-      run: k('ShiftLeft') || k('ShiftRight'), jump: h('Space'), hand: k('Space'), enter: h('KeyF') || h('Enter'), use: h('KeyE'), attack: h('m0'), aim: !!(this.buttons & 4), brolly: h('KeyU'), horn: k('KeyH'), radio: h('KeyR'), pause: h('KeyP') || h('Escape') || h('KeyM'), behind: k('KeyQ'),
+      run: k('ShiftLeft') || k('ShiftRight'), jump: h('Space'), hand: k('Space'), enter: h('KeyF') || h('Enter'), use: h('KeyE'), attack: h('m0'), aim: !!(this.buttons & 4), brolly: h('KeyU'), swap: h('KeyT'), horn: k('KeyH'), radio: h('KeyR'), pause: h('KeyP') || h('Escape') || h('KeyM'), behind: k('KeyQ'),
       skip: h('Space') || h('KeyE') || h('Enter') || h('m0'), item: null, lx: this.dx * s, ly: this.dy * s * (o.invert ? -1 : 1),
     };
-    ['Digit1', 'Digit2', 'Digit3', 'Digit4'].forEach((c, n) => { if (h(c)) i.item = n; }); if (this.wheel) i.item = this.wheel > 0 ? 'next' : 'prev';
+    ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'].forEach((c, n) => { if (h(c)) i.item = n; }); if (this.wheel) i.item = this.wheel > 0 ? 'next' : 'prev';
     const p = navigator.getGamepads?.()[0];
     if (p) {
       const b = (n) => !!p.buttons[n]?.pressed; const e = (n) => b(n) && !this.pad[n]; const ax = (n) => stick(p.axes[n] ?? 0); const car = this.driving; const rt = p.buttons[7]?.value ?? 0; const lt = p.buttons[6]?.value ?? 0;
       if (ax(0)) i.mx = ax(0); if (car) { if (rt > 0.05 || lt > 0.05) i.my = rt - lt; } else { if (ax(1)) i.my = -ax(1); i.attack ||= rt > 0.5 && !this.pad.rt; i.aim ||= lt > 0.4; this.pad.rt = rt > 0.5; }
-      i.lx += ax(2) * dt * 2.9 * o.sens; i.ly += ax(3) * dt * 1.9 * o.sens * (o.invert ? -1 : 1); i.run ||= car ? b(1) : b(10) || b(1); i.jump ||= e(0); i.hand ||= b(0) || b(5); i.enter ||= e(3); i.use ||= e(2); i.brolly ||= e(13); i.horn ||= b(11); i.radio ||= e(15); i.pause ||= e(9); i.skip ||= e(0) || e(2); if (e(4)) i.item = 'prev'; if (!car && e(5)) i.item = 'next';
+      i.lx += ax(2) * dt * 2.9 * o.sens; i.ly += ax(3) * dt * 1.9 * o.sens * (o.invert ? -1 : 1); i.run ||= car ? b(1) : b(10) || b(1); i.jump ||= e(0); i.hand ||= b(0) || b(5); i.enter ||= e(3); i.use ||= e(2); i.brolly ||= e(13); i.swap ||= e(12); i.horn ||= b(11); i.radio ||= e(15); i.pause ||= e(9); i.skip ||= e(0) || e(2); if (e(4)) i.item = 'prev'; if (!car && e(5)) i.item = 'next';
       if (p.buttons.some((q) => q.pressed) || [0, 1, 2, 3].some(ax)) this.touching = false; p.buttons.forEach((q, n) => { this.pad[n] = q.pressed; });
     }
     const { mx, my, dx, dy, item, ...t } = this.touch.read(this.mode); // also when something else is in use: nothing is kept for later

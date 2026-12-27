@@ -1,6 +1,7 @@
 // Fingers on the glass, turned into the same controls as keys and a gamepad. Plain numbers and names, so it can be tested without a page.
 import { clamp } from './core/util.js';
 import { ITEMS } from './sim/game.js';
+import { whyNot } from './sim/duo.js';
 
 export const RIM = 52; // how far the stick goes, in the page's pixels
 const SLACK = 1.35; // so many times that far, and the stick comes along with the thumb
@@ -11,11 +12,11 @@ const past = (v, dead, full) => Math.sign(v) * clamp((Math.abs(v) - dead) / (ful
 
 // What the fingers are working at the moment.
 export const modeOf = (p) => (p.state === 'crane' || p.state === 'lift' ? p.state : !p.vehicle ? 'foot' : p.vehicle.spec.bike ? 'bike' : 'car');
-// Which buttons there are. hit: what the one for her hands is called, or null; siren: there is one; ride: there is something to get into that the prompt says nothing about.
+// Which buttons there are. hit: what the one for her hands is called, or null; siren: there is one; ride: there is something to get into that the prompt says nothing about; swap: you can go to the other one.
 export function pads(g) {
   const p = g.player; const mode = modeOf(p); const { id } = ITEMS[p.item]; const foot = mode === 'foot'; const has = g.has(p.item);
   const hit = id === 'knaller' && has ? 'throw' : !foot ? null : id === 'pijl' && has ? (p.brolly ? 'fire' : 'aim') : 'hit';
-  return { mode, hit: mode === 'crane' || mode === 'lift' ? null : hit, siren: !!p.vehicle?.spec.police, ride: foot && !!g.ride && g.prompt?.key !== 'F' };
+  return { mode, hit: mode === 'crane' || mode === 'lift' ? null : hit, siren: !!p.vehicle?.spec.police, ride: foot && !!g.ride && g.prompt?.key !== 'F', swap: foot && !whyNot(g) };
 }
 
 export class Touch {
@@ -47,7 +48,7 @@ export class Touch {
       if (mode === 'bike') { if (!on('gas') && !on('brake')) my = past(y, 0.3, 0.9); run = this.fast && y > 0.6; }
     } else { const l = clamp((far - 0.12) / 0.6, 0, 1) / (far || 1); mx = x * l; my = y * l; if (mode === 'crane') { hand = on('up'); run = on('down'); } else run = this.fast; }
     const loose = hit('loose'); let aim = loose; for (const q of this.fingers.values()) aim ||= q.aims;
-    const i = { mx, my, run, hand, aim, attack: hit('attack') || loose, jump: hit('jump'), enter: hit('enter'), use: hit('use'), brolly: hit('brolly'), radio: hit('radio'), pause: hit('pause'), skip: hit('tap'), horn: on('horn'), item: hit('next') ? 'next' : null, dx: this.dx, dy: this.dy };
+    const i = { mx, my, run, hand, aim, attack: hit('attack') || loose, jump: hit('jump'), enter: hit('enter'), use: hit('use'), brolly: hit('brolly'), swap: hit('swap'), radio: hit('radio'), pause: hit('pause'), skip: hit('tap'), horn: on('horn'), item: hit('next') ? 'next' : null, dx: this.dx, dy: this.dy };
     this.hits.clear(); this.dx = this.dy = 0; return i;
   }
 }
