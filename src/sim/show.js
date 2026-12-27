@@ -33,24 +33,24 @@ export function clear(game, a, b) {
 // The places round him, best first: a half circle in front of him, and where there is no room for that, the rest of the pavement. Turns him to where most of them are.
 function places(game, p) {
   const all = []; RINGS.forEach((r, ring) => { const n = Math.floor((6.283 * r) / APART); for (let k = 0; k < n; k++) { const a = ((k + (ring % 2) / 2) / n) * 6.283; const x = p.x + Math.sin(a) * r; const z = p.z + Math.cos(a) * r; if (room(game, x, z, p.y) && clear(game, p, { x, z })) all.push({ x, z, a, ring }); } });
-  let yaw = p.yaw; let best = -1; for (let k = 0; k < 16; k++) { const a = p.yaw + (k / 16) * 6.283; const n = Math.min(MOST, all.filter((q) => Math.abs(wrapAngle(q.a - a)) < FRONT).length) - Math.abs(wrapAngle(a - p.yaw)) * 0.8; if (n > best) { best = n; yaw = a; } }
+  const first = game.story.toward ?? p.yaw; let yaw = first; let best = -1; for (let k = 0; k < 16; k++) { const a = first + (k / 16) * 6.283; const n = Math.min(MOST, all.filter((q) => Math.abs(wrapAngle(q.a - a)) < FRONT).length) - Math.abs(wrapAngle(a - first)) * 0.8; if (n > best) { best = n; yaw = a; } }
   for (const q of all) { const s = Math.sin(q.a); const c = Math.cos(q.a); const off = Math.abs(wrapAngle(q.a - yaw)); q.rank = q.ring + (off < FRONT ? 0 : 3 + off); q.back = [1.1, 0.6].map((d) => ({ x: q.x + s * d, z: q.z + c * d })).find((b) => room(game, b.x, b.z, p.y)) ?? q; }
   return { yaw: wrapAngle(yaw), seats: all.sort((a, b) => a.rank - b.rank) };
 }
 
 const idles = (o) => o.role === 'ped' && !o.name && (!o.keep || o.fan) && o.down <= 0 && !o.swim && (o.state === 'walk' || o.state === 'idle');
-// Whoever hears him and can get to him comes along. Returns how many do, or minus one if there were people but none of them could.
+// Whoever hears him and can get to him comes along; those who came for him look further for a place. Returns how many do, or minus one if there were people but none of them could.
 function gather(game, s) {
   const far = HEARD[loud(game) ? 1 : 0]; let near = 0; let come = 0;
   for (const o of game.peds) {
     if (s.crowd.length >= MOST) break; if (!idles(o) || dist(o.x, o.z, s.x, s.z) > far || Math.abs(o.y - s.y) > 3 || o.bored > game.time) continue; near++; if (o.lost > game.time) continue;
-    const free = s.seats.filter((q) => !q.by).slice(0, 5).sort((a, b) => dist(a.x, a.z, o.x, o.z) - dist(b.x, b.z, o.x, o.z)); const seat = free.find((q, i) => i < 2 && clear(game, o, q)); if (!seat) { o.lost = game.time + 3; continue; }
+    const free = s.seats.filter((q) => !q.by); const best = free.splice(0, 5).sort((a, b) => dist(a.x, a.z, o.x, o.z) - dist(b.x, b.z, o.x, o.z)); const seat = (o.fan ? [...best, ...free] : best.slice(0, 2)).find((q) => clear(game, o, q)); if (!seat) { o.lost = game.time + 3; continue; }
     seat.by = o; Object.assign(o, { state: 'listen', show: s, seat, there: false, late: game.time + (dist(o.x, o.z, seat.x, seat.z) / BRISK) * 1.6 + 4, sidestep: 0, waiting: null }); s.crowd.push(o); come++;
   }
   return come || !near ? come : -1;
 }
-// Somebody goes on with their day.
-function dismiss(game, s, o) { o.seat.by = null; o.bored = o.fan ? 0 : game.time + BORED; if (o.show === s) { o.show = null; if (o.state === 'listen' || o.state === 'angry') { o.state = 'walk'; o.goal = null; } } }
+// Somebody goes on with their day, or waits for more when they came for him.
+function dismiss(game, s, o) { o.seat.by = null; o.bored = o.fan ? 0 : game.time + BORED; if (o.show === s) { o.show = null; if (o.state === 'listen' || o.state === 'angry') Object.assign(o, o.fan ? { state: 'idle', idle: 1e9 } : { state: 'walk', goal: null }); } }
 function close(game) { const s = game.show; game.show = null; for (const o of s.crowd) dismiss(game, s, o); }
 
 // Where his loudspeaker goes: at his side, or behind him, wherever there is room for it.

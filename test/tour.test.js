@@ -4,11 +4,12 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Game } from '../src/sim/game.js';
 import { CHAPTERS } from '../src/sim/missions.js';
-import { MEETING, TOUR, audience, gig, stand } from '../src/sim/tour.js';
+import { audience, face, gig, MEETING, stand, TOUR } from '../src/sim/tour.js';
+import { RINUS, cast } from '../src/sim/scenes.js';
 import { ACT, REMARKS } from '../src/sim/barend.js';
 import { DUO } from '../src/sim/duo.js';
 import { POI, S } from '../src/world/layout.js';
-import { dist } from '../src/core/util.js';
+import { dist, wrapAngle } from '../src/core/util.js';
 import { circleVs } from '../src/sim/collide.js';
 import { script } from '../voices/lines.mjs';
 
@@ -53,6 +54,18 @@ test('the people of a gig come back for another try, also when the last one went
   const g = world({ who: 'B' }); const { story: s } = g; g.teleport(POI.market.x, POI.market.z, 0); g.peds = []; s.active = TOUR[0]; const all = []; s.run = (function* () { for (let k = 0; k < 2; k++) all.push(yield* gig(s, { at: POI.market, seats: 12, text: 'Perform' })); while (true) yield; })(); g.player.hurt = () => {};
   line(g); line(g, true); assert.equal(all[0]?.how, 'tip'); assert.equal(all[0].hat, 0); go(g, 12); g.player.x = POI.market.x; g.player.z = POI.market.z; go(g, 0.5); line(g); assert.ok(g.show?.crowd.length >= 10, `${g.show?.crowd.length}`); g.player.item = 0; go(g, 0.3); assert.equal(all[1]?.how, 'bow');
 });
+test('on the market he faces the square and on the station square the station, whichever way he came', () => {
+  for (const [at, toward] of [[POI.market, 0], [POI.station, Math.PI]]) for (const yaw of [0, 1.6, 3.1, -1.6]) { const g = world({ who: 'B' }); const { story: s } = g; g.teleport(at.x, at.z, yaw); g.peds = []; s.active = TOUR[0]; s.run = (function* () { yield* gig(s, { at, toward, seats: 12, text: 'Perform' }); while (true) yield; })(); go(g, 0.2, { yaw }); line(g); assert.ok(Math.abs(wrapAngle(g.show.yaw - toward)) < 0.8, `${at.name}, came ${yaw}: ${g.show.yaw.toFixed(2)}`); s.clean(); assert.equal(s.toward, null); }
+});
+test('with a full circle round them, the camera finds a view of Barend, Rinus and Kees with no head in it', () => {
+  const M = POI.market; for (let n = 0; n < 8; n++) {
+    const g = world({ who: 'B' }); const p = g.player; const { story: s } = g; g.teleport(M.x, M.z, 0); g.peds = []; s.active = TOUR[0]; const k = g.kees = stand(g, M); const r = cast(s, 'Rinus', M.x - 2.9, M.z + 3.4, Math.atan2(2.9, -3.4), RINUS); s.run = (function* () { yield* gig(s, { at: M, toward: 0, seats: 14, text: 'Perform' }); while (true) yield; })(); go(g, 0.2); line(g); go(g, 3); assert.ok(g.show.size >= 14);
+    for (const [who, o] of [['Barend', p], ['Rinus', r], ['Kees', k]]) {
+      const c = face(g, o); const d = dist(c.x, c.z, o.x, o.z); assert.ok(d > 1.4 && d < 3 && c.y > o.y + 1.3 && c.y < o.y + 2.2, `${who}: ${d}`); assert.equal(c.tx, o.x); assert.equal(c.tz, o.z);
+      for (const q of [...g.peds, p]) if (q !== o) for (let f = 0; f < d - 0.5; f += 0.1) assert.ok(dist(q.x, q.z, c.x + ((o.x - c.x) * f) / d, c.z + ((o.z - c.z) * f) / d) > 0.3, `${who}: somebody ${f.toFixed(1)} m before the camera`);
+    }
+  }
+});
 test('in silence only leaving counts: a line loses, walking away wins', () => {
   const spoke = perform(12, { silent: true }, (g) => { go(g, 0.5); line(g); }); assert.equal(spoke.how, 'spoke'); const quiet = perform(12, { silent: true }, (g, out) => { go(g, 3); assert.equal(out(), null, 'standing there is not leaving'); go(g, 6, { my: 1, yaw: Math.PI }); }); assert.equal(quiet.how, 'quiet');
 });
@@ -70,8 +83,10 @@ test('the theatre has a front that is solid where it is drawn, leaves the paveme
   front.group.traverse((o) => { const at = o.geometry?.attributes.position; if (!at) return; for (let i = 0; i < at.count; i++) { v.fromBufferAttribute(at, i).applyMatrix4(o.matrixWorld).applyMatrix4(local); assert.ok(Math.abs(v.x) < t.wide / 2 + 0.5 && v.z > -0.6 && v.z < t.awning + 0.1, `${v.x}, ${v.z}`); if (v.z > t.deep + 0.12) assert.ok(v.y > 2.7, `at head height: ${v.y.toFixed(2)}`); } });
   front.update(g, POI.theatre, 0); const day = lit.length; front.update(g, POI.theatre, 1); assert.equal(day, 0); assert.ok(lit.length, 'no light on the street at night'); const bill = () => front.bills.map((b) => b.visible); assert.deepEqual(bill(), [true, false]); g.story.tour = 3; front.update(g, POI.theatre, 1); assert.deepEqual(bill(), [false, true], 'the theatre is his now'); front.update(g, { x: 400, z: 400 }, 1); assert.equal(front.group.visible, false);
 });
-test('every stage of his tour has room for the people who come', () => {
-  for (const [at, n] of [[POI.market, 14], [POI.station, 9], [POI.hospital, 9], [POI.dropEast, 9]]) { const g = world({ who: 'B' }); const { story: s } = g; g.teleport(at.x, at.z, at.yaw); g.peds = []; s.active = TOUR[0]; assert.equal(audience(s, at, n).length, n, at.name); line(g); go(g, 3); assert.ok(g.show?.size >= n - 1, `${at.name}: only ${g.show?.size} of ${n} can stand there`); }
+test('every stage of his tour has room for the people who come, wherever on it he stands', () => {
+  for (const [at, n] of [[POI.market, 14], [POI.station, 9], [POI.hospital, 9], [POI.dropEast, 9]]) for (let k = 0; k < 10; k++) {
+    const g = world({ who: 'B' }); const { story: s } = g; g.teleport(at.x + ((k % 5) - 2) * 1.2, at.z + (k > 4 ? 1.2 : -1.2), k * 0.63); g.peds = []; s.active = TOUR[0]; assert.equal(audience(s, at, n).length, n, at.name); line(g); for (let t = 0; t < 8 && !(g.show?.size >= n); t += 0.5) go(g, 0.5); assert.ok(g.show?.size >= n, `${at.name}, place ${k}: only ${g.show?.size} of ${n} can stand there`);
+  }
 });
 test('the opening night: more than €40, more than €120, and then nothing at all', () => {
   const told = []; const g = world({ who: 'B', tour: 2 }, { toast: (t) => told.push(t) }); const p = g.player; const m = POI.market; g.teleport(POI.theatre.x, POI.theatre.z); g.peds = []; g.story.start(TOUR[2]); go(g, DT); const skip = () => { for (let k = 0; k < 80 && (g.cutscene || (g.story.line && !g.show)); k++) go(g, 0.6, { skip: true }); };

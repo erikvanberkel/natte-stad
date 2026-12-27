@@ -20,12 +20,13 @@ export function chat(s, lines) {
   const it = (function* () { for (const [w, t] of lines) { yield* speak(s, w, t); } })();
   return { tick() { if (!this.done) this.done = it.next().done; } };
 }
+// cam, and for a line a camera of its own: from look(), or a function that finds one at that moment.
 export function* scene(s, cam, lines) {
   const g = s.game;
-  g.cutscene = { ...cam, t: 0 };
+  const cut = (c) => { g.cutscene = { ...(typeof c === 'function' ? c() : c), t: 0 }; }; cut(cam);
   yield* wait(s, 0.5);
   for (const [who, text, move] of lines) {
-    if (move) g.cutscene = { ...move, t: 0 };
+    if (move) cut(move);
     yield* speak(s, who, text);
   }
   g.cutscene = null; Object.assign(s.inp, { skip: false, enter: false, use: false, jump: false, attack: false }); // the press that ended it does nothing else

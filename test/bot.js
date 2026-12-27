@@ -5,6 +5,7 @@ import { Game, POI, CRANE } from '../src/sim/game.js';
 import { CHAPTERS } from '../src/sim/missions.js';
 import { TOUR } from '../src/sim/tour.js';
 import { TAKES } from '../src/sim/takes.js';
+import { script } from '../voices/lines.mjs';
 import { dist, wrapAngle, clamp } from '../src/core/util.js';
 
 const DT = 1 / 60;
@@ -107,9 +108,14 @@ function craneBot(g, inp) {
 export const playChapter = (i, after) => play(CHAPTERS[i], `chapter ${i + 1}, "${CHAPTERS[i].title}", can be finished`, i ? { chapter: i } : null, after);
 // One of Barend's, in a save in which Sjaan has done so many of hers.
 export const playTour = (i, chapter, after) => play(TOUR[i], `Barend's chapter ${i + 1}, "${TOUR[i].title}", can be finished after chapter ${chapter}`, { chapter, met: true, who: 'B', tour: i }, after);
+// Whether the head of somebody who belongs to the scene, and is not on the way to their place, fills the picture of a scene: right before the camera, between it and what it looks at.
+function headInFront(g) {
+  const c = g.cutscene; const d = dist(c.x, c.z, c.tx, c.tz); const ux = (c.tx - c.x) / d; const uz = (c.tz - c.z) / d;
+  return [...g.peds.filter((o) => o.name || (o.fan && (!o.show || dist(o.x, o.z, o.seat.x, o.seat.z) < 0.25))), g.player].find((o) => { const f = (o.x - c.x) * ux + (o.z - c.z) * uz; const side = Math.abs((o.x - c.x) * uz - (o.z - c.z) * ux); return f > 0.1 && f < Math.min(1.7, d - 0.6) && side < 0.3 + f * 0.3 && c.y + ((c.ty - c.y) * f) / d < o.y + 1.95; });
+}
 function play(ch, name, save, after) {
   test(name, () => {
-    let result = null; const bangs = []; let game = null; let seen = null; let heard = null; // every objective that was shown and every line that was said, in order
+    let result = null; const bangs = []; let game = null; let seen = null; let heard = null; const hidden = new Set(); // every objective that was shown and every line that was said, in order
     let why = '';
     const silent = new Set(); const all = Object.values(TAKES); const check = (text) => { if (!all.some((v) => text in v)) silent.add(text); }; // what nobody ever recorded
     for (let attempt = 0; attempt < 5 && result !== 'done'; attempt++) {
@@ -128,12 +134,13 @@ function play(ch, name, save, after) {
         if (g.player.state === 'crane' && !g.cutscene) craneBot(g, inp); else drive(inp);
         if (g.heat.level > 0 && t % 45 < DT) g.heat.clear();
         g.step(DT, inp); if (g.objective && g.story.active && !seen.includes(g.objective)) seen.push(g.objective); if (g.story.line) { check(g.story.line.text); if (heard.at(-1) !== g.story.line.text) heard.push(g.story.line.text); }
+        const head = ch.by === 'B' && g.cutscene && g.story.line && headInFront(g); if (head) hidden.add(`${g.story.line.text} (${(head === g.player ? 'himself' : head.name ?? 'audience')}, ${head.state})`);
         // Give up early when going nowhere, instead of idling to the time limit.
         if (dist(g.player.x, g.player.z, mark.x, mark.z) > 6 || g.cutscene || g.show?.saying) mark = { x: g.player.x, z: g.player.z, t };
         else if (t - mark.t > 50) { result = 'stuck'; why = 'no progress'; }
       }
       console.log(`  ${ch.title}, try ${attempt + 1}: ${result ?? 'timeout'} after ${t.toFixed(0)} s ${result === 'done' ? '' : `${why} | ${g.objective} | at ${g.player.x.toFixed(0)},${g.player.z.toFixed(0)}`}`);
     }
-    assert.equal(result, 'done'); if (ch.by !== 'B') assert.deepEqual([...silent], []); after?.(bangs, game, seen, heard);
+    assert.equal(result, 'done'); if (ch.by !== 'B') assert.deepEqual([...silent], []); const known = new Set(script().map((l) => l.text)); assert.deepEqual(heard.filter((t) => !known.has(t)), [], 'not on the list of lines to record'); assert.deepEqual([...hidden], [], 'somebody stands right before the camera'); after?.(bangs, game, seen, heard);
   });
 }

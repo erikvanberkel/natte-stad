@@ -26,8 +26,9 @@ export function audience(s, at, n) {
 export function home(o) { o.fan = false; o.keep = false; o.idle = 1 + Math.random() * 6; }
 // He performs at `at`, before people who were brought along. Ends when the show does: { hat: euros, how: 'bow', 'tip' or 'broken', most: how many were watching }. text: what there is to do, or a function of the show and the most so far.
 // silent: now it is the other way round. They are all there, a line ends it as 'spoke', and leaving without one as 'quiet'.
-export function* gig(s, { at, seats = 12, text, silent = false, tick }) {
-  const g = s.game; const p = g.player; const fans = audience(s, at, seats); let show = null; let most = 0; let given = false;
+// toward: the way the stage faces, if it matters.
+export function* gig(s, { at, toward = null, seats = 12, text, silent = false, tick }) {
+  const g = s.game; s.toward = toward; const p = g.player; const fans = audience(s, at, seats); let show = null; let most = 0; let given = false;
   while (true) {
     tick?.(); const d = dist(p.x, p.z, at.x, at.z); const here = d < 5 && !p.vehicle; for (const o of fans) if (o.state === 'walk') Object.assign(o, { state: 'idle', idle: 1e9, bored: 0, lost: 0 });
     if (!show && g.show?.stage === 'clap' && g.show.t < 7) endShow(g, 'broken'); // they have clapped enough for the last one
@@ -53,6 +54,17 @@ function bring(s, type, at, color, more) {
 const taken = (g, at) => g.vehicles.some((v) => v.keep && dist(v.x, v.z, at.x, at.z) < 6);
 // Kees on his stand, beside whoever performs at `at` and just as solid.
 export function stand(g, at) { const x = at.x + 2.5; const z = at.z - 0.3; const y = g.city.footHeight(x, z); return { x, y, z, yaw: 0, r: 0.45, top: y + 2.1, kind: 'mast' }; }
+
+// A picture of somebody's face, from wherever nobody stands in between. tall: how high the face is.
+export function face(g, o, tall = 1.6, away = 2.3) {
+  let best = null; let least = 99;
+  for (const far of [away, away * 0.7]) for (const turn of [0.4, -0.4, 0, 0.8, -0.8, 1.2, -1.2, 1.7, -1.7, 2.3, -2.3, 3.1]) {
+    const a = o.yaw + turn; const ux = Math.sin(a); const uz = Math.cos(a); const x = o.x + ux * far; const z = o.z + uz * far; let n = Math.abs(turn) * 0.3 + (far < away ? 0.3 : 0) + (clear(g, { x, z }, { x: o.x + ux, z: o.z + uz }) ? 0 : 9);
+    for (const q of [...g.peds, g.player]) { if (q === o || q.gone) continue; const b = q.show && q.there ? q.seat : q; const f = (x - b.x) * ux + (z - b.z) * uz; if (f > 0 && f < far - 0.4 && Math.abs((b.x - o.x) * uz - (b.z - o.z) * ux) < 0.4 + f * 0.35) n++; } // where they will be in a moment
+    if (n < least) { least = n; best = look(x, o.y + tall + 0.15, z, o.x, o.y + tall, o.z, 0.03, 0, 0); }
+  }
+  return best;
+}
 
 // ---- how you meet him ----
 export const MEETING = {
@@ -127,13 +139,13 @@ export const TOUR = [
       const c3 = chat(s, [['B', 'There you are. You smell of other people.'], ['S', 'And now?'], ['B', 'Now I need ten people, and somewhere to put them.'], ['S', 'Try the market. Nobody there is in a hurry.']]);
       yield* reach(s, M, { r: 12, text: 'Take the loudspeaker to the market', tick: () => c3.tick() });
       g.fx.toast('Left mouse button: the next line. When they go quiet, stop.', 'long');
-      yield* until(s, { at: M, seats: 14, text: 'Perform until ten people are watching', enough: (hat, most) => most >= 10, short: 'Ten people, and not one fewer. Again!', tick: () => c3.tick() });
+      yield* until(s, { at: M, toward: 0, seats: 14, text: 'Perform until ten people are watching', enough: (hat, most) => most >= 10, short: 'Ten people, and not one fewer. Again!', tick: () => c3.tick() });
       g.objective = null; yield* wait(s, 1.6);
-      yield* scene(s, look(p.x + 2.2, 1.8, p.z + 3, p.x, 1.55, p.z, -0.05, 0, 0), [
-        ['K', 'Ten people, Barend. That is almost none of the city.'],
-        ['B', 'Yes. But they came on FOOT!'],
-        ['S', 'They were on their way to buy fish.'],
-        ['B', 'And not one of them has fish, Sjaan. NOT ONE.'],
+      const him = () => face(g, p); yield* scene(s, him, [
+        ['K', 'Ten people, Barend. That is almost none of the city.', him],
+        ['B', 'Yes. But they came on FOOT!', him],
+        ['S', 'They were on their way to buy fish.', him],
+        ['B', 'And not one of them has fish, Sjaan. NOT ONE.', him],
       ]);
     },
   },
@@ -157,7 +169,7 @@ export const TOUR = [
       for (const [k, [at, want, name, lines]] of stages.entries()) {
         if (k) { for (const o of s.props) if (o.fan) home(o); audience(s, at, 9); } const last = k === 2; let told = false; const c = chat(s, lines);
         yield* reach(s, at, { r: 14, need: van, text: `Drive the forest to ${name}`, broken: BROKEN, tick: () => c.tick() });
-        yield* until(s, { at, seats: 9, text: `Perform until there is €${want} in the hat`, enough: (hat) => hat >= want, short: 'Not enough for a forest. Again!', tick: () => {
+        yield* until(s, { at, toward: k ? null : Math.PI, seats: 9, text: `Perform until there is €${want} in the hat`, enough: (hat) => hat >= want, short: 'Not enough for a forest. Again!', tick: () => {
           clock.t -= s.dt; if (clock.t <= 0) throw new Failed(clock.why);
           if (last && !told && g.show?.stage === 'act' && g.show.line > 1 && !s.line) { told = true; g.heat.set(2, g); s.line = spoken('K', 'Somebody has complained about the noise, Barend. It was me. I complained in eleven languages.'); }
         } });
@@ -182,29 +194,29 @@ export const TOUR = [
       yield* reach(s, M, { r: 14, text: 'Go to the market' });
       const v = p.vehicle; if (v) { g.leave(); Object.assign(v, { x: M.x + 20, z: M.z + 8, yaw: 1.18, vx: 0, vz: 0, w: 0 }); } // out of the way of the audience
       Object.assign(p, { x: M.x, z: M.z, y: g.city.footHeight(M.x, M.z), yaw: 0, vx: 0, vz: 0 });
-      const both = look(M.x - 1.5, 2.1, M.z + 6.4, M.x + 1.1, 1.4, M.z, 0.12, 0, 0); const screen = look(k.x - 0.9, 1.7, k.z + 2.6, k.x, 1.45, k.z, 0.04, 0, 0); const rinus = look(r.x + 1.3, 1.8, r.z - 2, r.x, 1.55, r.z, 0.03, 0, 0); const him = () => look(p.x + 0.9, 1.75, p.z + 2.1, p.x, 1.6, p.z, -0.03, 0, 0);
-      const round = (want) => until(s, { at: M, seats: 14, text: `Get more than €${want} in the hat`, enough: (hat) => hat > want, short: 'Kees is still ahead. Again!' });
+      const both = look(M.x - 1.5, 2.7, M.z + 6.6, M.x + 1.1, 1.3, M.z, 0.12, 0, 0); const screen = () => face(g, k, 1.4, 2.7); const rinus = () => face(g, r); const him = () => face(g, p);
+      const round = (want) => until(s, { at: M, toward: 0, seats: 14, text: `Get more than €${want} in the hat`, enough: (hat) => hat > want, short: 'Kees is still ahead. Again!' });
       yield* scene(s, both, [
         ['K', 'Good evening. A man walks into a bar. The bar is fully automated. He is served within four seconds.', screen],
         ['R', 'It is a correct joke, Barend. I have checked it.', rinus],
         ['K', 'Forty euros. Thank you. Your turn.', screen],
-        ['B', 'I have never had a turn. I have always just started.', him()],
+        ['B', 'I have never had a turn. I have always just started.', him],
       ]);
       yield* round(40);
       g.fx.toast('Round one to Barend'); yield* scene(s, both, [
         ['K', 'Knock knock. Who is there? Nobody. I have a sensor.', screen],
         ['K', 'One hundred and twenty euros. I have improved.'],
         ['R', 'They pay more when they are frightened, Barend. But look at their faces before you go on.', rinus],
-        ['B', 'I always look at their faces. THAT IS WHERE THEY KEEP THEM!', him()],
+        ['B', 'I always look at their faces. THAT IS WHERE THEY KEEP THEM!', him],
       ]);
       yield* round(120);
       g.fx.toast('Round two to Barend'); yield* scene(s, both, [
         ['K', 'I have now told every joke there is, in order of length. Nine thousand nine hundred and ninety-nine euros. There is no room for more.', screen],
         ['K', 'They are waiting for your last line, Barend.', both],
-        ['B', 'I have it here. It is the loudest one I own.', him()],
+        ['B', 'I have it here. It is the loudest one I own.', him],
         ['R', 'Barend. Forty years of frying, and I have learnt one thing. Sometimes you just put the lid back on.', rinus],
       ]);
-      while ((yield* gig(s, { at: M, seats: 14, silent: true, text: 'One last line. All or nothing' })).how !== 'quiet') {
+      while ((yield* gig(s, { at: M, toward: 0, seats: 14, silent: true, text: 'One last line. All or nothing' })).how !== 'quiet') {
         yield* scene(s, both, [
           ['K', 'That was very loud. It is still nine thousand nine hundred and ninety-nine.', screen],
           ['R', 'The lid, Barend. Put it ON.', rinus],
@@ -215,7 +227,7 @@ export const TOUR = [
         ['R', 'Would you listen to that. He did not say a thing, and nobody wants to go home.', rinus],
         ['K', 'He said nothing. I cannot find nothing in my files. And they are clapping for it.', screen],
         ['K', 'The theatre is yours. The average is now unknown.'],
-        ['S', 'Barend? Rinus says you won. What on earth did you say?', him()],
+        ['S', 'Barend? Rinus says you won. What on earth did you say?', him],
         ['B', 'I said nothing, Sjaan. NINETEEN YEARS, AND IT WAS ALL IN THE WAY!'],
       ]);
     },

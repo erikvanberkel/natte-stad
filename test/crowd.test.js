@@ -49,8 +49,10 @@ test('two bars show the hat and the mood while he performs, and at no other time
   const g = town(); assert.equal(mood(g), null); const s = show(g, 6); for (const o of s.crowd) o.there = true; g.story.line = null; updateShow(g, 0); let m = mood(g); assert.equal(m.hat, '€6'); assert.ok(m.v > 0.6, `${m.v}`); assert.equal(m.says, 'Charmed'); s.edge = true; m = mood(g); assert.equal(m.says, 'On edge'); assert.ok(m.v < 0.25, 'and turns red'); endShow(g, 'bow'); assert.equal(mood(g), null);
 });
 test('they clap with both hands in front of them, and shorter when a line went well', () => {
-  const look = new Person(0, 0).look; const him = dress(look, 'ped', null, {}); const hands = (clap) => { const a = new Actor(him.style, { build: him.build, room: him.room }); const p = { x: 0, y: 0, z: 0, yaw: 0, gait: 0, phase: 0, act: 0, down: 0, look }; const gaps = []; for (let t = 1; t < 4; t += DT) { a.update(p, { time: t, clap }); if (t > 2) { const l = HAND * 3; const r = (HAND + ARMS) * 3; gaps.push(Math.hypot(a.p[l] - a.p[r], a.p[l + 1] - a.p[r + 1], a.p[l + 2] - a.p[r + 2])); } } return gaps; };
-  const g = hands(true); assert.ok(Math.min(...g) < 0.16, `${Math.min(...g).toFixed(2)} m apart`); assert.ok(Math.max(...g) - Math.min(...g) > 0.05, 'they move'); assert.ok(Math.min(...hands(false)) > 0.3);
+  for (let n = 0; n < 40; n++) {
+    const look = new Person(0, 0).look; const him = dress(look, 'ped', null, {}); const hands = (clap) => { const a = new Actor(him.style, { build: him.build, room: him.room }); const p = { x: 0, y: 0, z: 0, yaw: 0, gait: 0, phase: 0, act: 0, down: 0, look }; const gaps = []; for (let t = 1; t < 4; t += DT) { a.update(p, { time: t, clap }); if (t > 2) { const l = HAND * 3; const r = (HAND + ARMS) * 3; gaps.push(Math.hypot(a.p[l] - a.p[r], a.p[l + 1] - a.p[r + 1], a.p[l + 2] - a.p[r + 2])); } } return gaps; };
+    const g = hands(true); const still = hands(false); const moves = (a) => Math.max(...a) - Math.min(...a); assert.ok(Math.min(...g) < 0.16, `${Math.min(...g).toFixed(2)} m apart`); assert.ok(moves(g) > 0.1, 'they move'); assert.ok(moves(still) < 0.1, `without applause they move ${moves(still).toFixed(3)} m`); // some stand with their hands together anyway
+  }
   const t = town(); const s = show(t, 5); assert.ok(!(s.glad > 0)); t.story.line = null; updateShow(t, 0); assert.ok(s.glad > 1); go(t, 2.5); assert.ok(!(s.glad > 0));
 });
 

@@ -12,7 +12,7 @@ export const file = (who, text) => `takes/${who}/${text.toLowerCase().replace(/[
 export function script() {
   const all = [];
   for (const [, who, text] of STORY.matchAll(/\['([SBRFKW])', '((?:[^'\\]|\\.)*)'/g)) all.push({ who, text: clean(text), kind: 'story' });
-  for (const [, who, text] of STORY.matchAll(/spoken\('([SBRFKW])', '((?:[^'\\]|\\.)*)'/g)) all.push({ who, text: clean(text), kind: 'story' });
+  for (const [, who, text] of STORY.matchAll(/(?:spoken\(|speak\(s, )'([SBRFKW])', '((?:[^'\\]|\\.)*)'/g)) all.push({ who, text: clean(text), kind: 'story' });
   for (const [who, kinds] of Object.entries(VOICES)) for (const kind of kinds) for (const text of LINES[kind]) all.push({ who, text, kind });
   for (const text of ACT.flat()) all.push({ who: 'B', text, kind: 'act' }); for (const text of Object.values(REMARKS).flat()) all.push({ who: 'B', text, kind: 'remark' }); for (const [who, { places }] of Object.entries(DUO)) for (const { line } of places) all.push({ who, text: line, kind: 'swap' });
   all.push({ who: 'R', text: 'Harder!', kind: 'song' });
