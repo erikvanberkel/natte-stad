@@ -6,7 +6,7 @@ Approved on 27 December 2026.
 
 **Who he is.** Barend Kwast, about fifty, performed for nineteen years in Theater De Goot, until the theatre replaced him with a copy of Kees that tells jokes with a proven average. He is an invention: own name, face, voice and jokes. He does not look or sound like an existing comedian, is not named after one, and uses nobody's routines, songs or catchphrases.
 - Looks: big and broad, a ring of ginger hair round a bald head, a short ginger beard, an aubergine suit that has been slept in, a mustard umbrella. Yellow is Sjaan's.
-- Voice: deep, warm and well-spoken, much too calm; when it tips over it is suddenly very loud.
+- Voice: deep and warm, much too calm, English with a Brabant accent (Erik's wish, 27 December: soft g, sing-song, unhurried); when it tips over it is suddenly very loud. The accent belongs to millions of people; the voice is his own and imitates nobody.
 - Tone, as shown to Erik: "Lovely umbrella. Did you choose it yourself? Lovely. GIVE IT BACK TO THE SEA." / "I need this car. It has told me things about you." / "This song is about my father. He was a ferry. People walked over him, and he came back every twenty minutes." Absurd and a little alarming. No swearing, no sex, nobody mocked for what they are.
 
 ## Goals
@@ -57,7 +57,7 @@ Two players at once. Barend in Sjaan's chapters, or the other way round, beyond 
 - He is drawn with the clothes, hair and faces the passers-by have, at their finest level. His beard is the painted one they have; the microphone, the loudspeaker and the screen of Kees are new shapes. At most 0.5 ms of card time extra per frame at 7680x2160 on High with a full crowd; if it takes more, the people in it get simpler, not fewer.
 - About 110 new recordings, made as in `voices/README.md`: some 30 lines for performing (six for each step), 20 remarks, 6 for switching, and the chapters, with Rinus, Kees and Sjaan. `B` is his letter. The voice is described in words; no recording of a real person goes in. The README covers new lines, not a new voice: the script that made the reference recordings is only in the temporary folder with the speech model, so it goes into `voices` first.
 - The recording runs on the only graphics card, which has dropped out under load before: in small batches, nothing else on the card, and stop at the first sign of trouble. Until a line is recorded the game shows it as text for as long as it takes to read, which it already does. The voice letters are spelled out in `voices/lines.mjs` and `src/audio/index.js`, and need his. The full test run does ask for every recording, so it only passes at the very end.
-- Erik judges the voice on two or three samples before the rest is recorded.
+- Erik chooses the voice, and how strong the accent is, from a handful of samples before the rest is recorded.
 
 ## Approaches
 

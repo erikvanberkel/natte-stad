@@ -15,7 +15,7 @@ export const modeOf = (p) => (p.state === 'crane' || p.state === 'lift' ? p.stat
 // Which buttons there are. hit: what the one for her hands is called, or null; siren: there is one; ride: there is something to get into that the prompt says nothing about; swap: you can go to the other one.
 export function pads(g) {
   const p = g.player; const mode = modeOf(p); const { id } = ITEMS[p.item]; const foot = mode === 'foot'; const has = g.has(p.item);
-  const hit = id === 'knaller' && has ? 'throw' : !foot ? null : id === 'pijl' && has ? (p.brolly ? 'fire' : 'aim') : 'hit';
+  const hit = id === 'knaller' && has ? 'throw' : !foot ? null : id === 'pijl' && has ? (p.brolly ? 'fire' : 'aim') : id === 'mic' ? 'joke' : 'hit';
   return { mode, hit: mode === 'crane' || mode === 'lift' ? null : hit, siren: !!p.vehicle?.spec.police, ride: foot && !!g.ride && g.prompt?.key !== 'F', swap: foot && !whyNot(g) };
 }
 

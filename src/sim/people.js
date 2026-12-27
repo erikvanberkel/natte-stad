@@ -2,6 +2,8 @@
 import { circleVs } from './collide.js';
 import { aloft, keepOut, waitAt } from './lookout.js';
 import { offRoof, topAt } from './landing.js';
+import { attend, rage } from './show.js';
+import { remark } from './barend.js';
 import { apart, damp, dampAngle, dist, wrapAngle } from '../core/util.js';
 import { WATER_Y, S } from '../world/layout.js';
 
@@ -157,6 +159,8 @@ export function updatePed(p, dt, game) {
   } else if (p.state === 'idle') {
     p.idle -= dt;
     if (p.idle <= 0) p.state = 'walk';
+  } else if (p.state === 'listen') { [mx, mz] = attend(p, dt, game);
+  } else if (p.state === 'angry') { [mx, mz] = rage(p, dt, game);
   } else {
     if (!p.goal) pickGoal(p, game);
     const g = p.goal;
@@ -262,6 +266,7 @@ export function updateHunter(p, dt, game) {
     if (t.free && d < (t.brolly ? 7 : 15) && game.city.lineOfSight(p.x, p.z, t.x, t.z) && game.guardsActive) { if (!(p.alert > 0)) say(p, 'guard', game); p.alert = 9; }
     p.alert = Math.max(0, (p.alert ?? 0) - dt);
   }
+  if (!guard && d < 7) remark(game, 'officer', 0.02);
   let gx = p.post?.x ?? p.x;
   let gz = p.post?.z ?? p.z;
   let speed = 1.6;

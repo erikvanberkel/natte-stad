@@ -4,7 +4,7 @@ import { wrapAngle } from '../core/util.js';
 import { ITEMS } from '../sim/game.js';
 import { Actor } from './actor.js';
 import { Crowd, cut, HALF, paint } from './crowd.js';
-import { gear, GUN, OPEN, PIPE, ROLLED } from './gear.js';
+import { gear, GUN, MIC, OPEN, PIPE, ROLLED } from './gear.js';
 import { hands } from './hand.js';
 import { combedHair, ear, HAIR_CAP, head, headField, skull, strays } from './head.js';
 import { flesh } from './outfit.js';
@@ -19,7 +19,7 @@ import { G, HAT } from './wardrobe.js';
 
 const mix = (a, b, t) => new THREE.Color(a).lerp(new THREE.Color(b), t).getHex();
 const ROOM = 160; const INSIDE = 45; // people at once, and how far away somebody in a car is still seen
-const HELD = { brolly: ROLLED, pijl: PIPE }; // items that show in the hand
+const HELD = { brolly: ROLLED, pijl: PIPE, mic: MIC }; // items that show in the hand
 // What is in the hand and what is worn, besides the colours of the look: strip and studs, boots, soles, clasps, black, pipe, rocket, lining.
 const COLOURS = [[3, 0xc4cacf], [5, 0x23402f], [6, 0x6e5a3d], [7, 0x9aa0a4], [9, 0x1c1f22], [10, 0x9aa1a5], [11, 0xc8372d], [12, 0x7d6c3c]];
 
@@ -66,7 +66,7 @@ export class PeopleView {
   // What the player holds, who they look at and what they sit in, for either of the two.
   doing(game, cars, story, name) {
     const p = game.player; const v = p.vehicle; const frame = v ? cars.frame(v) : null; const inside = !!v && !v.spec.bike; const shown = p.state !== 'crane' && p.state !== 'lift' && (!v || (frame && !v.wreck && (inside ? SEATS : BIKES)[v.type]));
-    const thing = ITEMS[p.item].id; const item = !v && HELD[thing] ? thing : null; const talk = story === name && !!game.cutscene; const other = game.cutscene ? game.peds.find((q) => q.name && (q.name === story || talk)) : null;
+    const thing = ITEMS[p.item].id; const item = !v && HELD[thing] ? thing : null; const talk = story === name && (!!game.cutscene || item === 'mic'); const other = game.cutscene ? game.peds.find((q) => q.name && (q.name === story || talk)) : null;
     return { frame, inside, shown, item, talk, umbrella: p.brolly && !inside && p.down <= 0 ? p.look.brolly : null, glance: other ? glance(p, other, 14) : 0 };
   }
   // Barend wears what everybody can buy, so he is one of the crowd, but always drawn as finely as it gets.

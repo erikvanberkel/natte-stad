@@ -40,9 +40,11 @@ export function whyNot(game) {
 export function become(game, who) {
   const p = game.player; game.who = who; p.look = DUO[who].look; Object.assign(p, { item: 0, brolly: false, aiming: false, act: 0 });
 }
+// A line in the picture, for as long as it takes to say it, or to read it if nobody has recorded it yet.
+export const saying = (who, text) => ({ who: DUO[who].name, text, t: TAKES[who]?.[text] + 0.4 || 1.3 + text.length * 0.052 });
 // To the other one, who turns out to be busy with something.
 export function swap(game) {
-  const p = game.player; const who = other(game.who); const { name, places } = DUO[who]; const free = places.filter((q) => dist(q.x, q.z, p.x, p.z) >= FAR); const at = free[Math.floor(Math.random() * free.length)];
+  const p = game.player; const who = other(game.who); const { places } = DUO[who]; const free = places.filter((q) => dist(q.x, q.z, p.x, p.z) >= FAR); const at = free[Math.floor(Math.random() * free.length)];
   become(game, who); game.teleport(at.x, at.z, at.yaw); p.y = game.city.footHeight(at.x, at.z);
-  game.story.line = { who: name, text: at.line, t: TAKES[who]?.[at.line] + 0.4 || 1.3 + at.line.length * 0.052 };
+  game.story.line = saying(who, at.line);
 }

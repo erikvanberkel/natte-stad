@@ -10,6 +10,8 @@ import { Story } from './missions.js';
 import { atDoor, atGlass, enter, railAhead, ride } from './lookout.js';
 import { shutIn } from './landing.js';
 import { DUO, swap, whyNot } from './duo.js';
+import { endShow, perform, updateShow } from './show.js';
+import { remark } from './barend.js';
 import { apart, clamp, damp, dampAngle, dist } from '../core/util.js';
 
 export const NO_FX = new Proxy({}, { get: () => () => {} });
@@ -18,6 +20,7 @@ export const ITEMS = [
   { id: 'brolly', name: 'Umbrella' },
   { id: 'knaller', name: 'Bangers' },
   { id: 'pijl', name: 'Drainpipe rockets' },
+  { id: 'mic', name: 'Microphone' }, // for Barend only
 ];
 
 const RUN = 7; // metres a second
@@ -73,6 +76,7 @@ export class Game {
     this.lift = null; // the ride up or down the lookout tower: { up, t: seconds, k: how far up }
     this.stats = { crashes: 0, jump: 0, distance: 0 };
     this.guardsActive = false; this.peace = false;
+    this.show = null; // Barend performing, see show.js
     if (save) Object.assign(this.player, { money: save.money, ammo: { ...save.ammo } });
     this.story = new Story(this, save ?? {});
     this.ownCar();
@@ -111,7 +115,7 @@ export class Game {
     if (!this.cutscene) this.clock = (this.clock + dt / 55) % 24;
     this.view = { x: Math.sin(inp.yaw), z: Math.cos(inp.yaw) };
     this.prompt = this.ride = null;
-    if (inp.swap) { const no = whyNot(this); if (no) this.fx.toast(no); else swap(this); }
+    if (inp.swap) { const no = whyNot(this); if (no) this.fx.toast(no); else { endShow(this, 'bow'); swap(this); } }
     this.story.update(dt, inp);
     const p = this.player;
 
@@ -156,6 +160,7 @@ export class Game {
     }
     this.peopleVsVehicles(dt);
     for (const q of this.peds) if (q.role === 'ped') updatePed(q, dt, this); else updateHunter(q, dt, this);
+    updateShow(this, dt);
     this.updateShots(dt);
     this.updateCash(dt);
     this.heat.update(dt, this);
@@ -186,7 +191,7 @@ export class Game {
       return;
     }
     const high = p.airborne ? Math.max(p.high ?? p.y, p.y) : p.y; const float = () => { if (p.brolly && p.airborne && p.vy < -2.2) p.vy = -2.2; }; // the umbrella floats you down
-    const landed = (vy) => { p.high = high; if (p.airborne && !p.slide) return; if (vy < -13 && !p.swim) this.fall(vy); if (!p.airborne && high > p.y + 5) this.shut = shutIn(this, p.x, p.z); };
+    const landed = (vy) => { p.high = high; if (p.airborne && !p.slide) return; if (vy < -13 && !p.swim) this.fall(vy); else if (vy < -9 && !p.swim) remark(this, 'land', 0.6); if (!p.airborne && high > p.y + 5) this.shut = shutIn(this, p.x, p.z); };
     if (p.down > 0) {
       float(); const vy = p.vy; movePerson(p, 0, 0, dt, this);
       if (!p.airborne || p.brolly) p.down -= dt; // under an umbrella there is time to recover
@@ -211,7 +216,7 @@ export class Game {
     p.aim = inp.aimDir ?? { x: Math.sin(inp.yaw), y: 0, z: Math.cos(inp.yaw) };
     if (p.swim) { p.brolly = false; }
 
-    if (inp.brolly && !p.swim) { p.brolly = !p.brolly; this.fx.sound('brolly'); }
+    if (inp.brolly && !p.swim) { p.brolly = !p.brolly; this.fx.sound('brolly'); if (p.brolly) remark(this, 'brolly', 0.35); }
     if (inp.item !== undefined && inp.item !== null) this.selectItem(inp.item);
     if (inp.attack && p.act <= 0 && !p.swim) this.attack();
     // Someone you walk into has something to say about it.
@@ -221,7 +226,7 @@ export class Game {
       if (d < 0.64 && d > 0.01) {
         const k = (0.64 - d) / d;
         o.x += (o.x - p.x) * k; o.z += (o.z - p.z) * k;
-        if (o.role === 'ped') { if (p.gait > 6 && Math.random() < 0.06) { knock(o, p.vx * 0.7, p.vz * 0.7, 1.5, 1.4, this); } say(o, 'bump', this, 0.25); }
+        if (o.role === 'ped') { if (p.gait > 6 && Math.random() < 0.06) { knock(o, p.vx * 0.7, p.vz * 0.7, 1.5, 1.4, this); } if (!remark(this, 'bump', 0.04)) say(o, 'bump', this, 0.25); }
       }
     }
     if (this.shut && !this.prompt && !p.airborne) {
@@ -254,7 +259,7 @@ export class Game {
       p.item = k;
     } else if (this.has(i)) p.item = i;
   }
-  has(i) { const id = ITEMS[i]?.id; return !!id && (!(id in this.player.ammo) || this.player.ammo[id] > 0 || this.story.endless); }
+  has(i) { const id = ITEMS[i]?.id; if (id === 'mic') return this.who === 'B'; return !!id && (!(id in this.player.ammo) || this.player.ammo[id] > 0 || this.story.endless); }
   nearestVehicle() {
     const p = this.player;
     let best = null;
@@ -302,7 +307,7 @@ export class Game {
     v.driver = p; v.ai = null; v.asleep = false; v.siren = false; v.barricade = false;
     if (v.parkedAt) { v.parkedAt.taken = true; this.population.parked.delete(v.parkedAt); v.parkedAt = null; if (!v.own && !v.gift) this.heat.crime(v.spec.bike ? 0 : 0.3, v.x, v.z, this); }
     if (v.spec.bike || !v.running) this.fx.sound(v.spec.bike ? 'bell' : 'start', v.x, v.z);
-    v.running = false;
+    v.running = false; if (!v.spec.bike && !v.own) remark(this, 'car', 0.6);
     this.fx.toast(v.spec.name, 'car');
   }
   leave(thrown = null) {
@@ -357,6 +362,7 @@ export class Game {
     const id = ITEMS[p.item].id;
     if (id === 'knaller') { if (!this.has(2)) { p.item = 0; return; } p.act = 0.5; p.actKind = 'throw'; this.throwBanger(); return; }
     if (id === 'pijl') { if (!this.has(3)) { p.item = 0; return; } p.act = 0.7; p.actKind = 'shoot'; this.fireRocket(); return; }
+    if (id === 'mic') { perform(this); return; }
     const long = id === 'brolly';
     if (long) p.brolly = false;
     p.act = long ? 0.5 : 0.36; p.actKind = long ? 'swing' : 'punch';
@@ -570,7 +576,7 @@ export class Game {
     p.vy = Math.max(6.6, Math.sqrt(40 * Math.max(0, p.hop - p.y - 0.2))); p.y += 0.36; p.airborne = true; if (p.hop && on) { const v = Math.max(3.4, Math.hypot(p.vx, p.vz)); p.vx = dx * v; p.vz = dz * v; }
   }
   // Down from high up, at so many metres per second.
-  fall(vy) { const p = this.player; p.hurt((-vy - 12) * 6, this); knock(p, p.vx, p.vz, 1, 1, this); }
+  fall(vy) { const p = this.player; p.hurt((-vy - 12) * 6, this); remark(this, 'land', 0.8); knock(p, p.vx, p.vz, 1, 1, this); }
   // Through the house of whoever lives round the courtyard, to the street.
   letOut() {
     const { player: p, shut } = this; Object.assign(p, { x: shut.x, z: shut.z, y: this.city.footHeight(shut.x, shut.z), yaw: shut.yaw, vx: 0, vz: 0, vy: 0, brolly: false }); this.shut = this.prompt = null;
@@ -599,7 +605,7 @@ export class Game {
     if (p.out) return;
     if (p.vehicle && kind === 'ko') this.leave();
     if (p.vehicle) this.leave();
-    p.out = { kind, t: 0 }; p.entering = null; p.act = 0;
+    p.out = { kind, t: 0 }; p.entering = null; p.act = 0; endShow(this, 'broken');
     p.hp = Math.max(0, p.hp);
     if (kind === 'ko') knock(p, p.vx, p.vz, 1, 99, this);
     this.fx.out(kind);
@@ -623,7 +629,7 @@ export class Game {
   }
   teleport(x, z, yaw = 0) {
     const p = this.player;
-    if (p.vehicle) this.leave();
+    if (p.vehicle) this.leave(); endShow(this, 'broken');
     Object.assign(p, { x, z, y: 0.12, vx: 0, vz: 0, vy: 0, yaw, swim: false, down: 0, entering: null, slide: null, high: 0 }); this.shut = null; if (p.state === 'lift') p.state = 'foot'; this.lift = null;
     for (const v of this.vehicles) if (!v.keep) v.gone = true;
     this.vehicles = this.vehicles.filter((v) => !v.gone);

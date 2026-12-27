@@ -1,9 +1,9 @@
-// What people hold: an umbrella, open or rolled, a drainpipe full of fireworks, a telephone, a paint gun.
+// What people hold: an umbrella, open or rolled, a drainpipe full of fireworks, a telephone, a paint gun, a microphone.
 // Everything is built round the hand: the origin lies in the palm, +y runs along the shaft away from it, +z is below when that points ahead.
 import { PROP, weighOne } from './bones.js';
 import { curve, TAU, tube } from './cut.js';
 
-export const OPEN = 1; export const ROLLED = 2; export const PIPE = 3; export const PHONE = 4; export const GUN = 5;
+export const OPEN = 1; export const ROLLED = 2; export const PIPE = 3; export const PHONE = 4; export const GUN = 5; export const MIC = 6;
 const RIBS = 8; export const TOP = 0.74; const { sin, cos, sqrt, max, abs } = Math; // TOP: where the ribs of an umbrella meet
 
 export function gear(s, L, G) {
@@ -50,6 +50,10 @@ export function gear(s, L, G) {
 
   // ---- a telephone ----
   s.add(16, 6, (u, v, o) => { const a = u * TAU; const c = cos(a); const n = sin(a); const r = 1 / (abs(c) ** 8 + abs(n) ** 8) ** 0.125; const k = v < 0.2 ? v / 0.2 : v > 0.8 ? (1 - v) / 0.2 : 1; const e = v > 0.2 && v < 0.8 ? 1 : 0.97; o.x = r * n * 0.036 * k * e; o.y = r * c * 0.074 * k * e + 0.03; o.z = -0.0045 + 0.009 * (v < 0.3 ? 0 : v > 0.7 ? 1 : 0.5) - 0.006; }, w, tag(PHONE, 9, L.shell), { flip: true, steps: [1, 2, 0], rough: [2, 4] });
+
+  // ---- a microphone: a dark handle that widens towards a ball of wire mesh with a ring round it ----
+  const neck = curve([[0, -0.085, 0.0095], [0.06, -0.082, 0.0118], [0.7, 0.07, 0.0142], [0.92, 0.108, 0.0205], [1, 0.116, 0.0195]]); line(16, 12, (v) => [0, neck(v, 1), 0], (v) => neck(v, 2) * (v === 0 ? 0.3 : 1), tag(MIC, 9, L.shell), { steps: [1, 2, 4] });
+  line(16, 10, (v) => [0, 0.112 + v * 0.054, 0], (v) => 0.0265 * sqrt(max(0, 1 - (v * 1.72 - 0.72) ** 2)), tag(MIC, 7, L.metal), { steps: [1, 2, 2] }); line(16, 4, (v) => [0, 0.13 + v * 0.008, 0], 0.0282, tag(MIC, 9, L.shell), { steps: [1, 1, 2] });
 
   // ---- the paint gun of the Stadswacht ----
   const g = (slot, layer) => tag(GUN, slot, layer);
